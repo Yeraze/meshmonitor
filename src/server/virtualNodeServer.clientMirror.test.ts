@@ -11,6 +11,7 @@ vi.mock('../services/database.js', () => {
     nodes: {
       getActiveNodes: vi.fn().mockResolvedValue([]),
       setNodeFavorite: vi.fn().mockResolvedValue(undefined),
+      getNode: vi.fn().mockResolvedValue(null),
     },
     getSettingAsync: vi.fn().mockResolvedValue(null),
     waitForReady: vi.fn().mockResolvedValue(undefined),
@@ -36,6 +37,7 @@ vi.mock('./protobufService.js', () => {
 
 import { VirtualNodeServer } from './virtualNodeServer.js';
 import meshtasticProtobufService from './meshtasticProtobufService.js';
+import databaseService from '../services/database.js';
 
 function makeServer() {
   const manager = {
@@ -74,12 +76,19 @@ function attachFakeClient(vn: VirtualNodeServer, clientId: string) {
   return writes;
 }
 
-function sendPacket(vn: VirtualNodeServer, clientId: string, portnum: number) {
+function sendPacket(
+  vn: VirtualNodeServer,
+  clientId: string,
+  portnum: number,
+  to: number = 0xffffffff,
+  extra: Record<string, unknown> = {},
+) {
   vi.mocked(meshtasticProtobufService.parseToRadio).mockResolvedValueOnce({
     packet: {
+      ...extra,
       id: 1234,
       from: 0,
-      to: 0xffffffff,
+      to,
       channel: 0,
       decoded: { portnum, payload: new Uint8Array([104, 105]) },
     },
@@ -130,5 +139,80 @@ describe('VirtualNodeServer — mirror client text messages to other clients (#6
 
     expect(a).toHaveLength(1);
     expect(b).toHaveLength(1);
+  });
+
+  describe('DM mirror carries pki_encrypted so Android keeps one conversation (#6595)', () => {
+    const PEER = 0x0a0b0c0d;
+    const MIRROR = new Uint8Array([7, 7, 7]);
+
+    function lastMirrorBytes(writes: Uint8Array[]) {
+      return Array.from(Buffer.from(writes[0]).subarray(4));
+    }
+
+    it('re-encodes a DM to a peer with a known key with pkiEncrypted=true', async () => {
+      const { vn } = makeServer();
+      attachFakeClient(vn, 'termtastic');
+      const other = attachFakeClient(vn, 'android');
+      vi.mocked(databaseService.nodes.getNode).mockResolvedValueOnce({ publicKey: 'abc', keyMismatchDetected: false } as any);
+      vi.mocked(meshtasticProtobufService.createFromRadioWithPacket)
+        .mockResolvedValueOnce(new Uint8Array([9, 9, 9])) // local-storage copy
+        .mockResolvedValueOnce(MIRROR); // mirrored copy
+
+      await sendPacket(vn, 'termtastic', 1, PEER);
+
+      const calls = vi.mocked(meshtasticProtobufService.createFromRadioWithPacket).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect((calls[1][0] as any).pkiEncrypted).toBe(true);
+      expect((calls[1][0] as any).to).toBe(PEER);
+      expect(calls[1][1]).toBe(0x11223344); // from=0 is still filled in
+      expect(vi.mocked(databaseService.nodes.getNode)).toHaveBeenCalledWith(PEER, 'src-1');
+      expect(other).toHaveLength(1);
+      expect(lastMirrorBytes(other)).toEqual([7, 7, 7]);
+    });
+
+    it('leaves a DM unchanged when the peer has no public key', async () => {
+      const { vn } = makeServer();
+      attachFakeClient(vn, 'termtastic');
+      const other = attachFakeClient(vn, 'android');
+      vi.mocked(databaseService.nodes.getNode).mockResolvedValueOnce({ publicKey: null } as any);
+
+      await sendPacket(vn, 'termtastic', 1, PEER);
+
+      expect(meshtasticProtobufService.createFromRadioWithPacket).toHaveBeenCalledTimes(1);
+      expect(lastMirrorBytes(other)).toEqual([9, 9, 9]);
+    });
+
+    it('leaves a DM unchanged when a key mismatch is flagged', async () => {
+      const { vn } = makeServer();
+      attachFakeClient(vn, 'termtastic');
+      attachFakeClient(vn, 'android');
+      vi.mocked(databaseService.nodes.getNode).mockResolvedValueOnce({ publicKey: 'abc', keyMismatchDetected: true } as any);
+
+      await sendPacket(vn, 'termtastic', 1, PEER);
+
+      expect(meshtasticProtobufService.createFromRadioWithPacket).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not look up or re-encode channel broadcasts', async () => {
+      const { vn } = makeServer();
+      attachFakeClient(vn, 'termtastic');
+      attachFakeClient(vn, 'android');
+
+      await sendPacket(vn, 'termtastic', 1);
+
+      expect(databaseService.nodes.getNode).not.toHaveBeenCalled();
+      expect(meshtasticProtobufService.createFromRadioWithPacket).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not re-encode a DM the client already marked pkiEncrypted', async () => {
+      const { vn } = makeServer();
+      attachFakeClient(vn, 'android');
+      attachFakeClient(vn, 'termtastic');
+
+      await sendPacket(vn, 'android', 1, PEER, { pkiEncrypted: true });
+
+      expect(databaseService.nodes.getNode).not.toHaveBeenCalled();
+      expect(meshtasticProtobufService.createFromRadioWithPacket).toHaveBeenCalledTimes(1);
+    });
   });
 });
