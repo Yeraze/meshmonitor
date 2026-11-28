@@ -678,7 +678,8 @@ export class VirtualNodeServer extends EventEmitter {
             // local TCP write only: nothing extra goes over the air, and the
             // receiving apps only display the packet (they do not resend it).
             if (normalizedPortNum === PortNum.TEXT_MESSAGE_APP) { // (replies and reactions included)
-              await this.broadcastToClients(fromRadioMessage, clientId);
+              const mirror = await this.buildClientMirrorFrame(toRadio.packet, overrideFrom, fromRadioMessage);
+              await this.broadcastToClients(mirror, clientId);
             }
           }
         } catch (error) {
@@ -1425,6 +1426,51 @@ export class VirtualNodeServer extends EventEmitter {
       return from === localNodeNum || to === localNodeNum; // DM must involve the local node
     }
     return channel >= 0 && channel <= 7;
+  }
+
+  /**
+   * Issue #6595: the copy of a client's text message that is mirrored to the
+   * other virtual-node clients (#6436) must look like the packet the radio
+   * actually sends. A client such as termtastic hands the radio a plain
+   * decoded DM and lets the firmware PKI-encrypt it, so `pki_encrypted` is
+   * unset on the packet we receive. The Android app files PKI DMs under
+   * PKC_CHANNEL_INDEX and everything else under the packet's channel, so the
+   * mirrored copy landed in a different conversation from the peer's replies
+   * (which arrive PKI-encrypted). When the DM goes to a peer with a known public
+   * key and no key mismatch, re-encode the mirror with `pki_encrypted = true`,
+   * matching the web-UI path (#6162). Channel messages and broadcasts are
+   * returned unchanged.
+   */
+  private async buildClientMirrorFrame(
+    packet: any,
+    overrideFrom: number | undefined,
+    fallback: Uint8Array,
+  ): Promise<Uint8Array> {
+    try {
+      if (!packet || packet.pkiEncrypted) {
+        return fallback;
+      }
+      const to = Number(packet.to) >>> 0;
+      if (!to || to === 0xffffffff) {
+        return fallback; // broadcast / channel message
+      }
+      const localNodeNum = this.config.meshtasticManager.getLocalNodeInfo()?.nodeNum;
+      if (localNodeNum !== undefined && to === Number(localNodeNum) >>> 0) {
+        return fallback; // addressed to ourselves, never PKI-encrypted
+      }
+      const node = await databaseService.nodes.getNode(to, this.config.meshtasticManager.sourceId);
+      if (!node?.publicKey || node.keyMismatchDetected) {
+        return fallback;
+      }
+      const rebuilt = await meshtasticProtobufService.createFromRadioWithPacket(
+        { ...packet, pkiEncrypted: true },
+        overrideFrom,
+      );
+      return rebuilt ?? fallback;
+    } catch (error) {
+      logger.debug('Virtual node: could not mark mirrored DM as PKI-encrypted, sending as received:', error);
+      return fallback;
+    }
   }
 
   /**
