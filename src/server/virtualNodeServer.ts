@@ -6,6 +6,7 @@ import meshtasticProtobufService from './meshtasticProtobufService.js';
 import protobufService from './protobufService.js';
 import { MeshtasticManager } from './meshtasticManager.js';
 import databaseService from '../services/database.js';
+import type { MeshPacket } from './protobufLoader.js';
 import type { DbMessage } from '../db/types.js';
 import { getEffectiveDbNodePosition } from './utils/nodeEnhancer.js';
 import { MODEM_PRESET_CHANNEL_NAMES } from '../utils/loraFrequency.js';
@@ -1442,7 +1443,7 @@ export class VirtualNodeServer extends EventEmitter {
    * returned unchanged.
    */
   private async buildClientMirrorFrame(
-    packet: any,
+    packet: (MeshPacket & { pkiEncrypted?: boolean }) | undefined,
     overrideFrom: number | undefined,
     fallback: Uint8Array,
   ): Promise<Uint8Array> {
@@ -1462,10 +1463,8 @@ export class VirtualNodeServer extends EventEmitter {
       if (!node?.publicKey || node.keyMismatchDetected) {
         return fallback;
       }
-      const rebuilt = await meshtasticProtobufService.createFromRadioWithPacket(
-        { ...packet, pkiEncrypted: true },
-        overrideFrom,
-      );
+      const marked: MeshPacket & { pkiEncrypted: boolean } = { ...packet, pkiEncrypted: true };
+      const rebuilt = await meshtasticProtobufService.createFromRadioWithPacket(marked, overrideFrom);
       return rebuilt ?? fallback;
     } catch (error) {
       logger.debug('Virtual node: could not mark mirrored DM as PKI-encrypted, sending as received:', error);
