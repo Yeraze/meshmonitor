@@ -107,6 +107,8 @@ const TYPE_CATEGORY: Record<string, TelemetryCategory> = {
   snr: 'signal',
   snr_local: 'signal',
   snr_remote: 'signal',
+  linkQuality: 'signal',
+  messageHops: 'signal',
   rssi: 'signal',
   noiseFloor: 'signal',
   mc_status_noise_floor: 'signal',
