@@ -67,6 +67,9 @@ async function nodeTelemetrySources(nodeId: string, user: User | null | undefine
 
 const router = Router();
 
+/** Most series one detail-window request may name (#6598). */
+const MAX_DETAIL_TYPES = 4;
+
 // Get direct neighbor RSSI statistics from zero-hop packets
 // This helps identify which nodes we've heard directly (no relays)
 //
@@ -157,6 +160,31 @@ router.get('/telemetry/:nodeId', optionalAuth(), requireSourceId('query'), async
     const isPrivate = node?.positionOverrideIsPrivate === true;
     // `nodes_private` is a per-source permission: checked on this source.
     const canViewPrivate = !!req.user && await hasPermission(req.user, 'nodes_private', 'read', telSourceId);
+
+    // Detail window (#6598): `start` and `end` (ms) select a window, `types`
+    // (comma list) the series. Raw rows when the window is sparse enough,
+    // else finer buckets than the dashboard uses. This mode answers with the
+    // envelope; the bare-array reply below is unchanged for its callers.
+    if (req.query.start !== undefined || req.query.end !== undefined) {
+      const startMs = Number(req.query.start);
+      const endMs = Number(req.query.end);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs) {
+        return fail(res, 400, 'INVALID_RANGE', 'start and end must be ms timestamps with end after start');
+      }
+      const types = typeof req.query.types === 'string'
+        ? req.query.types.split(',').map(s => s.trim()).filter(Boolean)
+        : undefined;
+      if (types && types.length > MAX_DETAIL_TYPES) {
+        return fail(res, 400, 'INVALID_PARAMETER', `At most ${MAX_DETAIL_TYPES} types`);
+      }
+      const { rows, bucketMinutes } = await databaseService.getTelemetryWindowAsync(
+        nodeId, startMs, endMs, telSourceId, types
+      );
+      return ok(res, {
+        points: isPrivate && !canViewPrivate ? omitPositionTelemetry(rows) : rows,
+        bucketMinutes,
+      });
+    }
 
     // Use the averaged query for graph data on every backend (SQLite,
     // PostgreSQL, MySQL). The interval is chosen dynamically to target a

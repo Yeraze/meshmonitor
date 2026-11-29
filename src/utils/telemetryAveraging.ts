@@ -29,3 +29,21 @@ export function computeAveragingIntervalMinutes(maxHours?: number): number {
   const rangeMinutes = maxHours * 60;
   return Math.max(1, Math.round(rangeMinutes / TELEMETRY_TARGET_BUCKETS));
 }
+
+/**
+ * Detail view (#6598): the most raw rows per telemetry type a window may hold
+ * before the server falls back to averaged buckets.
+ */
+export const TELEMETRY_DETAIL_RAW_CAP = 5000;
+
+/** Detail view (#6598): target bucket count when a window is too dense for raw. */
+export const TELEMETRY_DETAIL_TARGET_BUCKETS = 1000;
+
+/**
+ * Bucket size (whole minutes, at least 1) for an averaged detail window of
+ * `windowMs`, aiming near {@link TELEMETRY_DETAIL_TARGET_BUCKETS} points.
+ */
+export function computeDetailIntervalMinutes(windowMs: number): number {
+  if (!(windowMs > 0)) return 1;
+  return Math.max(1, Math.ceil(windowMs / 60_000 / TELEMETRY_DETAIL_TARGET_BUCKETS));
+}
