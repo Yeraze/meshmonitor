@@ -35,11 +35,14 @@ export function useBatteryChemistryMap(): ChemistryMap {
     // The idle client never fetches; an infinite gcTime keeps it from leaving
     // a garbage-collection timer behind on unmount.
     ...(client ? {} : { gcTime: Infinity }),
-  }, client ?? IDLE_CLIENT);
+  }, client ?? idleClient());
   return data ?? EMPTY;
 }
 const EMPTY: ChemistryMap = {};
-const IDLE_CLIENT = new QueryClient();
+// Built on first use, not at import: test files that mock
+// @tanstack/react-query without QueryClient still import this module.
+let idle: QueryClient | undefined;
+const idleClient = () => (idle ??= new QueryClient());
 
 /** The stored chemistry for `nodeId`, or null when it uses the default. */
 export function chemistryFor(map: ChemistryMap, nodeId: string | null | undefined): BatteryChemistry | null {
