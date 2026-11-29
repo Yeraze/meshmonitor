@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import net from 'node:net';
 import {
   createHostGpsFeed,
+  hostGpsErrorLabel,
   parseGpsdLine,
   parseNmeaGga,
   HOST_GPS_UNKNOWN_ACCURACY_M,
@@ -114,6 +115,15 @@ describe('createHostGpsFeed (gpsd)', () => {
     server = null;
     feed = createHostGpsFeed({ provider: 'gpsd', host: '127.0.0.1', port }, () => {});
     await expect.poll(() => feed!.status().state, { timeout: 3000 }).toBe('error');
-    expect(feed.status().error).toMatch(/ECONNREFUSED/);
+    expect(feed.status().error).toBe('ECONNREFUSED');
+    expect(feed.status().error).not.toContain('127.0.0.1');
+  });
+
+  it('error labels never carry the address or device path', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:2947'), { code: 'ECONNREFUSED' });
+    expect(hostGpsErrorLabel(refused)).toBe('ECONNREFUSED');
+    expect(hostGpsErrorLabel(new Error('Error: No such file or directory, cannot open /dev/ttyAMA0'))).toBe('Connection failed');
+    expect(hostGpsErrorLabel(Object.assign(new Error('x'), { code: 'weird /dev/x' }))).toBe('Connection failed');
+    expect(hostGpsErrorLabel(null)).toBe('Connection closed');
   });
 });

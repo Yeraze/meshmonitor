@@ -26,6 +26,17 @@ const RECONNECT_MIN_MS = 5_000;
 const RECONNECT_MAX_MS = 60_000;
 const MAX_LINE_BUFFER = 64 * 1024;
 
+/**
+ * What readers see when the feed drops. Only the errno code (ECONNREFUSED,
+ * ENOENT, EACCES...), never the message: Node and serialport messages carry
+ * the host:port or device path, which are admin-only. The full text goes to the log.
+ */
+export function hostGpsErrorLabel(err: Error | null): string {
+  if (!err) return 'Connection closed';
+  const code = (err as NodeJS.ErrnoException).code;
+  return typeof code === 'string' && /^[A-Z0-9_]{2,32}$/.test(code) ? code : 'Connection failed';
+}
+
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function validFix(lat: number, lon: number): boolean {
@@ -100,7 +111,7 @@ function openGpsd(host: string, port: number, h: StreamHandlers): LineStream {
     h.onClose(err);
   };
   sock.setEncoding('utf8');
-  sock.setTimeout(30_000, () => done(new Error('gpsd sent nothing for 30 s')));
+  sock.setTimeout(30_000, () => done(Object.assign(new Error('gpsd sent nothing for 30 s'), { code: 'GPSD_IDLE' })));
   sock.on('connect', () => {
     sock.write('?WATCH={"enable":true,"json":true};\n');
     h.onOpen();
@@ -195,9 +206,12 @@ export function createHostGpsFeed(
       onClose: (err) => {
         stream = null;
         if (stopped) return;
+        // Log the first failure after a good spell where an admin will see it; retries stay at debug.
+        const msg = `[Walkabout] host GPS (${cfg.provider}) closed: ${err?.message ?? 'connection closed'}; retry in ${backoff} ms`;
+        if (st.state === 'error') logger.debug(msg);
+        else logger.warn(msg);
         st.state = 'error';
-        st.error = err?.message ?? 'Connection closed';
-        logger.debug(`[Walkabout] host GPS (${cfg.provider}) closed: ${st.error}; retry in ${backoff} ms`);
+        st.error = hostGpsErrorLabel(err);
         timer = setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
       },

@@ -6,12 +6,10 @@
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../icons';
 import { formatClock } from '../../utils/walkaboutFormat';
-import { WALKABOUT_MAX_ACCURACY_M, WALKABOUT_WARN_ACCURACY_M } from '../../utils/walkabout';
+import { WALKABOUT_MAX_ACCURACY_M, WALKABOUT_SAMPLE_FRESH_MS, WALKABOUT_WARN_ACCURACY_M } from '../../utils/walkabout';
 import type { WalkaboutHostGpsStatus, WalkaboutSessionDto, WalkaboutSkipCounts } from '../../types/walkabout';
 import styles from './WalkaboutReport.module.css';
 
-/** A fix older than this reads as "no recent fix". */
-const STALE_FIX_MS = 30_000;
 
 interface Props {
   session: WalkaboutSessionDto;
@@ -35,7 +33,7 @@ export function WalkaboutHostLive({ session, hostGps, skipped, now, canStop, sto
       return { warn: true, text: t('analysis.walkabout.host_status_error', 'Host GPS is not connected: {{error}}. Retrying.', { error: hostGps.error ?? '?' }) };
     }
     if (hostGps.state === 'connecting') return { warn: true, text: t('analysis.walkabout.host_status_connecting', 'Connecting to the host GPS.') };
-    if (fixAge == null || fixAge > STALE_FIX_MS) {
+    if (fixAge == null || fixAge > WALKABOUT_SAMPLE_FRESH_MS) {
       return { warn: true, text: t('analysis.walkabout.host_status_no_fix', 'Connected, waiting for a GPS fix.') };
     }
     return { warn: false, text: t('analysis.walkabout.host_status_ok', 'Host GPS fix {{seconds}} s old at the last check.', { seconds: Math.round(fixAge / 1000) }) };
