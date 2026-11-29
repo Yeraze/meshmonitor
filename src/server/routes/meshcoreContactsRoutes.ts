@@ -1469,6 +1469,9 @@ router.post(
   extendRequestTimeout(TELEMETRY_QUERY_TIMEOUT_MS),
   meshcoreDeviceLimiter,
   requireAuth(),
+  // nodes:read on purpose, matching /telemetry/poll: a user-initiated read
+  // that happens to transmit. Airtime is bounded by the manual-TX queue slot,
+  // the limiter above and requireMeshcoreTx, not by the permission.
   requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }),
   requireMeshcoreTx(),
   async (req: Request, res: Response) => {
