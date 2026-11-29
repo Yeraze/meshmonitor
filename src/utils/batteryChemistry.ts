@@ -24,9 +24,11 @@ export const DEFAULT_BATTERY_CHEMISTRY: BatteryChemistry = 'nmc';
  * firmware's OCV_ARRAY curves (src/Power.h). LiPo HV (4.35 V full) is the
  * Li-ion curve stretched to the higher full-charge voltage: an approximation.
  */
+/** NMC and LiPo cells share one Li-ion curve; kept as two choices because users know both names. */
+const LI_ION = [4190, 4050, 3990, 3890, 3800, 3720, 3630, 3530, 3420, 3300, 3100] as const;
 const CURVES: Record<Exclude<BatteryChemistry, 'unknown'>, readonly number[]> = {
-  nmc: [4190, 4050, 3990, 3890, 3800, 3720, 3630, 3530, 3420, 3300, 3100],
-  lipo: [4190, 4050, 3990, 3890, 3800, 3720, 3630, 3530, 3420, 3300, 3100],
+  nmc: LI_ION,
+  lipo: LI_ION,
   lipo_hv: [4330, 4180, 4110, 4000, 3900, 3810, 3710, 3600, 3480, 3340, 3100],
   lifepo4: [3650, 3400, 3340, 3320, 3300, 3280, 3270, 3260, 3240, 3200, 2500],
 };
