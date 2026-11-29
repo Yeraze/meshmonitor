@@ -190,6 +190,7 @@ import { migration as nodeTimezoneOverrideMigration, runMigration247Postgres, ru
 import { migration as coverageWalkaboutMigration, runMigration248Postgres, runMigration248Mysql } from '../server/migrations/248_create_coverage_walkabout.js';
 import { migration as coverageImportsMigration, runMigration249Postgres, runMigration249Mysql } from '../server/migrations/249_create_coverage_imports.js';
 import { migration as walkaboutSessionImportIdMigration, runMigration250Postgres, runMigration250Mysql } from '../server/migrations/250_add_walkabout_session_import_id.js';
+import { migration as walkaboutSessionPositionSourceMigration, runMigration253Postgres, runMigration253Mysql } from '../server/migrations/253_add_walkabout_session_position_source.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -4048,4 +4049,17 @@ registry.register({
   sqlite: (db) => batteryChemistryOverridesMigration.up(db),
   postgres: (client) => runMigration252Postgres(client),
   mysql: (pool) => runMigration252Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 253: coverage_walkabout_sessions.positionSource (#6604, host GPS).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 253,
+  name: 'add_walkabout_session_position_source',
+  settingsKey: 'migration_253_add_walkabout_session_position_source',
+  sqlite: (db) => walkaboutSessionPositionSourceMigration.up(db),
+  postgres: (client) => runMigration253Postgres(client),
+  mysql: (pool) => runMigration253Mysql(pool),
 });

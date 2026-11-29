@@ -28,6 +28,41 @@ export const WALKABOUT_READ_GRANT = { resource: 'nodes', action: 'read' } as con
 
 export type WalkaboutEndReason = 'user' | 'cap';
 
+// --- Host GPS (#6604): fixes from a GPS on the MeshMonitor host, read by the server ---
+/** Stored on a session row; null means the browser posts fixes. */
+export type WalkaboutPositionSource = 'host';
+export type WalkaboutHostGpsConfig =
+  | { provider: 'browser' }
+  | { provider: 'gpsd'; host: string; port: number }
+  | { provider: 'serial'; path: string; baud: number };
+export type WalkaboutHostGpsProvider = WalkaboutHostGpsConfig['provider'];
+export const WALKABOUT_HOST_GPS_SETTING = 'walkaboutHostGps';
+export const WALKABOUT_GPSD_DEFAULT_PORT = 2947;
+export const WALKABOUT_SERIAL_BAUDS: readonly number[] = [4800, 9600, 19200, 38400, 57600, 115200];
+export const WALKABOUT_SERIAL_DEFAULT_BAUD = 9600;
+const HOST_RE = /^[A-Za-z0-9._:[\]-]{1,253}$/;
+const SERIAL_PATH_RE = /^(\/dev\/[A-Za-z0-9._/-]{1,100}|COM[0-9]{1,3})$/;
+
+/** Validate a stored or posted host GPS config. Null when it is not valid. */
+export function parseWalkaboutHostGpsConfig(raw: unknown): WalkaboutHostGpsConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (r.provider === 'browser') return { provider: 'browser' };
+  if (r.provider === 'gpsd') {
+    const host = typeof r.host === 'string' ? r.host.trim() : '';
+    const port = r.port;
+    if (!HOST_RE.test(host) || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+    return { provider: 'gpsd', host, port };
+  }
+  if (r.provider === 'serial') {
+    const path = typeof r.path === 'string' ? r.path.trim() : '';
+    if (!SERIAL_PATH_RE.test(path) || path.includes('..')) return null;
+    if (typeof r.baud !== 'number' || !WALKABOUT_SERIAL_BAUDS.includes(r.baud)) return null;
+    return { provider: 'serial', path, baud: r.baud };
+  }
+  return null;
+}
+
 interface WalkaboutWindow {
   startedAt: number;
   endedAt: number | null;

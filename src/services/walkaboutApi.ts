@@ -15,11 +15,21 @@ import type {
   WalkaboutCellNodesResult,
   WalkaboutTrackResult,
   WalkaboutExportDoc,
+  WalkaboutHostGpsStatus,
 } from '../types/walkabout.js';
+import type { WalkaboutHostGpsConfig, WalkaboutHostGpsProvider } from '../utils/walkabout.js';
 
 export interface WalkaboutLiveResult {
   session: WalkaboutSessionDto | null;
   skipped: WalkaboutSkipCounts | null;
+  /** Feed state of a host-GPS session (#6604); null otherwise. */
+  hostGps: WalkaboutHostGpsStatus | null;
+}
+
+/** #6604: every reader gets the provider kind; only an admin gets `config`. */
+export interface WalkaboutHostGpsSetting {
+  provider: WalkaboutHostGpsProvider;
+  config?: WalkaboutHostGpsConfig;
 }
 
 interface Envelope<T> {
@@ -44,15 +54,32 @@ export async function fetchWalkaboutSessions(sourceId: string): Promise<Walkabou
 
 export async function fetchLiveWalkabout(sourceId: string): Promise<WalkaboutLiveResult> {
   const body = await api.get<Envelope<WalkaboutLiveResult>>(`${base(sourceId)}/live`);
-  return { session: body.data?.session ?? null, skipped: body.data?.skipped ?? null };
+  return { session: body.data?.session ?? null, skipped: body.data?.skipped ?? null, hostGps: body.data?.hostGps ?? null };
 }
 
-export async function startWalkabout(sourceId: string, name?: string): Promise<WalkaboutSessionDto> {
-  const body = await api.post<Envelope<{ session: WalkaboutSessionDto }>>(
-    base(sourceId),
-    name ? { name } : {},
-  );
+export async function startWalkabout(
+  sourceId: string,
+  name?: string,
+  positionSource?: 'browser' | 'host',
+): Promise<WalkaboutSessionDto> {
+  const body = await api.post<Envelope<{ session: WalkaboutSessionDto }>>(base(sourceId), {
+    ...(name ? { name } : {}),
+    ...(positionSource === 'host' ? { positionSource } : {}),
+  });
   return body.data.session;
+}
+
+const hostGpsUrl = (sourceId: string) => `/api/sources/${encodeURIComponent(sourceId)}/walkabout/host-gps`;
+
+export async function fetchWalkaboutHostGps(sourceId: string): Promise<WalkaboutHostGpsSetting> {
+  const body = await api.get<Envelope<WalkaboutHostGpsSetting>>(hostGpsUrl(sourceId));
+  return body.data ?? { provider: 'browser' };
+}
+
+/** Admin only. */
+export async function saveWalkaboutHostGps(sourceId: string, config: WalkaboutHostGpsConfig): Promise<WalkaboutHostGpsSetting> {
+  const body = await api.put<Envelope<WalkaboutHostGpsSetting>>(hostGpsUrl(sourceId), config);
+  return body.data;
 }
 
 export async function postWalkaboutSamples(
