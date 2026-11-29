@@ -658,6 +658,7 @@
   "messages.security_risk_clear_failed": "Failed to clear security warning",
   "messages.traceroute_badge": "TRACEROUTE",
   "messages.empty_message": "Empty Message",
+  "messages.image_message": "Image",
   "messages.message_unavailable": "Message not available",
   "messages.reply_button_title": "Reply to this message",
   "messages.resend_button_title": "Resend this message",

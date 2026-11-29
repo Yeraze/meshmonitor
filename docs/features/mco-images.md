@@ -48,6 +48,7 @@ An IM4 image sends its text as characters, not pixels. MeshMonitor draws the tex
 - Hover over an image, or tab to it, to see its exact payload.
 - Select **Copy original message** under an image to copy the payload. Use this on touch screens, where there is no hover.
 - Image messages have no Translate button, and link previews skip them.
+- Reply quotes and search results show an image message as **Image**, and notifications show it as `[image]`, instead of the payload. Keyword filters still match the payload text. SPIP images get the same treatment. The Packet Monitor keeps the raw text, since it shows what was sent over the air.
 
 ---
 

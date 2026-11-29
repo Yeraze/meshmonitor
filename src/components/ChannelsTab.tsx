@@ -17,7 +17,7 @@ import { MuteMenu, MutedName } from './notifications/MuteMenu';
 import { MarkAllReadButton } from './messages/MarkAllReadButton';
 import { TimeFormat, DateFormat, useSettings, useNotificationMuteSettings } from '../contexts/SettingsContext';
 import { formatPrecisionAccuracy } from '../utils/distance';
-import { isImageMessageText } from '../utils/imageMessage';
+import { isImageMessageText, previewMessageText } from '../utils/imageMessage';
 import apiService, { type ChannelDatabaseEntry } from '../services/api';
 import { getMessageDateSeparator, shouldShowDateSeparator } from '../utils/datetime';
 import { getMessageSortTime } from '../utils/messageSort';
@@ -1233,7 +1233,7 @@ export default function ChannelsTab({
                         <div className="reply-indicator">
                           <div className="reply-indicator-content">
                             <div className="reply-indicator-label">{t('channels.replying_to', { name: getNodeName(replyingTo.from) })}</div>
-                            <div className="reply-indicator-text">{replyingTo.text}</div>
+                            <div className="reply-indicator-text">{previewMessageText(replyingTo.text, t('messages.image_message', 'Image'))}</div>
                           </div>
                           <button
                             className="reply-indicator-close"
