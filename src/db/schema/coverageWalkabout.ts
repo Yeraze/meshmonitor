@@ -34,6 +34,8 @@ export const coverageWalkaboutSessionsSqlite = sqliteTable('coverage_walkabout_s
   startedBy: integer('startedBy'),
   /** null = recorded live; set = created by a walkabout import (#6573, migration 250). */
   importId: text('importId'),
+  /** null = browser fixes; 'host' = host GPS (#6604, migration 253). */
+  positionSource: text('positionSource'),
   createdAt: integer('createdAt').notNull(),
   updatedAt: integer('updatedAt').notNull(),
 });
@@ -81,6 +83,7 @@ export const coverageWalkaboutSessionsPostgres = pgTable('coverage_walkabout_ses
   endReason: pgText('endReason'),
   startedBy: pgInteger('startedBy'),
   importId: pgText('importId'),
+  positionSource: pgText('positionSource'),
   createdAt: pgBigint('createdAt', { mode: 'number' }).notNull(),
   updatedAt: pgBigint('updatedAt', { mode: 'number' }).notNull(),
 });
@@ -129,6 +132,7 @@ export const coverageWalkaboutSessionsMysql = mysqlTable('coverage_walkabout_ses
   endReason: myVarchar('endReason', { length: 16 }),
   startedBy: myInt('startedBy'),
   importId: myVarchar('importId', { length: 36 }),
+  positionSource: myVarchar('positionSource', { length: 16 }),
   createdAt: myBigint('createdAt', { mode: 'number' }).notNull(),
   updatedAt: myBigint('updatedAt', { mode: 'number' }).notNull(),
 });

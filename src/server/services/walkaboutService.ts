@@ -5,7 +5,8 @@
  * Mesh impact: none. Receive-only bookkeeping; sends nothing, emits nothing
  * on `dataEventEmitter`, runs no timer (the 2 h cap is computed from the
  * stored `startedAt` on every entry point, so a restart or a save never
- * re-arms it).
+ * re-arms it). A host-GPS session (#6604) holds a local gpsd/serial reader
+ * open while live; see walkaboutHostGps.ts.
  */
 import { randomUUID } from 'node:crypto';
 import { Ed25519SignatureVerifier } from '@michaelhart/meshcore-decoder';
@@ -16,6 +17,7 @@ import type { DecodedAdvert } from '../../utils/meshcorePacketDecode.js';
 import type { LastHopCandidate } from '../utils/lastHop.js';
 import { evaluateWalkaboutMeshtastic, evaluateWalkaboutMeshCore, type WalkaboutSkip, type WalkaboutCredit } from '../utils/walkaboutCredit.js';
 import { isMeshCoreManager, isMeshtasticManager } from '../sourceManagerTypes.js';
+import { createHostGpsFeed, type HostGpsFeed, type HostGpsFix } from './walkaboutHostGps.js';
 import {
   WALKABOUT_CLOCK_RESET_MS,
   WALKABOUT_MAX_ACCURACY_M,
@@ -24,10 +26,14 @@ import {
   WALKABOUT_MIN_SAMPLE_SPACING_MS,
   WALKABOUT_NAME_MAX,
   WALKABOUT_SAMPLE_FRESH_MS,
+  WALKABOUT_HOST_GPS_SETTING,
   isWalkaboutLive,
+  parseWalkaboutHostGpsConfig,
   walkaboutEndsAt,
+  type WalkaboutHostGpsConfig,
+  type WalkaboutPositionSource,
 } from '../../utils/walkabout.js';
-import type { WalkaboutSessionDto } from '../../types/walkabout.js';
+import type { WalkaboutHostGpsStatus, WalkaboutSessionDto } from '../../types/walkabout.js';
 import type { MeshtasticDirectRfPacket } from './directRfContactRecorder.js';
 import type {
   WalkaboutSampleInput,
@@ -54,7 +60,9 @@ export type WalkaboutErrorCode =
   | 'WALKABOUT_NOT_LIVE'
   | 'WALKABOUT_NOT_OWNER'
   | 'WALKABOUT_SOURCE_UNSUPPORTED'
-  | 'WALKABOUT_NOT_FOUND';
+  | 'WALKABOUT_NOT_FOUND'
+  | 'WALKABOUT_HOST_GPS_UNCONFIGURED'
+  | 'WALKABOUT_HOST_GPS_SESSION';
 
 export class WalkaboutError extends Error {
   code: WalkaboutErrorCode;
@@ -85,6 +93,13 @@ interface LiveSession {
   latest: { id: number; latitude: number; longitude: number; accuracyM: number; fixAt: number } | null;
   lastDeviceFixAt: number | null;
   skipped: WalkaboutSkipCounts;
+  /** 'host' = the server reads fixes from a host GPS (#6604); null = the browser posts them. */
+  positionSource: WalkaboutPositionSource | null;
+  hostFeed?: HostGpsFeed | null;
+  /** A host fix insert is in flight; the next fix waits for the one after. */
+  hostBusy?: boolean;
+  /** Why a host session has no feed (config removed since it started). */
+  hostError?: string;
 }
 
 interface CandidateCache {
@@ -118,8 +133,11 @@ export function toWalkaboutSessionDto(
     nodeCount: counts.nodes,
     lastSampleAt: counts.lastSampleAt,
     importId: row.importId ?? null,
+    positionSource: row.positionSource === 'host' ? 'host' : 'browser',
   };
 }
+
+type HostConfig = Exclude<WalkaboutHostGpsConfig, { provider: 'browser' }>;
 
 export class WalkaboutService {
   private live = new Map<string, LiveSession>(); // key: sourceId (one open session per source)
@@ -170,9 +188,61 @@ export class WalkaboutService {
         : null,
       lastDeviceFixAt: latest ? latest.deviceFixAt : null,
       skipped: emptySkips(),
+      positionSource: row.positionSource ?? null,
     };
     this.live.set(row.sourceId, entry);
+    if (entry.positionSource === 'host') {
+      // A restart resumes the reader; it is not a trigger (the cap still runs from startedAt).
+      const cfg = await this.loadHostConfig(row.sourceId).catch(() => null);
+      if (this.live.get(row.sourceId) === entry && !entry.hostFeed) this.attachFeed(entry, cfg);
+    }
     return entry;
+  }
+
+  /** The source's host GPS setting; `{ provider: 'browser' }` when unset or not valid. */
+  async getHostGpsConfig(sourceId: string): Promise<WalkaboutHostGpsConfig> {
+    const raw = await databaseService.settings.getSettingForSource(sourceId, WALKABOUT_HOST_GPS_SETTING);
+    if (!raw) return { provider: 'browser' };
+    try {
+      return parseWalkaboutHostGpsConfig(JSON.parse(raw)) ?? { provider: 'browser' };
+    } catch {
+      return { provider: 'browser' };
+    }
+  }
+
+  private async loadHostConfig(sourceId: string): Promise<HostConfig | null> {
+    const cfg = await this.getHostGpsConfig(sourceId);
+    return cfg.provider === 'browser' ? null : cfg;
+  }
+
+  private attachFeed(entry: LiveSession, cfg: HostConfig | null): void {
+    if (!cfg) {
+      entry.hostError = 'Host GPS is not configured for this source';
+      return;
+    }
+    entry.hostError = undefined;
+    entry.hostFeed = createHostGpsFeed(cfg, (fix, at) => { void this.addHostFix(entry, fix, at); });
+  }
+
+  /** Admin changed the host GPS setting: point a live host session's reader at it. */
+  async reloadHostGps(sourceId: string): Promise<void> {
+    await this.ready;
+    const cur = this.live.get(sourceId);
+    if (!cur || cur.pending || cur.closing || cur.positionSource !== 'host') return;
+    const cfg = await this.loadHostConfig(sourceId);
+    if (this.live.get(sourceId) !== cur || cur.closing) return;
+    cur.hostFeed?.stop();
+    cur.hostFeed = null;
+    this.attachFeed(cur, cfg);
+  }
+
+  /** Remove the source's live entry (only `entry`, when given) and close its host reader. */
+  private drop(sourceId: string, entry?: LiveSession): void {
+    const cur = this.live.get(sourceId);
+    if (!cur || (entry && cur !== entry)) return;
+    this.live.delete(sourceId);
+    cur.hostFeed?.stop();
+    cur.hostFeed = null;
   }
 
   /**
@@ -197,14 +267,20 @@ export class WalkaboutService {
   /** End a session past its cap at startedAt + cap; drops it from the map. Never throws. */
   private endForCap(s: { sourceId: string; id: string; startedAt: number }): Promise<void> {
     const cur = this.live.get(s.sourceId);
-    if (cur && cur.id === s.id) this.live.delete(s.sourceId);
+    if (cur && cur.id === s.id) this.drop(s.sourceId, cur);
     return Promise.resolve()
       .then(() => this.repo.endSession(s.sourceId, s.id, s.startedAt + WALKABOUT_MAX_DURATION_MS, 'cap'))
       .then(() => undefined)
       .catch((err) => logger.debug('[Walkabout] ending a capped session failed:', err));
   }
 
-  async startSession(sourceId: string, userId: number | null, name: string | null, nowMs: number = Date.now()): Promise<DbWalkaboutSession> {
+  async startSession(
+    sourceId: string,
+    userId: number | null,
+    name: string | null,
+    nowMs: number = Date.now(),
+    positionSource: WalkaboutPositionSource | null = null,
+  ): Promise<DbWalkaboutSession> {
     await this.ready;
     const { sourceManagerRegistry } = await import('../sourceManagerRegistry.js');
     const mgr = sourceManagerRegistry.getManager(sourceId);
@@ -213,6 +289,10 @@ export class WalkaboutService {
     }
     const trimmed = name == null ? null : name.trim().slice(0, WALKABOUT_NAME_MAX);
     const cleanName = trimmed ? trimmed : null;
+    const hostCfg = positionSource === 'host' ? await this.loadHostConfig(sourceId) : null;
+    if (positionSource === 'host' && !hostCfg) {
+      throw new WalkaboutError('WALKABOUT_HOST_GPS_UNCONFIGURED', 'No host GPS is set up for this source');
+    }
 
     // Cap check, then claim. No `await` between the map read and the claim.
     const cur = this.live.get(sourceId);
@@ -225,7 +305,7 @@ export class WalkaboutService {
     }
     const claim: LiveSession = {
       id: '', pending: true, sourceId, startedAt: nowMs, startedBy: userId,
-      latest: null, lastDeviceFixAt: null, skipped: emptySkips(),
+      latest: null, lastDeviceFixAt: null, skipped: emptySkips(), positionSource,
     };
     this.live.set(sourceId, claim);
     const release = () => { if (this.live.get(sourceId) === claim) this.live.delete(sourceId); };
@@ -240,16 +320,18 @@ export class WalkaboutService {
         }
         await this.endForCap(open);
       }
-      const row = await this.repo.createSession({ id: randomUUID(), sourceId, name: cleanName, startedAt: nowMs, startedBy: userId });
+      const row = await this.repo.createSession({ id: randomUUID(), sourceId, name: cleanName, startedAt: nowMs, startedBy: userId, positionSource });
       if (this.live.get(sourceId) !== claim) {
         // The source was forgotten while the insert was pending: leave nothing behind.
         await Promise.resolve(this.repo.deleteSession(sourceId, row.id)).catch(() => false);
         throw new WalkaboutError('WALKABOUT_SOURCE_UNSUPPORTED', 'The source was removed while the session started');
       }
-      this.live.set(sourceId, {
+      const entry: LiveSession = {
         id: row.id, pending: false, sourceId, startedAt: row.startedAt, startedBy: row.startedBy,
-        latest: null, lastDeviceFixAt: null, skipped: emptySkips(),
-      });
+        latest: null, lastDeviceFixAt: null, skipped: emptySkips(), positionSource,
+      };
+      this.live.set(sourceId, entry);
+      if (hostCfg) this.attachFeed(entry, hostCfg);
       return row;
     } catch (err) {
       release();
@@ -266,7 +348,7 @@ export class WalkaboutService {
     try {
       const row = await this.repo.getSession(sourceId, sessionId);
       if (!row) {
-        if (mine && this.live.get(sourceId) === mine) this.live.delete(sourceId);
+        if (mine) this.drop(sourceId, mine);
         return null;
       }
       if (row.endedAt == null) {
@@ -276,7 +358,7 @@ export class WalkaboutService {
           await this.repo.endSession(sourceId, sessionId, nowMs, 'user');
         }
       }
-      if (mine && this.live.get(sourceId) === mine) this.live.delete(sourceId);
+      if (mine) this.drop(sourceId, mine);
       if (row.endedAt != null) return row;
       return (await this.repo.getSession(sourceId, sessionId)) ?? row;
     } catch (err) {
@@ -308,8 +390,46 @@ export class WalkaboutService {
       await this.endForCap(cur);
       throw new WalkaboutError('WALKABOUT_NOT_LIVE');
     }
+    if (cur.positionSource === 'host') {
+      throw new WalkaboutError('WALKABOUT_HOST_GPS_SESSION', 'This walkabout takes its fixes from the host GPS');
+    }
     if (cur.startedBy == null || userId == null || cur.startedBy !== userId) throw new WalkaboutError('WALKABOUT_NOT_OWNER');
 
+    const { accepted, dropped } = await this.ingest(cur, samples, nowMs);
+    const [counts, row] = await Promise.all([this.repo.getCounts(sourceId, sessionId), this.repo.getSession(sourceId, sessionId)]);
+    if (!row) throw new WalkaboutError('WALKABOUT_NOT_FOUND');
+    return { accepted, dropped, session: toWalkaboutSessionDto(row, counts, userId, nowMs), skipped: { ...cur.skipped } };
+  }
+
+  /** One host GPS fix (server clock, age 0) through the same filters as a browser post. Never throws. */
+  private async addHostFix(entry: LiveSession, fix: HostGpsFix, atMs: number): Promise<void> {
+    if (this.live.get(entry.sourceId) !== entry || entry.pending || entry.closing || entry.hostBusy) return;
+    if (this.capped(entry, atMs)) return;
+    entry.hostBusy = true;
+    try {
+      await this.ingest(entry, [{ ...fix, deviceFixAt: atMs, ageMs: 0 }], atMs);
+    } catch (err) {
+      if (!(err instanceof WalkaboutError)) logger.debug('[Walkabout] host GPS fix not stored:', err);
+    } finally {
+      entry.hostBusy = false;
+    }
+  }
+
+  /** Feed state of a live host-GPS session; null for a browser session or one not live here. */
+  getHostStatus(sourceId: string, sessionId: string): WalkaboutHostGpsStatus | null {
+    const cur = this.live.get(sourceId);
+    if (!cur || cur.pending || cur.id !== sessionId || cur.positionSource !== 'host') return null;
+    if (cur.hostFeed) return cur.hostFeed.status();
+    return { provider: null, state: 'error', lastFixAt: null, fixAgeMs: null, accuracyM: null, error: cur.hostError ?? null };
+  }
+
+  /** Filter and store samples for a live entry. Throws WALKABOUT_NOT_LIVE when it ends meanwhile. */
+  private async ingest(
+    cur: LiveSession,
+    samples: WalkaboutSampleInput[],
+    nowMs: number,
+  ): Promise<{ accepted: number; dropped: WalkaboutSampleResult['dropped'] }> {
+    const { sourceId, id: sessionId } = cur;
     const dropped = { accuracy: 0, spacing: 0, stale: 0, invalid: 0 };
     let accepted = 0;
     const ordered = [...samples].sort((a, b) => Number(a?.deviceFixAt) - Number(b?.deviceFixAt));
@@ -352,9 +472,7 @@ export class WalkaboutService {
         throw err;
       }
     }
-    const [counts, row] = await Promise.all([this.repo.getCounts(sourceId, sessionId), this.repo.getSession(sourceId, sessionId)]);
-    if (!row) throw new WalkaboutError('WALKABOUT_NOT_FOUND');
-    return { accepted, dropped, session: toWalkaboutSessionDto(row, counts, userId, nowMs), skipped: { ...cur.skipped } };
+    return { accepted, dropped };
   }
 
   async deleteSession(sourceId: string, sessionId: string): Promise<boolean> {
@@ -364,7 +482,7 @@ export class WalkaboutService {
     if (mine) mine.closing = true; // capture stops before the rows go
     try {
       const ok = await this.repo.deleteSession(sourceId, sessionId);
-      if (mine && this.live.get(sourceId) === mine) this.live.delete(sourceId);
+      if (mine) this.drop(sourceId, mine);
       return ok;
     } catch (err) {
       if (mine) mine.closing = false;
@@ -373,7 +491,7 @@ export class WalkaboutService {
   }
 
   forgetSource(sourceId: string): void {
-    this.live.delete(sourceId);
+    this.drop(sourceId);
     this.candidates.delete(sourceId);
     this.candidateLoads.delete(sourceId);
   }

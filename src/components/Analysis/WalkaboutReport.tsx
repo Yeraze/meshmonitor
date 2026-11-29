@@ -18,6 +18,7 @@ import {
   useDeleteWalkabout,
   useLiveWalkabout,
   useStartWalkabout,
+  useWalkaboutHostGps,
   useWalkaboutSessions,
   useWalkaboutSources,
   walkaboutKeys,
@@ -45,6 +46,8 @@ import {
 } from '../../utils/walkabout';
 import type { WalkaboutExportDoc, WalkaboutSessionDto, WalkaboutSkipCounts } from '../../types/walkabout';
 import WalkaboutMapPanel from './WalkaboutMapPanel';
+import { WalkaboutHostGpsDialog } from './WalkaboutHostGpsDialog';
+import { WalkaboutHostLive } from './WalkaboutHostLive';
 import styles from './WalkaboutReport.module.css';
 
 type EndNotice = 'cap' | 'user' | 'lost' | null;
@@ -62,7 +65,8 @@ const isTerminalError = (e: unknown): boolean => {
 export default function WalkaboutReport() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
+  const isAdmin = authStatus?.user?.isAdmin === true;
   const sourcesQ = useWalkaboutSources();
 
   const canWriteSource = useCallback(
@@ -82,6 +86,11 @@ export default function WalkaboutReport() {
   const sessionsQ = useWalkaboutSessions(sourceId || null);
   const liveQ = useLiveWalkabout(sourceId || null);
   const startMut = useStartWalkabout(sourceId);
+  const hostGpsQ = useWalkaboutHostGps(sourceId || null);
+  const hostProvider = hostGpsQ.data?.provider ?? 'browser';
+  const [showHostGps, setShowHostGps] = useState(false);
+  const [startPos, setStartPos] = useState<'host' | 'browser'>('host');
+  const [hostStopping, setHostStopping] = useState(false);
   const deleteMut = useDeleteWalkabout(sourceId);
 
   const [active, setActive] = useState<WalkaboutSessionDto | null>(null);
@@ -167,7 +176,7 @@ export default function WalkaboutReport() {
     return () => clearInterval(id);
   }, [activeId, endWalk]);
 
-  const now = useNow(1000, active != null);
+  const now = useNow(1000, active != null || liveQ.data?.session?.positionSource === 'host');
 
   const beginWalk = (session: WalkaboutSessionDto) => {
     samplerRef.current = createWalkaboutSampler();
@@ -181,14 +190,19 @@ export default function WalkaboutReport() {
     setStartError(null);
     try {
       const trimmed = name.trim();
-      const session = await startMut.mutateAsync(trimmed ? trimmed : undefined);
+      const useHost = hostProvider !== 'browser' && startPos === 'host';
+      const session = await startMut.mutateAsync({ name: trimmed ? trimmed : undefined, positionSource: useHost ? 'host' : undefined });
       setShowStart(false);
       setName('');
-      beginWalk(session);
+      setEnded(null);
+      // A host session is read by the server; the polled live query shows it.
+      if (!useHost) beginWalk(session);
     } catch (err) {
       setStartError(
         errCode(err) === 'WALKABOUT_ALREADY_LIVE'
           ? t('analysis.walkabout.already_live', 'A walkabout is already running on this source.')
+          : errCode(err) === 'WALKABOUT_HOST_GPS_UNCONFIGURED'
+            ? t('analysis.walkabout.host_gps_unconfigured', 'No host GPS is set up for this source.')
           : (err as Error)?.message || t('analysis.walkabout.start_failed', 'Could not start the walkabout.'),
       );
     }
@@ -216,6 +230,23 @@ export default function WalkaboutReport() {
     setActive(null);
     setEnded('user');
     setSendTrouble(false);
+  };
+
+  const stopHostWalk = async (s: WalkaboutSessionDto) => {
+    setStopError(null);
+    setHostStopping(true);
+    try {
+      await stopWalkabout(s.sourceId, s.id);
+    } catch (err) {
+      if (errCode(err) !== 'WALKABOUT_NOT_LIVE') {
+        setStopError((err as Error)?.message || t('analysis.walkabout.stop_failed', 'Could not stop the session. Try again.'));
+        return;
+      }
+    } finally {
+      setHostStopping(false);
+    }
+    setEnded('user');
+    refreshLists();
   };
 
   const confirmDelete = async () => {
@@ -260,13 +291,17 @@ export default function WalkaboutReport() {
     .map((o) => ({ id: o.id, name: o.name || o.id, type: o.type ?? undefined }));
 
   // The live row shows the freshest counts from the last post; no polling.
-  const sessionRows = (sessionsQ.data ?? []).map((r) => (active && r.id === active.id ? active : r));
+  const liveRow = active ?? (liveQ.data?.session?.positionSource === 'host' ? liveQ.data.session : null);
+  const sessionRows = (sessionsQ.data ?? []).map((r) => (liveRow && r.id === liveRow.id ? liveRow : r));
   const fmtDate = (ms: number) => new Date(ms).toLocaleString();
   const liveSession = liveQ.data?.session ?? null;
-  const otherUserLive = !active && liveSession != null && !liveSession.startedByMe;
-  const canResume = !active && liveSession != null && liveSession.startedByMe;
+  const hostLive = !active && liveSession?.positionSource === 'host' ? liveSession : null;
+  const otherUserLive = !active && liveSession != null && !hostLive && !liveSession.startedByMe;
+  const canResume = !active && liveSession != null && !hostLive && liveSession.startedByMe;
   const supportBlocked = watch.support !== 'ok';
-  const startDisabled = readOnlyMode || supportBlocked || !sourceId || active != null || liveSession != null;
+  // With a host GPS the browser's own location support does not matter.
+  const startDisabled = readOnlyMode || (supportBlocked && hostProvider === 'browser') || !sourceId || active != null || liveSession != null;
+  const browserStartBlocked = supportBlocked && (hostProvider === 'browser' || startPos === 'browser');
   const accuracy = watch.accuracy;
 
   const screenLockLine = t(
@@ -286,7 +321,8 @@ export default function WalkaboutReport() {
     }
     return null;
   };
-  const notice = noticeFor();
+  // Only relevant when the phone is the GPS.
+  const notice = hostProvider === 'browser' || active ? noticeFor() : null;
 
   return (
     <div className={styles.report} data-testid="walkabout-report">
@@ -315,6 +351,25 @@ export default function WalkaboutReport() {
         </label>
       )}
 
+      {sourceId && (hostProvider !== 'browser' || isAdmin) && (
+        <p className={styles.note} data-testid="walkabout-host-gps-line">
+          <UiIcon name="location" size={16} />{' '}
+          {hostProvider === 'gpsd'
+            ? t('analysis.walkabout.host_gps_on_gpsd', 'Host GPS: gpsd on the server.')
+            : hostProvider === 'serial'
+              ? t('analysis.walkabout.host_gps_on_serial', 'Host GPS: serial NMEA on the server.')
+              : t('analysis.walkabout.host_gps_off', 'Host GPS: not set up (phone GPS only).')}
+          {isAdmin && (
+            <>
+              {' '}
+              <button type="button" className={styles.secondary} onClick={() => setShowHostGps(true)} data-testid="walkabout-host-gps-edit">
+                {t('analysis.walkabout.host_gps_edit', 'Change')}
+              </button>
+            </>
+          )}
+        </p>
+      )}
+
       {notice && (
         <p className={styles.warn} role="alert" data-testid="walkabout-notice">
           <UiIcon name="alert" size={16} /> {notice}
@@ -337,6 +392,19 @@ export default function WalkaboutReport() {
           <UiIcon name="info" size={16} />
           {t('analysis.walkabout.other_user', 'Another user is walking this source.')}
         </p>
+      )}
+
+      {hostLive && (
+        <WalkaboutHostLive
+          session={hostLive}
+          hostGps={liveQ.data?.hostGps ?? null}
+          skipped={liveQ.data?.skipped ?? null}
+          now={now}
+          canStop={!readOnlyMode}
+          stopping={hostStopping}
+          stopError={stopError}
+          onStop={() => { void stopHostWalk(hostLive); }}
+        />
       )}
 
       {active && (
@@ -463,12 +531,27 @@ export default function WalkaboutReport() {
             {t('analysis.walkabout.start_carry', 'Carry the radio MeshMonitor is connected to with you. A radio left at home hears the same nodes wherever you walk.')}
           </p>
           <p className={styles.note}>
-            {t('analysis.walkabout.start_how', 'MeshMonitor sends nothing. Every packet this source radio hears while you walk is tagged with your phone position. Sessions stop after 2 hours.')}
+            {t('analysis.walkabout.start_how', 'MeshMonitor sends nothing. Every packet this source radio hears while you walk is tagged with your position. Sessions stop after 2 hours.')}
           </p>
           <p className={styles.note}>
             {t('analysis.walkabout.start_visible', 'The session and its track are visible to anyone who can read this source.')}
           </p>
-          <p className={styles.note} data-testid="walkabout-modal-screen-lock">{screenLockLine}</p>
+          {hostProvider !== 'browser' && (
+            <fieldset className={styles.field} data-testid="walkabout-start-position">
+              <legend>{t('analysis.walkabout.start_position', 'Position from')}</legend>
+              <label>
+                <input type="radio" name="walkabout-pos" checked={startPos === 'host'} onChange={() => setStartPos('host')} data-testid="walkabout-start-pos-host" />{' '}
+                {t('analysis.walkabout.start_pos_host', 'Host GPS on the MeshMonitor server')}
+              </label>
+              <label>
+                <input type="radio" name="walkabout-pos" checked={startPos === 'browser'} onChange={() => setStartPos('browser')} data-testid="walkabout-start-pos-browser" />{' '}
+                {t('analysis.walkabout.start_pos_browser', "This device's GPS")}
+              </label>
+            </fieldset>
+          )}
+          {(hostProvider === 'browser' || startPos === 'browser') && (
+            <p className={styles.note} data-testid="walkabout-modal-screen-lock">{screenLockLine}</p>
+          )}
           <label className={styles.field}>
             {t('analysis.walkabout.name', 'Name (optional)')}
             <input
@@ -481,7 +564,7 @@ export default function WalkaboutReport() {
           </label>
           {startError && <p className={styles.error} role="alert">{startError}</p>}
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} disabled={startMut.isPending} onClick={() => { void confirmStart(); }} data-testid="walkabout-confirm-start">
+            <button type="button" className={styles.primary} disabled={startMut.isPending || browserStartBlocked} onClick={() => { void confirmStart(); }} data-testid="walkabout-confirm-start">
               {t('analysis.walkabout.confirm_start', 'Start walking')}
             </button>
             <button type="button" className={styles.secondary} onClick={() => setShowStart(false)}>
@@ -490,6 +573,15 @@ export default function WalkaboutReport() {
           </div>
         </div>
       </Modal>
+
+      {isAdmin && sourceId && (
+        <WalkaboutHostGpsDialog
+          isOpen={showHostGps}
+          onClose={() => setShowHostGps(false)}
+          sourceId={sourceId}
+          current={hostGpsQ.data?.config}
+        />
+      )}
 
       <Modal
         isOpen={toDelete != null}

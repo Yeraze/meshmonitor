@@ -220,7 +220,7 @@ describe('walkaboutRoutes', () => {
     const admin = await h.loginAs(h.admin);
     const none = await admin.get(`${base(h.sourceA)}/live`);
     expect(none.status).toBe(200);
-    expect(none.body.data).toEqual({ session: null, skipped: null });
+    expect(none.body.data).toEqual({ session: null, skipped: null, hostGps: null });
 
     const id = (await admin.post(base(h.sourceA)).send({})).body.data.session.id;
     const live = await admin.get(`${base(h.sourceA)}/live`);
@@ -277,7 +277,7 @@ describe('walkaboutRoutes', () => {
     walkaboutService.forgetSource(h.sourceA);
     await repo.createSession({ id: 'orphan-old', sourceId: h.sourceA, name: null, startedAt: now - 3 * 3_600_000, startedBy: h.admin.id });
     const old = await admin.get(`${base(h.sourceA)}/live`);
-    expect(old.body.data).toEqual({ session: null, skipped: null });
+    expect(old.body.data).toEqual({ session: null, skipped: null, hostGps: null });
     const row = await repo.getSession(h.sourceA, 'orphan-old');
     expect(row).toMatchObject({ endReason: 'cap', endedAt: now - 3 * 3_600_000 + 2 * 3_600_000 });
   });

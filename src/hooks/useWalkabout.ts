@@ -11,10 +11,16 @@ import {
   fetchWalkaboutCells,
   fetchWalkaboutSessions,
   fetchWalkaboutTrack,
+  fetchWalkaboutHostGps,
+  saveWalkaboutHostGps,
   startWalkabout,
   walkaboutMapParams,
 } from '../services/walkaboutApi.js';
 import type { WalkaboutH3Res, WalkaboutMapQuery } from '../types/walkabout.js';
+import type { WalkaboutHostGpsConfig } from '../utils/walkabout.js';
+
+/** A host-GPS session has no browser posts carrying its counts, so the page polls (#6604). */
+export const WALKABOUT_HOST_POLL_MS = 10_000;
 
 export const walkaboutKeys = {
   sessions: (sourceId: string) => ['walkabout', sourceId, 'sessions'] as const,
@@ -24,6 +30,7 @@ export const walkaboutKeys = {
   cellNodes: (sourceId: string, q: WalkaboutMapQuery, cell: string) =>
     ['walkabout', sourceId, 'cell-nodes', walkaboutMapParams(q), cell] as const,
   track: (sourceId: string, sessionId: string) => ['walkabout', sourceId, 'track', sessionId] as const,
+  hostGps: (sourceId: string) => ['walkabout', sourceId, 'host-gps'] as const,
 };
 
 export interface WalkaboutSourceRow {
@@ -53,15 +60,35 @@ export function useWalkaboutSessions(sourceId: string | null) {
   });
 }
 
-/** Once on mount (and when the source changes); no interval. */
+/** Once on mount (and when the source changes); polls only while a host-GPS session is live. */
 export function useLiveWalkabout(sourceId: string | null) {
   return useQuery({
     queryKey: walkaboutKeys.live(sourceId ?? ''),
     queryFn: () => fetchLiveWalkabout(sourceId as string),
     enabled: !!sourceId,
     refetchOnWindowFocus: false,
-    refetchInterval: false,
+    refetchInterval: (q) => (q.state.data?.session?.positionSource === 'host' ? WALKABOUT_HOST_POLL_MS : false),
     staleTime: Infinity,
+  });
+}
+
+export function useWalkaboutHostGps(sourceId: string | null) {
+  return useQuery({
+    queryKey: walkaboutKeys.hostGps(sourceId ?? ''),
+    queryFn: () => fetchWalkaboutHostGps(sourceId as string),
+    enabled: !!sourceId,
+    staleTime: 60_000,
+  });
+}
+
+export function useSaveWalkaboutHostGps(sourceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (config: WalkaboutHostGpsConfig) => saveWalkaboutHostGps(sourceId, config),
+    onSuccess: (data) => {
+      qc.setQueryData(walkaboutKeys.hostGps(sourceId), data);
+      return qc.invalidateQueries({ queryKey: walkaboutKeys.live(sourceId) });
+    },
   });
 }
 
@@ -76,7 +103,7 @@ function useInvalidate(sourceId: string) {
 export function useStartWalkabout(sourceId: string) {
   const invalidate = useInvalidate(sourceId);
   return useMutation({
-    mutationFn: (name?: string) => startWalkabout(sourceId, name),
+    mutationFn: (p: { name?: string; positionSource?: 'browser' | 'host' } = {}) => startWalkabout(sourceId, p.name, p.positionSource),
     onSuccess: invalidate,
   });
 }
