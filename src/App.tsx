@@ -2300,9 +2300,9 @@ function App() {
       // The throw above and a genuine network failure both land here, and this
       // used to only log — so a rejected telemetry request cleared its spinner
       // and told the user nothing: the same silent-failure shape fixed for
-      // neighbor info in #4568. Unlike that endpoint there is no 403/429 to
-      // explain specially — the server answers 400 (validation), 503 (not
-      // connected) or 500 — so its own message is the most specific thing
+      // neighbor info in #4568. The server answers 400 (validation), 429
+      // (meshtasticDeviceLimiter, #6599), 503 (not connected) or 500, each
+      // with its own `error` text, so that message is the most specific thing
       // available and gets surfaced directly.
       logger.error('Failed to send telemetry request:', error);
       setTelemetryRequestLoading(null);

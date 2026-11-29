@@ -51,6 +51,11 @@ import { extendRequestTimeout } from '../middleware/requestTimeout.js';
 import { recordMeshcoreCliHistory, cliRequester, cliErrorOutcome } from '../services/meshcoreCliHistoryService.js';
 import { applyMeshCorePositionOverridesForViewer } from '../utils/meshcorePositionOverride.js';
 import { MESHCORE_TRACE_SOCKET_TIMEOUT_MS } from '../constants/meshcoreFirmwareTimeout.js';
+import {
+  runTelemetryQueryCascade,
+  meshcoreContactHasKnownPath,
+  type TelemetryQueryCascadeResult,
+} from '../services/meshcoreTelemetryQueryCascade.js';
 
 // A manual poll may first wait up to 180 s for its mesh-TX slot (#6493), so
 // the poll/time-sync socket timeouts are that wait + the round trip + 10 s.
@@ -69,6 +74,11 @@ const TIME_SYNC_TIMEOUT_MS = 310_000;
 const NEIGHBORS_REQUEST_TIMEOUT_MS = 120_000;
 /** Remote telemetry poll round trip over RF. */
 const TELEMETRY_POLL_TIMEOUT_MS = 280_000;
+/**
+ * Telemetry query cascade (#6599): up to 180 s queue wait, then up to 4 tries
+ * of at most 45 s each (the `request_telemetry` bridge ceiling), plus 30 s.
+ */
+const TELEMETRY_QUERY_TIMEOUT_MS = 180_000 + 4 * 45_000 + 30_000;
 /** Node discovery (nearby/repeaters/sensors): multi-second scan window. */
 const DISCOVER_TIMEOUT_MS = 180_000;
 /** Region discovery: multi-second scan window, larger candidate set. */
@@ -1374,6 +1384,124 @@ router.post(
       if (failIfTxDisabled(res, error)) return;
       logger.error('[API] Error polling node telemetry:', error);
       res.status(500).json({ success: false, error: 'Telemetry poll failed' });
+    }
+  },
+);
+
+export type MeshCoreTelemetryQueryOutcome =
+  | { kind: 'not_connected' }
+  | { kind: 'scheduler_unavailable' }
+  | { kind: 'slot'; outcome: ManualSlotOutcome }
+  | ({ kind: 'queried'; type: 'status' | 'lpp'; waitedSecs: number } & TelemetryQueryCascadeResult);
+
+/**
+ * Ask one MeshCore node for telemetry with the #6599 retry cascade: up to 3
+ * direct tries on the known path, then a path reset and 1 flood
+ * (`runTelemetryQueryCascade`). The WHOLE cascade runs under ONE manual
+ * mesh-TX slot (#6493). The grant stamps the floor before try 1; every later
+ * try re-stamps it, so the 60 s gap to the next manual or scheduled send runs
+ * from the cascade's last packet. Stops before the next try when the client
+ * went away or the source disconnected.
+ *
+ * One request per try: `status` for a repeater / room server (answers with no
+ * login), `lpp` for everything else. Reuses the scheduler's
+ * `requestTelemetryForNode`, so rows land exactly as a manual poll's do.
+ */
+export async function queryMeshCoreNodeTelemetry(opts: {
+  manager: MeshCoreManager;
+  sourceId: string;
+  publicKey: string;
+  req: Request;
+  res: Response;
+}): Promise<MeshCoreTelemetryQueryOutcome> {
+  const { manager, sourceId, publicKey, req, res } = opts;
+  if (!manager.isConnected()) return { kind: 'not_connected' };
+  const scheduler = getMeshCoreRemoteTelemetryScheduler();
+  if (!scheduler) return { kind: 'scheduler_unavailable' };
+
+  let clientGone = false;
+  res.on('close', () => {
+    if (!res.writableFinished) clientGone = true;
+  });
+
+  const slot = await awaitManualMeshTxSlot(req, res, manager, { action: 'telemetry', publicKey, wait: true });
+  if (slot.kind !== 'granted') return { kind: 'slot', outcome: slot };
+
+  const node = await databaseService.meshcore.getNodeByPublicKeyAndSource(publicKey, sourceId);
+  const advType = node?.advType ?? manager.getContact(publicKey)?.advType ?? null;
+  const type: 'status' | 'lpp' = advType === 2 || advType === 3 ? 'status' : 'lpp';
+  await databaseService.meshcore.markTelemetryRequested(sourceId, publicKey, slot.grantedAt);
+
+  const result = await runTelemetryQueryCascade({
+    hasKnownPath: () => meshcoreContactHasKnownPath(manager.getContact(publicKey)),
+    attempt: () =>
+      scheduler.requestTelemetryForNode(
+        manager,
+        { publicKey, advType, name: node?.name ?? null },
+        { includeStatus: type === 'status', includeLpp: type === 'lpp' },
+      ),
+    resetPath: () => manager.resetContactPath(publicKey),
+    beforeRetry: () => manager.recordMeshTx(Date.now()),
+    shouldContinue: () => !clientGone && manager.isConnected(),
+  });
+  logger.debug(
+    `[API] MeshCore telemetry query ${publicKey.substring(0, 12)}… on ${sourceId}: ` +
+    `${result.attempts.map((a) => `${a.route}:${a.written}`).join(', ') || 'no tries'}` +
+    `${result.pathReset ? ' (path reset)' : ''}`,
+  );
+  return { kind: 'queried', type, waitedSecs: slot.waitedSecs, ...result };
+}
+
+/**
+ * POST /api/sources/:id/meshcore/nodes/:publicKey/telemetry/query
+ *
+ * The Dashboard Add Widget "query this node" action (#6599): the retry
+ * cascade above, answered once the node replied or every try ran out.
+ * Body: `{ requestId? }` (queue position via GET /tx-queue/:requestId).
+ * Same gates as the manual poll: `nodes:read` on this source, the MeshCore
+ * TX guard, and `meshcoreDeviceLimiter`.
+ *
+ * Airtime: at most 4 request packets (3 direct + 1 flood) plus their replies;
+ * a contact with no known path sends 1 flood only.
+ */
+router.post(
+  '/nodes/:publicKey/telemetry/query',
+  extendRequestTimeout(TELEMETRY_QUERY_TIMEOUT_MS),
+  meshcoreDeviceLimiter,
+  requireAuth(),
+  requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }),
+  requireMeshcoreTx(),
+  async (req: Request, res: Response) => {
+    try {
+      const sourceId = (req.params as { id: string }).id;
+      const { publicKey } = req.params;
+      if (!isValidPublicKey(publicKey)) {
+        return fail(res, 400, 'INVALID_INPUT', 'Invalid public key format (expected 64-character hex string)');
+      }
+      const outcome = await queryMeshCoreNodeTelemetry({ manager: managerFor(req, res), sourceId, publicKey, req, res });
+      if (outcome.kind === 'slot') {
+        respondManualSlotFailure(res, outcome.outcome);
+        return;
+      }
+      if (outcome.kind === 'not_connected') {
+        return fail(res, 409, 'SOURCE_NOT_CONNECTED', 'MeshCore source is not connected');
+      }
+      if (outcome.kind === 'scheduler_unavailable') {
+        return fail(res, 503, 'SCHEDULER_UNAVAILABLE', 'Telemetry scheduler unavailable');
+      }
+      if (res.headersSent || res.writableEnded) return;
+      ok(res, {
+        type: outcome.type,
+        written: outcome.written,
+        sources: outcome.sources,
+        attempts: outcome.attempts,
+        pathReset: outcome.pathReset,
+        waitedSecs: outcome.waitedSecs,
+      });
+    } catch (error) {
+      if (failIfTxDisabled(res, error)) return;
+      logger.error('[API] Error querying node telemetry:', error);
+      fail(res, 500, 'INTERNAL_ERROR', 'Telemetry query failed');
     }
   },
 );
