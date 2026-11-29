@@ -191,6 +191,7 @@ import { migration as coverageWalkaboutMigration, runMigration248Postgres, runMi
 import { migration as coverageImportsMigration, runMigration249Postgres, runMigration249Mysql } from '../server/migrations/249_create_coverage_imports.js';
 import { migration as walkaboutSessionImportIdMigration, runMigration250Postgres, runMigration250Mysql } from '../server/migrations/250_add_walkabout_session_import_id.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
+import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
 import { migration as meshcoreSnrRealMigration, runMigration163Postgres, runMigration163Mysql } from '../server/migrations/163_meshcore_snr_real.js';
 import { migration as spreadNodesPrefMigration, runMigration164Postgres, runMigration164Mysql } from '../server/migrations/164_user_map_preferences_spread_nodes.js';
@@ -4032,4 +4033,19 @@ registry.register({
   sqlite: (db) => meshcoreRoomClearAtMigration.up(db),
   postgres: (client) => runMigration251Postgres(client),
   mysql: (pool) => runMigration251Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 252: `battery_chemistry_overrides` (#6600). The operator's battery
+// chemistry per physical node, used to estimate battery percent from voltage.
+// GLOBAL (no sourceId), like solar_node_overrides. Idempotent on all backends.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 252,
+  name: 'battery_chemistry_overrides',
+  settingsKey: 'migration_252_battery_chemistry_overrides',
+  sqlite: (db) => batteryChemistryOverridesMigration.up(db),
+  postgres: (client) => runMigration252Postgres(client),
+  mysql: (pool) => runMigration252Mysql(pool),
 });

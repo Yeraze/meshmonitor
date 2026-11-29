@@ -728,6 +728,7 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
                     rssi={row.rssi}
                     snr={row.snr}
                     voltage={typeof row.batteryMv === 'number' && row.batteryMv > 0 ? row.batteryMv / 1000 : null}
+                    nodeId={row.publicKey}
                     hops={row.pathLen}
                   />
                   {row.lastHeard && (

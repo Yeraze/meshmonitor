@@ -16,6 +16,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type NodeInfo } from './TelemetryChart';
 import { useNodeVoltages } from '../hooks/useTelemetry';
+import { useBatteryEstimate } from '../hooks/useBatteryChemistry';
 
 interface NodeStatusWidgetProps {
   id: string;
@@ -39,11 +40,15 @@ interface NodeStatusRow {
   snr: number | null;
   rssi: number | null;
   voltage: number | null;
+  /** Reported battery percent, else one estimated from voltage (#6600). */
+  battery: number | null;
+  batteryEstimated: boolean;
   uptimeSeconds: number | null;
 }
 
 type NodeStatusInfo = NodeInfo & {
   deviceMetrics?: {
+    batteryLevel?: number;
     voltage?: number;
     uptimeSeconds?: number;
   };
@@ -104,10 +109,14 @@ const NodeStatusWidget: React.FC<NodeStatusWidgetProps> = ({
   const fallbackVoltageByNode = useNodeVoltages({ nodeIds: missingVoltageNodeIds, baseUrl });
 
   // Build node status rows sorted by last heard (most recent first)
+  const batteryEstimate = useBatteryEstimate();
   const nodeRows = useMemo((): NodeStatusRow[] => {
     return nodeIds
       .map(nodeId => {
         const node = nodes.get(nodeId) as NodeStatusInfo | undefined;
+        const voltage = node?.deviceMetrics?.voltage ?? node?.voltage ?? fallbackVoltageByNode.get(nodeId) ?? null;
+        const reported = node?.deviceMetrics?.batteryLevel ?? null;
+        const estimated = reported == null ? batteryEstimate(node?.user?.id ?? nodeId, voltage) : null;
         return {
           nodeId,
           name: node?.user?.longName || node?.user?.shortName || nodeId,
@@ -115,7 +124,9 @@ const NodeStatusWidget: React.FC<NodeStatusWidgetProps> = ({
           hopsAway: node?.hopsAway ?? null,
           snr: node?.snr ?? null,
           rssi: node?.rssi ?? null,
-          voltage: node?.deviceMetrics?.voltage ?? node?.voltage ?? fallbackVoltageByNode.get(nodeId) ?? null,
+          voltage,
+          battery: reported ?? estimated,
+          batteryEstimated: estimated != null,
           uptimeSeconds: node?.deviceMetrics?.uptimeSeconds ?? node?.uptimeSeconds ?? null,
         };
       })
@@ -126,7 +137,7 @@ const NodeStatusWidget: React.FC<NodeStatusWidgetProps> = ({
         if (b.lastHeard === null) return -1;
         return b.lastHeard - a.lastHeard;
       });
-  }, [nodeIds, nodes, fallbackVoltageByNode]);
+  }, [nodeIds, nodes, fallbackVoltageByNode, batteryEstimate]);
 
   // Filter available nodes for search
   const availableNodes = useMemo(() => {
@@ -266,7 +277,17 @@ const NodeStatusWidget: React.FC<NodeStatusWidgetProps> = ({
                       '-'
                     )}
                   </td>
-                  <td>{row.voltage !== null ? `${row.voltage.toFixed(2)}V` : '-'}</td>
+                  <td>
+                    {row.voltage !== null ? `${row.voltage.toFixed(2)}V` : '-'}
+                    {row.battery !== null && row.battery <= 100 && (
+                      <span
+                        className="node-status-battery"
+                        title={row.batteryEstimated ? t('nodes.battery_estimated', 'Estimated from voltage and battery chemistry') : t('nodes.battery_level')}
+                      >
+                        {` (${row.batteryEstimated ? '~' : ''}${row.battery}%)`}
+                      </span>
+                    )}
+                  </td>
                   <td>{formatUptime(row.uptimeSeconds)}</td>
                   {canEdit && (
                     <td className="node-status-actions">

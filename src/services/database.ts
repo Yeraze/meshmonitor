@@ -105,6 +105,7 @@ import {
   SavedRegionsRepository,
   PrivacyDocumentsRepository,
   SolarNodeOverridesRepository,
+  BatteryChemistryOverridesRepository,
   AssetNodesRepository,
   SolarIrradianceRepository,
   NewsCacheRepository,
@@ -702,6 +703,7 @@ class DatabaseService {
   public savedRegionsRepo: SavedRegionsRepository | null = null;
   public privacyDocumentsRepo: PrivacyDocumentsRepository | null = null;
   public solarNodeOverridesRepo: SolarNodeOverridesRepository | null = null;
+  public batteryChemistryOverridesRepo: BatteryChemistryOverridesRepository | null = null;
   public assetNodesRepo: AssetNodesRepository | null = null;
   public solarIrradianceRepo: SolarIrradianceRepository | null = null;
   public newsCacheRepo: NewsCacheRepository | null = null;
@@ -934,6 +936,11 @@ class DatabaseService {
   get solarNodeOverrides(): SolarNodeOverridesRepository {
     if (!this.solarNodeOverridesRepo) throw new Error('Database not initialized');
     return this.solarNodeOverridesRepo;
+  }
+
+  get batteryChemistryOverrides(): BatteryChemistryOverridesRepository {
+    if (!this.batteryChemistryOverridesRepo) throw new Error('Database not initialized');
+    return this.batteryChemistryOverridesRepo;
   }
 
   /** Tracked-asset flag + retention per physical node (#5354). Global — not source-scoped. */
@@ -1374,6 +1381,7 @@ class DatabaseService {
       this.savedRegionsRepo = new SavedRegionsRepository(drizzleDb, this.drizzleDbType);
       this.privacyDocumentsRepo = new PrivacyDocumentsRepository(drizzleDb, this.drizzleDbType);
       this.solarNodeOverridesRepo = new SolarNodeOverridesRepository(drizzleDb, this.drizzleDbType);
+      this.batteryChemistryOverridesRepo = new BatteryChemistryOverridesRepository(drizzleDb, this.drizzleDbType);
       this.assetNodesRepo = new AssetNodesRepository(drizzleDb, this.drizzleDbType);
       this.solarIrradianceRepo = new SolarIrradianceRepository(drizzleDb, this.drizzleDbType);
       this.newsCacheRepo = new NewsCacheRepository(drizzleDb, this.drizzleDbType);

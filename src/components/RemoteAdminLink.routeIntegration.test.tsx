@@ -54,7 +54,9 @@ vi.mock('./NodeDetailsBlock.css', () => ({}));
 
 // --- AdminCommandsTab's non-router dependencies (mirrors
 // AdminCommandsTab.deepLink.test.tsx) ---
-vi.mock('@tanstack/react-query', () => ({
+// Partial: NodeDetailsBlock's battery estimate (#6600) reads the real QueryClientContext.
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock('./ToastContainer', () => ({ useToast: () => ({ showToast: vi.fn() }) }));

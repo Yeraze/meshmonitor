@@ -2751,6 +2751,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
                 dateFormat={dateFormat}
                 sourceId={sourceId}
                 canEditNotes={hasPermission('nodes', 'write')}
+                canEditBatteryChemistry={hasPermission('settings', 'write', { anySource: true })}
                 assetTracking={{ canEdit: hasPermission('settings', 'write', { anySource: true }) }}
                 canOpenRemoteAdmin={canOpenRemoteAdmin}
                 onSaveNotes={async (notes) => {
