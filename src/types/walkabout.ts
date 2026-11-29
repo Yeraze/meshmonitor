@@ -19,6 +19,21 @@ export interface WalkaboutSessionDto {
   lastSampleAt: number | null;
   /** Set when a walkabout import created this session (#6573); null = recorded live. */
   importId?: string | null;
+  /** Where fixes come from (#6604): 'browser' (this or another device) or 'host' (a GPS on the server). */
+  positionSource: 'browser' | 'host';
+}
+
+/** Live state of a host GPS session's feed (#6604). No host, port or path: those are admin-only. */
+export interface WalkaboutHostGpsStatus {
+  /** Null when the source's host GPS setting was removed after the session started. */
+  provider: 'gpsd' | 'serial' | null;
+  state: 'connecting' | 'connected' | 'error';
+  /** Server time of the newest fix the feed read, accepted or not. */
+  lastFixAt: number | null;
+  /** Age of that fix when the server answered; the browser clock may differ from the server's. */
+  fixAgeMs: number | null;
+  accuracyM: number | null;
+  error: string | null;
 }
 
 export interface WalkaboutSampleInput {

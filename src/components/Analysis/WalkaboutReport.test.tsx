@@ -10,8 +10,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { WalkaboutSessionDto } from '../../types/walkabout';
 
 const hasPermission = vi.fn();
+const authState = { isAdmin: false };
 vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ hasPermission }),
+  useAuth: () => ({ hasPermission, authStatus: { authenticated: true, user: { isAdmin: authState.isAdmin } } }),
 }));
 
 const apiGet = vi.fn();
@@ -26,7 +27,11 @@ const postWalkaboutSamples = vi.fn();
 const stopWalkabout = vi.fn();
 const deleteWalkabout = vi.fn();
 const fetchWalkaboutExport = vi.fn();
+const fetchWalkaboutHostGps = vi.fn();
+const saveWalkaboutHostGps = vi.fn();
 vi.mock('../../services/walkaboutApi', () => ({
+  fetchWalkaboutHostGps: (...a: unknown[]) => fetchWalkaboutHostGps(...a),
+  saveWalkaboutHostGps: (...a: unknown[]) => saveWalkaboutHostGps(...a),
   fetchWalkaboutExport: (...a: unknown[]) => fetchWalkaboutExport(...a),
   fetchWalkaboutSessions: (...a: unknown[]) => fetchWalkaboutSessions(...a),
   fetchLiveWalkabout: (...a: unknown[]) => fetchLiveWalkabout(...a),
@@ -82,6 +87,7 @@ const session = (over: Partial<WalkaboutSessionDto> = {}): WalkaboutSessionDto =
   receptionCount: 0,
   nodeCount: 0,
   lastSampleAt: null,
+  positionSource: 'browser',
   ...over,
 });
 
@@ -148,6 +154,8 @@ beforeEach(() => {
   });
   stopWalkabout.mockResolvedValue(session({ isLive: false, endedAt: NOW + 1000 }));
   deleteWalkabout.mockResolvedValue(undefined);
+  fetchWalkaboutHostGps.mockResolvedValue({ provider: 'browser' });
+  authState.isAdmin = false;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -244,7 +252,7 @@ describe('WalkaboutReport', () => {
 
   it('confirming starts the session and the watch, with the live panel', async () => {
     await startWalking();
-    expect(startWalkabout).toHaveBeenCalledWith('a', undefined);
+    expect(startWalkabout).toHaveBeenCalledWith('a', undefined, undefined);
     expect(watchPosition).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('walkabout-live')).toBeTruthy();
     expect(screen.getByTestId('walkabout-live-screen-lock').textContent).toMatch(/screen on/);
@@ -482,6 +490,115 @@ describe('WalkaboutReport', () => {
       await flush();
       expect(screen.getByTestId('walkabout-export-button')).toBeTruthy();
       expect(screen.queryByTestId('walkabout-import')).toBeNull();
+    });
+  });
+
+  describe('host GPS (#6604)', () => {
+    const hostSession = () => session({ positionSource: 'host', startedByMe: true, sampleCount: 4 });
+
+    it('with host GPS set up, Start offers the choice and a host start does not touch the browser GPS', async () => {
+      fetchWalkaboutHostGps.mockResolvedValue({ provider: 'gpsd' });
+      startWalkabout.mockResolvedValue(hostSession());
+      renderReport();
+      await flush();
+      expect(screen.getByTestId('walkabout-host-gps-line').textContent).toContain('gpsd');
+      fireEvent.click(screen.getByTestId('walkabout-start'));
+      expect(screen.getByTestId('walkabout-start-position')).toBeTruthy();
+      expect(screen.queryByTestId('walkabout-modal-screen-lock')).toBeNull();
+      fetchLiveWalkabout.mockResolvedValue({
+        session: hostSession(), skipped: null,
+        hostGps: { provider: 'gpsd', state: 'connected', lastFixAt: NOW - 2000, fixAgeMs: 2000, accuracyM: 3.6, error: null },
+      });
+      fireEvent.click(screen.getByTestId('walkabout-confirm-start'));
+      await flush();
+      expect(startWalkabout).toHaveBeenCalledWith('a', undefined, 'host');
+      expect(watchPosition).not.toHaveBeenCalled();
+      expect(screen.getByTestId('walkabout-host-live')).toBeTruthy();
+      expect(screen.queryByTestId('walkabout-live')).toBeNull();
+      expect(screen.getByTestId('walkabout-host-accuracy').textContent).toBe('4 m');
+      expect(screen.getByTestId('walkabout-host-status').textContent).toMatch(/fix 2 s old/);
+    });
+
+    it('choosing this device starts a browser walk as before', async () => {
+      fetchWalkaboutHostGps.mockResolvedValue({ provider: 'serial' });
+      renderReport();
+      await flush();
+      fireEvent.click(screen.getByTestId('walkabout-start'));
+      fireEvent.click(screen.getByTestId('walkabout-start-pos-browser'));
+      expect(screen.getByTestId('walkabout-modal-screen-lock')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('walkabout-confirm-start'));
+      await flush();
+      expect(startWalkabout).toHaveBeenCalledWith('a', undefined, undefined);
+      expect(watchPosition).toHaveBeenCalled();
+    });
+
+    it('a host GPS lets Start work over plain HTTP; the phone notice is hidden', async () => {
+      Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+      fetchWalkaboutHostGps.mockResolvedValue({ provider: 'gpsd' });
+      renderReport();
+      await flush();
+      expect(screen.queryByTestId('walkabout-notice')).toBeNull();
+      expect((screen.getByTestId('walkabout-start') as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(screen.getByTestId('walkabout-start'));
+      fireEvent.click(screen.getByTestId('walkabout-start-pos-browser'));
+      expect((screen.getByTestId('walkabout-confirm-start') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('a live host session shows its status, polls, and Stop ends it', async () => {
+      fetchWalkaboutSessions.mockResolvedValue([session({ positionSource: 'host', sampleCount: 1 })]);
+      fetchLiveWalkabout.mockResolvedValue({
+        session: hostSession(), skipped: null,
+        hostGps: { provider: 'gpsd', state: 'error', lastFixAt: null, fixAgeMs: null, accuracyM: null, error: 'connect ECONNREFUSED' },
+      });
+      renderReport();
+      await flush();
+      expect(screen.getByTestId('walkabout-host-status').textContent).toContain('ECONNREFUSED');
+      // The session list shows the polled counts, not the stale list fetch.
+      expect(screen.getByTestId('walkabout-report').textContent).toContain('4 samples');
+      expect(screen.queryByTestId('walkabout-resume')).toBeNull();
+      const calls = fetchLiveWalkabout.mock.calls.length;
+      await advance(10_000);
+      expect(fetchLiveWalkabout.mock.calls.length).toBeGreaterThan(calls);
+      fetchLiveWalkabout.mockResolvedValue({ session: null, skipped: null, hostGps: null });
+      fireEvent.click(screen.getByTestId('walkabout-host-stop'));
+      await flush();
+      expect(stopWalkabout).toHaveBeenCalledWith('a', 's1');
+      expect(screen.getByTestId('walkabout-ended')).toBeTruthy();
+    });
+
+    it('a non-admin sees no host GPS line while none is set up, and never a Change button', async () => {
+      renderReport();
+      await flush();
+      expect(screen.queryByTestId('walkabout-host-gps-line')).toBeNull();
+      expect(screen.queryByTestId('walkabout-host-gps-edit')).toBeNull();
+    });
+
+    it('admin: edit and save a gpsd host GPS', async () => {
+      authState.isAdmin = true;
+      fetchWalkaboutHostGps.mockResolvedValue({ provider: 'browser', config: { provider: 'browser' } });
+      saveWalkaboutHostGps.mockResolvedValue({ provider: 'gpsd', config: { provider: 'gpsd', host: '10.0.0.5', port: 2947 } });
+      renderReport();
+      await flush();
+      fireEvent.click(screen.getByTestId('walkabout-host-gps-edit'));
+      fireEvent.change(screen.getByTestId('walkabout-host-gps-provider'), { target: { value: 'gpsd' } });
+      fireEvent.change(screen.getByTestId('walkabout-host-gps-host'), { target: { value: '10.0.0.5' } });
+      fireEvent.click(screen.getByTestId('walkabout-host-gps-save'));
+      await flush();
+      expect(saveWalkaboutHostGps).toHaveBeenCalledWith('a', { provider: 'gpsd', host: '10.0.0.5', port: 2947 });
+      expect(screen.queryByTestId('walkabout-host-gps-modal')).toBeNull();
+    });
+
+    it('admin: a bad serial path is caught before saving', async () => {
+      authState.isAdmin = true;
+      renderReport();
+      await flush();
+      fireEvent.click(screen.getByTestId('walkabout-host-gps-edit'));
+      fireEvent.change(screen.getByTestId('walkabout-host-gps-provider'), { target: { value: 'serial' } });
+      fireEvent.change(screen.getByTestId('walkabout-host-gps-path'), { target: { value: '/etc/passwd' } });
+      fireEvent.click(screen.getByTestId('walkabout-host-gps-save'));
+      await flush();
+      expect(saveWalkaboutHostGps).not.toHaveBeenCalled();
+      expect(screen.getByTestId('walkabout-host-gps-error')).toBeTruthy();
     });
   });
 });

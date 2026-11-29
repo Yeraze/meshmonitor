@@ -16,6 +16,7 @@ import {
 } from './coverageWalkabout.js';
 import { runMigration248Postgres, runMigration248Mysql } from '../../server/migrations/248_create_coverage_walkabout.js';
 import { runMigration250Postgres, runMigration250Mysql } from '../../server/migrations/250_add_walkabout_session_import_id.js';
+import { runMigration253Postgres, runMigration253Mysql } from '../../server/migrations/253_add_walkabout_session_position_source.js';
 import { createTestDb } from '../../server/test-helpers/testDb.js';
 import {
   postgresAvailable,
@@ -217,6 +218,7 @@ describe.skipIf(!postgresAvailable)('CoverageWalkaboutRepository — PostgreSQL 
     try {
       await runMigration248Postgres(client);
       await runMigration250Postgres(client);
+      await runMigration253Postgres(client);
     } finally {
       client.release();
     }
@@ -241,6 +243,7 @@ describe.skipIf(!mysqlAvailable)('CoverageWalkaboutRepository — MySQL (contain
     cleanupDb = isolated.cleanup;
     await runMigration248Mysql(pool);
     await runMigration250Mysql(pool);
+    await runMigration253Mysql(pool);
     repo = new CoverageWalkaboutRepository(drizzleMysql(pool, { schema, mode: 'default' }), 'mysql');
   });
   afterAll(async () => {

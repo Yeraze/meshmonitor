@@ -1275,6 +1275,11 @@ export const SECRET_SETTINGS_KEYS = new Set<string>([
   // OpenSky client id (#5877). Not secret alone, but half of a credential
   // pair; the secret half is caught by the `_secret` suffix.
   'adsb_opensky_client_id',
+  // Walkabout host GPS (#6604): a per-source host:port or device path. Not a
+  // credential, but it maps the host; written only by the admin-only
+  // /walkabout/host-gps route (not in VALID_SETTINGS_KEYS, so the generic
+  // settings POST cannot write it).
+  'walkaboutHostGps',
   // One API key per translation provider (#5518): every `kind: 'secret'`
   // field in the provider descriptors.
   ...TRANSLATION_PROVIDER_SECRET_SETTING_KEYS,

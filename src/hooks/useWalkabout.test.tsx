@@ -72,8 +72,27 @@ describe('useWalkabout', () => {
     expect(fetchLive).toHaveBeenCalledTimes(1);
   });
 
+  it('polls live every 10 s only while a host-GPS session runs (#6604)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchLive.mockResolvedValue({ session: { id: 's', positionSource: 'host' }, skipped: null, hostGps: null });
+      const live = renderHook(() => useLiveWalkabout('a'), { wrapper });
+      await waitFor(() => expect(live.result.current.isSuccess).toBe(true));
+      expect(fetchLive).toHaveBeenCalledTimes(1);
+      fetchLive.mockResolvedValue({ session: null, skipped: null, hostGps: null });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      await waitFor(() => expect(fetchLive).toHaveBeenCalledTimes(2));
+      // The session ended: polling stops.
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(fetchLive).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
-    ['start', () => useStartWalkabout('a'), (m: { mutateAsync: (v?: string) => Promise<unknown> }) => m.mutateAsync('Loop'), start, ['a', 'Loop']],
+    ['start', () => useStartWalkabout('a'), (m: { mutateAsync: (v: { name?: string; positionSource?: 'host' }) => Promise<unknown> }) => m.mutateAsync({ name: 'Loop' }), start, ['a', 'Loop', undefined]],
+    ['start (host GPS)', () => useStartWalkabout('a'), (m: { mutateAsync: (v: { name?: string; positionSource?: 'host' }) => Promise<unknown> }) => m.mutateAsync({ positionSource: 'host' }), start, ['a', undefined, 'host']],
     ['delete', () => useDeleteWalkabout('a'), (m: { mutateAsync: (v: string) => Promise<unknown> }) => m.mutateAsync('s1'), del, ['a', 's1']],
   ] as const)('%s invalidates the list and live keys', async (_n, hook, run, spy, args) => {
     const inv = vi.spyOn(qc, 'invalidateQueries');

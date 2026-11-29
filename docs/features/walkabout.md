@@ -44,6 +44,45 @@ MeshMonitor while you move.
 The live panel shows time elapsed, time left, samples, receptions, nodes
 heard, and your current GPS accuracy. Press **Stop** to end the session.
 
+## Host GPS (no phone)
+
+If a GPS sits on the MeshMonitor host itself, for example a Raspberry Pi with
+a LoRa + GNSS HAT, the server can read the fixes and you need no phone. The
+page does not have to stay open, and plain `http://` works.
+
+An admin sets this up per source: on the Walkabout page, pick the source and
+press **Change** next to the **Host GPS** line. Choose one:
+
+- **gpsd (TCP)**: host and port (default `2947`). The server sends gpsd's
+  `?WATCH` JSON command and reads TPV reports. Accuracy comes from gpsd's
+  `eph`, or from `epx`/`epy`.
+- **Serial NMEA port**: a device path such as `/dev/ttyAMA0` or `/dev/ttyACM0`
+  (or `COM3` on Windows) and a baud rate. The server reads `GGA` sentences
+  from any talker (`$GP`, `$GN`, ...). Accuracy is HDOP × 5 m.
+
+When the receiver reports no error estimate, a fix counts as 50 m accurate.
+
+With a host GPS set up, **Start walking** asks where positions come from: the
+host GPS, or this device's GPS as before. A host session uses the same limits
+as a phone session (100 m drop, 5 s spacing, 2 hour cap). The live panel shows
+whether the server is connected to the GPS and how old the last fix is. Anyone
+with `nodes:write` on the source can stop it. A server restart during a host
+session picks the GPS back up.
+
+Use host GPS only when the GPS travels with this source radio. A remote TCP
+radio elsewhere still needs a phone.
+
+**Docker:**
+
+- gpsd is the easy path. Inside a container, `localhost` is the container, so
+  point it at the host (`host.docker.internal` with
+  `extra_hosts: ["host.docker.internal:host-gateway"]`, or the host's LAN IP).
+  gpsd listens only on loopback by default; start it with `-G` or set
+  `GPSD_OPTIONS="-G"` so the container can reach it.
+- A serial port needs a device mapping, for example
+  `devices: ["/dev/ttyAMA0:/dev/ttyAMA0"]`. Only one program can read a serial
+  port, so stop gpsd if it already owns the device.
+
 ## Limits
 
 | Limit | Value |
@@ -175,7 +214,7 @@ All routes live under `/api/sources/:id/walkabout`. Read routes need
 | GET | `/sessions` | List sessions for the source |
 | GET | `/sessions/live` | The live session, or `null` |
 | GET | `/sessions/:sessionId` | One session with counts |
-| POST | `/sessions` | Start a session (optional `name`) |
+| POST | `/sessions` | Start a session (optional `name`; `positionSource: "host"` for host GPS) |
 | POST | `/sessions/:sessionId/samples` | Post GPS samples (`latitude`, `longitude`, `accuracyM`, `deviceFixAt`, `ageMs`) |
 | POST | `/sessions/:sessionId/stop` | Stop a session |
 | DELETE | `/sessions/:sessionId` | Delete a stopped session |
@@ -183,12 +222,21 @@ All routes live under `/api/sources/:id/walkabout`. Read routes need
 | GET | `/cell-nodes` | Nodes heard in one hex (login + `nodes:read`) |
 | GET | `/sessions/:sessionId/track` | The walker's track for one session (login + `nodes:read`) |
 | GET | `/sessions/:sessionId/export` | The session as the JSON export, filtered for the viewer (login + `nodes:read`) |
+| GET | `/host-gps` | The source's host GPS kind (`browser`, `gpsd`, `serial`); admins also get `config` |
+| PUT | `/host-gps` | Admin only. Set `{ provider: "browser" }`, `{ provider: "gpsd", host, port }` or `{ provider: "serial", path, baud }` |
+
+`/sessions/live` and `/sessions/:sessionId` also return `hostGps` for a live
+host session: `{ provider, state, lastFixAt, accuracyM, error }`, where `state`
+is `connecting`, `connected` or `error`. It never holds the host, port or path.
 
 Import uses the Coverage import route: `POST /api/sources/:id/coverage/imports`
 with the JSON file as `application/octet-stream` and an `X-Filename` ending in
 `.json`. Delete an import with `DELETE /api/sources/:id/coverage/imports/:importId`.
 
 Errors: `409 WALKABOUT_NOT_LIVE` when a session already ended,
+`409 WALKABOUT_HOST_GPS_UNCONFIGURED` when you start a host session with no
+host GPS set up, `409 WALKABOUT_HOST_GPS_SESSION` when you post samples to a
+host session,
 `409 WALKABOUT_LIVE_SESSION` when you delete a live one, and
 `409 WALKABOUT_IMPORTED` (with `importId`) when you delete an imported session
 on its own.

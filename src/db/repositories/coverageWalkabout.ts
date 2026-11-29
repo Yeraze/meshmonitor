@@ -8,7 +8,7 @@
 import { and, asc, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, lte, max, or, type SQL } from 'drizzle-orm';
 import { BaseRepository, DrizzleDatabase } from './base.js';
 import { DatabaseType } from '../types.js';
-import { WALKABOUT_LIST_LIMIT, WALKABOUT_MAX_DURATION_MS, type WalkaboutEndReason } from '../../utils/walkabout.js';
+import { WALKABOUT_LIST_LIMIT, WALKABOUT_MAX_DURATION_MS, type WalkaboutEndReason, type WalkaboutPositionSource } from '../../utils/walkabout.js';
 
 export interface DbWalkaboutSession {
   id: string;
@@ -23,6 +23,8 @@ export interface DbWalkaboutSession {
   updatedAt: number;
   /** Set when a walkabout import created the session (#6573); null/absent = recorded live. */
   importId?: string | null;
+  /** 'host' = fixes from a GPS on the MeshMonitor host (#6604); null/absent = browser. */
+  positionSource?: WalkaboutPositionSource | null;
 }
 
 export interface DbWalkaboutSessionWithCounts extends DbWalkaboutSession {
@@ -129,6 +131,7 @@ export class CoverageWalkaboutRepository extends BaseRepository {
       createdAt: Number(r.createdAt),
       updatedAt: Number(r.updatedAt),
       importId: (r.importId as string | null | undefined) ?? null,
+      positionSource: r.positionSource === 'host' ? 'host' : null,
     };
   }
 
@@ -146,7 +149,14 @@ export class CoverageWalkaboutRepository extends BaseRepository {
     };
   }
 
-  async createSession(p: { id: string; sourceId: string; name: string | null; startedAt: number; startedBy: number | null }): Promise<DbWalkaboutSession> {
+  async createSession(p: {
+    id: string;
+    sourceId: string;
+    name: string | null;
+    startedAt: number;
+    startedBy: number | null;
+    positionSource?: WalkaboutPositionSource | null;
+  }): Promise<DbWalkaboutSession> {
     requireSource(p.sourceId, 'createSession');
     const { coverageWalkaboutSessions: t } = this.tables;
     const row = {
@@ -160,6 +170,7 @@ export class CoverageWalkaboutRepository extends BaseRepository {
       createdAt: p.startedAt,
       updatedAt: p.startedAt,
       importId: null,
+      positionSource: p.positionSource ?? null,
     };
     await this.db.insert(t).values(row);
     return this.toSession(row);
