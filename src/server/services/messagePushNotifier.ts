@@ -19,6 +19,7 @@ import { PortNum, CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { isOwnNodeNum } from '../utils/ownNodes.js';
 import { logger } from '../../utils/logger.js';
 import { renderMessageNotification, type MessageTemplateContext } from '../../utils/notificationTemplate.js';
+import { previewMessageText } from '../../utils/imageMessage.js';
 import { packetDedupKey } from './notificationDedup.js';
 import { extractPacketIdFromRowId } from '../utils/messageRowId.js';
 
@@ -159,7 +160,9 @@ export async function dispatchMessageNotification(input: MessageNotificationInpu
       channelName: isDirectMessage ? '' : (input.channelName ?? await resolveChannelName(input.channelId, sourceId)),
       senderName: input.senderName,
       senderShortName: input.senderShortName,
-      text: input.text,
+      // An SPIP / MCOimg image is a few hundred code characters a notification cannot
+      // draw; show a label instead (#6592). Keyword filters below still see the raw text.
+      text: previewMessageText(input.text, '[image]'),
       serviceLabel,
       isDM: isDirectMessage,
       ...input.template,

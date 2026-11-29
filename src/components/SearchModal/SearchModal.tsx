@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiService from '../../services/api.js';
 import './SearchModal.css';
+import { isImageMessageText } from '../../utils/imageMessage';
 import { formatSenderLabel } from '../../utils/nodeHelpers';
 
 // Note (#3960 Phase 1b WP6): `source` below is a message-protocol
@@ -341,7 +342,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                       </span>
                     </div>
                     <div className="search-result-text">
-                      {highlightText(result.text, query)}
+                      {isImageMessageText(result.text) ? t('messages.image_message', 'Image') : highlightText(result.text, query)}
                     </div>
                   </div>
                 ))}

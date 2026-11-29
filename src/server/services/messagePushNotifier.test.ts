@@ -204,6 +204,15 @@ describe('dispatchMessageNotification', () => {
     expect(payload.title).toBe('Ops · Hub');
   });
 
+  it('shows an image message as [image] but filters on the raw text (#6592)', async () => {
+    const im3 = 'im3:2nTxb8bL@u#f!+~Xv(}LpQrfRJ+tBMPKr*JTvu0t6EbJbeD"%qhto7o)L(:>=5Mf%u}"[7EE%MACq%H"EA';
+    await dispatchMessageNotification({ ...base, text: im3 });
+    const [payload, filterCtx] = (broadcast as any).mock.calls[0];
+    expect(payload.message.text).toBe('[image]');
+    expect(payload.body).toBe('Ann: [image]');
+    expect(filterCtx.messageText).toBe(im3);
+  });
+
   it('threads muteKey, keyFingerprint and dedup into broadcast', async () => {
     await dispatchMessageNotification({
       ...base, isDirectMessage: true, channelId: -1, muteKey: 'abcd', keyFingerprint: 'ff00', dedupKey: 'k1', senderNavId: 'abcd',

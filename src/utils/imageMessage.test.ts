@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isImageMessageText } from './imageMessage.js';
+import { isImageMessageText, previewMessageText } from './imageMessage.js';
 import fixtures from './mcoImage/__fixtures__/v4-differential-fixtures.json';
 
 const IM4 = fixtures.entries.find((e) => e.name === 'reporter-6586')!.text;
@@ -26,5 +26,18 @@ describe('isImageMessageText', () => {
     ['empty', ''],
   ])('is false for %s', (_n, text) => {
     expect(isImageMessageText(text as string | null | undefined)).toBe(false);
+  });
+});
+
+describe('previewMessageText (#6592)', () => {
+  it('replaces SPIP, IM3 and IM4 payloads with the label', () => {
+    for (const t of ['3:yzyzyzyzy', SAMPLE, IM4]) expect(previewMessageText(t, 'Image')).toBe('Image');
+  });
+
+  it('returns other text unchanged, including empty values', () => {
+    expect(previewMessageText(`look ${SAMPLE}`, 'Image')).toBe(`look ${SAMPLE}`);
+    expect(previewMessageText('', 'Image')).toBe('');
+    expect(previewMessageText(null, 'Image')).toBeNull();
+    expect(previewMessageText(undefined, 'Image')).toBeUndefined();
   });
 });
