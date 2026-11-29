@@ -101,6 +101,7 @@ Per-contact DM view (renamed from "Direct Messages" to reflect that it also surf
 - Hops away (`pathLen`)
 - RSSI and SNR
 - Last heard and last advert
+- **Battery**: the reported voltage, plus an estimated percent (shown as `~72%`). See [Battery chemistry](#battery-chemistry).
 - Position (if known). A note under the Position card says when a [location override](#contact-location-override) is in use.
 - **Show on Map** button under the Position card — opens the Nodes map on this node, zooms in and opens its popup. It shows only when the map would draw the node, so it is hidden for a node with no position, a 0/0 fix, an ignored or blocked node, or a node hidden by **Hide nodes without a current position advert**. Works on Companion and Repeater sources.
 - Full public key
@@ -114,6 +115,22 @@ Discover Path and the other action buttons need **Nodes: write** on the source, 
 The star in the panel header, and the one on each row of the Nodes list, toggles a contact's **favorite**. It needs **Nodes: write** and works for every contact type. The favorite syncs to the firmware's favourite bit on
 the device, in both directions. MeshMonitor is the source of truth: to
 un-favourite a contact, do it in MeshMonitor rather than on the device.
+
+### Battery chemistry {#battery-chemistry}
+
+MeshCore nodes report battery voltage only. MeshMonitor turns that voltage into an estimated percent using a discharge curve for the node's battery chemistry. The estimate shows with a `~` in the node list, the detail panel, map popups, the Node Status dashboard widget, and as a **Battery (estimated)** chart in telemetry.
+
+Pick the chemistry in the **Battery chemistry** card of the detail panel:
+
+| Chemistry | Full | Empty |
+|---|---|---|
+| Li-ion (NMC), the default | 4.19 V | 3.10 V |
+| LiPo | 4.19 V | 3.10 V |
+| LiPo HV | 4.33 V | 3.10 V |
+| LiFePO4 | 3.65 V | 2.50 V |
+| Unknown | voltage only, no percent | |
+
+The percent is computed when shown, so changing the chemistry also changes the history chart. The curves are not linear: Li-ion and LiFePO4 hold a near-flat voltage through most of their charge. The setting belongs to the node, not the source, so it applies on every source that hears the node. Changing it needs **Settings: write**. Meshtastic nodes that report voltage but no battery level get the same estimate and the same card in their Node Details.
 
 ### Contact location override {#contact-location-override}
 

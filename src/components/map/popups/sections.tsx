@@ -26,6 +26,7 @@ import { nodeColorStyle } from '../../../utils/nodeColor';
 import type { NodeCardModel, NodeSourceRef, NodeGatewayRef } from './nodeCardModel';
 import { useGatewayNameIndex, resolveGatewayLabel, gatewayChipText } from './gatewayLabel';
 import { UiIcon, batteryIconName, type UiIconName } from '../../icons';
+import { useBatteryEstimate } from '../../../hooks/useBatteryChemistry';
 import { formatAircraftSummary } from '../../../utils/aircraftClassification';
 import { SignFlipNotice } from '../../SignFlipNotice';
 import FlightMatchLine from '../../FlightMatchLine';
@@ -153,8 +154,17 @@ export const BatteryItem: React.FC<{ model: NodeCardModel; showPluggedIn?: boole
 }) => {
   const { t } = useTranslation();
   const isPluggedIn = showPluggedIn && model.battery === 101;
+  // #6600: a voltage-only node (MeshCore) gets a chemistry-based estimate.
+  const estimate = useBatteryEstimate();
+  const estimated = model.battery == null ? estimate(model.nodeId, model.voltage) : null;
   return (
     <>
+      {estimated != null && (
+        <div className="node-popup-item" title={t('nodes.battery_estimated', 'Estimated from voltage and battery chemistry')}>
+          <span className="node-popup-icon"><UiIcon name={batteryIconName(estimated)} /></span>
+          <span className="node-popup-value">~{estimated}%</span>
+        </div>
+      )}
       {model.battery != null && (
         <div className="node-popup-item">
           <span className="node-popup-icon"><UiIcon name={isPluggedIn ? 'batteryCharging' : batteryIconName(Math.min(model.battery, 100))} /></span>

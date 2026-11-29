@@ -22,6 +22,8 @@ import { PositionOverrideModal } from '../PositionOverrideModal';
 import styles from './MeshCoreContactDetailPanel.module.css';
 import api from '../../services/api';
 import '../NodeDetailsBlock.css';
+import { BatteryChemistrySelect } from '../nodes/BatteryChemistrySelect';
+import { useBatteryEstimate } from '../../hooks/useBatteryChemistry';
 import { UiIcon } from '../icons';
 import { shouldDiscardPosition } from '../../utils/nullIsland';
 import { getDiscardInvalidPositions } from '../../utils/positionDisplayConfig';
@@ -177,6 +179,8 @@ interface MeshCoreContactDetailPanelProps {
   /** `traceroute:write` on this source: may clear trace SNR history (#5970).
    *  Unlike `canTraceroute` it does not need a connected radio. */
   canClearTraceSnr?: boolean;
+  /** Global `settings:write`: may change the node's battery chemistry (#6600). */
+  canEditBatteryChemistry?: boolean;
 }
 
 /** ContactInfo.flags bit: this contact may run CLI commands on us (#5867). */
@@ -237,8 +241,13 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
   onSetRemoteCli,
   canWriteConfig = false,
   canClearTraceSnr = false,
+  canEditBatteryChemistry = false,
 }) => {
   const { t } = useTranslation();
+  // #6600: MeshCore reports battery as voltage only; estimate a percent.
+  const batteryEstimate = useBatteryEstimate();
+  const batteryVolts = typeof contact?.batteryMv === 'number' && contact.batteryMv > 0 ? contact.batteryMv / 1000 : null;
+  const estimatedBattery = batteryEstimate(publicKey, batteryVolts);
   // Bumped when the trace SNR card clears the history, so the charts reload.
   const [traceSnrReloadKey, setTraceSnrReloadKey] = useState(0);
   const [remoteCliBusy, setRemoteCliBusy] = useState(false);
@@ -1353,6 +1362,20 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
               </div>
             </div>
           )}
+
+          {/* Battery (#6600): voltage plus a chemistry-based estimate */}
+          {batteryVolts != null && (
+            <div className="node-detail-card" data-testid="meshcore-battery">
+              <div className="node-detail-label">{t('node_details.battery', 'Battery')}</div>
+              <div className="node-detail-value">
+                {estimatedBattery != null && (
+                  <span title={t('nodes.battery_estimated', 'Estimated from voltage and battery chemistry')}>~{estimatedBattery}% </span>
+                )}
+                <span className="node-detail-secondary">({batteryVolts.toFixed(2)}V)</span>
+              </div>
+            </div>
+          )}
+          <BatteryChemistrySelect nodeId={publicKey} canEdit={canEditBatteryChemistry} />
 
           {/* Last Seen */}
           {typeof lastSeen === 'number' && (

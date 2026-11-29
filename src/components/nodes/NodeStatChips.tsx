@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon, batteryIconName } from '../icons';
+import { useBatteryEstimate } from '../../hooks/useBatteryChemistry';
 
 export interface NodeStatChipsProps {
   snr?: number | null;
@@ -8,6 +9,9 @@ export interface NodeStatChipsProps {
   batteryLevel?: number | null;
   voltage?: number | null;
   hops?: number | null;
+  /** Telemetry node id (`!xxxxxxxx` / MeshCore public key). With a voltage and
+   *  no batteryLevel, shows a percent estimated from the node's chemistry (#6600). */
+  nodeId?: string | null;
   /** Appended inside the hops chip (e.g. a channel hint). */
   hopsSuffix?: React.ReactNode;
   /** Extra chips rendered after the standard ones. */
@@ -21,10 +25,13 @@ export const NodeStatChips: React.FC<NodeStatChipsProps> = ({
   batteryLevel,
   voltage,
   hops,
+  nodeId,
   hopsSuffix,
   children,
 }) => {
   const { t } = useTranslation();
+  const estimate = useBatteryEstimate();
+  const estimated = batteryLevel == null ? estimate(nodeId, voltage) : null;
   return (
     <>
       {snr != null && (
@@ -40,6 +47,11 @@ export const NodeStatChips: React.FC<NodeStatChipsProps> = ({
       {batteryLevel != null && (
         <span className="stat" title={batteryLevel === 101 ? t('nodes.plugged_in') : t('nodes.battery_level')}>
           <UiIcon name={batteryIconName(batteryLevel)} size={14} /> {batteryLevel === 101 ? t('nodes.plugged_in') : `${batteryLevel}%`}
+        </span>
+      )}
+      {estimated != null && (
+        <span className="stat" title={t('nodes.battery_estimated', 'Estimated from voltage and battery chemistry')}>
+          <UiIcon name={batteryIconName(estimated)} size={14} /> ~{estimated}%
         </span>
       )}
       {voltage != null && (

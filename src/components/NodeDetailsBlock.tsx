@@ -23,6 +23,8 @@ import { RemoteAdminLink } from './RemoteAdminLink';
 import { formatAircraftSummary } from '../utils/aircraftClassification';
 import { SignFlipNotice } from './SignFlipNotice';
 import FlightMatchLine from './FlightMatchLine';
+import { BatteryChemistrySelect } from './nodes/BatteryChemistrySelect';
+import { useBatteryEstimate } from '../hooks/useBatteryChemistry';
 import AircraftMarkNote from './AircraftMarkNote';
 import PkiExchangeStatusCard from './PkiExchangeStatusCard';
 import AssetTrackingSection from './AssetTrackingSection';
@@ -69,11 +71,13 @@ interface NodeDetailsBlockProps {
    * look) when omitted.
    */
   canOpenRemoteAdmin?: boolean;
+  /** Global `settings:write`: may change the node's battery chemistry (#6600). */
+  canEditBatteryChemistry?: boolean;
 }
 
 const MAX_NODE_NOTES_LENGTH = 2000;
 
-const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = '24', dateFormat = 'MM/DD/YYYY', canEditNotes = false, onSaveNotes, canEditChannel = false, onSaveChannel, sourceId, assetTracking, canOpenRemoteAdmin = false }) => {
+const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = '24', dateFormat = 'MM/DD/YYYY', canEditNotes = false, onSaveNotes, canEditChannel = false, onSaveChannel, sourceId, assetTracking, canOpenRemoteAdmin = false, canEditBatteryChemistry = false }) => {
   const { t } = useTranslation();
   const publicView = usePublicInstanceView();
   const { channels } = useChannels();
@@ -102,6 +106,9 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
   // #4110: the derived signal-trend badge fetches its own data (SignalTrendBadge).
   const nodeIdForTrend = node?.user?.id
     ?? (nodeNum != null ? `!${nodeNum.toString(16).padStart(8, '0')}` : null);
+
+  // #6600: a voltage-only node gets a percent estimated from its chemistry.
+  const batteryEstimate = useBatteryEstimate();
 
   useEffect(() => {
     localStorage.setItem('nodeDetailsCollapsed', isCollapsed.toString());
@@ -351,6 +358,8 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
   };
 
   const { deviceMetrics, snr, rssi, lastHeard, hopsAway, viaMqtt, isStoreForwardServer, user, firmwareVersion } = node;
+  const voltageOnly = deviceMetrics?.batteryLevel == null && deviceMetrics?.voltage != null;
+  const estimatedBattery = voltageOnly ? batteryEstimate(user?.id, deviceMetrics?.voltage) : null;
   const hwModel = user?.hwModel;
   const role = user?.role;
   const publicKey = user?.publicKey;
@@ -412,13 +421,19 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
           {(deviceMetrics?.batteryLevel !== undefined || deviceMetrics?.voltage !== undefined) && (
             <div className="node-detail-card">
               <div className="node-detail-label">{t('node_details.battery')}</div>
-              <div className={`node-detail-value ${getBatteryClass(deviceMetrics?.batteryLevel)}`}>
-                {formatBatteryLevel(deviceMetrics?.batteryLevel)}
+              <div className={`node-detail-value ${getBatteryClass(deviceMetrics?.batteryLevel ?? estimatedBattery ?? undefined)}`}>
+                {estimatedBattery != null ? (
+                  <span title={t('nodes.battery_estimated', 'Estimated from voltage and battery chemistry')}>~{estimatedBattery}%</span>
+                ) : formatBatteryLevel(deviceMetrics?.batteryLevel)}
                 {deviceMetrics?.voltage !== undefined && (
                   <span className="node-detail-secondary"> ({formatVoltage(deviceMetrics.voltage)})</span>
                 )}
               </div>
             </div>
+          )}
+
+          {voltageOnly && node.user?.id && (
+            <BatteryChemistrySelect nodeId={node.user.id} canEdit={canEditBatteryChemistry} />
           )}
 
           {/* Signal Quality - SNR */}

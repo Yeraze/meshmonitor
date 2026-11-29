@@ -83,6 +83,7 @@ interface TelemetryChartProps {
 // Translation keys for telemetry types
 const TELEMETRY_LABEL_KEYS: Record<string, string> = {
   batteryLevel: 'telemetry.battery_level',
+  battery_estimated: 'telemetry.battery_estimated',
   voltage: 'telemetry.voltage',
   channelUtilization: 'telemetry.channel_utilization',
   airUtilTx: 'telemetry.air_util_tx',
@@ -107,6 +108,7 @@ const TELEMETRY_LABEL_KEYS: Record<string, string> = {
 // Fallback labels (used when translation is not available or for sorting/filtering)
 const TELEMETRY_LABELS: Record<string, string> = {
   batteryLevel: 'Battery Level',
+  battery_estimated: 'Battery (estimated)',
   voltage: 'Voltage',
   channelUtilization: 'Channel Utilization',
   airUtilTx: 'Air Utilization (TX)',
@@ -334,6 +336,7 @@ const getTelemetryLabel = (type: string): string => {
 
 const TELEMETRY_COLORS: Record<string, string> = {
   batteryLevel: '#82ca9d',
+  battery_estimated: '#82ca9d',
   voltage: '#8884d8',
   channelUtilization: '#ffc658',
   airUtilTx: '#ff7c7c',

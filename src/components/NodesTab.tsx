@@ -2680,6 +2680,7 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
                         rssi={node.hopsAway === 0 ? node.rssi : undefined}
                         batteryLevel={node.deviceMetrics?.batteryLevel}
                         voltage={node.deviceMetrics?.voltage}
+                        nodeId={node.user?.id}
                         hops={(node.hopsAway != null || node.lastMessageHops != null)
                           ? getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeNum)
                           : undefined}
