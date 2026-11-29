@@ -19,9 +19,14 @@ import {
 } from '../db/migrationLedger.js';
 import { validateThemeDefinition as validateTheme } from '../utils/themeValidation.js';
 import { isSourceyResource } from '../types/permission.js';
-import { computeAveragingIntervalMinutes } from '../utils/telemetryAveraging.js';
+import {
+  computeAveragingIntervalMinutes,
+  computeDetailIntervalMinutes,
+  TELEMETRY_DETAIL_RAW_CAP,
+} from '../utils/telemetryAveraging.js';
 import { buildFavoriteRetentions } from '../utils/telemetryRetention.js';
 import type { TelemetryFavorite, AssetRetention } from '../db/repositories/telemetry.js';
+import { TELEMETRY_FUTURE_SKEW_MS } from '../db/repositories/telemetry.js';
 import { getTxTargetMaxAgeHours } from '../server/services/nodeDisplaySettings.js';
 import { classifyNodeTransport, type NodeTransportClass } from '../utils/nodeTransport.js';
 // Drizzle ORM imports for dual-database support
@@ -6709,7 +6714,7 @@ class DatabaseService {
    * those telemetry types (an empty list returns nothing): the cross-source
    * dashboard asks only for favorited series (#5896).
    */
-  async getTelemetryByNodeAveragedAsync(nodeId: string, sinceTimestamp?: number, intervalMinutes?: number, maxHours?: number, sourceId?: string, types?: readonly string[]): Promise<DbTelemetry[]> {
+  async getTelemetryByNodeAveragedAsync(nodeId: string, sinceTimestamp?: number, intervalMinutes?: number, maxHours?: number, sourceId?: string, types?: readonly string[], untilTimestamp?: number): Promise<DbTelemetry[]> {
     if (!this.telemetryRepo) {
       return [];
     }
@@ -6726,7 +6731,8 @@ class DatabaseService {
         actualIntervalMinutes,
         maxHours,
         sourceId,
-        types
+        types,
+        untilTimestamp
       );
       return rows.map(t => this.normalizeBigInts(t));
     }
@@ -6737,9 +6743,53 @@ class DatabaseService {
       actualIntervalMinutes,
       maxHours,
       sourceId,
-      types
+      types,
+      untilTimestamp
     );
     return rows.map(t => this.normalizeBigInts(t));
+  }
+
+  /**
+   * Telemetry for one node between `startMs` and `endMs` (inclusive) for the
+   * per-panel detail view (#6598). With `types` named, each type is read raw
+   * when it holds at most TELEMETRY_DETAIL_RAW_CAP rows in the window;
+   * otherwise the window is averaged into buckets sized to land near
+   * TELEMETRY_DETAIL_TARGET_BUCKETS points. `bucketMinutes` is 0 for raw.
+   */
+  async getTelemetryWindowAsync(
+    nodeId: string,
+    startMs: number,
+    endMs: number,
+    sourceId: string,
+    types?: readonly string[]
+  ): Promise<{ rows: DbTelemetry[]; bucketMinutes: number }> {
+    if (!this.telemetryRepo) {
+      return { rows: [], bucketMinutes: 0 };
+    }
+    if (types && types.length > 0) {
+      const perType = await Promise.all(
+        types.map(type =>
+          this.telemetryRepo!.getTelemetryByNode(nodeId, TELEMETRY_DETAIL_RAW_CAP + 1, startMs, endMs + 1, 0, type, sourceId)
+        )
+      );
+      if (perType.every(rows => rows.length <= TELEMETRY_DETAIL_RAW_CAP)) {
+        // Same horizon guard as the averaged query (#3362).
+        const horizon = Date.now() + TELEMETRY_FUTURE_SKEW_MS;
+        const rows = perType.flat().filter(r => Number(r.timestamp) < horizon);
+        return { rows: rows.map(t => this.normalizeBigInts(t)), bucketMinutes: 0 };
+      }
+    }
+    const bucketMinutes = computeDetailIntervalMinutes(endMs - startMs);
+    const rows = await this.getTelemetryByNodeAveragedAsync(
+      nodeId,
+      startMs,
+      bucketMinutes,
+      (endMs - startMs) / 3_600_000,
+      sourceId,
+      types,
+      endMs
+    );
+    return { rows, bucketMinutes };
   }
 
   // Group 6: Ghost Nodes (in-memory, but async-compatible wrappers)

@@ -141,6 +141,19 @@ function runDashboardQueryTests(getBackend: () => TestBackend) {
     expect(await averaged([])).toEqual([]);
   });
 
+  it('the averaged query stops at the until bound (#6598 detail window)', async () => {
+    await insert(SRC_A, NODE, 'temperature', NOW - 40 * MIN, 20);
+    await insert(SRC_A, NODE, 'temperature', NOW - 5 * MIN, 30);
+    await insert(SRC_A, NODE, 'numPacketsRx', NOW - 40 * MIN, 1);
+    await insert(SRC_A, NODE, 'numPacketsRx', NOW - 5 * MIN, 2);
+    const r = repo();
+    const until = NOW - 20 * MIN;
+    const rows = getBackend().dbType === 'sqlite'
+      ? r.getTelemetryByNodeAveragedSqlite(NODE.nodeId, NOW - 60 * MIN, 1, 1, SRC_A, undefined, until)
+      : await r.getTelemetryByNodeAveragedSql(NODE.nodeId, NOW - 60 * MIN, 1, 1, SRC_A, undefined, until);
+    expect(rows.map((row) => `${row.telemetryType}=${Number(row.value)}`).sort()).toEqual(['numPacketsRx=1', 'temperature=20']);
+  });
+
   it('the latest snapshot returns the newest row per node and type on one source, inside the window', async () => {
     await insert(SRC_A, NODE, 'temperature', NOW - 30 * MIN, 20);
     await insert(SRC_A, NODE, 'temperature', NOW - 5 * MIN, 21);
