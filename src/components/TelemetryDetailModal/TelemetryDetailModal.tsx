@@ -91,7 +91,8 @@ const TelemetryDetailModal: React.FC<TelemetryDetailModalProps> = ({
   const { t } = useTranslation();
   const { timeFormat } = useSettings();
   const [hours, setHours] = useState(() => nearestRange(initialHours));
-  // Anchor for the live window; the hook slides it to now on each refetch.
+  // Open-time anchor. In live mode the hook keys on the span only and fetches
+  // up to Date.now(), so this only sizes the request and seeds the first axis.
   const [anchor] = useState(() => Date.now());
   const zoomState = useChartZoom();
   const { zoom, selection, reset } = zoomState;
@@ -119,7 +120,9 @@ const TelemetryDetailModal: React.FC<TelemetryDetailModalProps> = ({
     ? zoom
     : data && data.end - data.start === liveSpan
       ? [data.start, data.end]
-      : [anchor - liveSpan, anchor];
+      : // Prior reply of another span: end on its (refetched) edge, not the
+        // open-time anchor, which goes stale while the modal stays open.
+        [(data?.end ?? anchor) - liveSpan, data?.end ?? anchor];
   const pointCount = points.filter(p => p.value !== null || (p.value2 ?? null) !== null).length;
   const fmt = formatValue ?? formatTelemetryNumber;
 
