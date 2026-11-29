@@ -5,6 +5,7 @@ import { parseDestinationNum } from '../utils/parseDestination.js';
 import { resolveDestinationChannel, resolveBroadcastChannel, isValidChannelIndex } from '../utils/resolveDestinationChannel.js';
 import { PortNum, TransportMechanism } from '../constants/meshtastic.js';
 import { fail } from '../utils/apiResponse.js';
+import { meshtasticDeviceLimiter } from '../middleware/rateLimiters.js';
 import { isTxDisabledError } from '../errors/txDisabledError.js';
 import { requireDeviceSourcePermission, getDeviceSourceTarget } from '../utils/deviceSourcePermission.js';
 import { tracerouteShowsDirectPath, NEIGHBOR_INFO_DIRECT_TRACE_MAX_AGE_MS } from '../utils/neighborInfoEligibility.js';
@@ -348,8 +349,10 @@ export async function requestMeshtasticTelemetry(opts: {
   return { kind: 'sent', destinationNum, channel, packetId, requestId, typeLabel };
 }
 
-// Telemetry request endpoint (request telemetry from remote node)
-router.post('/telemetry/request', meshRequestGate('messages'), async (req: Request, res: Response) => {
+// Telemetry request endpoint (request telemetry from remote node). One
+// request packet per call; `meshtasticDeviceLimiter` caps how often a client
+// can put one on the air (#6599: the Dashboard node picker calls this too).
+router.post('/telemetry/request', meshtasticDeviceLimiter, meshRequestGate('messages'), async (req: Request, res: Response) => {
   try {
     const { destination, telemetryType } = req.body;
     const { manager: telManager, sourceId: telSourceId } = getDeviceSourceTarget(req);

@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon, type UiIconName } from './icons';
+import TelemetryWidgetPicker, { type TelemetryWidgetPickerProps } from './Dashboard/TelemetryWidgetPicker';
 
 export type WidgetType = 'nodeStatus' | 'traceroute' | 'hopDistribution' | 'distanceDistribution' | 'hopDistanceHeatmap' | 'liveMeshActivity';
 
@@ -60,15 +61,31 @@ interface AddWidgetModalProps {
   onAddWidget: (type: WidgetType) => void;
   /** Widget types to offer; omitted = all. */
   supported?: ReadonlySet<WidgetType>;
+  /**
+   * Node picker for telemetry widgets (#6599). When given, "More..." opens
+   * the picker and the star-from-node-detail help is a link inside it;
+   * without it "More..." shows the help as before.
+   */
+  telemetryPicker?: Pick<TelemetryWidgetPickerProps, 'nodes' | 'dataSource' | 'favorites' | 'onAdd'>;
 }
 
-const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ isOpen, onClose, onAddWidget, supported }) => {
+type ModalView = 'options' | 'picker' | 'help';
+
+const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ isOpen, onClose, onAddWidget, supported, telemetryPicker }) => {
   const { t } = useTranslation();
-  const [showTelemetryHelp, setShowTelemetryHelp] = useState(false);
+  const [view, setView] = useState<ModalView>('options');
+  // Where the help page's Back button returns to: the picker when it was
+  // opened from there, else the option list.
+  const [helpFrom, setHelpFrom] = useState<ModalView>('options');
 
   useEffect(() => {
-    if (!isOpen) setShowTelemetryHelp(false);
+    if (!isOpen) setView('options');
   }, [isOpen]);
+
+  const openHelp = (from: ModalView) => {
+    setHelpFrom(from);
+    setView('help');
+  };
 
   if (!isOpen) return null;
 
@@ -88,15 +105,26 @@ const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ isOpen, onClose, onAddW
       <div className="add-widget-modal">
         <div className="add-widget-modal-header">
           <h2>
-            {showTelemetryHelp
+            {view === 'help'
               ? t('dashboard.telemetry_help.title')
-              : t('dashboard.add_widget')}
+              : view === 'picker'
+                ? t('dashboard.telemetry_picker.title')
+                : t('dashboard.add_widget')}
           </h2>
           <button className="add-widget-modal-close" onClick={onClose}>
             <UiIcon name="close" />
           </button>
         </div>
-        {showTelemetryHelp ? (
+        {view === 'picker' && telemetryPicker ? (
+          <div className="add-widget-modal-content">
+            <TelemetryWidgetPicker
+              {...telemetryPicker}
+              onShowHelp={() => openHelp('picker')}
+              onBack={() => setView('options')}
+              onDone={onClose}
+            />
+          </div>
+        ) : view === 'help' ? (
           <div className="add-widget-modal-content">
             <p className="add-widget-help-intro">{t('dashboard.telemetry_help.intro')}</p>
             <ol className="add-widget-help-steps">
@@ -107,7 +135,7 @@ const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ isOpen, onClose, onAddW
             </ol>
             <button
               className="add-widget-help-back"
-              onClick={() => setShowTelemetryHelp(false)}
+              onClick={() => setView(helpFrom)}
             >
               {t('dashboard.telemetry_help.back')}
             </button>
@@ -125,7 +153,7 @@ const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ isOpen, onClose, onAddW
             ))}
             <div
               className="add-widget-option add-widget-option-more"
-              onClick={() => setShowTelemetryHelp(true)}
+              onClick={() => (telemetryPicker ? setView('picker') : openHelp('options'))}
             >
               <div className="add-widget-option-icon"><UiIcon name="favorite" /></div>
               <div className="add-widget-option-info">

@@ -158,6 +158,8 @@ const TELEMETRY_LABELS: Record<string, string> = {
   snr_local: 'SNR - Local (Our Measurements)',
   snr_remote: 'SNR - Remote (Node Reports)',
   rssi: 'Signal Strength (RSSI)',
+  linkQuality: 'Link Quality',
+  messageHops: 'Message Hops',
   // Additional Power Metrics channels (ch1 above)
   ch2Voltage: 'Channel 2 Voltage',
   ch2Current: 'Channel 2 Current',

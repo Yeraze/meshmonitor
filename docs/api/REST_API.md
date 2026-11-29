@@ -295,7 +295,7 @@ POST /messages/send
 POST /rooms/login | /rooms/login-with-saved | /rooms/post
 POST /contacts/:publicKey/reset-path | /discover-path | /discover | /regions/discover
 POST /contacts/:publicKey/trace-path | /ping | /share
-POST /nodes/:publicKey/telemetry/poll
+POST /nodes/:publicKey/telemetry/poll | /telemetry/query
 POST /neighbors/request                       (only the remote-node branch; the
                                                 local/no-key branch is unaffected)
 GET  /contacts/:publicKey/neighbours           ← GET, not POST
