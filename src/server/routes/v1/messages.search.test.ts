@@ -30,6 +30,7 @@ vi.mock('../../middleware/rateLimiters.js', () => ({
   translateLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
   // actions.ts (loaded via the v1 barrel) builds its limiter from these at import.
   meshcoreDeviceLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
+  meshtasticDeviceLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
   protocolLimiter: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 

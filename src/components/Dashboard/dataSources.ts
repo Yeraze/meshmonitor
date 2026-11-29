@@ -63,7 +63,46 @@ export interface DashboardDataSource {
 
   /** Whether the device-role filter dropdown is shown. */
   readonly showRoleFilter: boolean;
+
+  /**
+   * How the Add Widget node picker asks a node for telemetry (#6599). Absent
+   * = the picker does not offer a query for this source.
+   */
+  readonly telemetryQuery?: DashboardTelemetryQuery;
+
+  /**
+   * Metrics the picker offers under "Track anyway" when a node has no
+   * telemetry yet (#6599). The widget stays empty until data arrives.
+   */
+  readonly trackAnywayTypes: readonly string[];
 }
+
+/** Result of one telemetry query send (#6599). */
+export interface DashboardTelemetryQueryResult {
+  /** Rows the server already stored from the reply (blocking mode only). */
+  written?: number;
+}
+
+/**
+ * One source's "ask this node for telemetry" call (#6599). Both modes put
+ * packets on the mesh; the picker confirms with the user first.
+ */
+export interface DashboardTelemetryQuery {
+  /**
+   * `poll`: the send returns once the packet is queued; the picker watches the
+   * stored telemetry for `replyWaitMs`. `blocking`: the send returns once the
+   * node answered or every try ran out (server-side retry cascade).
+   */
+  readonly mode: 'poll' | 'blocking';
+  /** How long the picker watches for rows in `poll` mode. */
+  readonly replyWaitMs: number;
+  /** Telemetry kinds the user can choose (first = default); empty = no choice. */
+  readonly kinds: readonly string[];
+  send: (sourceId: string | null, node: NodeInfo, kind?: string) => Promise<DashboardTelemetryQueryResult>;
+}
+
+/** Meshtastic waits this long for a telemetry reply; no retry (#6599). */
+export const MESHTASTIC_TELEMETRY_REPLY_WAIT_MS = 60_000;
 
 // ---------------------------------------------------------------------------
 // Meshtastic data source (default)
@@ -99,6 +138,22 @@ export const meshtasticDashboardSource: DashboardDataSource = {
   solarDefaultTypes: MESHTASTIC_SOLAR_DEFAULT_ON_TYPES,
   widgets: { supported: ALL_WIDGET_TYPES, voltageFallback: true },
   showRoleFilter: true,
+  // One request through POST /api/telemetry/request (meshtasticDeviceLimiter),
+  // then watch for rows for 60 s. No retry.
+  telemetryQuery: {
+    mode: 'poll',
+    replyWaitMs: MESHTASTIC_TELEMETRY_REPLY_WAIT_MS,
+    kinds: ['device', 'environment', 'power', 'airQuality'],
+    send: async (sourceId, node, kind) => {
+      await api.post('/api/telemetry/request', {
+        destination: node.nodeNum,
+        telemetryType: kind || 'device',
+        sourceId: sourceId || undefined,
+      });
+      return {};
+    },
+  },
+  trackAnywayTypes: ['batteryLevel', 'voltage', 'temperature', 'humidity', 'pressure'],
 };
 
 // ---------------------------------------------------------------------------
@@ -203,6 +258,24 @@ export const meshcoreDashboardSource: DashboardDataSource = {
   // All six widgets read fields the adapter above supplies (#6263 S6).
   widgets: { supported: ALL_WIDGET_TYPES, voltageFallback: false },
   showRoleFilter: true,
+  // Server-side cascade (3 direct tries, path reset, 1 flood) under one
+  // manual mesh-TX slot; answers once the node replied or every try ran out.
+  telemetryQuery: {
+    mode: 'blocking',
+    replyWaitMs: 0,
+    kinds: [],
+    send: async (sourceId, node) => {
+      if (!sourceId || !node.user?.id) throw new Error('No MeshCore source');
+      const res = await api.post<{ success: boolean; data?: { written?: number } }>(
+        `/api/sources/${encodeURIComponent(sourceId)}/meshcore/nodes/${encodeURIComponent(node.user.id)}/telemetry/query`,
+        {},
+      );
+      return { written: res?.data?.written ?? 0 };
+    },
+  },
+  trackAnywayTypes: [
+    'mc_status_battery_volts', 'mc_voltage_ch1', 'mc_temperature_ch1', 'mc_humidity_ch1', 'mc_pressure_ch1',
+  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -326,4 +399,5 @@ export const reticulumDashboardSource: DashboardDataSource = {
   solarDefaultTypes: new Set<string>(),
   widgets: { supported: new Set<WidgetType>(), voltageFallback: false },
   showRoleFilter: false,
+  trackAnywayTypes: [],
 };

@@ -54,6 +54,7 @@ describe('extendRequestTimeout route coverage (pin test)', () => {
         '/nodes/:publicKey/time-sync',
         '/neighbors/request',
         '/nodes/:publicKey/telemetry/poll',
+        '/nodes/:publicKey/telemetry/query',
         '/discover',
         '/regions/discover',
         '/contacts/push-to-device',

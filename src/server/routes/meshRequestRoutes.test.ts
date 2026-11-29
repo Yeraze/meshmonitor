@@ -37,6 +37,22 @@ vi.mock('../../services/database.js', () => ({
   },
 }));
 
+// Stand-in for meshtasticDeviceLimiter (#6599): counts passes and answers 429
+// when `limiter.block` is set, so the tests can prove the route is wired
+// through it and that a limited request never reaches the radio.
+const limiter = vi.hoisted(() => ({ calls: 0, block: false }));
+vi.mock('../middleware/rateLimiters.js', async (orig) => {
+  const actual = await orig<typeof import('../middleware/rateLimiters.js')>();
+  return {
+    ...actual,
+    meshtasticDeviceLimiter: (_q: unknown, res: any, next: () => void) => {
+      limiter.calls++;
+      if (limiter.block) return res.status(429).json({ error: 'Too many device operations, please slow down' });
+      next();
+    },
+  };
+});
+
 vi.mock('../auth/authMiddleware.js', () => ({
   requirePermission: () => (req: any, _res: any, next: any) => {
     req.user = { id: 1, isAdmin: true };
@@ -55,6 +71,8 @@ app.use('/', meshRequestRoutes);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  limiter.calls = 0;
+  limiter.block = false;
   (parseDestinationNum as any).mockResolvedValue(0x12345678);
   (databaseService.nodes.getNode as any).mockResolvedValue({ channel: 2 });
   // Default channel set: slot 0 uses the well-known default PSK ("AQ==") so it
@@ -366,6 +384,26 @@ describe('POST /telemetry/request', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.error).toBe('Service Unavailable');
     expect(res.body.message).toContain('Not connected');
+  });
+
+  it('passes through meshtasticDeviceLimiter (#6599)', async () => {
+    mockManager.sendTelemetryRequest.mockResolvedValue({ packetId: 1, requestId: 2 });
+    const res = await request(app).post('/telemetry/request').send({ destination: '!12345678', telemetryType: 'device' });
+    expect(res.status).toBe(200);
+    expect(limiter.calls).toBe(1);
+  });
+
+  it('a rate-limited request sends nothing on the mesh (#6599)', async () => {
+    limiter.block = true;
+    const res = await request(app).post('/telemetry/request').send({ destination: '!12345678', telemetryType: 'device' });
+    expect(res.status).toBe(429);
+    expect(mockManager.sendTelemetryRequest).not.toHaveBeenCalled();
+  });
+
+  it('other mesh requests do not take the device limiter', async () => {
+    mockManager.sendPositionRequest.mockResolvedValue({ packetId: 1, requestId: 2 });
+    await request(app).post('/position/request').send({ destination: '!12345678' });
+    expect(limiter.calls).toBe(0);
   });
 
   it('returns 409 TX_DISABLED when transmit is disabled on this source', async () => {

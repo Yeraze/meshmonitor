@@ -15,6 +15,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useSource } from '../../contexts/SourceContext';
 import { CHART_Y_RANGE_SETTING, withChartYRange, type ChartYRange } from '../../utils/chartYRange';
 import { SourceNotConnectedNotice } from '../common/SourceNotConnectedNotice';
+import { useToggleFavorite } from '../../hooks/useFavorites';
 
 const Dashboard: React.FC<DashboardProps> = React.memo(
   ({
@@ -216,6 +217,27 @@ const Dashboard: React.FC<DashboardProps> = React.memo(
       [filteredAndSortedFavorites, setCustomOrder, setSortOption, csrfFetch, baseUrl, sourceQuery]
     );
 
+    // Add a telemetry widget from the Add Widget node picker (#6599). This IS
+    // the node-detail star: the same favorites setting, written by the same
+    // mutation, so the star and the widget stay in sync.
+    const toggleFavoriteMutation = useToggleFavorite({
+      baseUrl,
+      onError: (message) => logger.error('Error adding telemetry widget:', message),
+    });
+    const addTelemetryWidget = useCallback(
+      async (nodeId: string, telemetryType: string) => {
+        if (favorites.some(f => f.nodeId === nodeId && f.telemetryType === telemetryType)) return;
+        const current = new Set(favorites.filter(f => f.nodeId === nodeId).map(f => f.telemetryType));
+        await toggleFavoriteMutation.mutateAsync({ nodeId, telemetryType, currentFavorites: current });
+        setFavorites(prev =>
+          prev.some(f => f.nodeId === nodeId && f.telemetryType === telemetryType)
+            ? prev
+            : [...prev, { nodeId, telemetryType }],
+        );
+      },
+      [favorites, setFavorites, toggleFavoriteMutation],
+    );
+
     // Remove favorite
     const removeFavorite = useCallback(
       async (nodeId: string, telemetryType: string) => {
@@ -278,6 +300,7 @@ const Dashboard: React.FC<DashboardProps> = React.memo(
             isOpen={showAddWidgetModal}
             onClose={() => setShowAddWidgetModal(false)}
             onAddWidget={addWidget}
+            telemetryPicker={{ nodes, dataSource, favorites, onAdd: addTelemetryWidget }}
           />
         )}
 

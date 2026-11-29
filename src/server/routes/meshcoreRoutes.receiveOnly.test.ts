@@ -183,6 +183,7 @@ describe('MeshCore receive-only — 409 TX_DISABLED mapping (#4547)', () => {
     { name: 'POST /contacts/:publicKey/share', method: 'post', path: `/contacts/${VALID_PK}/share` },
     { name: 'GET /contacts/:publicKey/neighbours', method: 'get', path: `/contacts/${VALID_PK}/neighbours` },
     { name: 'POST /nodes/:publicKey/telemetry/poll', method: 'post', path: `/nodes/${VALID_PK}/telemetry/poll`, body: { type: 'status' } },
+    { name: 'POST /nodes/:publicKey/telemetry/query', method: 'post', path: `/nodes/${VALID_PK}/telemetry/query` },
     { name: 'POST /nodes/:publicKey/neighbours/poll', method: 'post', path: `/nodes/${VALID_PK}/neighbours/poll` },
     { name: 'POST /nodes/:publicKey/neighbours/fetch', method: 'post', path: `/nodes/${VALID_PK}/neighbours/fetch`, body: { requestId: 'req-5413-recv-only' } },
     { name: 'POST /admin/login', method: 'post', path: '/admin/login', body: { publicKey: VALID_PK, password: '' } },
@@ -194,8 +195,8 @@ describe('MeshCore receive-only — 409 TX_DISABLED mapping (#4547)', () => {
     { name: 'POST /automation/timers/:triggerId/run', method: 'post', path: '/automation/timers/t1/run' },
   ];
 
-  it('sanity: exactly 23 unconditional routes are under test (spec §2.5.2, + #5413 neighbours/fetch)', () => {
-    expect(unconditionalRoutes).toHaveLength(23);
+  it('sanity: exactly 24 unconditional routes are under test (spec §2.5.2, + #5413 neighbours/fetch, + #6599 telemetry/query)', () => {
+    expect(unconditionalRoutes).toHaveLength(24);
   });
 
   describe.each(unconditionalRoutes)('$name', ({ method, path }) => {
