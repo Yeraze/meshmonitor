@@ -213,6 +213,8 @@ export const TABLE_ORDER = [
   // 3195: global manual solar classification per physical node. No sourceId /
   // no FK — a solar panel belongs to the hardware, not a source.
   'solar_node_overrides',
+  // 6600: global battery chemistry per physical node. No sourceId / no FK.
+  'battery_chemistry_overrides',
   // 5354: global tracked-asset flag + retention per physical node. No sourceId /
   // no FK — the flag belongs to the hardware, not a source.
   'asset_nodes',

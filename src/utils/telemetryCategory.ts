@@ -97,6 +97,7 @@ const TYPE_CATEGORY: Record<string, TelemetryCategory> = {
   envVoltage: 'power', envCurrent: 'power',
   mc_battery_volts: 'power',
   mc_battery_mv: 'power',
+  battery_estimated: 'power',
   mc_percentage: 'power',
   mc_current: 'power',
   mc_power: 'power',

@@ -218,6 +218,9 @@ import {
 import {
   solarNodeOverridesSqlite, solarNodeOverridesPostgres, solarNodeOverridesMysql,
 } from './schema/solarNodeOverrides.js';
+import {
+  batteryChemistryOverridesSqlite, batteryChemistryOverridesPostgres, batteryChemistryOverridesMysql,
+} from './schema/batteryChemistryOverrides.js';
 // Tracked assets (global — no sourceId) (#5354)
 import {
   assetNodesSqlite, assetNodesPostgres, assetNodesMysql,
@@ -476,6 +479,7 @@ export interface ActiveSchema {
   privacyDocuments: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #3195 dialect-union table slot, same shape as every sibling here
   solarNodeOverrides: any;
+  batteryChemistryOverrides: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5354 dialect-union table slot, same shape as every sibling here
   assetNodes: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5408 dialect-union table slot, same shape as every sibling here
@@ -635,6 +639,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreSavedRegions: meshcoreSavedRegionsSqlite,
     privacyDocuments: privacyDocumentsSqlite,
     solarNodeOverrides: solarNodeOverridesSqlite,
+    batteryChemistryOverrides: batteryChemistryOverridesSqlite,
     assetNodes: assetNodesSqlite,
     meshcoreIgnoredNodes: meshcoreIgnoredNodesSqlite,
     meshcoreMessageFilters: meshcoreMessageFiltersSqlite,
@@ -739,6 +744,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreSavedRegions: meshcoreSavedRegionsPostgres,
     privacyDocuments: privacyDocumentsPostgres,
     solarNodeOverrides: solarNodeOverridesPostgres,
+    batteryChemistryOverrides: batteryChemistryOverridesPostgres,
     assetNodes: assetNodesPostgres,
     meshcoreIgnoredNodes: meshcoreIgnoredNodesPostgres,
     meshcoreMessageFilters: meshcoreMessageFiltersPostgres,
@@ -843,6 +849,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreSavedRegions: meshcoreSavedRegionsMysql,
     privacyDocuments: privacyDocumentsMysql,
     solarNodeOverrides: solarNodeOverridesMysql,
+    batteryChemistryOverrides: batteryChemistryOverridesMysql,
     assetNodes: assetNodesMysql,
     meshcoreIgnoredNodes: meshcoreIgnoredNodesMysql,
     meshcoreMessageFilters: meshcoreMessageFiltersMysql,

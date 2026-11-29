@@ -154,6 +154,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   const canTraceroute = hasPermission('traceroute', 'write');
   const canRemoteAdmin = hasPermission('remote_admin', 'write');
   const canWriteConfig = hasPermission('configuration', 'write');
+  const canEditBatteryChemistry = hasPermission('settings', 'write', { anySource: true });
   const [selected, setSelected] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const {
@@ -882,7 +883,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
               <MeshCoreContactDetailPanel
                 contact={(() => {
                   const raw = contactsByKey.get(selected);
-                  return raw ? mergeNodeFields(raw, nodeFieldIndex, ['advertPosition', 'advertSignatureVerified', 'clockOffset']) : null;
+                  return raw ? mergeNodeFields(raw, nodeFieldIndex, ['batteryMv', 'advertPosition', 'advertSignatureVerified', 'clockOffset']) : null;
                 })()}
                 publicKey={selected}
                 // An ignored or blocked node is off the map (#5408).
@@ -933,6 +934,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                 localNativeCli={localNativeCli}
                 onSetRemoteCli={actions.setContactRemoteCli}
                 canWriteConfig={canWriteConfig && connected}
+                canEditBatteryChemistry={canEditBatteryChemistry}
               />
               {onSetIgnoredNode && onRemoveIgnoredNode && isRealNodeKey(selected) && (
                 <MeshCoreIgnoreBlockControls

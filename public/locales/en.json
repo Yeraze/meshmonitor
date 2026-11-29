@@ -9234,5 +9234,14 @@
   "mco_image.compose.use_disabled_pending": "Still working on a result.",
   "mco_image.compose.hint_one_message": "Sent as one ordinary text message. Adding text turns it back into text.",
   "mco_image.compose.hint_replaces_draft": "Replaces your current draft.",
-  "mco_image.compose.dimensions": "{{width}}×{{height}} · {{palette}}"
+  "mco_image.compose.dimensions": "{{width}}×{{height}} · {{palette}}",
+  "nodes.battery_estimated": "Estimated from voltage and battery chemistry",
+  "telemetry.battery_estimated": "Battery (estimated)",
+  "battery_chemistry.label": "Battery chemistry",
+  "battery_chemistry.nmc": "Li-ion (NMC)",
+  "battery_chemistry.lipo": "LiPo",
+  "battery_chemistry.lipo_hv": "LiPo HV (4.35 V)",
+  "battery_chemistry.lifepo4": "LiFePO4",
+  "battery_chemistry.unknown": "Unknown (voltage only)",
+  "battery_chemistry.save_failed": "Save failed"
 }

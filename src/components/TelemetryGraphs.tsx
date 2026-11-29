@@ -41,6 +41,8 @@ import TelemetryOutlierDialog from './TelemetryOutlierDialog/TelemetryOutlierDia
 import { isDeviceCounterType } from '../utils/deviceCounters';
 import { isTransportSeriesComponentType } from '../utils/transportSeries';
 import type { TranslateFn } from '../types/translate';
+import { chemistryFor, useBatteryChemistryMap } from '../hooks/useBatteryChemistry';
+import { deriveEstimatedBatteryRows, ESTIMATED_BATTERY_TELEMETRY_TYPE } from '../utils/batteryChemistry';
 
 /** Chart tooltip time label, as `toLocaleString([], …)` drew it before #6523. */
 const TOOLTIP_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -56,6 +58,7 @@ const INTEGER_TELEMETRY_TYPES = new Set([
   'sats_in_view',
   'messageHops',
   'batteryLevel',
+  'battery_estimated',
   'numOnlineNodes', 'numTotalNodes',
   'numPacketsTx', 'numPacketsRx', 'numPacketsRxBad',
   'numRxDupe', 'numTxRelay', 'numTxRelayCanceled', 'numTxDropped',
@@ -215,6 +218,7 @@ const groupByType = (data: TelemetryData[]): Map<string, TelemetryData[]> => {
 // Telemetry types that should show solar by default (power/environmental)
 const SOLAR_DEFAULT_ON_TYPES = new Set([
   'batteryLevel',
+  'battery_estimated',
   'voltage',
   'ch1Voltage',
   'ch1Current',
@@ -467,6 +471,7 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
           >
             <UiIcon name="downloadData" size={15} />
           </button>
+          {type !== ESTIMATED_BATTERY_TELEMETRY_TYPE && (<>
           <button
             className={`favorite-btn ${favorites.has(type) ? 'favorited' : ''}`}
             onClick={createToggleFavorite(type)}
@@ -501,6 +506,7 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
               </button>
             </div>
           )}
+          </>)}
         </div>
       </div>
 
@@ -1041,7 +1047,13 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
 
     // Memoized so each chart widget gets the same series arrays across renders
     // and its own memoized chart data survives unrelated parent updates.
-    const groupedData = useMemo(() => groupByType(telemetryData), [telemetryData]);
+    // #6600: nodes that report voltage but no battery percent get a derived
+    // "Battery (estimated)" series from the node's battery chemistry.
+    const batteryChemistry = chemistryFor(useBatteryChemistryMap(), nodeId);
+    const groupedData = useMemo(
+      () => groupByType([...telemetryData, ...deriveEstimatedBatteryRows(telemetryData, batteryChemistry)]),
+      [telemetryData, batteryChemistry],
+    );
 
     if (loading) {
       return <div className="telemetry-loading">{t('telemetry.loading')}</div>;

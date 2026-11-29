@@ -44,6 +44,7 @@ import firmwareUpdateRoutes from './firmwareUpdateRoutes.js';
 import sourceRoutes from './sourceRoutes.js';
 import unifiedRoutes from './unifiedRoutes.js';
 import analysisRoutes from './analysisRoutes.js';
+import batteryChemistryRoutes from './batteryChemistryRoutes.js';
 import aircraftRoutes from './aircraftRoutes.js';
 import assetRoutes from './assetRoutes.js';
 import meshIssuesRoutes from './meshIssuesRoutes.js';
@@ -291,6 +292,9 @@ export function createApiRouter({ geojsonRouter, mapStyleRouter, includeDebugRou
 
   // Likely-aircraft flight trails (#5364/#5365 Phase 3) — stored telemetry only.
   apiRouter.use('/aircraft', aircraftRoutes);
+
+  // Battery chemistry per node (#6600) — global, drives estimated battery %.
+  apiRouter.use('/battery-chemistry', batteryChemistryRoutes);
 
   // Asset Tracking (#5354) — global per-node asset flag + telemetry retention.
   apiRouter.use('/assets', assetRoutes);
