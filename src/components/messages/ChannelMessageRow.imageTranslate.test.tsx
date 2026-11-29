@@ -34,15 +34,15 @@ const actions: MessageRowActions = {
   dismissTranslation: noop, remove: noop, tapback: noop, showDetails: noop,
 };
 
-const renderRow = (text: string) =>
+const renderRow = (text: string, repliedMessage: MeshMessage | null = null) =>
   render(
     <ChannelMessageRow
-      msg={mk(text)}
+      msg={repliedMessage ? { ...mk(text), replyId: 999 } : mk(text)}
       isMine={false}
       dateSeparator={null}
       showUnreadDivider={false}
       reactions={[]}
-      repliedMessage={null}
+      repliedMessage={repliedMessage}
       currentNodeId="!cafebabe"
       canWrite
         isDeviceChannel
@@ -68,5 +68,12 @@ describe('ChannelMessageRow Translate button vs image messages', () => {
     ['SPIP', '3:yzyzyzyzy'],
   ])('hides Translate on %s', (_n, text) => {
     expect(renderRow(text).container.querySelector('.translate-button')).toBeNull();
+  });
+});
+
+describe('ChannelMessageRow reply quote of an image message (#6592)', () => {
+  it('quotes an image as "Image", not its payload', () => {
+    const { container } = renderRow('nice', mk(SAMPLE));
+    expect(container.querySelector('.reply-text')?.textContent).toBe('Image');
   });
 });

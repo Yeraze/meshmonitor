@@ -29,6 +29,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useNavigate } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { previewMessageText } from '../utils/imageMessage';
 import { useAuth } from '../contexts/AuthContext';
 import apiService from '../services/api';
 import { renderMessageWithLinks } from '../utils/linkRenderer';
@@ -253,7 +254,7 @@ const UnifiedMessageRow = memo(function UnifiedMessageRow({
                   {shortSenderLabel(replyPreview.parent)}
                 </span>
                 <span className="unified-reply-preview__text">
-                  {replyPreview.parent.text || t('unified.no_text')}
+                  {previewMessageText(replyPreview.parent.text, t('messages.image_message', 'Image')) || t('unified.no_text')}
                 </span>
               </>
             ) : (

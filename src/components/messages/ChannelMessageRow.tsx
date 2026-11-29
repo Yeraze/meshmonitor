@@ -13,7 +13,7 @@ import type { TimeFormat, DateFormat } from '../../contexts/SettingsContext';
 import type { MeshProtocol } from '../../utils/meshProtocol';
 import type { MentionRenderOptions } from '../../utils/linkRenderer';
 import { renderMessageWithLinks } from '../../utils/linkRenderer';
-import { isImageMessageText } from '../../utils/imageMessage';
+import { isImageMessageText, previewMessageText } from '../../utils/imageMessage';
 import { formatMessageTime, formatRelativeTime } from '../../utils/datetime';
 import HopCountDisplay from '../HopCountDisplay';
 import LinkPreview from '../LinkPreview';
@@ -115,7 +115,7 @@ function ChannelMessageRowImpl({
                 {repliedMessage ? (
                   <>
                     <div className="reply-from">{names.short(repliedMessage.from)}</div>
-                    <div className="reply-text">{repliedMessage.text || t('channels.empty_message')}</div>
+                    <div className="reply-text">{previewMessageText(repliedMessage.text, t('messages.image_message', 'Image')) || t('channels.empty_message')}</div>
                   </>
                 ) : (
                   <div className="reply-text" style={{ fontStyle: 'italic', opacity: 0.6 }}>

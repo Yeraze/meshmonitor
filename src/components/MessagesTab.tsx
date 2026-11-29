@@ -17,7 +17,7 @@ import { MarkAllReadButton } from './messages/MarkAllReadButton';
 import { DmFilterSelect } from './messages/DmFilterSelect';
 import { NodeStatChips } from './nodes/NodeStatChips';
 import { passesDmFilter } from '../utils/dmListFilter';
-import { isImageMessageText } from '../utils/imageMessage';
+import { isImageMessageText, previewMessageText } from '../utils/imageMessage';
 import { formatMessagePreview } from '../utils/messagePreview';
 import { TimeFormat, DateFormat, useNotificationMuteSettings } from '../contexts/SettingsContext';
 import {
@@ -2151,7 +2151,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
                   <div className="reply-indicator">
                     <div className="reply-indicator-content">
                       <div className="reply-indicator-label">{t('messages.replying_to', { name: getNodeName(replyingTo.from) })}</div>
-                      <div className="reply-indicator-text">{replyingTo.text}</div>
+                      <div className="reply-indicator-text">{previewMessageText(replyingTo.text, t('messages.image_message', 'Image'))}</div>
                     </div>
                     <button className="reply-indicator-close" onClick={() => setReplyingTo(null)} title={t('messages.cancel_reply_title')} aria-label={t('messages.cancel_reply_title')}>
                       ×
