@@ -11,7 +11,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import TelemetryChart from './TelemetryChart';
 import TelemetryGraphs from './TelemetryGraphs';
 import { useTelemetry } from '../hooks/useTelemetry';
@@ -21,6 +21,17 @@ import { MAX_MARKER_POINTS } from '../utils/telemetryChartDensity';
 vi.mock('../hooks/useTelemetry', () => ({
   useTelemetry: vi.fn(),
   useSolarIrradiance: () => ({ data: undefined }),
+  // Detail modal (#6598): echoes the window it was asked for.
+  useTelemetryWindow: ({ start, end }: { start: number; end: number }) => ({
+    data: {
+      points: [{ nodeId: '!a1b2c3d4', telemetryType: 'voltage', timestamp: start + 60_000, value: 3.7 }],
+      bucketMinutes: 0,
+      start,
+      end,
+    },
+    isLoading: false,
+    error: null,
+  }),
 }));
 vi.mock('../hooks/useNodeTimezone', () => ({
   useNodeTimezone: vi.fn(() => ({ data: undefined })),
@@ -77,6 +88,7 @@ vi.mock('recharts', () => ({
     return null;
   },
   ResponsiveContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  ReferenceArea: () => null,
 }));
 
 const NODE_ID = '!a1b2c3d4';
@@ -175,5 +187,21 @@ describe.each([
     setTelemetry(series(10));
     renderIt();
     expect(screen.queryByText('telemetry.timezone_caption')).toBeNull();
+  });
+});
+
+describe('TelemetryChart detail view (#6598)', () => {
+  it('the expand button opens the panel in a modal drawn in the node zone', () => {
+    (useNodeTimezone as Mock).mockReturnValue({ data: { timeZone: 'America/Chicago', source: 'position' } });
+    setTelemetry(series(10));
+    renderDashboardChart();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    axes.length = 0;
+    fireEvent.click(screen.getByLabelText('telemetry_detail.open'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const tick = axes[axes.length - 1].tickFormatter as (v: number) => string;
+    expect(tick(NEAR_MIDNIGHT)).toContain('23:30');
+    fireEvent.click(screen.getByLabelText('Close dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

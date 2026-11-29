@@ -22,7 +22,7 @@ import { computeRollingHopStats } from '../../server/utils/hopStats.js';
 // indistinguishable from legitimately buffered / store-and-forward telemetry,
 // and the windowed chart query already excludes anything older than its cutoff,
 // so they never distort the axis.
-const TELEMETRY_FUTURE_SKEW_MS = 60 * 60 * 1000; // 1 hour ahead of receipt
+export const TELEMETRY_FUTURE_SKEW_MS = 60 * 60 * 1000; // 1 hour ahead of receipt
 
 /**
  * Replace a future-dated (or non-finite) telemetry `timestamp` with the
@@ -1534,7 +1534,8 @@ export class TelemetryRepository extends BaseRepository {
     intervalMinutes: number,
     maxHours: number | undefined,
     sourceId: SourceScope | undefined,
-    types?: readonly string[]
+    types?: readonly string[],
+    untilTimestamp?: number
   ): DbTelemetry[] {
     if (!this.sqliteDb) {
       throw new Error('getTelemetryByNodeAveragedSqlite is SQLite-only');
@@ -1561,6 +1562,10 @@ export class TelemetryRepository extends BaseRepository {
     // stretch the chart X-axis (issue #3362). Belt-and-suspenders with the
     // ingest-time sanitizer — this also hides rows stored before that fix.
     baseConditions.push(lt(telemetry.timestamp, Date.now() + TELEMETRY_FUTURE_SKEW_MS));
+    // Upper edge of a detail window (#6598); inclusive.
+    if (untilTimestamp !== undefined) {
+      baseConditions.push(lte(telemetry.timestamp, untilTimestamp));
+    }
 
     // Averaged query: exclude raw types, group by time bucket
     const bucketExpr = sql<number>`CAST((${telemetry.timestamp} / ${intervalMs}) * ${intervalMs} AS INTEGER)`;
@@ -1665,7 +1670,8 @@ export class TelemetryRepository extends BaseRepository {
     intervalMinutes: number,
     _maxHours: number | undefined,
     sourceId: SourceScope | undefined,
-    types?: readonly string[]
+    types?: readonly string[],
+    untilTimestamp?: number
   ): Promise<DbTelemetry[]> {
     const { telemetry } = this.tables;
     const rawTypes = TelemetryRepository.RAW_VALUE_TYPES;
@@ -1686,6 +1692,10 @@ export class TelemetryRepository extends BaseRepository {
     // stretch the chart X-axis (issue #3362). Belt-and-suspenders with the
     // ingest-time sanitizer — this also hides rows stored before that fix.
     baseConditions.push(lt(telemetry.timestamp, Date.now() + TELEMETRY_FUTURE_SKEW_MS));
+    // Upper edge of a detail window (#6598); inclusive.
+    if (untilTimestamp !== undefined) {
+      baseConditions.push(lte(telemetry.timestamp, untilTimestamp));
+    }
 
     // Bucket start in ms. FLOOR(timestamp / intervalMs) * intervalMs.
     //

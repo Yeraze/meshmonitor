@@ -44,6 +44,7 @@ import { isDeviceCounterType } from '../utils/deviceCounters';
 import { chartYDomain, hasFixedYBound, type ChartYRange } from '../utils/chartYRange';
 import ChartYRangeEditor from './ChartYRangeEditor/ChartYRangeEditor';
 import yRangeStyles from './ChartYRangeEditor/ChartYRangeEditor.module.css';
+import TelemetryDetailModal from './TelemetryDetailModal/TelemetryDetailModal';
 
 interface FavoriteChart {
   nodeId: string;
@@ -528,6 +529,8 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
     }, [favorite.nodeId, favorite.telemetryType, onRemove]);
 
     const [yRangeEditorOpen, setYRangeEditorOpen] = useState(false);
+    // Enlarged view with its own range and raw points (#6598).
+    const [detailOpen, setDetailOpen] = useState(false);
 
     const handleSolarToggle = useCallback(() => {
       if (onToggleSolar) {
@@ -795,6 +798,14 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
             )}
             <button
               className="telemetry-export-btn"
+              onClick={() => setDetailOpen(true)}
+              aria-label={t('telemetry_detail.open')}
+              title={t('telemetry_detail.open')}
+            >
+              <UiIcon name="maximize" size={15} />
+            </button>
+            <button
+              className="telemetry-export-btn"
               onClick={handleExportCsv}
               disabled={!canExportCsv}
               aria-label={t('dashboard.export_csv')}
@@ -951,6 +962,27 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
           {showSolar && solarEstimates.size > 0 && <SolarCredit />}
           <NodeTimezoneControl baseUrl={baseUrl} sourceId={sourceId} nodeId={favorite.nodeId} timezone={nodeTimezone} readOnly />
           </>
+        )}
+
+        {detailOpen && (
+          <TelemetryDetailModal
+            nodeId={favorite.nodeId}
+            telemetryType={favorite.telemetryType}
+            secondaryType={isPaxcounterCombined ? 'paxcounterBle' : undefined}
+            title={`${nodeName} - ${label}`}
+            unit={unit}
+            color={isPaxcounterCombined ? getColor('paxcounterWifi') : color}
+            secondaryColor={isPaxcounterCombined ? getColor('paxcounterBle') : undefined}
+            seriesName={isPaxcounterCombined ? 'WiFi' : label}
+            secondaryName={isPaxcounterCombined ? 'BLE' : undefined}
+            baseUrl={baseUrl}
+            sourceId={sourceId}
+            timeZone={timeZone}
+            initialHours={hours}
+            toDisplay={toDisplay}
+            formatValue={uptimeFormatter}
+            onClose={() => setDetailOpen(false)}
+          />
         )}
       </div>
     );

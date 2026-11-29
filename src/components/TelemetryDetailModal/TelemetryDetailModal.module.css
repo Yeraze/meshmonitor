@@ -1,0 +1,87 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rangeBtn,
+.resetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-subtle);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.rangeBtn:hover,
+.resetBtn:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.rangeBtnActive {
+  border-color: var(--color-accent);
+  background: var(--color-accent-muted);
+  color: var(--color-text);
+}
+
+.resetBtn:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+  color: var(--color-text-subtle);
+}
+
+.hint {
+  color: var(--color-text-faint);
+}
+
+.chart {
+  width: 100%;
+  height: min(60vh, 480px);
+  min-height: 240px;
+  /* Drag selects a span; keep the browser from selecting text meanwhile. */
+  user-select: none;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-subtle);
+}
+
+@media (max-width: 600px) {
+  .rangeBtn,
+  .resetBtn {
+    padding: 0 8px;
+  }
+
+  .chart {
+    height: 55vh;
+  }
+}

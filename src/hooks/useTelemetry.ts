@@ -255,3 +255,82 @@ export function useNodeVoltages({ nodeIds, baseUrl = '' }: UseNodeVoltagesOption
 
   return voltageMap;
 }
+
+/** Detail-window reply from `/api/telemetry/:nodeId?start=&end=` (#6598). */
+export interface TelemetryWindowResult {
+  points: TelemetryData[];
+  /** 0 = raw rows; otherwise the averaging bucket in minutes. */
+  bucketMinutes: number;
+  /** The window this reply covers (a live window slides to now on refetch). */
+  start: number;
+  end: number;
+}
+
+interface UseTelemetryWindowOptions {
+  nodeId: string;
+  /** Window edges in ms (inclusive). */
+  start: number;
+  end: number;
+  /** Series to read; raw when each fits the server's raw cap. */
+  types: readonly string[];
+  baseUrl?: string;
+  sourceId?: string | null;
+  /**
+   * The window ends now: each 30 s refetch slides it forward by keeping its
+   * width. Off for a fixed (zoomed) window, which never refetches.
+   */
+  live?: boolean;
+  enabled?: boolean;
+}
+
+/**
+ * Telemetry for one node inside a fixed window, at the finest resolution the
+ * server gives (#6598): raw rows when sparse enough, else buckets sized to
+ * the window, so zooming in fetches finer data.
+ */
+export function useTelemetryWindow({
+  nodeId,
+  start,
+  end,
+  types,
+  baseUrl = '',
+  sourceId,
+  live = false,
+  enabled = true,
+}: UseTelemetryWindowOptions) {
+  const fallbackSourceId = useResolvedSourceId();
+  const effectiveSourceId = sourceId ?? fallbackSourceId;
+  const typesParam = types.join(',');
+  return useQuery({
+    queryKey: live
+      ? ['telemetryWindow', nodeId, 'live', end - start, typesParam, effectiveSourceId]
+      : ['telemetryWindow', nodeId, start, end, typesParam, effectiveSourceId],
+    queryFn: async (): Promise<TelemetryWindowResult> => {
+      const windowEnd = live ? Date.now() : end;
+      const windowStart = live ? windowEnd - (end - start) : start;
+      const params = new URLSearchParams({
+        start: String(Math.floor(windowStart)),
+        end: String(Math.ceil(windowEnd)),
+        types: typesParam,
+        sourceId: effectiveSourceId!,
+      });
+      const response = await fetch(`${baseUrl}/api/telemetry/${nodeId}?${params.toString()}`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch telemetry: ${response.status} ${response.statusText}`);
+      }
+      const body = await response.json();
+      return {
+        points: Array.isArray(body?.data?.points) ? body.data.points : [],
+        bucketMinutes: Number(body?.data?.bucketMinutes ?? 0),
+        start: windowStart,
+        end: windowEnd,
+      };
+    },
+    enabled: enabled && !!nodeId && !!effectiveSourceId && end > start,
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 30000 : false,
+    staleTime: 25000,
+    gcTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
