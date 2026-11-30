@@ -591,7 +591,7 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
                     ? value
                     : (display.formatValue ?? formatTelemetryNumber)(value)
               }
-              labelFormatter={value => formatInTimeZone(new Date(value), TOOLTIP_TIME_OPTIONS, timeZone)}
+              labelFormatter={value => formatInTimeZone(new Date(value as number), TOOLTIP_TIME_OPTIONS, timeZone)}
             />
             {getSolarVisibility(type) && solarEstimates.size > 0 && (
               <Area

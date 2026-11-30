@@ -213,7 +213,7 @@ const TelemetryDetailModal: React.FC<TelemetryDetailModalProps> = ({
                 }}
                 labelStyle={{ color: 'var(--color-text)' }}
                 formatter={value => (typeof value === 'number' ? fmt(value) : value)}
-                labelFormatter={value => formatInTimeZone(new Date(value), TOOLTIP_TIME_OPTIONS, timeZone)}
+                labelFormatter={value => formatInTimeZone(new Date(value as number), TOOLTIP_TIME_OPTIONS, timeZone)}
               />
               <Line
                 yAxisId="left"

@@ -251,7 +251,7 @@ const LinkQualityGraph: React.FC<LinkQualityGraphProps> = React.memo(
                     color: chartColors.text,
                   }}
                   labelStyle={{ color: chartColors.text }}
-                  labelFormatter={value => formatInTimeZone(new Date(value), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }, timeZone)}
+                  labelFormatter={value => formatInTimeZone(new Date(value as number), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }, timeZone)}
                   formatter={(value) => {
                     if (value === null || value === undefined) return ['-', t('info.link_quality_label')];
                     const numValue = typeof value === 'number' ? value : parseFloat(String(value));
