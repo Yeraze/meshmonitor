@@ -138,7 +138,7 @@
     "@types/pg": "^8.23.1",
     "@types/pngjs": "^6.0.5",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/supertest": "^7.2.1",
     "@types/swagger-ui-express": "^4.1.8",
