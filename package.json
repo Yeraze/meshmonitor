@@ -78,7 +78,7 @@
     "jszip": "^3.10.2",
     "leaflet": "^1.9.4",
     "leaflet.heat": "^1.0.1",
-    "leaflet.markercluster": "^1.5.3",
+    "leaflet.markercluster": "^2.0.0",
     "lucide-react": "^1.81.0",
     "maplibre-gl": "^6.18.0",
     "morgan": "^1.12.1",
