@@ -228,7 +228,7 @@ const SmartHopsGraphs: React.FC<SmartHopsGraphsProps> = React.memo(
                     color: chartColors.text,
                   }}
                   labelStyle={{ color: chartColors.text }}
-                  labelFormatter={value => formatInTimeZone(new Date(value), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }, timeZone)}
+                  labelFormatter={value => formatInTimeZone(new Date(value as number), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }, timeZone)}
                   formatter={(value, name) => {
                     const label = name ? t(`info.${name}`) : '';
                     if (value === null || value === undefined) return ['-', label];

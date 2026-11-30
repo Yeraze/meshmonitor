@@ -906,7 +906,7 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
                       ? value
                       : (uptimeFormatter ?? formatTelemetryNumber)(value)
                 }
-                labelFormatter={value => formatInTimeZone(new Date(value), TOOLTIP_TIME_OPTIONS, timeZone)}
+                labelFormatter={value => formatInTimeZone(new Date(value as number), TOOLTIP_TIME_OPTIONS, timeZone)}
               />
               {showSolar && solarEstimates.size > 0 && (
                 <Area

@@ -281,7 +281,7 @@ const PacketRateGraphs: React.FC<PacketRateGraphsProps> = React.memo(
                   color: chartColors.text,
                 }}
                 labelStyle={{ color: chartColors.text }}
-                labelFormatter={value => formatInTimeZone(new Date(value), TOOLTIP_TIME_OPTIONS, timeZone)}
+                labelFormatter={value => formatInTimeZone(new Date(value as number), TOOLTIP_TIME_OPTIONS, timeZone)}
                 formatter={(value, name) => {
                   const label = name ?? '';
                   if (value === null || value === undefined) return ['-', label];
