@@ -103,6 +103,10 @@ The gallery ships with these templates today:
 - **Timed Announcement** — posts a message to the Meshtastic and MeshCore channels you pick, on a
   repeat (every 5 minutes up to once a day), between a start and an end time. It turns itself off
   when the event ends. See [Timed events](/features/automation-engine-reference#timed-events-start-end-and-time-zone).
+- **AI Conversation Summary** — summarizes the channels you pick with AI on a schedule (daily at
+  08:00 by default, up to once an hour) and sends the summary as a notification. Each run covers the
+  messages since the last one, and a quiet window sends nothing. It sends nothing over the mesh. Set
+  up the AI endpoint first; see [Summarize channels (AI)](/features/automation-engine-reference#summarize-channels-ai).
 
 Every template installs through the same [JSON import](#overview) path as a hand-exported automation
 (`POST /api/automations/import`), so it lands disabled, and a template that installs a **pair** of

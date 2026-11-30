@@ -188,6 +188,20 @@ describe('TemplateGallery', () => {
     await waitFor(() => expect(onInstalled).toHaveBeenCalledWith([createdRow]));
   });
 
+  it('refuses to install while a required param is blank, naming it by label', async () => {
+    const template = { ...makeSingleTemplate(), required: ['sourceIds', 'channels'] };
+    renderGallery([template]);
+    await screen.findByText('Fake Single');
+    await userEvent.click(screen.getByRole('button', { name: 'Use template' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Home Node/ }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Install' }));
+
+    expect(await screen.findByText('Channels is required.')).toBeInTheDocument();
+    expect(screen.queryByText('Sources is required.')).not.toBeInTheDocument();
+    expect(mockedPost).not.toHaveBeenCalled();
+  });
+
   it('seeds a multi-automation template with template-level name and prefixes every install (#6272)', async () => {
     renderGallery([makeDualTemplate()]);
     await screen.findByText('Fake Dual');

@@ -15,6 +15,7 @@
 import { compile, type WorkflowForm } from '../compile';
 import { readScheduleWindow } from '../../../types/scheduleWindow';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
+import { asSourceIds, asChannelSelection, browserTimeZone } from './helpers';
 
 /** Interval choice → cron. Every option divides the hour, so fires land on round times. */
 const INTERVAL_CRON: Record<string, string> = {
@@ -29,22 +30,7 @@ const INTERVAL_CRON: Record<string, string> = {
 };
 const DEFAULT_INTERVAL = '30';
 
-function asSourceIds(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string' && x.length > 0);
-}
-
-function asChannelSelection(v: unknown): Array<{ name: string; protocol?: string }> {
-  if (!Array.isArray(v)) return [];
-  return v.filter((c): c is { name: string; protocol?: string } =>
-    !!c && typeof c === 'object' && typeof (c as Record<string, unknown>).name === 'string');
-}
-
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-
-function browserTimeZone(): string {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
-}
 
 const PARAMS: ParamSpec[] = [
   { name: 'text', label: 'Message', kind: 'textarea', placeholder: 'Net check-in is open on this channel until noon.' },
