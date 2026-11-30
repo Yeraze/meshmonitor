@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { TEMPLATES } from './index';
 import { validateAutomationGraph } from '../../../types/automation';
-import type { BuiltAutomation } from './types';
+import { isBlankParam, type BuiltAutomation } from './types';
 import type { FieldDef } from '../catalog';
 
 // A representative value per FieldKind — the shapes AutomationBuilder.tsx's
@@ -56,10 +56,11 @@ function candidatesFor(field: FieldDef): unknown[] {
  * the suite explode — still thorough for the handful of params any one
  * template declares today.
  */
-function paramMatrix(params: FieldDef[], cap = 500): Array<Record<string, unknown>> {
+function paramMatrix(params: FieldDef[], required: string[] = [], cap = 500): Array<Record<string, unknown>> {
   let rows: Array<Record<string, unknown>> = [{}];
   for (const field of params) {
-    const values = candidatesFor(field);
+    // A required param is never blank at build time: the wizard stops first.
+    const values = candidatesFor(field).filter((v) => !required.includes(field.name) || !isBlankParam(v));
     const next: Array<Record<string, unknown>> = [];
     outer: for (const row of rows) {
       for (const v of values) {
@@ -92,7 +93,7 @@ describe('template catalog integrity', () => {
         expect(Array.isArray(template.params)).toBe(true);
       });
 
-      const matrix = paramMatrix(template.params);
+      const matrix = paramMatrix(template.params, template.required);
 
       it('the param permutation matrix is non-empty', () => {
         expect(matrix.length).toBeGreaterThan(0);
