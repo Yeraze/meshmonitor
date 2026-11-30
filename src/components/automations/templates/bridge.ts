@@ -24,20 +24,9 @@
 import { compile, type WorkflowForm, type FormBlock } from '../compile';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
 import { RATE_LIMIT_MAX_ACTIONS_MIN, RATE_LIMIT_MAX_ACTIONS_MAX } from '../../../types/automation';
+import { asSourceIds, asChannelSelection } from './helpers';
 
 /** `sourceMulti` fields store a plain array of source ids (mirrors autoAck.ts). */
-function asSourceIds(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string' && x.length > 0);
-}
-
-/** `channelMulti` fields store `{ name, protocol? }` objects (AutomationBuilder.tsx). */
-function asChannelSelection(v: unknown): Array<{ name: string; protocol?: string }> {
-  if (!Array.isArray(v)) return [];
-  return v.filter((c): c is { name: string; protocol?: string } =>
-    !!c && typeof c === 'object' && typeof (c as Record<string, unknown>).name === 'string');
-}
-
 /** This template only ever relays via ONE source/channel per side — take the first pick. */
 function firstSourceId(v: unknown): string | undefined {
   return asSourceIds(v)[0];

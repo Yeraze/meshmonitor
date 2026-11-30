@@ -43,7 +43,13 @@ describe('aiConversationSummaryTemplate', () => {
     expect(notify.params).toMatchObject({ title: 'Overnight', urls: 'tgram://x' });
   });
 
-  it('drops a non-positive skip threshold', () => {
+  it('drops a skip threshold below 1 and rounds a fractional one down', () => {
     expect(build({ minMessages: '0' }).summarize.params).not.toHaveProperty('minMessages');
+    expect(build({ minMessages: '0.5' }).summarize.params).not.toHaveProperty('minMessages');
+    expect(build({ minMessages: '2.5' }).summarize.params.minMessages).toBe(2);
+  });
+
+  it('falls back to daily at 08:00 for an unknown schedule', () => {
+    expect(build({ schedule: 'bogus' }).trigger.params.cron).toBe('0 8 * * *');
   });
 });

@@ -12,6 +12,7 @@
 import { compile, type WorkflowForm } from '../compile';
 import { isValidTimeZone } from '../../../types/scheduleWindow';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
+import { asSourceIds, asChannelSelection, browserTimeZone } from './helpers';
 
 /** Schedule choice → cron, read in the chosen time zone. */
 const SCHEDULE_CRON: Record<string, string> = {
@@ -27,24 +28,10 @@ const OUTPUT_NAME = 'summary';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
-function asSourceIds(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string' && x.length > 0);
-}
-
-function asChannelSelection(v: unknown): Array<{ name: string; protocol?: string }> {
-  if (!Array.isArray(v)) return [];
-  return v.filter((c): c is { name: string; protocol?: string } =>
-    !!c && typeof c === 'object' && typeof (c as Record<string, unknown>).name === 'string');
-}
-
-function positive(v: unknown): number | undefined {
-  const n = Number(v);
-  return v !== '' && v != null && Number.isFinite(n) && n > 0 ? n : undefined;
-}
-
-function browserTimeZone(): string {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+/** A whole count of at least 1, or undefined for blank / junk input. */
+function wholeCount(v: unknown): number | undefined {
+  const n = Math.floor(Number(v));
+  return v !== '' && v != null && Number.isFinite(n) && n >= 1 ? n : undefined;
 }
 
 const PARAMS: ParamSpec[] = [
@@ -84,7 +71,7 @@ function build(values: Record<string, unknown>): BuiltAutomation {
     window: 'sinceLastRun',
     excludeAutomated: values.includeAutomated !== true,
   };
-  const minMessages = positive(values.minMessages);
+  const minMessages = wholeCount(values.minMessages);
   if (minMessages !== undefined) summarize.minMessages = minMessages;
   if (text(values.prompt)) summarize.prompt = text(values.prompt);
 

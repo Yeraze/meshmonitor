@@ -29,14 +29,9 @@
 import { compile, type WorkflowForm, type FormBlock } from '../compile';
 import { CLOCK_OUT_OF_SYNC_DEFAULT_SECONDS, CLOCK_OUT_OF_SYNC_MIN_SECONDS, CLOCK_OUT_OF_SYNC_MAX_SECONDS } from '../../../utils/clockOutOfSync';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
+import { asSourceIds } from './helpers';
 
 // ─── value coercion ──────────────────────────────────────────────────────────
-
-/** `sourceMulti` fields store a plain array of source ids (mirrors autoAck.ts). */
-function asSourceIds(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string' && x.length > 0);
-}
 
 /** `nodeMulti` fields store a plain array of node numbers (AutomationBuilder.tsx). */
 function asNodeNums(v: unknown): number[] {
