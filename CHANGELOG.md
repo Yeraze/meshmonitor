@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [4.18.1] - 2026-11-30
+
+See the [v4.18.1 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.1) for the full list of changes since 4.18.0.
+
 ## [4.18.0] - 2026-11-17
 
 This release adds support for the Meshtastic `is_automation` bit. MeshMonitor's automation sends now set bit 2 of `Data.bitfield`; messages that carry it show a bot icon, Packet Monitor shows the flag, and Auto-Ack, Auto-Responder and new Automation Engine rules ignore bots unless you tell them not to. It also adds public-instance mode, which trims what signed-out viewers see; an embedded MeshCore MQTT broker; Meshtastic sends over MQTT with no radio; mesh-wide notification defaults; Direct RF Contacts history; verified remote config saves; a security digest preview; and owner and email claims in the Analyzer Observer token. Fixes cover MeshCore telemetry, maps and repeater names, the Virtual Node, the MT↔MC bridge, MQTT config saves and server-side PKI DM decryption. It covers everything since 4.17.3. Upgrading runs migrations 233 to 239 automatically. Read **Upgrade notes** at the end of this section first.
