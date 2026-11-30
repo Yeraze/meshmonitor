@@ -48,7 +48,7 @@ const router = express.Router({ mergeParams: true });
  * Get all channels in the mesh network
  * Only returns channels the user has read permission for
  */
-router.get('/', async (req: Request, res: Response) => {
+export async function listChannelsV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -97,7 +97,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve channels'
     });
   }
-});
+}
+router.get('/', listChannelsV1);
 
 /**
  * GET /api/v1/channels/:channelId

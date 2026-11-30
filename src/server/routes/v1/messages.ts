@@ -68,7 +68,7 @@ const router = express.Router({ mergeParams: true });
  * - since: number - Unix timestamp to filter messages after this time
  * - limit: number - Max number of records to return (default: 100)
  */
-router.get('/', async (req: Request, res: Response) => {
+export async function listMessagesV1(req: Request, res: Response) {
   try {
     const { channel, fromNodeId, toNodeId, since, limit } = req.query;
     const sourceIdStr = requireScopedSourceId(req, res);
@@ -168,7 +168,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve messages'
     });
   }
-});
+}
+router.get('/', listMessagesV1);
 
 /**
  * GET /api/v1/messages/search
@@ -185,7 +186,7 @@ router.get('/', async (req: Request, res: Response) => {
  * - limit: number - Max results to return (default: 50, max: 100)
  * - offset: number - Offset for pagination (default: 0)
  */
-router.get('/search', async (req: Request, res: Response) => {
+export async function searchMessagesV1(req: Request, res: Response) {
   try {
     const user = (req as any).user;
     const searchSourceId = requireScopedSourceId(req, res);
@@ -220,7 +221,8 @@ router.get('/search', async (req: Request, res: Response) => {
       message: 'Failed to search messages'
     });
   }
-});
+}
+router.get('/search', searchMessagesV1);
 
 /**
  * GET /api/v1/messages/:messageId

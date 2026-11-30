@@ -26,7 +26,7 @@ const router = express.Router({ mergeParams: true });
 // The link state and the node are this source's own. A source with no
 // Meshtastic device (MQTT, MeshCore) used to answer with the PRIMARY source's
 // node and link.
-router.get('/', async (req: Request, res: Response) => {
+export async function getStatusV1(req: Request, res: Response) {
   try {
     // The :sourceId path param, resolved by attachSource (incl. the `default`
     // alias) on the /sources/:sourceId mount.
@@ -79,6 +79,7 @@ router.get('/', async (req: Request, res: Response) => {
     logger.error('[v1/status] Error:', err);
     res.status(500).json({ success: false, error: 'Internal server error' });
   }
-});
+}
+router.get('/', getStatusV1);
 
 export default router;
