@@ -22,7 +22,7 @@ import { fieldVisible } from './catalog';
 import { UiIcon, UI_ICON_DEFINITIONS, type UiIconName } from '../icons';
 import { validateAutomationGraph } from '../../types/automation';
 import { TEMPLATES } from './templates';
-import type { AutomationTemplate, BuiltAutomation } from './templates/types';
+import { isBlankParam, type AutomationTemplate, type BuiltAutomation } from './templates/types';
 import styles from './TemplateGallery.module.css';
 
 /** Minimal shape of a created automation row, as returned by POST /api/automations/import. */
@@ -200,6 +200,14 @@ function TemplateWizard({ template, sources, channels, nodes, onBack, onClose, o
   const install = async () => {
     setErrors([]);
     setOutcomes(null);
+
+    const missing = (template.required ?? [])
+      .filter((p) => isBlankParam(values[p]))
+      .map((p) => template.params.find((f) => f.name === p)?.label ?? p);
+    if (missing.length > 0) {
+      setErrors(missing.map((label) => `${label} is required.`));
+      return;
+    }
 
     let built: BuiltAutomation | BuiltAutomation[];
     try {

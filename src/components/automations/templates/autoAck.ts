@@ -18,6 +18,7 @@
  */
 import { compile, type WorkflowForm, type FormBlock } from '../compile';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
+import { asSourceIds, asChannelSelection } from './helpers';
 
 type AckStyle = 'hop' | 'fixed' | 'text';
 
@@ -26,18 +27,6 @@ function normalizeAckStyle(v: unknown): AckStyle {
 }
 
 /** `sourceMulti`/`sendSourceMulti` fields store a plain array of source ids. */
-function asSourceIds(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string' && x.length > 0);
-}
-
-/** `channelMulti` fields store `{ name, protocol? }` objects (AutomationBuilder.tsx). */
-function asChannelSelection(v: unknown): Array<{ name: string; protocol?: string }> {
-  if (!Array.isArray(v)) return [];
-  return v.filter((c): c is { name: string; protocol?: string } =>
-    !!c && typeof c === 'object' && typeof (c as Record<string, unknown>).name === 'string');
-}
-
 const PARAMS: ParamSpec[] = [
   {
     name: 'sourceIds', label: 'Only acknowledge messages from these sources', kind: 'sourceMulti',
