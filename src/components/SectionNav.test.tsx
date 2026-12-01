@@ -194,20 +194,26 @@ describe('SectionNav selected state', () => {
 });
 
 describe('SectionNav groups', () => {
-  it('gathers items by group, in order of first appearance, with one heading per group', () => {
-    const { container } = render(
+  it('renders items in the order given, with a heading wherever the group changes', () => {
+    const { container, getByPlaceholderText } = render(
       <SectionNav
+        searchable
+        searchPlaceholder="filter"
         items={[
           { id: 'pinned', label: 'Pinned' },
           { id: 'a1', label: 'A1', group: 'Alpha' },
-          { id: 'b1', label: 'B1', group: 'Beta' },
           { id: 'a2', label: 'A2', group: 'Alpha' },
+          { id: 'b1', label: 'B1', group: 'Beta' },
         ]}
       />,
     );
-    const sequence = Array.from(container.querySelector('nav')!.children)
-      .filter((el) => el.tagName !== 'STYLE')
-      .map((el) => el.textContent);
-    expect(sequence).toEqual(['Pinned', 'Alpha', 'A1', 'A2', 'Beta', 'B1']);
+    const sequence = () =>
+      Array.from(container.querySelector('nav')!.children)
+        .filter((el) => el.tagName === 'BUTTON' || el.tagName === 'DIV' && el.textContent)
+        .map((el) => el.textContent);
+    expect(sequence()).toEqual(['Pinned', 'Alpha', 'A1', 'A2', 'Beta', 'B1']);
+    // Filtering keeps the given order; it never regroups or reorders.
+    fireEvent.change(getByPlaceholderText('filter'), { target: { value: 'b1' } });
+    expect(sequence()).toEqual(['Beta', 'B1']);
   });
 });
