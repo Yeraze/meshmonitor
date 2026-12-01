@@ -8,6 +8,7 @@ import type { RawSecurityConfig } from './utils/securityConfigWrite.js';
 import { formatAdminMqttConfig } from './utils/adminMqttConfig.js';
 import { normalizeTracerouteIntervalMinutes } from './utils/tracerouteInterval.js';
 import protobufService, { convertIpv4ConfigToStrings } from './protobufService.js';
+import { checkAddContact, type AddContactCandidate } from './services/addContactGuard.js';
 import { getProtobufRoot, type MeshBeaconPayload } from './protobufLoader.js';
 import { TcpTransport } from './tcpTransport.js';
 import { VirtualNodeServer, type VirtualNodeConfig } from './virtualNodeServer.js';
@@ -16279,32 +16280,24 @@ class MeshtasticManager implements ISourceManager {
     return this.nodeDbMaintenanceService.sendRemoveNode(nodeNum);
   }
 
-  private async pushContactToRadio(targetNode: { nodeNum: number; nodeId: string; longName?: string | null; shortName?: string | null; publicKey?: string | null; hwModel?: number | null }): Promise<void> {
+  private async pushContactToRadio(targetNode: AddContactCandidate): Promise<void> {
     if (!this.isConnected || !this.transport || !this.localNodeInfo?.nodeNum) {
       return;
     }
-    if (!targetNode.publicKey || !targetNode.nodeId || !targetNode.longName || !targetNode.shortName) {
+    // The same rule as every favorite path: add_contact replaces the radio's
+    // whole stored user record, so a stale key, a missing name or an unknown
+    // role would overwrite what the radio knows.
+    const check = checkAddContact(targetNode);
+    if (!check.ok) {
+      logger.debug(`📇 Not pushing contact for !${targetNode.nodeNum.toString(16).padStart(8, '0')} before PKI DM (${check.reason})`);
       return;
     }
 
     const localNodeNum = this.localNodeInfo.nodeNum;
-    const addContactMsg = protobufService.createAddContactMessage(
-      targetNode.nodeNum,
-      targetNode.nodeId,
-      targetNode.longName,
-      targetNode.shortName,
-      targetNode.publicKey,
-      targetNode.hwModel ?? undefined,
-    );
+    const addContactMsg = protobufService.createAddContactMessage(check.contact);
     const adminPacket = protobufService.createAdminPacket(addContactMsg, localNodeNum, localNodeNum);
     await this.transport.send(adminPacket);
-    // The contact (incl. public key) is now in the radio's NodeDB, so messaging is
-    // restored. Track it locally so the UI's "not in device DB" warning clears on the
-    // next poll without waiting for the radio to independently re-report the node.
-    this.deviceNodeNums.add(targetNode.nodeNum);
-    // We just handed the radio this node's key, so further pre-DM pushes are
-    // redundant until the connection resets or a key repair purges it (#4368).
-    this.deviceContactKeyNums.add(targetNode.nodeNum);
+    this.markContactOnRadio(targetNode.nodeNum);
     logger.debug(`📇 Pushed contact for !${targetNode.nodeNum.toString(16).padStart(8, '0')} to radio NodeDB before PKI DM`);
   }
 
@@ -16878,6 +16871,18 @@ class MeshtasticManager implements ISourceManager {
    */
   hasDeviceContactKey(nodeNum: number): boolean {
     return this.deviceContactKeyNums.has(nodeNum);
+  }
+
+  /**
+   * Record that the local radio was just handed this node as a contact (an
+   * add_contact sent over the local transport), key included. The UI's "not in
+   * device DB" warning clears on the next poll without waiting for the radio to
+   * re-report the node, and pre-DM pushes are skipped until the connection
+   * resets or a key repair purges the node (#4368).
+   */
+  markContactOnRadio(nodeNum: number): void {
+    this.deviceNodeNums.add(nodeNum);
+    this.deviceContactKeyNums.add(nodeNum);
   }
 
   // ── Narrow accessors for NodeDbMaintenanceService (#3962 Phase 4.2a PR2 §4f) ──

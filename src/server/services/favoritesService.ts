@@ -65,6 +65,7 @@ import type { AdminTransactionService } from './adminTransactionService.js';
 import databaseService from '../../services/database.js';
 import protobufService from '../protobufService.js';
 import { DeviceRole } from '../../constants/index.js';
+import { checkAddContact } from './addContactGuard.js';
 import { isAutoFavoriteEligible } from '../constants/autoFavorite.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeLikelyAircraft } from '../../utils/aircraftClassification.js';
@@ -126,13 +127,14 @@ export class FavoritesService {
 
   /**
    * Build an AddContact admin message for the favorited node from the user
-   * data MeshMonitor already holds (#6153). Returns null when there is
-   * essentially no user data — in that case the caller falls back to today's
-   * behavior (set_favorite_node only) rather than sending an empty contact
-   * that would overwrite the target's possibly-fresher user fields with blanks.
+   * data MeshMonitor already holds (#6153), or null when `checkAddContact`
+   * says it is not safe to send (no key, a flagged key mismatch, a missing
+   * name, or an unknown role). The caller then sends set_favorite_node alone.
    *
-   * `addFromContact` requires `has_user`, so the payload always carries a user
-   * block; `buildSharedContactPayload` omits the fields we pass as null/empty.
+   * add_contact replaces the target's stored user record with this source's
+   * copy. For a remote target that copy can be older than the target's own
+   * (say the node became a ROUTER and the target heard it first); the check
+   * can't see that, so the stored row is trusted once it is complete.
    */
   async buildFavoritedContactMessage(
     nodeNum: number,
@@ -141,21 +143,12 @@ export class FavoritesService {
     const node = await databaseService.nodes.getNode(nodeNum, this.mgr.sourceId);
     if (!node) return null;
 
-    // Require at least one real identity field. A contact carrying only the
-    // id derived from nodeNum tells the target nothing and risks clobbering
-    // fresher data, so skip add_contact entirely in that case.
-    const hasUserData = Boolean(node.longName || node.shortName || node.publicKey);
-    if (!hasUserData) return null;
-
-    return protobufService.createAddContactMessage(
-      nodeNum,
-      node.nodeId || `!${nodeNum.toString(16).padStart(8, '0')}`,
-      node.longName || '',
-      node.shortName || '',
-      node.publicKey || '',
-      node.hwModel ?? undefined,
-      sessionPasskey,
-    );
+    const check = checkAddContact({ ...node, nodeNum });
+    if (!check.ok) {
+      logger.debug(`📇 No add_contact for ${nodeNum} (!${nodeNum.toString(16).padStart(8, '0')}) before favoriting: ${check.reason}`);
+      return null;
+    }
+    return protobufService.createAddContactMessage(check.contact, sessionPasskey);
   }
 
   /**
@@ -214,6 +207,7 @@ export class FavoritesService {
         try {
           await this.adminTx.sendAdminCommand(contactMsg, destNode);
           addContactSent = true;
+          if (!isRemote) this.mgr.markContactOnRadio(nodeNum);
           logger.debug(`📇 Sent add_contact for ${nodeNum} (!${nodeNum.toString(16).padStart(8, '0')}) to ${isRemote ? 'remote' : 'local'} node ${destNode} before set_favorite_node`);
         } catch (error) {
           logger.warn(`⚠️ add_contact for ${nodeNum} failed; proceeding to set_favorite_node anyway:`, error);
@@ -307,27 +301,28 @@ export class FavoritesService {
 
     // #6153: send add_contact first and await its ACK, so the favorite isn't a
     // no-op on a target missing this node from its NodeDB. addFromContact sets
-    // the favorite itself for most roles.
-    let addContactSent = false;
-    let addContactResult: { acked: boolean; errorReason: number | null; timedOut: boolean } | null = null;
+    // the favorite itself for most roles. Only an ACKed add_contact counts: a
+    // rejected or timed-out one may not have set anything, so
+    // set_favorite_node must still go.
+    let addContactAcked = false;
     const contactMsg = await this.buildFavoritedContactMessage(nodeNum, sessionPasskey);
     if (contactMsg) {
       try {
         const r = await this.adminTx.sendAdminCommandAwaitAck(contactMsg, destNode, timeoutMs);
-        addContactResult = { acked: r.acked, errorReason: r.errorReason, timedOut: r.timedOut };
-        addContactSent = true;
+        addContactAcked = r.acked;
+        if (r.acked && !isRemote) this.mgr.markContactOnRadio(nodeNum);
         logger.debug(`📇 add_contact ${nodeNum} → node ${destNode}: acked=${r.acked} timedOut=${r.timedOut} err=${r.errorReason}`);
       } catch (error) {
         logger.warn(`⚠️ add_contact for ${nodeNum} failed; proceeding to set_favorite_node anyway:`, error);
       }
     }
 
-    // When add_contact ran and the destination role is a known non-CLIENT_BASE
-    // role, addFromContact already set the favorite — skip the extra packet and
-    // return the add_contact ACK as the result.
-    if (addContactSent && addContactResult && !(await this.needsSetFavoriteFollowup(destNode))) {
+    // When add_contact was ACKed and the destination role is a known
+    // non-CLIENT_BASE role, addFromContact already set the favorite — skip the
+    // extra packet and report the add_contact ACK.
+    if (addContactAcked && !(await this.needsSetFavoriteFollowup(destNode))) {
       logger.debug(`⭐ add_contact set the favorite for ${nodeNum} on role-known node ${destNode}; skipped redundant set_favorite_node`);
-      return addContactResult;
+      return { acked: true, errorReason: 0, timedOut: false };
     }
 
     const setFavoriteMsg = protobufService.createSetFavoriteNodeMessage(nodeNum, sessionPasskey);

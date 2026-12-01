@@ -2489,7 +2489,10 @@ router.post('/commands', requireAdmin(), requireMeshtasticDeviceSource('body'), 
           preSend = async (passkey) => {
             try {
               const contactMsg = await acManager.buildFavoritedContactMessage(favoriteNodeNum, passkey ?? new Uint8Array());
-              if (contactMsg) await acManager.sendAdminCommand(contactMsg, destinationNodeNum);
+              if (contactMsg) {
+                await acManager.sendAdminCommand(contactMsg, destinationNodeNum);
+                if (isLocalNode) acManager.markContactOnRadio(favoriteNodeNum);
+              }
             } catch (error) {
               logger.warn(`⚠️ add_contact for ${favoriteNodeNum} failed; sending set_favorite_node anyway:`, error);
             }
