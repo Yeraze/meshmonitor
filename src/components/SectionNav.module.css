@@ -103,12 +103,12 @@
  * re-answer where the nav sticks.
  */
 /*
- * Wide screens (1200px and up) get the same rail. With 40+ settings sections
+ * Wide screens (900px and up) get the same rail. With 40+ settings sections
  * the chip row wrapped to four or more sticky rows and took half the viewport;
  * a column beside the form costs width, which a wide screen has to spare. The
  * shared rules sit in the combined query; the wide-only sizing follows it.
  */
-@media (max-height: 500px) and (orientation: landscape), (min-width: 1200px) {
+@media (max-height: 500px) and (orientation: landscape), (min-width: 900px) {
   .shell {
     display: flex;
     align-items: flex-start; /* load-bearing: a stretched flex item cannot stick */
@@ -173,7 +173,7 @@
   display: none;
 }
 
-@media (max-height: 500px) and (orientation: landscape), (min-width: 1200px) {
+@media (max-height: 500px) and (orientation: landscape), (min-width: 900px) {
   .groupLabel {
     display: block;
     flex-shrink: 0;
@@ -186,7 +186,7 @@
   }
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 900px) {
   .shell {
     gap: 1rem;
   }
@@ -223,5 +223,27 @@
   .shell .active.active:hover {
     background: var(--color-accent-hover);
     border-color: var(--color-accent-hover);
+  }
+}
+
+/*
+ * Narrow windows (below the rail, above a landscape phone): one row that
+ * scrolls sideways, as phones already get from App.css. A wrapping row grew to
+ * three or four sticky lines on a half-width desktop window.
+ * `min-height: 501px` leaves the landscape-phone rail alone.
+ */
+@media (max-width: 899px) and (min-height: 501px) {
+  .shell :global(.section-nav) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .shell :global(.section-nav-item) {
+    flex-shrink: 0;
+  }
+
+  .shell .search {
+    flex: 0 0 12rem;
   }
 }

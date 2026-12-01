@@ -18,7 +18,7 @@
  * or one that mounts before this hook's first measurement — simply keeps its
  * plain "below the header" offset.
  *
- * When the nav is a left rail (1200px and up, and landscape phones) it covers
+ * When the nav is a left rail (900px and up, and landscape phones) it covers
  * nothing below the header, so the variable is cleared and consumers read 0.
  */
 import { useEffect, type RefObject } from 'react';

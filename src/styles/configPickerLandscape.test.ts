@@ -57,8 +57,8 @@ function headerVarUsedBy(declaration: string | null): string | null {
   return declaration?.match(/var\((--app-header-height|--header-height)\b/)?.[1] ?? null;
 }
 
-/** Wide enough for the App.css desktop rules, too narrow for the rail. */
-const TABLET: Viewport = { width: 1024, height: 768, hover: 'hover', pointer: 'fine' };
+/** A narrow desktop window: past the phone rules, too narrow for the rail. */
+const TABLET: Viewport = { width: 860, height: 900, hover: 'hover', pointer: 'fine' };
 
 const LANDSCAPE_VIEWPORTS: Array<[string, Viewport]> = [
   ['landscape phone', LANDSCAPE_PHONE],
@@ -110,19 +110,20 @@ describe('the picker becomes a left rail in landscape (#5069/#6211)', () => {
     expect(resolveModule('.body', 'flex', PORTRAIT_PHONE)).toBeNull();
   });
 
-  it('leaves a narrow desktop or tablet alone', () => {
-    // Below 1200px there is no width to spare beside a two-column form, so the
-    // App.css chip row stays.
+  it('keeps a narrow window to one scrolling row, never a rail', () => {
+    // Below 900px there is no width to spare for a rail; the row scrolls
+    // sideways instead of wrapping to several sticky lines.
     expect(resolveModule('.shell', 'display', TABLET)).toBeNull();
     expect(resolveModule('.body', 'flex', TABLET)).toBeNull();
+    expect(moduleCss).toMatch(/@media \(max-width: 899px\) and \(min-height: 501px\)[\s\S]*?flex-wrap:\s*nowrap/);
   });
 
   it('turns into a wider rail on a wide desktop', () => {
     // 40+ settings sections wrapped to four sticky chip rows and took half the
-    // viewport; at 1200px and up the picker moves beside the form instead.
+    // viewport; at 900px and up the picker moves beside the form instead.
     expect(resolveModule('.shell', 'display', DESKTOP)).toBe('flex');
     expect(resolveModule('.body', 'flex', DESKTOP)).toBe('1 1 auto');
-    expect(moduleCss).toMatch(/@media \(min-width: 1200px\)[\s\S]*?flex-basis:\s*220px/);
+    expect(moduleCss).toMatch(/@media \(min-width: 900px\)[\s\S]*?flex-basis:\s*220px/);
   });
 
   it('is gated on the landscape arm only, never on max-width alone', () => {
