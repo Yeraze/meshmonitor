@@ -136,7 +136,7 @@ describe('MeshCoreMap ducting overlay (#5972)', () => {
     render(<MeshCoreMap contacts={contacts} selectedPublicKey={null} />);
     const control = screen.getByTestId('ducting-control');
     const flights = screen.getByRole('checkbox', { name: 'map.packet_flights.toggle' });
-    expect(control.closest('.map-controls')).not.toBeNull();
+    expect(control.closest('.map-sidebar .map-controls-body')).not.toBeNull();
     expect(flights.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
