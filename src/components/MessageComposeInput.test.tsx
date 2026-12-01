@@ -67,6 +67,15 @@ describe('MessageComposeInput', () => {
     expect(onSend).toHaveBeenCalledTimes(2);
   });
 
+  it('opts out of browser AutoFill so iOS keeps predictive text (#6629)', () => {
+    const { box } = setup();
+    expect(box.getAttribute('name')).toBe('message');
+    expect(box.getAttribute('autocomplete')).toBe('off');
+    expect(box.getAttribute('autocorrect')).toBe('on');
+    expect(box.getAttribute('spellcheck')).toBe('true');
+    expect(box.getAttribute('enterkeyhint')).toBe('send');
+  });
+
   it('reflects writes made elsewhere (send clears, reply prefill)', () => {
     const { box, store } = setup();
     act(() => store.set('prefill'));
