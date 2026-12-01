@@ -164,6 +164,27 @@ describe('MCP server: auth and permissions', () => {
   });
 });
 
+describe('MCP server: list_messages filters', () => {
+  it('accepts channel -1 (DMs only) and combines channel with since', async () => {
+    const now = Date.now();
+    const add = (id: string, channel: number, ts: number, to = '!ffffffff') => databaseService.messages.insertMessage({
+      id, fromNodeNum: 1, toNodeNum: to === '!ffffffff' ? 0xffffffff : 9, fromNodeId: '!00000001', toNodeId: to,
+      text: id, channel, portnum: 1, timestamp: ts, rxTime: ts, createdAt: ts,
+    } as never, h.sourceA);
+    await add('mcp-old0', 0, now - 3_600_000);
+    await add('mcp-dm', -1, now, '!00000009');
+    const { client } = await connect(await h.tokenFor(h.admin));
+
+    const recent = parse(await client.callTool({ name: 'list_messages',
+      arguments: { sourceId: h.sourceA, channel: 0, since: now - 60_000 } }));
+    expect(recent.map((m: any) => m.id)).toEqual(['mcp-a0']); // mcp-old0 is before since
+
+    const dms = await client.callTool({ name: 'list_messages', arguments: { sourceId: h.sourceA, channel: -1 } });
+    expect(dms.isError).toBeFalsy();
+    expect(parse(dms).map((m: any) => m.id)).toEqual(['mcp-dm']);
+  });
+});
+
 describe('MCP server: sessions', () => {
   it('refuses a session used with another user\'s token', async () => {
     await h.grant(h.limited.id, 'nodes', 'read', h.sourceA);

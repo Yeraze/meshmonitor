@@ -30,7 +30,7 @@ import { listPacketsV1 } from '../routes/v1/packets.js';
 
 /**
  * The gate the v1 router (`routes/v1/index.ts`) mounts in front of each
- * resource router. Kept in step by `mcpServerFactory.gates.test.ts`.
+ * resource router. Kept in step by the gate-table test in `mcp.test.ts`.
  */
 export const V1_GATES = {
   nodes: { resource: 'nodes', action: 'read' },
@@ -52,7 +52,8 @@ const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, o
 
 const sourceId = z.string().min(1).max(128).default('default')
   .describe('Source id from list_sources, or "default"');
-const nodeId = z.string().regex(/^![0-9a-fA-F]{1,8}$/).describe('Node id like "!a1b2c3d4"');
+const nodeId = z.string().min(1).max(80)
+  .describe('Node id: "!a1b2c3d4" (Meshtastic) or "mc:<publicKey>" (MeshCore)');
 const sinceMs = z.number().int().nonnegative().optional().describe('Only rows after this Unix time (ms)');
 const limit = (max: number, def: number) => z.number().int().min(1).max(max).default(def);
 
@@ -135,10 +136,12 @@ export function buildMcpServer(currentUser: () => User): McpServer {
 
   server.registerTool('list_messages', {
     title: 'List messages',
-    description: 'Text messages on channels the user can read, and DMs, newest first.',
+    description: 'Text messages on channels the user can read, and DMs, newest first. channel -1 = DMs only. channel, node and since filters combine.',
     inputSchema: {
       sourceId,
-      channel: z.number().int().min(0).max(7).optional(),
+      // -1 = DMs only; MeshCore slots above 7 and virtual channel ids are valid too.
+      // The v1 handler checks access per channel.
+      channel: z.number().int().min(-1).optional(),
       fromNodeId: nodeId.optional(),
       toNodeId: nodeId.optional(),
       since: sinceMs,
