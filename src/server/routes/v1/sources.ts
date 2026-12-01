@@ -44,7 +44,7 @@ async function hasAnyReadForSource(userId: number, sourceId: string): Promise<bo
   return false;
 }
 
-router.get('/', async (req: Request, res: Response) => {
+export async function listSourcesV1(req: Request, res: Response) {
   try {
     const user = (req as any).user;
     if (!user) {
@@ -95,6 +95,7 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to list sources',
     });
   }
-});
+}
+router.get('/', listSourcesV1);
 
 export default router;

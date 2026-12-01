@@ -2,6 +2,8 @@ import { defineConfig } from 'vitepress'
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import userScripts from './data/user-scripts.json'
+import { userScriptsJsonLd } from './utils/scriptLinks'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(__dirname, '../..')
@@ -177,7 +179,8 @@ const featuresSidebar = [
     items: [
       { text: 'MQTT Setup Guide', link: '/features/mqtt-setups' },
       { text: 'Embedded MQTT Broker & Bridge', link: '/features/mqtt-broker' },
-      { text: 'ATAK / CoT Integration', link: '/features/atak' }
+      { text: 'ATAK / CoT Integration', link: '/features/atak' },
+      { text: 'MCP Server (AI agents)', link: '/features/mcp-server' }
     ]
   },
   {
@@ -411,6 +414,19 @@ export default defineConfig({
 
   // Enable last updated timestamp
   lastUpdated: true,
+
+  // sitemap.xml for search engines (served at https://meshmonitor.org/sitemap.xml)
+  sitemap: {
+    hostname: 'https://meshmonitor.org'
+  },
+
+  // Structured data (schema.org JSON-LD) for the User Scripts gallery: every
+  // script with its author, built from the same JSON the gallery shows.
+  transformHead({ pageData }) {
+    if (pageData.relativePath === 'user-scripts.md') {
+      return [['script', { type: 'application/ld+json' }, JSON.stringify(userScriptsJsonLd(userScripts))]]
+    }
+  },
 
   // Markdown configuration
   markdown: {

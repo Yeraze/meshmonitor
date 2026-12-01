@@ -23,7 +23,9 @@ import { robotsTagMiddleware } from './middleware/robotsTag.js';
 import { getSessionMiddleware } from './auth/sessionConfig.js';
 import { initializeWebSocket } from './services/webSocketService.js';
 import { initializeOIDC } from './auth/oidcAuth.js';
-import { apiLimiter } from './middleware/rateLimiters.js';
+import { apiLimiter, mcpLimiter } from './middleware/rateLimiters.js';
+import { requireAPIToken } from './auth/authMiddleware.js';
+import mcpRouter from './routes/mcpRoutes.js';
 import { setupAccessLogger } from './middleware/accessLogger.js';
 import { getEnvironmentConfig, resetEnvironmentConfig } from './config/environment.js';
 import { pushNotificationService } from './services/pushNotificationService.js';
@@ -951,6 +953,14 @@ if (BASE_URL) {
   app.use(`${BASE_URL}/api/embed`, publicInstanceRedaction({ forceAnonymous: true }), embedPublicRoutes);
 }
 app.use('/api/embed', publicInstanceRedaction({ forceAnonymous: true }), embedPublicRoutes);
+
+// MCP server (ENABLE_MCP_SERVER, off by default). Top-level rather than under
+// apiRouter: its own limiter instead of apiLimiter, and Bearer-only auth (no
+// session, no CSRF). Must come before static file serving.
+if (env.mcpServerEnabled) {
+  app.use(`${BASE_URL}/mcp`, mcpLimiter, requireAPIToken(), mcpRouter);
+  logger.info(`🤖 MCP server enabled at ${BASE_URL}/mcp (read-only tools, API token auth)`);
+}
 
 // Mount API router - this must come before static file serving
 // Apply rate limiting and CSRF protection to all API routes (except csrf-token endpoint)

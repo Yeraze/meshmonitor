@@ -1,8 +1,20 @@
 # MCP Server Integration — Design & Implementation Plan
 
-**Status:** Proposed (not yet implemented)
+**Status:** Phase 1 read tier implemented (`ENABLE_MCP_SERVER`); safe-control and full-access tiers, `get_dashboard`, `list_automations` and streaming not yet
 **Issue:** TBD
 **Author:** design session 2026-06-25
+
+## Implementation notes (phase 1 read tier)
+
+- Tools call the exported v1 handlers in process (`src/server/mcp/v1Invoke.ts`) behind the same
+  `attachSource(resource, action)` gate the v1 router mounts (`V1_GATES`, kept in step with
+  `routes/v1/index.ts` by a test). Channel filtering, redaction and the `default` alias are the v1
+  code, not a copy. No HTTP loopback.
+- Sessions read the user `requireAPIToken` resolved for the request in flight, so a permission or
+  admin change applies on the next call.
+- Session cap: 100 total, 10 per user, 30 min idle (swept on request, no timer).
+- Deferred from phase 1: `get_dashboard` (its payload builder lives in session-auth `sourceRoutes`),
+  `list_automations`, every write tool. Audit: no per-call rows; `requireAPIToken` already logs each request.
 
 ## Goal
 

@@ -83,7 +83,7 @@ async function scopeTelemetryRows<T extends TelemetryRow>(
  * - limit: number - Max number of records to return (default: 1000)
  * - offset: number - Number of records to skip for pagination (default: 0)
  */
-router.get('/', async (req: Request, res: Response) => {
+export async function listTelemetryV1(req: Request, res: Response) {
   try {
     const { nodeId, type, since, before, limit, offset } = req.query;
     const sourceId = requireScopedSourceId(req, res);
@@ -152,7 +152,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve telemetry data'
     });
   }
-});
+}
+router.get('/', listTelemetryV1);
 
 /**
  * GET /api/v1/telemetry/count
@@ -190,7 +191,7 @@ router.get('/count', async (req: Request, res: Response) => {
  * - limit: number - Max number of records to return (default: 1000, max: 10000)
  * - offset: number - Number of records to skip for pagination (default: 0)
  */
-router.get('/:nodeId', async (req: Request, res: Response) => {
+export async function getNodeTelemetryV1(req: Request, res: Response) {
   try {
     const { nodeId } = req.params;
     const sourceId = requireScopedSourceId(req, res);
@@ -233,6 +234,7 @@ router.get('/:nodeId', async (req: Request, res: Response) => {
       message: 'Failed to retrieve node telemetry'
     });
   }
-});
+}
+router.get('/:nodeId', getNodeTelemetryV1);
 
 export default router;

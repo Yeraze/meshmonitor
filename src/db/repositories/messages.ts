@@ -219,13 +219,19 @@ export class MessagesRepository extends BaseRepository {
 
   /**
    * Get messages by channel, ordered by server DB arrival time (issue #3122).
+   * `sinceTimestamp` keeps rows whose `timestamp` is after it, the same field
+   * and rule as `getMessagesAfterTimestamp`.
    */
-  async getMessagesByChannel(channel: number, limit: number = 100, offset: number = 0, sourceId?: SourceScope): Promise<DbMessage[]> {
+  async getMessagesByChannel(channel: number, limit: number = 100, offset: number = 0, sourceId?: SourceScope, sinceTimestamp?: number): Promise<DbMessage[]> {
     const { messages } = this.tables;
     const result = await this.db
       .select()
       .from(messages)
-      .where(and(eq(messages.channel, channel), this.withSourceScope(messages, sourceId)))
+      .where(and(
+        eq(messages.channel, channel),
+        this.withSourceScope(messages, sourceId),
+        sinceTimestamp !== undefined ? gt(messages.timestamp, sinceTimestamp) : undefined,
+      ))
       .orderBy(desc(messages.createdAt))
       .limit(limit)
       .offset(offset);

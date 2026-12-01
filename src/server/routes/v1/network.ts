@@ -38,7 +38,7 @@ async function visibleTraceroutes(access: NodeViewAccess, sourceId: string, limi
  * GET /api/v1/sources/{sourceId}/network
  * Statistics for one source. The traceroute count needs `traceroute:read` on it.
  */
-router.get('/', async (req: Request, res: Response) => {
+export async function getNetworkV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -82,7 +82,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve network statistics'
     });
   }
-});
+}
+router.get('/', getNetworkV1);
 
 /**
  * GET /api/v1/sources/{sourceId}/network/direct-neighbors
@@ -94,7 +95,7 @@ router.get('/', async (req: Request, res: Response) => {
  * `nodes:read` (the rule `/api/direct-neighbors` applies). This used to return
  * every source's statistics whichever source the path named.
  */
-router.get('/direct-neighbors', async (req: Request, res: Response) => {
+export async function listDirectNeighborsV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -151,13 +152,14 @@ router.get('/direct-neighbors', async (req: Request, res: Response) => {
       message: 'Failed to retrieve direct neighbor statistics'
     });
   }
-});
+}
+router.get('/direct-neighbors', listDirectNeighborsV1);
 
 /**
  * GET /api/v1/sources/{sourceId}/network/topology
  * Get network topology data (nodes and their connections)
  */
-router.get('/topology', async (req: Request, res: Response) => {
+export async function getTopologyV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -243,6 +245,7 @@ router.get('/topology', async (req: Request, res: Response) => {
       message: 'Failed to retrieve network topology'
     });
   }
-});
+}
+router.get('/topology', getTopologyV1);
 
 export default router;
