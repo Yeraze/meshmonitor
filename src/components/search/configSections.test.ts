@@ -294,3 +294,31 @@ describe('configSections', () => {
     });
   });
 });
+
+describe('nav groups', () => {
+  const lists = () => [
+    settingsNavItems(t, { ...baseOptions, mode: 'global' }),
+    settingsNavItems(t, { ...baseOptions, mode: 'source', sourceType: 'mqtt_bridge', canReadSources: true, canReadConfiguration: true }),
+    configurationNavItems(t, { showFirmware: true }),
+    automationNavItems(t),
+  ];
+
+  it('keeps each group contiguous so the rail shows one heading per group', () => {
+    for (const items of lists()) {
+      const seen: string[] = [];
+      for (const item of items) {
+        if (!item.group || item.group === seen[seen.length - 1]) continue;
+        expect(seen, item.id).not.toContain(item.group);
+        seen.push(item.group);
+      }
+    }
+  });
+
+  it('leaves only the pinned-first sections ungrouped, at the top', () => {
+    for (const items of lists()) {
+      const ungrouped = items.filter((item) => !item.group).map((item) => item.id);
+      expect(['settings-mqtt-bridge', 'config-import-export']).toEqual(expect.arrayContaining(ungrouped));
+      expect(items.slice(0, ungrouped.length).map((item) => item.id)).toEqual(ungrouped);
+    }
+  });
+});

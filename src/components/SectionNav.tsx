@@ -12,6 +12,12 @@ export interface NavItem {
    * ("GPS" for Position, "radio" for LoRa). Also feeds the cross-page palette.
    */
   keywords?: string[];
+  /**
+   * Translated heading this item sits under. Items sharing a group render
+   * together, groups in order of first appearance. The heading shows only when
+   * the nav is a rail (wide screens, landscape phones); the chip row ignores it.
+   */
+  group?: string;
 }
 
 interface SectionNavProps {
@@ -146,7 +152,14 @@ const SectionNav: React.FC<SectionNavProps> = ({
     );
   }, [items, tokens]);
 
-  const visibleItems = matchedIds === null ? items : items.filter((item) => matchedIds.includes(item.id));
+  const filteredItems = matchedIds === null ? items : items.filter((item) => matchedIds.includes(item.id));
+  // Gather each group's items together; Array.prototype.sort is stable, so
+  // page order holds within a group and for ungrouped lists.
+  const groupOrder = [...new Set(filteredItems.map((item) => item.group ?? ''))];
+  const visibleItems =
+    groupOrder.length > 1
+      ? [...filteredItems].sort((a, b) => groupOrder.indexOf(a.group ?? '') - groupOrder.indexOf(b.group ?? ''))
+      : filteredItems;
 
   /**
    * Sections the filter excludes are hidden with a generated stylesheet rather
@@ -351,9 +364,12 @@ const SectionNav: React.FC<SectionNavProps> = ({
           {noMatchesLabel}
         </span>
       )}
-      {visibleItems.map((item) => (
+      {visibleItems.map((item, i) => (
+        <React.Fragment key={item.id}>
+        {item.group && item.group !== visibleItems[i - 1]?.group && (
+          <div className={styles.groupLabel}>{item.group}</div>
+        )}
         <button
-          key={item.id}
           type="button"
           data-section-id={item.id}
           aria-current={activeId === item.id ? 'true' : undefined}
@@ -363,6 +379,7 @@ const SectionNav: React.FC<SectionNavProps> = ({
         >
           {item.label}
         </button>
+        </React.Fragment>
       ))}
     </nav>
   );

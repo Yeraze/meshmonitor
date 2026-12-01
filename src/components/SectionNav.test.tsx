@@ -169,3 +169,22 @@ describe('SectionNav selected state', () => {
     expect(nav?.className).toContain('rail');
   });
 });
+
+describe('SectionNav groups', () => {
+  it('gathers items by group, in order of first appearance, with one heading per group', () => {
+    const { container } = render(
+      <SectionNav
+        items={[
+          { id: 'pinned', label: 'Pinned' },
+          { id: 'a1', label: 'A1', group: 'Alpha' },
+          { id: 'b1', label: 'B1', group: 'Beta' },
+          { id: 'a2', label: 'A2', group: 'Alpha' },
+        ]}
+      />,
+    );
+    const sequence = Array.from(container.querySelector('nav')!.children)
+      .filter((el) => el.tagName !== 'STYLE')
+      .map((el) => el.textContent);
+    expect(sequence).toEqual(['Pinned', 'Alpha', 'A1', 'A2', 'Beta', 'B1']);
+  });
+});
