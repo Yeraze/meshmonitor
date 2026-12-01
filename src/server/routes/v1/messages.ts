@@ -131,7 +131,8 @@ export async function listMessagesV1(req: Request, res: Response) {
     let messages;
 
     if (channelNum !== undefined) {
-      messages = await databaseService.messages.getMessagesByChannel(channelNum, maxLimit, 0, sourceIdStr);
+      // `since` applies here too: it used to be dropped whenever `channel` was set.
+      messages = await databaseService.messages.getMessagesByChannel(channelNum, maxLimit, 0, sourceIdStr, sinceTimestamp);
     } else if (sinceTimestamp) {
       messages = await databaseService.messages.getMessagesAfterTimestamp(sinceTimestamp, sourceIdStr);
       messages = messages.slice(0, maxLimit);
