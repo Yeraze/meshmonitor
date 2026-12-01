@@ -345,6 +345,10 @@ export interface EnvironmentConfig {
   rateLimitAuth: number;
   rateLimitAuthProvided: boolean;
   rateLimitMessages: number;
+  /** ENABLE_MCP_SERVER: mount the read-only MCP server at /mcp (default off). */
+  mcpServerEnabled: boolean;
+  /** RATE_LIMIT_MCP: MCP requests per minute per IP (0 = unlimited). */
+  rateLimitMcp: number;
   rateLimitMessagesProvided: boolean;
   rateLimitTranslate: number;
   rateLimitTranslateProvided: boolean;
@@ -746,6 +750,8 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
   // Defaults: API=1000/15min (~1req/sec), Auth=5/15min, Messages=30/min, Translate=30/min
   const rateLimitApi = parseRateLimit('RATE_LIMIT_API', process.env.RATE_LIMIT_API, nodeEnv.value === 'development' ? 10000 : 1000);
   const rateLimitAuth = parseRateLimit('RATE_LIMIT_AUTH', process.env.RATE_LIMIT_AUTH, nodeEnv.value === 'development' ? 100 : 5);
+  const mcpServerEnabled = parseBoolean('ENABLE_MCP_SERVER', process.env.ENABLE_MCP_SERVER, false);
+  const rateLimitMcp = parseRateLimit('RATE_LIMIT_MCP', process.env.RATE_LIMIT_MCP, nodeEnv.value === 'development' ? 600 : 120);
   const rateLimitMessages = parseRateLimit('RATE_LIMIT_MESSAGES', process.env.RATE_LIMIT_MESSAGES, nodeEnv.value === 'development' ? 100 : 30);
   const rateLimitTranslate = parseRateLimit('RATE_LIMIT_TRANSLATE', process.env.RATE_LIMIT_TRANSLATE, nodeEnv.value === 'development' ? 120 : 30);
 
@@ -1055,6 +1061,8 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     rateLimitAuth: rateLimitAuth.value,
     rateLimitAuthProvided: rateLimitAuth.wasProvided,
     rateLimitMessages: rateLimitMessages.value,
+    mcpServerEnabled: mcpServerEnabled.value,
+    rateLimitMcp: rateLimitMcp.value,
     rateLimitMessagesProvided: rateLimitMessages.wasProvided,
     rateLimitTranslate: rateLimitTranslate.value,
     rateLimitTranslateProvided: rateLimitTranslate.wasProvided,

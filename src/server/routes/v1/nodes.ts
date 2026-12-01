@@ -51,7 +51,7 @@ async function enrichNodesWithUptime(
  * - active: boolean - Only return nodes active within last 7 days
  * - sinceDays: number - Override default 7 day activity window
  */
-router.get('/', async (req: Request, res: Response) => {
+export async function listNodesV1(req: Request, res: Response) {
   try {
     // `attachSource('nodes', 'read')` has checked the token user's grant on
     // this source. The rows below are read from it and from no other.
@@ -97,7 +97,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve nodes'
     });
   }
-});
+}
+router.get('/', listNodesV1);
 
 /**
  * GET /api/v1/nodes/enrichment/analysis
@@ -131,7 +132,7 @@ router.post('/enrichment/apply', handleEnrichmentApply);
  * Get a specific node by node ID
  * Requires nodes:read permission
  */
-router.get('/:nodeId', async (req: Request, res: Response) => {
+export async function getNodeV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -195,7 +196,8 @@ router.get('/:nodeId', async (req: Request, res: Response) => {
       message: 'Failed to retrieve node'
     });
   }
-});
+}
+router.get('/:nodeId', getNodeV1);
 
 /**
  * GET /api/v1/nodes/:nodeNum/copy-candidates

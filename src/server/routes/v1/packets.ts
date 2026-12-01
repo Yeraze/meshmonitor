@@ -4,7 +4,7 @@
  * Provides access to raw packet log data from the mesh network
  */
 
-import express from 'express';
+import express, { type Request, type Response } from 'express';
 import packetLogService from '../../services/packetLogService.js';
 import { logger } from '../../../utils/logger.js';
 import { requireScopedSourceId } from './sourceParam.js';
@@ -34,7 +34,7 @@ const router = express.Router({ mergeParams: true });
  * GET /api/v1/packets
  * Get packet logs with optional filtering
  */
-router.get('/', async (req, res) => {
+export async function listPacketsV1(req: Request, res: Response) {
   try {
     const sourceId = requireScopedSourceId(req, res);
     if (!sourceId) return;
@@ -127,7 +127,8 @@ router.get('/', async (req, res) => {
       message: 'Failed to retrieve packet logs'
     });
   }
-});
+}
+router.get('/', listPacketsV1);
 
 /**
  * GET /api/v1/packets/:id

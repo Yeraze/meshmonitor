@@ -89,6 +89,21 @@ describe('MessagesRepository — createdAt ordering (#3122)', () => {
     expect(rows.map((r: any) => r.id)).toEqual(['actual-new', 'skewed']);
   });
 
+  it('getMessagesByChannel applies sinceTimestamp to timestamp, before the limit', async () => {
+    insert('old', { channel: 0, rxTime: 1000, createdAt: 1000 });
+    insert('new-1', { channel: 0, rxTime: 2000, createdAt: 2000 });
+    insert('new-2', { channel: 0, rxTime: 3000, createdAt: 3000 });
+    insert('new-other', { channel: 5, rxTime: 4000, createdAt: 4000 });
+
+    expect((await repo.getMessagesByChannel(0, 10, 0, ALL_SOURCES, 1500)).map((r: any) => r.id))
+      .toEqual(['new-2', 'new-1']);
+    expect((await repo.getMessagesByChannel(0, 1, 0, ALL_SOURCES, 1500)).map((r: any) => r.id))
+      .toEqual(['new-2']);
+    // Without it, unchanged.
+    expect((await repo.getMessagesByChannel(0, 10, 0, ALL_SOURCES)).map((r: any) => r.id))
+      .toEqual(['new-2', 'new-1', 'old']);
+  });
+
   it('getMessagesBeforeInChannel cursor compares createdAt, not rxTime', async () => {
     insert('a', { channel: 0, rxTime: 100, createdAt: 100 });
     insert('b', { channel: 0, rxTime: 200, createdAt: 200 });

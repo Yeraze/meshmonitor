@@ -179,7 +179,8 @@ const featuresSidebar = [
     items: [
       { text: 'MQTT Setup Guide', link: '/features/mqtt-setups' },
       { text: 'Embedded MQTT Broker & Bridge', link: '/features/mqtt-broker' },
-      { text: 'ATAK / CoT Integration', link: '/features/atak' }
+      { text: 'ATAK / CoT Integration', link: '/features/atak' },
+      { text: 'MCP Server (AI agents)', link: '/features/mcp-server' }
     ]
   },
   {

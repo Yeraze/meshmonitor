@@ -166,6 +166,21 @@ export const messageLimiter = rateLimit({
   ...(env.rateLimitMessages === 0 ? { skip: () => true } : {}),
 });
 
+// Rate limiting for the MCP server (/mcp, ENABLE_MCP_SERVER)
+// Its own limiter rather than apiLimiter, which is tuned for browser bursts.
+// Configurable via RATE_LIMIT_MCP. Default: 120 requests per minute in production.
+export const mcpLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: env.rateLimitMcp,
+  handler: (req, res) => {
+    logger.warn(`🚫 Rate limit exceeded for MCP - IP: ${req.ip || 'unknown'}`);
+    res.setHeader('Retry-After', 60);
+    res.status(429).json({ error: 'Too many MCP requests, please slow down', code: 'RATE_LIMITED', retryAfterSeconds: 60 });
+  },
+  ...rateLimitConfig,
+  ...(env.rateLimitMcp === 0 ? { skip: () => true } : {}),
+});
+
 // Rate limiting for MeshCore device operations (connect, disconnect, config changes)
 // More restrictive than general API to prevent device abuse
 // Default: 10 operations per minute in production, 60 in development

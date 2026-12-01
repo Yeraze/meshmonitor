@@ -51,7 +51,7 @@ const router = express.Router({ mergeParams: true });
 // #5363: this public data API returns stored traceroutes as recorded. The
 // display-time sign-flip correction of routePositions snapshots applies to the
 // app's map payloads (poll, /api/traceroutes, dashboard, WebSocket) only.
-router.get('/', async (req: Request, res: Response) => {
+export async function listTraceroutesV1(req: Request, res: Response) {
   try {
     const { fromNodeId, toNodeId, limit } = req.query;
     const sourceId = requireScopedSourceId(req, res);
@@ -95,7 +95,8 @@ router.get('/', async (req: Request, res: Response) => {
       message: 'Failed to retrieve traceroutes'
     });
   }
-});
+}
+router.get('/', listTraceroutesV1);
 
 /**
  * GET /api/v1/traceroutes/:fromNodeId/:toNodeId
