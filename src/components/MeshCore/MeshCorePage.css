@@ -1459,19 +1459,8 @@
 }
 
 /* ============================================================
- * MeshCore map controls (Features panel overlay)
+ * MeshCore map controls (Features panel, inside MapSidebar)
  * ============================================================ */
-
-.meshcore-map-pane .map-controls {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 1000;
-  background: var(--color-surface);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  user-select: none;
-}
 
 .meshcore-map-pane .map-controls-body {
   padding: 0.75rem;
