@@ -391,6 +391,31 @@
     ]
   },
   {
+    "name": "National Airspace System Status",
+    "filename": "national_airspace_system_status.py",
+    "icon": "🛫",
+    "description": "Emoji-based FAA ground stops, ground delay programs, airport delays, closure NOTAMs, ATCSCC operations-plan advisories, and METAR weather from public FAA NAS Status and AviationWeather.gov data. Reports airspace and airport status, not aircraft. Independent project, not affiliated with the FAA. Companion to Orbit and Launch Alert and Sky and Sea Alert.",
+    "language": "Python",
+    "tags": ["Aviation", "FAA", "Airports", "Ground Stops", "Delays", "METAR", "Weather", "Alerts", "Auto Responder", "Timer Trigger"],
+    "githubPath": "maxhayim/meshmonitor-nationalairspacesystem-status/national_airspace_system_status.py",
+    "exampleTrigger": "!nas, !nas {cmd}, !nas {cmd} {arg} (Auto Responder); Timer Trigger every 5 minutes for automatic alerts",
+    "requirements": [
+      "Python 3.8+ (standard library only, nothing to install)",
+      "Internet access to nasstatus.faa.gov and aviationweather.gov (demo mode works offline)",
+      "NAS_MODE=live; optional NAS_AIRPORTS watch list and NAS_ALERT_TYPES"
+    ],
+    "author": "maxhayim",
+    "features": [
+      "Ground stops, ground delay programs, arrival/departure delays, closure NOTAMs, airspace flow programs, deicing",
+      "Runway configuration and airport arrival rate when the FAA lists them",
+      "ATCSCC operations plan (planned constraints) and METAR with flight category",
+      "Automatic alerts for new, extended, and ended events, filtered by airport and event type",
+      "Commands: !nas, status, airport <ID>, delays, groundstops, closures, weather <ID>, advisories, sources, demo, help",
+      "Persistent alert ledger and offline cache; no alerts from stale data; works with Meshtastic and MeshCore",
+      "Optional MQTT events, optional local web dashboard, offline demo mode"
+    ]
+  },
+  {
     "name": "Remote Admin (Python)",
     "filename": "remote-admin.py",
     "icon": "🔧",
