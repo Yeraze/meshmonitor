@@ -45,6 +45,7 @@ const PEER_ROW = {
   shortName: 'PEER',
   publicKey: PEER_KEY,
   hwModel: 43,
+  role: 0, // CLIENT
   keyMismatchDetected: false,
 };
 
@@ -179,5 +180,47 @@ describe('MeshtasticManager — add_contact push guard (#4368)', () => {
     await dm('first');
     expect(manager.hasDeviceContactKey(PEER)).toBe(true);
     expect(manager.hasDeviceContactKey(OTHER)).toBe(false);
+  });
+});
+
+// The real pushContactToRadio (the block above stubs it): add_contact replaces
+// the radio's whole stored user record, so it applies the same checkAddContact
+// rule as the favorite paths (#6451 review).
+describe('MeshtasticManager.pushContactToRadio — shared add_contact check', () => {
+  let manager: any;
+  let send: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    const { loadProtobufDefinitions } = await import('./protobufLoader.js');
+    await loadProtobufDefinitions();
+    manager = managerModule.fallbackManager;
+    manager.localNodeInfo = { nodeNum: LOCAL };
+    manager.isConnected = true;
+    send = vi.fn().mockResolvedValue(undefined);
+    manager.transport = { send };
+    manager.deviceNodeNums.clear();
+    manager.deviceContactKeyNums.clear();
+  });
+
+  afterEach(() => {
+    manager.deviceContactKeyNums.clear();
+    manager.deviceNodeNums.clear();
+  });
+
+  it('sends a complete row and records the contact as on the radio', async () => {
+    await manager.pushContactToRadio(PEER_ROW);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(manager.hasDeviceContactKey(PEER)).toBe(true);
+    expect(manager.isNodeInDeviceDb(PEER)).toBe(true);
+  });
+
+  it.each([
+    ['an unknown role', { role: null }],
+    ['a missing short name', { shortName: null }],
+    ['a flagged key mismatch', { keyMismatchDetected: true }],
+  ])('sends nothing for %s', async (_label, patch) => {
+    await manager.pushContactToRadio({ ...PEER_ROW, ...patch });
+    expect(send).not.toHaveBeenCalled();
+    expect(manager.hasDeviceContactKey(PEER)).toBe(false);
   });
 });

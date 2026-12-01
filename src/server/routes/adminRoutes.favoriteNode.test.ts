@@ -37,6 +37,7 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
   let sendAdminCommand: ReturnType<typeof vi.fn>;
   let sendAdminCommandAwaitAck: ReturnType<typeof vi.fn>;
   let buildFavoritedContactMessage: ReturnType<typeof vi.fn>;
+  let markContactOnRadio: ReturnType<typeof vi.fn>;
 
   function makeManager(): ISourceManager {
     return {
@@ -52,6 +53,7 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
       sendAdminCommand,
       sendAdminCommandAwaitAck,
       buildFavoritedContactMessage,
+      markContactOnRadio,
       updateCachedDeviceConfig: vi.fn(),
       isTxEnabled: vi.fn().mockReturnValue(true),
     } as unknown as ISourceManager;
@@ -101,6 +103,7 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
     sendAdminCommand = vi.fn().mockResolvedValue(undefined);
     sendAdminCommandAwaitAck = vi.fn().mockResolvedValue({ acked: true, timedOut: false, errorReason: null });
     buildFavoritedContactMessage = vi.fn().mockResolvedValue(CONTACT);
+    markContactOnRadio = vi.fn();
     await sourceManagerRegistry.addManager(makeManager());
   });
 
@@ -119,6 +122,8 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
     expect(sent).toHaveLength(2);
     expect(sent[0]).toEqual({ bytes: CONTACT, dest: LOCAL });
     expectSetFavorite(sent[1], LOCAL);
+    // The local radio now holds the contact, so a later DM needn't push it again.
+    expect(markContactOnRadio).toHaveBeenCalledWith(FAVORITE);
   });
 
   it('remote node: both packets use the one session passkey and go to the remote node', async () => {
@@ -131,6 +136,7 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
     expect(sent).toHaveLength(2);
     expect(sent[0]).toEqual({ bytes: CONTACT, dest: REMOTE });
     expectSetFavorite(sent[1], REMOTE);
+    expect(markContactOnRadio).not.toHaveBeenCalled();
   });
 
   it('no add_contact when the builder declines (e.g. no public key): set_favorite_node alone', async () => {
@@ -151,6 +157,7 @@ describe('adminRoutes — setFavoriteNode sends add_contact first (#6153)', () =
     expect(sent).toHaveLength(2);
     expect(sent[0].bytes).toEqual(CONTACT);
     expectSetFavorite(sent[1], LOCAL);
+    expect(markContactOnRadio).not.toHaveBeenCalled();
   });
 
   it('missing favoriteNodeNum is a 400 and sends nothing', async () => {

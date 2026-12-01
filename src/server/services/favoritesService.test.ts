@@ -88,6 +88,7 @@ function makeFakeManager(overrides: Partial<{
     isAutoFavoritingNode: vi.fn((n: number) => state.autoFavoritingNodes.has(n)),
     addAutoFavoritingNode: vi.fn((n: number) => state.autoFavoritingNodes.add(n)),
     removeAutoFavoritingNode: vi.fn((n: number) => state.autoFavoritingNodes.delete(n)),
+    markContactOnRadio: vi.fn(),
   };
 }
 
@@ -345,6 +346,26 @@ describe('FavoritesService — add_contact before set_favorite_node (#6153)', ()
     expect(adminTx.sendAdminCommand).toHaveBeenCalledTimes(1);
   });
 
+  // add_contact replaces the target's whole stored user record (#6451 review),
+  // so an incomplete or untrusted row must not be sent as a contact.
+  it.each([
+    ['a flagged key mismatch (stale key)', { keyMismatchDetected: true }],
+    ['an unknown role (would be stored as CLIENT)', { role: null }],
+    ['no short name (would blank the stored names)', { shortName: null }],
+    ['no long name (would blank the stored names)', { longName: '' }],
+  ])('(d3) %s: skips add_contact, still sends set_favorite_node', async (_label, favoritedUser) => {
+    const mgr = makeFakeManager({ sessionPasskey: PASSKEY });
+    const adminTx = makeFakeAdminTx();
+    const svc = new FavoritesService(mgr as any, adminTx as any);
+    setupNodes({ favoritedUser, destRole: ROUTER });
+
+    await svc.sendFavoriteNode(5, 222);
+
+    expect(createAddContactMessage).not.toHaveBeenCalled();
+    expect(createSetFavoriteNodeMessage).toHaveBeenCalledWith(5, PASSKEY);
+    expect(adminTx.sendAdminCommand).toHaveBeenCalledTimes(1);
+  });
+
   it('(d2) favorited node absent entirely: skips add_contact, still sends set_favorite_node', async () => {
     const mgr = makeFakeManager({ sessionPasskey: PASSKEY });
     const adminTx = makeFakeAdminTx();
@@ -386,6 +407,49 @@ describe('FavoritesService — add_contact before set_favorite_node (#6153)', ()
     expect(createSetFavoriteNodeMessage).not.toHaveBeenCalled();
     expect(adminTx.sendAdminCommandAwaitAck).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ acked: true, errorReason: 0, timedOut: false });
+  });
+
+  it.each([
+    ['rejected', { packetId: 7, acked: false, errorReason: 5, timedOut: false }],
+    ['timed out', { packetId: 7, acked: false, errorReason: null, timedOut: true }],
+  ])('awaitAck, add_contact %s on a known non-CLIENT_BASE role: still sends set_favorite_node and reports its ACK', async (_label, contactResult) => {
+    const mgr = makeFakeManager({ sessionPasskey: PASSKEY });
+    const adminTx = makeFakeAdminTx();
+    adminTx.sendAdminCommandAwaitAck
+      .mockResolvedValueOnce(contactResult)
+      .mockResolvedValueOnce({ packetId: 8, acked: true, errorReason: 0, timedOut: false });
+    const svc = new FavoritesService(mgr as any, adminTx as any);
+    setupNodes({ destRole: ROUTER });
+
+    const result = await svc.sendFavoriteNodeAwaitAck(5, 222, 1234);
+
+    expect(createSetFavoriteNodeMessage).toHaveBeenCalledWith(5, PASSKEY);
+    expect(adminTx.sendAdminCommandAwaitAck).toHaveBeenCalledTimes(2);
+    expect(adminTx.sendAdminCommandAwaitAck).toHaveBeenLastCalledWith(new Uint8Array([1]), 222, 1234);
+    expect(result).toEqual({ acked: true, errorReason: 0, timedOut: false });
+    expect(mgr.markContactOnRadio).not.toHaveBeenCalled();
+  });
+
+  it('a local add_contact marks the contact as on the radio; a remote one does not', async () => {
+    const mgr = makeFakeManager({ sessionPasskey: PASSKEY });
+    const adminTx = makeFakeAdminTx();
+    const svc = new FavoritesService(mgr as any, adminTx as any);
+    setupNodes({ destRole: ROUTER });
+    getNode.mockImplementation(async (num: number) => {
+      if (num === 5) return { nodeId: '!00000005', longName: 'Favd', shortName: 'FV', publicKey: 'AA==', role: ROUTER };
+      if (num === 111 || num === 222) return { role: ROUTER };
+      return null;
+    });
+
+    await svc.sendFavoriteNode(5, 222);
+    expect(mgr.markContactOnRadio).not.toHaveBeenCalled();
+
+    await svc.sendFavoriteNode(5); // local radio 111
+    expect(mgr.markContactOnRadio).toHaveBeenCalledWith(5);
+
+    mgr.markContactOnRadio.mockClear();
+    await svc.sendFavoriteNodeAwaitAck(5);
+    expect(mgr.markContactOnRadio).toHaveBeenCalledWith(5);
   });
 
   it('awaitAck, CLIENT_BASE role: awaits add_contact then sends set_favorite_node', async () => {
