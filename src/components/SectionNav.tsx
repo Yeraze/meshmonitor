@@ -12,6 +12,14 @@ export interface NavItem {
    * ("GPS" for Position, "radio" for LoRa). Also feeds the cross-page palette.
    */
   keywords?: string[];
+  /**
+   * Translated heading this item sits under. A heading renders wherever the
+   * group changes, so callers pass each group's items together (see
+   * `assignGroups` in configSections.ts); the nav renders items in the order
+   * given. The heading shows only when the nav is a rail (wide screens,
+   * landscape phones); the chip row ignores it.
+   */
+  group?: string;
 }
 
 interface SectionNavProps {
@@ -240,13 +248,22 @@ const SectionNav: React.FC<SectionNavProps> = ({
       frame = 0;
       if (Date.now() < settleUntilRef.current) return;
       const line = readingLine();
+      // The section whose top crossed the line most recently: the greatest top
+      // at or above it. Not "the last such id in list order" — on a two-column
+      // page a right-column section sits high up whatever its list position,
+      // and the group order no longer matches page order either.
       let current: string | null = null;
+      let best = -Infinity;
       let seen = false;
       for (const id of ids) {
         const el = document.getElementById(id);
         if (!el) continue;
         seen = true;
-        if (el.getBoundingClientRect().top <= line) current = id;
+        const top = el.getBoundingClientRect().top;
+        if (top <= line && top > best) {
+          best = top;
+          current = id;
+        }
       }
       if (!seen) return;
       // Above the first section: the first entry is still the one in view.
@@ -351,18 +368,22 @@ const SectionNav: React.FC<SectionNavProps> = ({
           {noMatchesLabel}
         </span>
       )}
-      {visibleItems.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          data-section-id={item.id}
-          aria-current={activeId === item.id ? 'true' : undefined}
-          className={`section-nav-item ${activeId === item.id ? styles.active : ''}`.trim()}
-          title={item.label}
-          onClick={() => scrollToSection(item.id)}
-        >
-          {item.label}
-        </button>
+      {visibleItems.map((item, i) => (
+        <React.Fragment key={item.id}>
+          {item.group && item.group !== visibleItems[i - 1]?.group && (
+            <div className={styles.groupLabel}>{item.group}</div>
+          )}
+          <button
+            type="button"
+            data-section-id={item.id}
+            aria-current={activeId === item.id ? 'true' : undefined}
+            className={`section-nav-item ${activeId === item.id ? styles.active : ''}`.trim()}
+            title={item.label}
+            onClick={() => scrollToSection(item.id)}
+          >
+            {item.label}
+          </button>
+        </React.Fragment>
       ))}
     </nav>
   );

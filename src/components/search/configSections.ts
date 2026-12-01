@@ -180,6 +180,23 @@ export function hasDeviceConfigurationPage(sourceType: string | null | undefined
  * render must not appear in either the nav or the palette, or the palette hands
  * out deep links that land on nothing.
  */
+/**
+ * Puts each item under its group's heading and sorts the list into group order
+ * (the order of `groups`). The sort is stable, so items keep page order within
+ * a group. An id missing from `groups` stays ungrouped and sorts first.
+ */
+function assignGroups(items: NavItem[], groups: Array<[string, string[]]>): NavItem[] {
+  const groupOf = new Map<string, number>();
+  groups.forEach(([, ids], index) => ids.forEach((id) => groupOf.set(id, index)));
+  const rank = (item: NavItem) => groupOf.get(item.id) ?? -1;
+  return items
+    .map((item) => {
+      const index = groupOf.get(item.id);
+      return index === undefined ? item : { ...item, group: groups[index][0] };
+    })
+    .sort((a, b) => rank(a) - rank(b));
+}
+
 export function settingsNavItems(t: Translate, options: SettingsNavOptions): NavItem[] {
   const { mode, isAdmin, canWriteSettings, sourceType, canReadSources = false, canReadConfiguration = false } = options;
   const inMode = (id: string) =>
@@ -241,7 +258,16 @@ export function settingsNavItems(t: Translate, options: SettingsNavOptions): Nav
   ]);
   const settingsWriteOnly = new Set(['settings-position-estimation', 'settings-mesh-issues', 'settings-auto-enrichment', 'settings-coverage', 'settings-coverage-mqtt', 'settings-anon-mqtt-consent']);
 
-  return items.filter((item) => {
+  const grouped = assignGroups(items, [
+    [t('nav_group.display', 'Display'), ['settings-language', 'settings-units', 'settings-sorting', 'settings-appearance', 'settings-link-previews', 'settings-meshcore-messaging', 'settings-map', 'settings-node-display', 'settings-telemetry', 'settings-reset-ui']],
+    [t('nav_group.sources', 'Sources & radio'), ['settings-mqtt-native-send', 'settings-default-source', 'settings-remote-admin', 'settings-mqtt-root-directory', 'settings-virtual-node-replay', 'settings-channel-database', 'settings-packet-monitor', 'settings-reticulum']],
+    [t('nav_group.privacy', 'Privacy & security'), ['settings-privacy', 'settings-public-instance', 'settings-anon-mqtt-consent', 'settings-security', 'settings-pki-dm', 'settings-reliable-pki']],
+    [t('nav_group.integrations', 'Notifications & integrations'), ['settings-notifications', 'settings-apprise-server', 'settings-ai-summary', 'settings-translation', 'settings-scripts']],
+    [t('nav_group.analysis', 'Maps & analysis'), ['settings-solar', 'settings-elevation', 'settings-ducting', 'settings-adsb', 'settings-meshwars', 'settings-position-estimation', 'settings-mesh-issues', 'settings-auto-enrichment', 'settings-coverage', 'settings-coverage-mqtt']],
+    [t('nav_group.system', 'System'), ['settings-backup', 'settings-maintenance', 'settings-analytics', 'settings-management', 'settings-system', 'settings-danger']],
+  ]);
+
+  return grouped.filter((item) => {
     if (!inMode(item.id)) return false;
     if (adminOnly.has(item.id) && !isAdmin) return false;
     if (settingsWriteOnly.has(item.id) && !canWriteSettings) return false;
@@ -306,12 +332,19 @@ export function configurationNavItems(t: Translate, options: ConfigurationNavOpt
     // Last on the page, as on MeshCore (#5830).
     { id: 'config-danger', label: t('config.danger_zone', 'Danger zone'), keywords: ['reboot', 'restart', 'purge', 'shutdown', 'factory reset'] },
   ];
-  return items.filter((item) => item.id !== 'config-firmware' || options.showFirmware === true);
+  return assignGroups(
+    items.filter((item) => item.id !== 'config-firmware' || options.showFirmware === true),
+    [
+      [t('nav_group.radio', 'Radio'), ['config-node-identity', 'config-device', 'config-lora', 'config-position', 'config-power', 'config-display', 'config-network', 'config-security', 'config-channels']],
+      [t('nav_group.modules', 'Modules'), ['config-telemetry', 'config-mqtt', 'config-neighbor', 'config-extnotif', 'config-storeforward', 'config-rangetest', 'config-cannedmsg', 'config-audio', 'config-remotehardware', 'config-detectionsensor', 'config-paxcounter', 'config-statusmessage', 'config-trafficmanagement', 'config-meshbeacon', 'config-tak', 'config-serial', 'config-ambientlighting']],
+      [t('nav_group.maintenance', 'Maintenance'), ['config-backup', 'config-firmware', 'config-danger']],
+    ],
+  );
 }
 
 /** Sections of the per-source Automation tab. */
 export function automationNavItems(t: Translate): NavItem[] {
-  return [
+  return assignGroups([
     { id: 'airtime-cutoff', label: t('automation.airtime_cutoff.title', 'Cutoff Airtime Utilization Threshold'), keywords: ['duty cycle', 'channel', 'utilization'] },
     { id: 'auto-welcome', label: t('automation.welcome.title', 'Auto Welcome'), keywords: ['greeting', 'new node'] },
     { id: 'auto-favorite', label: t('automation.auto_favorite.title', 'Auto Favorite'), keywords: ['star', 'favourite'] },
@@ -330,7 +363,12 @@ export function automationNavItems(t: Translate): NavItem[] {
     { id: 'geofence-triggers', label: t('automation.geofence_triggers.title', 'Geofence Triggers'), keywords: ['location', 'area', 'boundary'] },
     { id: 'auto-delete-by-distance', label: t('automation.distance_delete.title', 'Auto Delete by Distance'), keywords: ['purge', 'range', 'cleanup'] },
     { id: 'ignored-nodes', label: t('automation.ignored_nodes.title', 'Ignored Nodes'), keywords: ['block', 'mute', 'blacklist'] },
-  ];
+  ], [
+    [t('nav_group.messaging', 'Messaging'), ['auto-welcome', 'auto-acknowledge', 'auto-announce', 'auto-responder', 'forwarding']],
+    [t('nav_group.network', 'Network'), ['airtime-cutoff', 'auto-traceroute', 'auto-localstats', 'auto-ping', 'auto-time-sync', 'auto-heap-management', 'remote-admin-scanner']],
+    [t('nav_group.nodes', 'Nodes'), ['auto-favorite', 'auto-key-management', 'auto-delete-by-distance', 'ignored-nodes']],
+    [t('nav_group.triggers', 'Triggers'), ['timer-triggers', 'geofence-triggers']],
+  ]);
 }
 
 /**
