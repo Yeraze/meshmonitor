@@ -3,6 +3,7 @@ import DefaultTheme from 'vitepress/theme'
 import StarUs from './StarUs.vue'
 import DockerComposeConfigurator from './DockerComposeConfigurator.vue'
 import UserScriptsGallery from './UserScriptsGallery.vue'
+import UserScriptsByAuthor from './UserScriptsByAuthor.vue'
 import HeroCarousel from './HeroCarousel.vue'
 import BlogPostHeader from './BlogPostHeader.vue'
 import './custom.css'
@@ -19,5 +20,6 @@ export default {
   enhanceApp({ app }) {
     app.component('DockerComposeConfigurator', DockerComposeConfigurator)
     app.component('UserScriptsGallery', UserScriptsGallery)
+    app.component('UserScriptsByAuthor', UserScriptsByAuthor)
   }
 }
