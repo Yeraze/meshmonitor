@@ -18,12 +18,8 @@
  * or one that mounts before this hook's first measurement — simply keeps its
  * plain "below the header" offset.
  *
- * Caveat for future consumers: this is the nav's rendered height whatever shape
- * it currently has. ConfigurationTab reshapes it into a left rail on a
- * landscape phone (#5069), where the value is a rail's full column height and
- * means nothing as a downward offset. Today's only consumer — the GPIO Pin
- * Usage sidebar — is `display: none` below 1200px, so it never reads the
- * variable in rail mode.
+ * When the nav is a left rail (900px and up, and landscape phones) it covers
+ * nothing below the header, so the variable is cleared and consumers read 0.
  */
 import { useEffect, type RefObject } from 'react';
 
@@ -61,11 +57,16 @@ export function useSectionNavHeightVar(ref: RefObject<HTMLElement | null>): void
     const nav = ref.current;
     if (!nav || typeof ResizeObserver === 'undefined') return;
 
-    const observer = new ResizeObserver(() => {
-      publishSectionNavHeight(root, nav.getBoundingClientRect().height);
-    });
+    // A rail (wide screens, landscape phones) sits beside the content, so its
+    // height is no downward offset: publish nothing and consumers fall back to 0.
+    const publish = () =>
+      publishSectionNavHeight(
+        root,
+        window.getComputedStyle(nav).flexDirection === 'column' ? 0 : nav.getBoundingClientRect().height,
+      );
+    const observer = new ResizeObserver(publish);
     observer.observe(nav);
-    publishSectionNavHeight(root, nav.getBoundingClientRect().height);
+    publish();
 
     return () => {
       observer.disconnect();

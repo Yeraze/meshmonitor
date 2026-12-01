@@ -162,10 +162,58 @@ describe('SectionNav selected state', () => {
     expect(getByRole('button', { name: 'A' })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('picks the section nearest the line, not the last one in list order (two-column page)', () => {
+    // Settings renders two columns: a right-column section listed late sits
+    // near the top of the page. At scroll 0 the first left-column section,
+    // level with it, is the one in view.
+    const tops: Record<string, number> = { 'sec-a': 100, 'sec-b': 600, 'sec-c': 100 };
+    for (const [id, top] of Object.entries(tops)) {
+      const section = document.createElement('div');
+      section.id = id;
+      section.getBoundingClientRect = () => ({ top }) as DOMRect;
+      document.body.appendChild(section);
+    }
+    const { getByRole } = render(
+      <SectionNav
+        items={[
+          { id: 'sec-a', label: 'A' },
+          { id: 'sec-b', label: 'B' },
+          { id: 'sec-c', label: 'C' },
+        ]}
+      />
+    );
+    expect(getByRole('button', { name: 'A' })).toHaveAttribute('aria-current', 'true');
+  });
+
   it('passes an extra class through to the nav so callers can re-shape it', () => {
     const { container } = render(<SectionNav items={[]} className="rail" />);
     const nav = container.querySelector('nav');
     expect(nav?.className).toContain('section-nav');
     expect(nav?.className).toContain('rail');
+  });
+});
+
+describe('SectionNav groups', () => {
+  it('renders items in the order given, with a heading wherever the group changes', () => {
+    const { container, getByPlaceholderText } = render(
+      <SectionNav
+        searchable
+        searchPlaceholder="filter"
+        items={[
+          { id: 'pinned', label: 'Pinned' },
+          { id: 'a1', label: 'A1', group: 'Alpha' },
+          { id: 'a2', label: 'A2', group: 'Alpha' },
+          { id: 'b1', label: 'B1', group: 'Beta' },
+        ]}
+      />,
+    );
+    const sequence = () =>
+      Array.from(container.querySelector('nav')!.children)
+        .filter((el) => el.tagName === 'BUTTON' || el.tagName === 'DIV' && el.textContent)
+        .map((el) => el.textContent);
+    expect(sequence()).toEqual(['Pinned', 'Alpha', 'A1', 'A2', 'Beta', 'B1']);
+    // Filtering keeps the given order; it never regroups or reorders.
+    fireEvent.change(getByPlaceholderText('filter'), { target: { value: 'b1' } });
+    expect(sequence()).toEqual(['Beta', 'B1']);
   });
 });

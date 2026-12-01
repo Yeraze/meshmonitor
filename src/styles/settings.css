@@ -51,7 +51,9 @@
   min-height: 200px;
 }
 
-@media (min-width: 900px) {
+/* 1200px, not 900px: from 900px the section picker is a 220px left rail, so
+   two columns need the extra width to stay readable. */
+@media (min-width: 1200px) {
   .settings-content.settings-multi-column {
     column-count: 2;
     column-gap: 1.5rem;

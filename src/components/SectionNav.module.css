@@ -102,7 +102,13 @@
  * MeshCoreSectionNav.module.css. The rail only reshapes the nav; it does not
  * re-answer where the nav sticks.
  */
-@media (max-height: 500px) and (orientation: landscape) {
+/*
+ * Wide screens (900px and up) get the same rail. With 40+ settings sections
+ * the chip row wrapped to four or more sticky rows and took half the viewport;
+ * a column beside the form costs width, which a wide screen has to spare. The
+ * shared rules sit in the combined query; the wide-only sizing follows it.
+ */
+@media (max-height: 500px) and (orientation: landscape), (min-width: 900px) {
   .shell {
     display: flex;
     align-items: flex-start; /* load-bearing: a stretched flex item cannot stick */
@@ -139,6 +145,11 @@
   .shell .search {
     flex: 0 0 auto;
     min-width: 0;
+    /* Stays reachable while the rail scrolls to keep the current item in view. */
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-surface);
   }
 
   /* Long labels ("External Notification") would otherwise widen the rail. */
@@ -154,5 +165,85 @@
   .body {
     flex: 1 1 auto;
     min-width: 0;
+  }
+}
+
+/* Group headings: rail only. A heading in the chip row would read as a chip. */
+.groupLabel {
+  display: none;
+}
+
+@media (max-height: 500px) and (orientation: landscape), (min-width: 900px) {
+  .groupLabel {
+    display: block;
+    flex-shrink: 0;
+    margin: 0.5rem 0.25rem 0.125rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+}
+
+@media (min-width: 900px) {
+  .shell {
+    gap: 1rem;
+  }
+
+  .shell :global(.section-nav) {
+    flex-basis: 220px;
+    width: 220px;
+    max-height: calc(100dvh - var(--app-header-height) - 1.5rem);
+    padding: 0.5rem;
+  }
+
+  .shell :global(.section-nav-item) {
+    min-height: 0;
+    flex-shrink: 0; /* a column taller than max-height scrolls; it must not squash */
+    /* 220px fits most labels; let the long ones wrap rather than truncate. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0.3rem 0.625rem;
+    font-size: 0.85rem;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .shell :global(.section-nav-item):hover {
+    background: var(--color-surface-hover);
+  }
+
+  /* Re-assert the selected state over the transparent rail buttons above. */
+  .shell .active.active {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .shell .active.active:hover {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+  }
+}
+
+/*
+ * Narrow windows (below the rail, above a landscape phone): one row that
+ * scrolls sideways, as phones already get from App.css. A wrapping row grew to
+ * three or four sticky lines on a half-width desktop window.
+ * `min-height: 501px` leaves the landscape-phone rail alone.
+ */
+@media (max-width: 899px) and (min-height: 501px) {
+  .shell :global(.section-nav) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .shell :global(.section-nav-item) {
+    flex-shrink: 0;
+  }
+
+  .shell .search {
+    flex: 0 0 12rem;
   }
 }
