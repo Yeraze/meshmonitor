@@ -58,6 +58,20 @@
             </div>
 
             <div class="sidebar-section">
+              <label>Author</label>
+              <div class="filter-buttons-vertical">
+                <button
+                  v-for="entry in authors"
+                  :key="entry.author"
+                  :class="['filter-btn', 'author-btn', { active: selectedAuthor === entry.author }]"
+                  @click="toggleAuthor(entry.author)"
+                >
+                  {{ entry.author }} <span class="author-count">{{ entry.count }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="sidebar-section">
               <label>Tags</label>
               <div class="filter-buttons-vertical">
                 <button
@@ -71,7 +85,7 @@
               </div>
             </div>
 
-            <div class="sidebar-section" v-if="selectedLanguage || selectedTags.length > 0 || searchQuery">
+            <div class="sidebar-section" v-if="selectedLanguage || selectedAuthor || selectedTags.length > 0 || searchQuery">
               <button class="clear-btn" @click="clearAllFilters">Clear All</button>
             </div>
 
@@ -97,7 +111,14 @@
                       {{ script.name }}
                     </h3>
                     <span class="script-author">
-                      by {{ script.author }}<template v-if="galleryVersion(script)"> · v{{ galleryVersion(script) }}</template>
+                      by <a
+                        v-if="authorUrl(script)"
+                        :href="authorUrl(script)"
+                        class="author-link"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        :title="`${script.author} on GitHub`"
+                      >{{ script.author }}</a><template v-else>{{ script.author }}</template><template v-if="galleryVersion(script)"> · v{{ galleryVersion(script) }}</template>
                     </span>
                   </div>
                   <span :class="['language-badge', `lang-${script.language.toLowerCase()}`]">
@@ -210,7 +231,23 @@
 
                 <div class="detail-section">
                   <h3>Author</h3>
-                  <p>{{ selectedScript.author }}</p>
+                  <p>
+                    <a
+                      v-if="authorUrl(selectedScript)"
+                      :href="authorUrl(selectedScript)"
+                      class="author-link"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >{{ selectedScript.author }} on GitHub ↗</a>
+                    <template v-else>{{ selectedScript.author }}</template>
+                  </p>
+                  <button
+                    v-if="authorScriptCount(selectedScript.author) > 1"
+                    class="more-by-author-btn"
+                    @click="showAuthor(selectedScript.author)"
+                  >
+                    More scripts by {{ selectedScript.author }} ({{ authorScriptCount(selectedScript.author) - 1 }})
+                  </button>
                 </div>
 
                 <div class="detail-section" v-if="selectedVersion">
@@ -318,11 +355,13 @@ import { ref, computed, watch, onUnmounted, onMounted, nextTick } from 'vue'
 import scriptsData from '../data/user-scripts.json'
 import { validateGitHubPath } from '../utils/githubUrlValidation'
 import { cleanVersion, resolveScriptVersion } from '../utils/scriptVersion'
+import { authorUrl, scriptSourceUrl } from '../utils/scriptLinks'
 
 const scripts = ref(scriptsData)
 const showScriptsModal = ref(false)
 const selectedLanguage = ref(null)
 const selectedTags = ref([])
+const selectedAuthor = ref(null)
 const searchQuery = ref('')
 const currentPage = ref(1)
 const itemsPerPage = ref(9)
@@ -350,8 +389,24 @@ watch(showScriptsModal, (isOpen) => {
   }
 })
 
+// Open the gallery filtered to one author, if that author has scripts
+const showAuthorByName = (name) => {
+  const match = typeof name === 'string' && scripts.value.find(s => s.author.toLowerCase() === name.toLowerCase())
+  if (match) showAuthor(match.author)
+}
+
+// "open in gallery" links in UserScriptsByAuthor dispatch this event
+const onAuthorEvent = (event) => showAuthorByName(event.detail)
+
+onMounted(() => {
+  window.addEventListener('mm-user-scripts:author', onAuthorEvent)
+  // Deep link: /user-scripts?author=<name>
+  showAuthorByName(new URLSearchParams(window.location.search).get('author'))
+})
+
 onUnmounted(() => {
   document.body.style.overflow = ''
+  window.removeEventListener('mm-user-scripts:author', onAuthorEvent)
 })
 
 // Extract unique languages and tags
@@ -359,6 +414,16 @@ const languages = computed(() => {
   const langs = new Set(scripts.value.map(s => s.language))
   return Array.from(langs).sort()
 })
+
+// Authors with their script counts, most scripts first
+const authors = computed(() => {
+  const counts = new Map()
+  scripts.value.forEach(s => counts.set(s.author, (counts.get(s.author) || 0) + 1))
+  return Array.from(counts, ([author, count]) => ({ author, count }))
+    .sort((a, b) => b.count - a.count || a.author.localeCompare(b.author))
+})
+
+const authorScriptCount = (author) => authors.value.find(a => a.author === author)?.count || 0
 
 // Get tags from currently filtered scripts (respects search and language filters)
 const allTags = computed(() => {
@@ -384,6 +449,11 @@ const allTags = computed(() => {
   // Apply language filter
   if (selectedLanguage.value) {
     filteredScripts = filteredScripts.filter(script => script.language === selectedLanguage.value)
+  }
+
+  // Apply author filter
+  if (selectedAuthor.value) {
+    filteredScripts = filteredScripts.filter(script => script.author === selectedAuthor.value)
   }
   
   // Extract unique tags from filtered scripts
@@ -437,6 +507,11 @@ const searchedAndFilteredScripts = computed(() => {
   // Language filter
   if (selectedLanguage.value) {
     result = result.filter(script => script.language === selectedLanguage.value)
+  }
+
+  // Author filter
+  if (selectedAuthor.value) {
+    result = result.filter(script => script.author === selectedAuthor.value)
   }
 
   // Tag filter
@@ -502,7 +577,7 @@ const visiblePages = computed(() => {
 })
 
 // Watch for filter changes and reset to page 1
-watch([searchQuery, selectedLanguage, selectedTags], () => {
+watch([searchQuery, selectedLanguage, selectedAuthor, selectedTags], () => {
   currentPage.value = 1
 })
 
@@ -512,6 +587,18 @@ watch(itemsPerPage, () => {
 
 const toggleLanguage = (lang) => {
   selectedLanguage.value = selectedLanguage.value === lang ? null : lang
+}
+
+const toggleAuthor = (author) => {
+  selectedAuthor.value = selectedAuthor.value === author ? null : author
+}
+
+// "More scripts by …": close the details and show only that author's scripts
+const showAuthor = (author) => {
+  closeModal()
+  clearAllFilters()
+  selectedAuthor.value = author
+  showScriptsModal.value = true
 }
 
 const toggleTag = (tag) => {
@@ -525,11 +612,13 @@ const toggleTag = (tag) => {
 
 const clearFilters = () => {
   selectedLanguage.value = null
+  selectedAuthor.value = null
   selectedTags.value = []
 }
 
 const clearAllFilters = () => {
   selectedLanguage.value = null
+  selectedAuthor.value = null
   selectedTags.value = []
   searchQuery.value = ''
 }
@@ -582,48 +671,7 @@ const getLanguageAlias = (language) => {
  * @param {Object} script - Script object with githubPath property
  * @returns {string} GitHub URL for viewing the file
  */
-const getSourceUrl = (script) => {
-  // Gist-hosted scripts: use gist.github.com URL
-  if (script.gistId) {
-    return `https://gist.github.com/${script.author}/${script.gistId}`
-  }
-
-  if (!script.githubPath) return '#'
-
-  // If path starts with "examples/", it's in the main meshmonitor repo
-  if (script.githubPath.startsWith('examples/')) {
-    return `https://github.com/yeraze/meshmonitor/blob/main/${script.githubPath}`
-  }
-  
-  // Otherwise, parse as external repo: "USERNAME/repo/branch/path" or "USERNAME/repo/path"
-  const parts = script.githubPath.split('/')
-  
-  // Minimum: USERNAME/repo/path (3 parts) - defaults to main branch
-  if (parts.length >= 3) {
-    // Check if 3rd part looks like a branch name (common branches: main, master, develop)
-    const commonBranches = ['main', 'master', 'develop', 'dev']
-    const possibleBranch = parts[2]
-    
-    // If 3rd part is a branch name and we have at least 4 parts total, use it
-    if (commonBranches.includes(possibleBranch.toLowerCase()) && parts.length >= 4) {
-      // Format: USERNAME/repo/branch/path/to/file
-      const username = parts[0]
-      const repo = parts[1]
-      const branch = parts[2]
-      const filePath = parts.slice(3).join('/')
-      return `https://github.com/${username}/${repo}/blob/${branch}/${filePath}`
-    } else {
-      // Format: USERNAME/repo/path/to/file (defaults to main branch)
-      const username = parts[0]
-      const repo = parts[1]
-      const filePath = parts.slice(2).join('/')
-      return `https://github.com/${username}/${repo}/blob/main/${filePath}`
-    }
-  }
-  
-  // Fallback: treat entire path as relative to main repo
-  return `https://github.com/yeraze/meshmonitor/blob/main/${script.githubPath}`
-}
+const getSourceUrl = (script) => scriptSourceUrl(script)
 
 /**
  * Get GitHub API URL for fetching file contents (supports CORS for public repos)
@@ -1624,6 +1672,37 @@ const copyScript = async (script, event) => {
   color: var(--vp-c-text-2);
   font-weight: 500;
   opacity: 0.8;
+}
+
+.author-link {
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+}
+
+.author-link:hover {
+  text-decoration: underline;
+}
+
+.author-count {
+  margin-left: 0.35rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.more-by-author-btn {
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  cursor: pointer;
+}
+
+.more-by-author-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
 }
 
 .version-source {

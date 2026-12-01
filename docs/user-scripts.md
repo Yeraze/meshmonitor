@@ -1,6 +1,42 @@
+---
+title: User Scripts Gallery – Auto Responder Scripts for Meshtastic & MeshCore
+description: Free community Auto Responder scripts for MeshMonitor, listed by author. Weather and earthquake alerts, satellite passes, AI chat, BBS, Home Assistant and Discord bridges for Meshtastic and MeshCore meshes, in Python, JavaScript and shell.
+head:
+  - - link
+    - rel: canonical
+      href: https://meshmonitor.org/user-scripts.html
+  - - meta
+    - name: keywords
+      content: MeshMonitor, user scripts, auto responder scripts, Meshtastic bot, Meshtastic scripts, MeshCore bot, mesh network automation, LoRa, Python, JavaScript, shell
+  - - meta
+    - property: og:type
+      content: website
+  - - meta
+    - property: og:url
+      content: https://meshmonitor.org/user-scripts.html
+  - - meta
+    - property: og:title
+      content: MeshMonitor User Scripts Gallery
+  - - meta
+    - property: og:description
+      content: Community Auto Responder scripts for Meshtastic and MeshCore meshes, listed by author, with links to each author's GitHub.
+  - - meta
+    - property: og:image
+      content: https://meshmonitor.org/images/logo.png
+  - - meta
+    - name: twitter:card
+      content: summary
+  - - meta
+    - name: twitter:title
+      content: MeshMonitor User Scripts Gallery
+  - - meta
+    - name: twitter:description
+      content: Community Auto Responder scripts for Meshtastic and MeshCore meshes, listed by author.
+---
+
 # MeshMonitor User Scripts Gallery
 
-Discover community-contributed Auto Responder scripts for MeshMonitor! These scripts extend the functionality of MeshMonitor's Auto Responder feature, allowing you to create custom automated responses to messages.
+The User Scripts Gallery is a collection of free, community-written **Auto Responder scripts** for [MeshMonitor](/), the self-hosted dashboard for **Meshtastic** and **MeshCore** mesh networks. A script runs when a message matches a trigger (or on a timer) and replies over the mesh. Scripts here cover weather and earthquake alerts, satellite passes and launches, AI chat bridges, a mesh BBS and mail, Home Assistant and Discord bridges, network health checks and more. They are written in Python, JavaScript or shell, and every script is credited to its author, with a link to the author's GitHub profile.
 
 ::: tip Want to submit your script?
 Have you created a useful Auto Responder script? We'd love to feature it! **[File an issue on GitHub](https://github.com/yeraze/meshmonitor/issues/new?title=User%20Script%20Submission&body=Please%20add%20my%20Auto%20Responder%20script%20to%20the%20User%20Scripts%20Gallery%3A%0A%0A**Script%20Name**%3A%20%0A**Description**%3A%20%0A**Language**%20(Python%2FJavaScript%2FShell)%3A%20%0A**Tags**%20(comma-separated)%3A%20%0A**Example%20Trigger**%3A%20%0A**Requirements**%3A%20%0A**GitHub%20Link%20or%20Gist**%3A%20%0A%0A%5BPaste%20your%20script%20code%20here%20or%20link%20to%20it%5D)** to request your script be added to the gallery.
@@ -8,7 +44,15 @@ Have you created a useful Auto Responder script? We'd love to feature it! **[Fil
 
 ## Browse Scripts
 
+Search and filter by language, tag or author, read each script's details and code, and copy or download it.
+
 <UserScriptsGallery />
+
+## Scripts by Author
+
+Every script in the gallery, grouped by the person who wrote it. Each author name links to their GitHub profile, and each script name links to its source code.
+
+<UserScriptsByAuthor />
 
 ## About User Scripts
 
@@ -181,6 +225,23 @@ For detailed information on creating Auto Responder scripts, see:
 - [Auto Responder Scripting Guide](/developers/auto-responder-scripting) - Complete developer documentation
 - [Auto Responder](/features/automation-messages#auto-responder) - User-facing Auto Responder documentation
 - [Example Scripts README](https://github.com/yeraze/meshmonitor/blob/main/examples/auto-responder-scripts/README.md) - Detailed examples and patterns
+
+## Frequently Asked Questions
+
+### What is a MeshMonitor user script?
+A small program that MeshMonitor's Auto Responder runs when a mesh message matches a trigger, such as `weather {city}`. The script prints JSON, and MeshMonitor sends the reply back over the Meshtastic or MeshCore mesh. Timer triggers can also run scripts on a schedule.
+
+### Which languages can I use?
+Python, JavaScript (Node.js) and shell. Scripts live in `/data/scripts/` and need a `.py`, `.js`, `.mjs` or `.sh` extension.
+
+### How do I install a script from the gallery?
+Copy or download it from the gallery, put it in your scripts directory, make it executable, then add an Auto Responder trigger that uses it. See [Getting Started](#getting-started) above.
+
+### How do I find scripts by a particular author?
+Use the **Author** filter in the gallery, or the [Scripts by Author](#scripts-by-author) list on this page. Author names link to their GitHub profiles.
+
+### How do I get my script listed?
+[File an issue on GitHub](https://github.com/yeraze/meshmonitor/issues/new?title=User%20Script%20Submission) with the details in [Guidelines for Submission](#guidelines-for-submission).
 
 ## Join the Community
 

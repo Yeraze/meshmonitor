@@ -48,6 +48,8 @@ Scripts are defined in `docs/.vitepress/data/user-scripts.json`:
 }
 ```
 
+**Author links:** `author` should be the author's GitHub username. The gallery, the "Scripts by Author" list and the page's structured data link it to `https://github.com/<author>` (`MeshMonitor` links to this repository). Add an optional `"authorUrl": "https://…"` to link somewhere else.
+
 **Note:** The `icon` field is optional and accepts emoji or Unicode characters. The `requirements` field can be either a string or an array of strings.
 
 ### githubPath Format
