@@ -191,6 +191,15 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
           placeholder={placeholder}
           className="message-input"
           rows={1}
+          // #6629: with no autofill hints iOS Safari guessed this was a
+          // contact field and offered the user's first name in the
+          // QuickType bar instead of predictions; tapping it replaced the
+          // whole draft. Opt out of AutoFill and ask for normal typing aids.
+          name="message"
+          autoComplete="off"
+          autoCorrect="on"
+          spellCheck
+          enterKeyHint="send"
           autoCapitalize="sentences"
           disabled={inputDisabled}
           aria-busy={sending || undefined}
