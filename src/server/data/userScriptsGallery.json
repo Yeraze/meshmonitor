@@ -95,6 +95,11 @@
     "githubPath": "maxhayim/meshmonitor-nationalairspacesystem-status/national_airspace_system_status.py"
   },
   {
+    "filename": "ipaws_emergency_alerts.py",
+    "name": "IPAWS Emergency Alerts",
+    "githubPath": "maxhayim/meshmonitor-ipaws-emergency-alerts/ipaws_emergency_alerts.py"
+  },
+  {
     "filename": "remote-admin.py",
     "name": "Remote Admin (Python)",
     "githubPath": "Yeraze/meshmonitor/examples/auto-responder-scripts/remote-admin.py"
