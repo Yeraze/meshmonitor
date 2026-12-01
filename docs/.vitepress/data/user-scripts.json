@@ -416,6 +416,31 @@
     ]
   },
   {
+    "name": "IPAWS Emergency Alerts",
+    "filename": "ipaws_emergency_alerts.py",
+    "icon": "🚨",
+    "description": "Relays public FEMA IPAWS CAP alerts (AMBER and Blue Alerts, civil emergencies, evacuations, shelter in place, tornado, severe thunderstorm and flash flood warnings, nationwide EAS tests) as short emoji alerts, filtered by event type and by state and county using the alerts' official SAME geocodes. Relaying is off until the operator enables it. Independent project, not affiliated with FEMA or DHS, and not a replacement for official alerting systems. Companion to National Airspace System Status.",
+    "language": "Python",
+    "tags": ["Emergency", "Alerts", "FEMA", "IPAWS", "AMBER Alert", "Weather", "Public Safety", "Auto Responder", "Timer Trigger"],
+    "githubPath": "maxhayim/meshmonitor-ipaws-emergency-alerts/ipaws_emergency_alerts.py",
+    "exampleTrigger": "!ipaws, !ipaws {cmd} (Auto Responder); Timer Trigger every 2 minutes for automatic relaying",
+    "requirements": [
+      "Python 3.8+ (standard library only, nothing to install)",
+      "Internet access to apps.fema.gov (FEMA IPAWS public feed, no key; demo mode works offline)",
+      "mode=live, states and/or counties, then relay_enabled=true (settings via --set, the optional local settings page, or IPAWS_* variables)"
+    ],
+    "author": "maxhayim",
+    "features": [
+      "70+ selectable SAME/EAS event codes in 13 categories, plus CAP-category classes; select all, none, or individual codes",
+      "Actual emergencies, nationwide tests, routine tests and exercises toggled independently (tests off by default)",
+      "Nationwide, state and county filtering on official geocodes; nationwide alerts kept with county-only selections",
+      "Updates and cancellations linked to the original alert; expiry handling; persistent deduplication across restarts",
+      "Commands: !ipaws, status, amber, weather, tests, areas, latest, sources, help",
+      "Airtime budget per run and per hour, most severe first, 200-character messages; works with Meshtastic and MeshCore",
+      "Persistent installation-wide settings with an optional password-protected local settings page; offline demo mode"
+    ]
+  },
+  {
     "name": "Remote Admin (Python)",
     "filename": "remote-admin.py",
     "icon": "🔧",
