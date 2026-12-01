@@ -90,6 +90,11 @@
     "githubPath": "maxhayim/meshmonitor-orbitandlaunch-alert/orbit_and_launch_alert.py"
   },
   {
+    "filename": "national_airspace_system_status.py",
+    "name": "National Airspace System Status",
+    "githubPath": "maxhayim/meshmonitor-nationalairspacesystem-status/national_airspace_system_status.py"
+  },
+  {
     "filename": "remote-admin.py",
     "name": "Remote Admin (Python)",
     "githubPath": "Yeraze/meshmonitor/examples/auto-responder-scripts/remote-admin.py"
