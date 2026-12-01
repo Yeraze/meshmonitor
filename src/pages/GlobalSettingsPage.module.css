@@ -19,3 +19,10 @@
   margin: 0 auto;
   padding: 1rem;
 }
+
+/* The section picker is a 220px rail from 1200px up; give the form that width back. */
+@media (min-width: 1200px) {
+  .page {
+    max-width: 1440px;
+  }
+}

@@ -253,13 +253,22 @@ const SectionNav: React.FC<SectionNavProps> = ({
       frame = 0;
       if (Date.now() < settleUntilRef.current) return;
       const line = readingLine();
+      // The section whose top crossed the line most recently: the greatest top
+      // at or above it. Not "the last such id in list order" — on a two-column
+      // page a right-column section sits high up whatever its list position,
+      // and the group order no longer matches page order either.
       let current: string | null = null;
+      let best = -Infinity;
       let seen = false;
       for (const id of ids) {
         const el = document.getElementById(id);
         if (!el) continue;
         seen = true;
-        if (el.getBoundingClientRect().top <= line) current = id;
+        const top = el.getBoundingClientRect().top;
+        if (top <= line && top > best) {
+          best = top;
+          current = id;
+        }
       }
       if (!seen) return;
       // Above the first section: the first entry is still the one in view.
