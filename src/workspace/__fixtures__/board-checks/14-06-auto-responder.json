@@ -1,0 +1,25 @@
+{
+  "must": [
+    "Triggers",
+    "Search triggers",
+    "Pattern",
+    "Regex",
+    "Text",
+    "HTTP",
+    "Script",
+    "Traceroute",
+    "Mailbox",
+    "Verify response",
+    "Cooldown",
+    "Channels",
+    "Live test",
+    "Test Script",
+    "Would Send to Mesh",
+    "Console Output",
+    "Scripts",
+    "Import Script",
+    "Export"
+  ],
+  "absent": [],
+  "source": "checks/s14.json"
+}

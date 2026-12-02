@@ -1,0 +1,334 @@
+/* A settings page: a category or a group index (12-06, 12-07, 12-22, b-set-p4). */
+.page {
+  box-sizing: border-box;
+  max-width: 1400px;
+  padding: 28px 40px 96px;
+}
+
+.page[data-phone] {
+  padding: 0 0 calc(var(--ws-tabbar-height, 64px) + 24px);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A MeshCore remote target's own header actions (Task 7.3). */
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.headActions[data-phone] {
+  justify-content: flex-start;
+  padding: 0 16px 8px;
+}
+
+/* The ☆: 36 px on desktop, 44 px in the phone bar (D8). */
+.pin {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.pin:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.pin[aria-pressed='true'] {
+  color: var(--color-warning);
+}
+
+.bar .pin {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--color-text-subtle);
+}
+
+.page[data-phone] .scope {
+  margin: 12px 16px 0;
+}
+
+.viewOnly {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Phone: the page's own bar, with Back to the list or the group (b-set-p4, 12-22). */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-surface);
+  background: var(--color-bg-raised);
+}
+
+.back {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--color-accent);
+  font-size: 17px;
+  text-decoration: none;
+}
+
+.barTitle {
+  position: absolute;
+  left: 112px;
+  right: 112px;
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  margin-top: 8px;
+}
+
+.page[data-phone] .body {
+  padding: 0 12px;
+}
+
+.heading {
+  margin: 20px 0 8px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  max-width: 740px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+  overflow: hidden;
+}
+
+/* Desktop Modules: two columns of rows (12-07). */
+.list[data-columns] {
+  max-width: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(var(--rows, 1), auto);
+  grid-auto-flow: column;
+  column-gap: 1px;
+  background: var(--color-border);
+}
+
+.list[data-columns] li {
+  background: var(--color-bg-raised);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.list li + li .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.row:hover {
+  background: var(--color-surface-hover);
+}
+
+.row:focus-visible,
+.fold:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.rowLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tag[data-tone='on'] {
+  background: var(--color-success);
+  color: var(--color-bg-sunken);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 740px;
+  margin: 8px 4px;
+  font-size: 14px;
+  color: var(--color-text-subtle);
+}
+
+.link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Desktop: the modules not on this firmware, folded (12-07). */
+.fold {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  margin-bottom: 16px;
+  padding: 10px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.foldNames {
+  font-size: 14px;
+  color: var(--color-text-subtle);
+}
+
+.foldAction {
+  color: var(--color-text-muted);
+}
+
+/* A deeper page's way back to its category (12-02, 12-03). */
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.crumb:hover,
+.crumb:focus-visible {
+  color: var(--color-text);
+}
+
+/* Device: the categories and, beside them, the pins in use (12-06); they wrap, and stack on phone (12-22). */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 24px;
+}
+
+.column {
+  flex: 4 1 420px;
+  min-width: 0;
+}
+
+.side {
+  flex: 3 1 300px;
+  min-width: 0;
+}
+
+.split[data-phone] .column,
+.split[data-phone] .side {
+  flex-basis: 100%;
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.summary {
+  font-size: 14px;
+  color: var(--color-text-subtle);
+}

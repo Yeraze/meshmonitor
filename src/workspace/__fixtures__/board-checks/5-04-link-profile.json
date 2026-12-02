@@ -1,0 +1,26 @@
+{
+  "must": [
+    "Link Profile",
+    "Frequency",
+    "Antenna A height",
+    "TX power",
+    "TX gain",
+    "RX gain",
+    "Cable loss",
+    "RX sensitivity",
+    "k-factor",
+    "Tools · one at a time",
+    "Measure",
+    "Site Planner",
+    "Add Waypoint",
+    "Add Local Marker",
+    "Sends a waypoint",
+    "Fresnel",
+    "Margin",
+    "Clear",
+    "Drag A or B on the map to move it",
+    "Reset"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

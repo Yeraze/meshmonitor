@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Appearance Mode",
+    "Match system",
+    "Dark",
+    "Light",
+    "Dark Theme",
+    "Light Theme",
+    "Map Pin Style",
+    "Official Pin Color",
+    "Node List Style",
+    "Icon Style",
+    "Tapback Emojis",
+    "Custom Themes"
+  ],
+  "absent": [
+    "🔥"
+  ],
+  "source": "checks/s13.json"
+}

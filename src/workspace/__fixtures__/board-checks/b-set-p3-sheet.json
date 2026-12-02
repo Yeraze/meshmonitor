@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Modem Preset",
+    "Every node on your mesh must use the same preset.",
+    "LONG_FAST",
+    "Long Range - Fast (Default)",
+    "LONG_MODERATE",
+    "LONG_SLOW",
+    "MEDIUM_SLOW",
+    "MEDIUM_FAST",
+    "Current value on the radio",
+    "SHORT_SLOW",
+    "SHORT_FAST",
+    "SHORT_TURBO"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

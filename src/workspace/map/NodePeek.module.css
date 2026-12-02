@@ -1,0 +1,275 @@
+/* The node peek (board Main) and the neighbour link peek (board 15-09). */
+.peek {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 18px 20px 12px;
+  border: 1px solid var(--color-surface);
+  border-radius: 14px;
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  box-shadow: 0 12px 32px -8px var(--color-bg-sunken);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+}
+
+.avatar {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--color-bg);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meta,
+.sub {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.role {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-success);
+  color: var(--color-bg);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-surface-hover);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stats dt {
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.stats dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.stats small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-subtle);
+}
+
+.route {
+  padding: 10px 14px;
+  border: 1px solid var(--color-surface);
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.message {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.menus {
+  display: flex;
+}
+
+.open {
+  align-self: center;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.message:focus-visible,
+.open:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.directions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.direction {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-surface);
+  font-size: 14px;
+}
+
+.path {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Phone (boards g1-map, 15-21): the peeks are bottom sheets. */
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 16px 8px;
+}
+
+/* A link's three stats sized to their words (15-21: "Bidirectional"); a node's four across, as g1-map. */
+.phone .stats {
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+}
+
+.phone[data-node] .stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Message and the three node menus (NodeActionMenus `buttons`) as tiles. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tiles > a {
+  min-height: 64px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tiles > a.message {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.phone .open {
+  min-height: 44px;
+}
+
+.swipe {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.phone .directions {
+  margin: 0 -16px;
+}
+
+.phone .direction {
+  min-height: 52px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 8px 16px;
+}
+
+/* The neighbour sheet's title: the eyebrow over A ↔ B. */
+.sheetTitle {
+  display: flex;
+  flex-direction: column;
+}

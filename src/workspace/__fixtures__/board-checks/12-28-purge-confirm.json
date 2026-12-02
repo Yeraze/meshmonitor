@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Danger zone",
+    "Reboot",
+    "Shut down",
+    "Purge Node Database",
+    "Reboot into DFU mode",
+    "Reset config",
+    "Full device reset",
+    "Purge the node database?",
+    "Type",
+    "PURGE",
+    "cannot be undone"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

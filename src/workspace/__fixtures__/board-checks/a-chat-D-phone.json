@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Station G2",
+    "Home",
+    "DMs",
+    "Search",
+    "Channels",
+    "Direct messages",
+    "Automation",
+    "Tools"
+  ],
+  "absent": [
+    "Configuration",
+    "More tools…"
+  ],
+  "source": "written"
+}

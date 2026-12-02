@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Circle",
+    "Polygon",
+    "Clear shape",
+    "All nodes",
+    "Selected nodes",
+    "Entry",
+    "Exit",
+    "While inside",
+    "Text message",
+    "Script",
+    "Channel",
+    "Cooldown",
+    "Verify response",
+    "Test",
+    "1 message per node per trigger’s cooldown"
+  ],
+  "absent": [],
+  "source": "checks/s14.json"
+}

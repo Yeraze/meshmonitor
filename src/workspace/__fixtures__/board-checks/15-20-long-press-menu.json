@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Add waypoint here",
+    "Add local marker here",
+    "Measure from here",
+    "never sent to the mesh",
+    "Long-press the map"
+  ],
+  "absent": [
+    "shown together"
+  ],
+  "source": "checks/s15.json"
+}

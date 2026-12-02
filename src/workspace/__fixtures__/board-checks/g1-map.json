@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Swipe up for the node page",
+    "Home",
+    "DMs",
+    "Message",
+    "Hops",
+    "Battery"
+  ],
+  "absent": [
+    "Trace"
+  ],
+  "source": "written"
+}

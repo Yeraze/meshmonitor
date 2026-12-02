@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Nodes",
+    "Show on Map",
+    "More filters",
+    "RSSI",
+    "Battery",
+    "Last Heard",
+    "Distance",
+    "Hardware",
+    "Columns · drag to reorder",
+    "Public Key",
+    "Via MQTT"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Export",
+    "Slot 0",
+    "LongFast",
+    "Athens",
+    "gauntlet",
+    "LoRa Configuration",
+    "EU_868",
+    "QR Code",
+    "Copy",
+    "Share",
+    "Sends nothing on the mesh"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

@@ -1,0 +1,28 @@
+{
+  "must": [
+    "Nodes",
+    "Discover",
+    "Nearby",
+    "Repeaters",
+    "Sensors",
+    "returned",
+    "new",
+    "Import contact",
+    "Group by Role",
+    "Sort",
+    "More filters",
+    "Export",
+    "RSSI",
+    "SNR",
+    "Voltage",
+    "Hops",
+    "Last Heard",
+    "Position",
+    "Key",
+    "Neighbour",
+    "More details",
+    "Sends"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

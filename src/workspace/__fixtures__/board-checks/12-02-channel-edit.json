@@ -1,0 +1,33 @@
+{
+  "must": [
+    "Name",
+    "Key (PSK)",
+    "Show",
+    "Copy",
+    "Generate",
+    "16 bytes",
+    "32 bytes",
+    "Role",
+    "Primary",
+    "Secondary",
+    "Disabled",
+    "Location Precision",
+    "accuracy",
+    "Uplink",
+    "Downlink",
+    "AEAD",
+    "firmware 2.8.1",
+    "asks you to confirm",
+    "Export",
+    "Import",
+    "Delete channel and messages",
+    "Discard",
+    "Review",
+    "Save",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

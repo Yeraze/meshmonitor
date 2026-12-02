@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Danger zone",
+    "Purge the node database?",
+    "Type",
+    "PURGE",
+    "cannot be undone",
+    "Purge Node Database",
+    "Reboot",
+    "30 to 60 seconds",
+    "Cancel",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

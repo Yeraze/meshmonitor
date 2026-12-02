@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Security Digest",
+    "Enable daily digest",
+    "Apprise URL",
+    "Send at",
+    "Report type",
+    "Summary",
+    "Detailed",
+    "Format",
+    "Plain Text",
+    "Markdown",
+    "Suppress when no issues",
+    "Save",
+    "Send now",
+    "nothing goes on the mesh",
+    "Quiet nodes",
+    "Key mismatch log"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

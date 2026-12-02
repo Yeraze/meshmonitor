@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Send a DM to Glyfada Beach",
+    "Send a DM to Lycabettus Hiker",
+    "Scan now",
+    "Key problems",
+    "Noisy senders",
+    "Clock off",
+    "Quiet nodes",
+    "Needs a look",
+    "Shared public key",
+    "Weak key",
+    "Sending a lot",
+    "Send a DM",
+    "Packet Monitor"
+  ],
+  "absent": [
+    "Message both",
+    "⌘K"
+  ],
+  "source": "written"
+}

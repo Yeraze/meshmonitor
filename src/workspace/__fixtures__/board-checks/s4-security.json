@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Revoke",
+    "You",
+    "Sign-in & security",
+    "Password",
+    "Change Password",
+    "Two-Factor Authentication",
+    "Authenticator app",
+    "Passkeys",
+    "Add a passkey",
+    "API Token",
+    "Home"
+  ],
+  "absent": [
+    "Regenerate"
+  ],
+  "source": "written"
+}

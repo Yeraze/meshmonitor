@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Trigger pattern",
+    "Pattern Testing",
+    "Response Matrix",
+    "Tapback",
+    "Message",
+    "Respond via DM",
+    "0 hops",
+    "Multi-hop",
+    "IP",
+    "Per-Sender Cooldown",
+    "Maximum number of responses",
+    "Resend Attempts",
+    "Convert to rule",
+    "60 s cooldown per sender"
+  ],
+  "absent": [],
+  "source": "checks/s14.json"
+}

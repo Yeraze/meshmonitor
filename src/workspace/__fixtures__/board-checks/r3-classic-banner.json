@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Try the Workspace layout.",
+    "Try it",
+    "Not now",
+    "You › Layout",
+    "Packet Monitor",
+    "Automation",
+    "Device Config",
+    "Classic layout, unchanged"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

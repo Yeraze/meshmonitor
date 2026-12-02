@@ -1,0 +1,8 @@
+{
+  "must": [
+    "Raw packet",
+    "Copy JSON"
+  ],
+  "absent": [],
+  "source": "checks/s04.json"
+}

@@ -1,0 +1,22 @@
+{
+  "must": [
+    "2.7.15",
+    "2.8.2",
+    "Stable",
+    "Alpha",
+    "Nightly",
+    "Custom URL",
+    "Local File (Upload)",
+    "Check Now",
+    "Install",
+    "Release Notes",
+    "Preflight",
+    "Extract",
+    "Flash",
+    "Retry Flash",
+    "Cancel",
+    "Sends nothing on the mesh"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

@@ -1,0 +1,11 @@
+{
+  "must": [
+    "Link Profile",
+    "Fresnel",
+    "Margin",
+    "Clear",
+    "Frequency (MHz)"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

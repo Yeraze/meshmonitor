@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Node actions",
+    "Data",
+    "Override Position",
+    "Copy NodeInfo",
+    "Merge history…",
+    "Purge Data",
+    "Needs nodes:write",
+    "Admins only",
+    "Needs messages:write"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

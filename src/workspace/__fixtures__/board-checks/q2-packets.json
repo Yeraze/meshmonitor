@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Packet Monitor",
+    "NodeInfo",
+    "Live · newest first",
+    "Traceroute",
+    "Home",
+    "DMs",
+    "Tools",
+    "Encrypted",
+    "Routing"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}
