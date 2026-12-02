@@ -260,6 +260,10 @@ function stubData(
     async getSourceProtocol(sourceId) {
       return live?.getSourceProtocol ? live.getSourceProtocol(sourceId).catch(() => null) : null;
     },
+    // Read-only: aiSummarize uses it to match MQTT sources to Meshtastic channels.
+    async getSourceType(sourceId) {
+      return live?.getSourceType ? live.getSourceType(sourceId).catch(() => null) : null;
+    },
     // Read-only: the Test panel reports a send the airtime cutoff would hold
     // back right now. Fails open like the live engine.
     async getAirtimeGate(sourceId) {
