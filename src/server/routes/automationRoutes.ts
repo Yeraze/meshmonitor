@@ -23,6 +23,8 @@ import {
   forwardingToggleSourceIds,
   actionSourceGrants,
   type ActionSourceGrant,
+  summarizeReadSelections,
+  type SummarizeReadSelection,
   isStepOutputName,
 } from '../../types/automation.js';
 import { isForwardingEnabled } from '../services/forwardingStateService.js';
@@ -35,7 +37,9 @@ import { estimateHomeFromNodeHistory } from '../services/automation/leftHomeFrom
 
 import { validateCron, cronMinGapMs } from '../utils/cronScheduler.js';
 import { readScheduleWindow, scheduleMinIntervalMs, SCHEDULE_MIN_INTERVAL_MS, SCHEDULE_MIN_INTERVAL_MINUTES } from '../../types/scheduleWindow.js';
-import { auditMeshcoreEvent } from './meshcoreRouteShared.js';
+import { auditMeshcoreEvent, canAccessMeshcoreChannel } from './meshcoreRouteShared.js';
+import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
+import type { User } from '../../types/auth.js';
 
 const router = Router();
 
@@ -189,10 +193,92 @@ async function checkActionSourcePermissions(req: Request, res: Response, configJ
   return false;
 }
 
+/**
+ * The read gate for action.aiSummarize (follow-up to #6650). The step reads
+ * channel messages and hands the text to later steps (Notify, Send a message),
+ * so the saving / running user must be able to read every channel it can
+ * summarize, by the rule the message views use: Meshtastic-family sources
+ * need `channel_0:read` plus `channel_N:read` (resolveMessageReadAccess);
+ * MeshCore needs `channel_N:read` or `messages:read` (canAccessMeshcoreChannel).
+ *
+ * Channels are picked by name and matched to slots at run time. A name that
+ * matches slots on a source now needs read on each of them (disabled slots
+ * included, since enabling one makes it match). A name that matches nothing,
+ * or a source that does not exist, could match any slot later, so it needs
+ * read on every slot: 0-7, plus `messages:read` on MeshCore, whose slots run
+ * past 7. The step reads channel slots only, never DMs or Channel Database
+ * (virtual) channels. Reticulum has no channels. Admins pass. Sends a 403 and
+ * returns false when any read is missing.
+ */
+async function checkSummarizeReadPermissions(req: Request, res: Response, configJson: string): Promise<boolean> {
+  let selections: SummarizeReadSelection[];
+  try { selections = summarizeReadSelections(JSON.parse(configJson)); } catch { selections = []; }
+  if (selections.length === 0) return true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches the sibling handlers' (req as any).user; typed AuthenticatedRequest cleanup is out of scope
+  const user = (req as any).user as User | undefined;
+  if (user?.isAdmin) return true;
+  const denied: Array<{ nodeId: string; sourceId: string; channel: number | 'any' }> = [];
+  const perSource = new Map<string, { proto: string | null; channels: Array<{ id: number; name: string }>; canRead: (slot: number) => Promise<boolean> }>();
+  const loadSource = async (sid: string) => {
+    const cached = perSource.get(sid);
+    if (cached) return cached;
+    const src = await databaseService.sources.getSource(sid);
+    const proto = src ? sourceProtocol(src.type) : null;
+    const channels = src ? (await databaseService.channels.getAllChannels(sid)).map((c) => ({ id: Number(c.id), name: String(c.name ?? '') })) : [];
+    let canRead: (slot: number) => Promise<boolean>;
+    if (!user) {
+      canRead = async () => false;
+    } else if (proto === 'meshcore') {
+      canRead = (slot) => canAccessMeshcoreChannel(user.id, slot, 'read', sid);
+    } else {
+      const access = await resolveMessageReadAccess(user, sid);
+      canRead = async (slot) => access.canReadChannel(slot);
+    }
+    const entry = { proto, channels, canRead };
+    perSource.set(sid, entry);
+    return entry;
+  };
+  for (const sel of selections) {
+    for (const sid of sel.sourceIds) {
+      const src = await loadSource(sid);
+      if (src.proto === 'reticulum') continue; // no channels, so the step reads nothing here
+      const slots = new Set<number>();
+      let unresolved = false;
+      for (const ch of sel.channels) {
+        // Same skip as actionExecutor: a selection tagged for another protocol never matches.
+        if (ch.protocol && src.proto && ch.protocol !== src.proto) continue;
+        const matches = src.channels.filter((c) => c.name.toLowerCase() === ch.name.toLowerCase());
+        if (matches.length === 0) unresolved = true;
+        for (const m of matches) slots.add(m.id);
+      }
+      if (unresolved) {
+        for (let n = 0; n <= 7; n++) slots.add(n);
+        // Higher MeshCore slots are covered only by messages:read (channelResourceFor).
+        if (src.proto === 'meshcore') slots.add(8);
+      }
+      let missing = false;
+      for (const slot of [...slots].sort((a, b) => a - b)) {
+        if (!(await src.canRead(slot))) {
+          missing = true;
+          if (!unresolved) denied.push({ nodeId: sel.nodeId, sourceId: sid, channel: slot });
+        }
+      }
+      if (unresolved && missing) denied.push({ nodeId: sel.nodeId, sourceId: sid, channel: 'any' });
+    }
+  }
+  if (denied.length === 0) return true;
+  fail(res, 403, 'SUMMARIZE_CHANNEL_FORBIDDEN',
+    'You need read permission on every channel this automation summarizes. ' +
+    'A channel name that does not exist on a source yet could match any channel there, so it needs read on every channel of that source.',
+    { denied });
+  return false;
+}
+
 /** Every per-source gate a save, enable or run-now applies (#6071, #6650). */
 async function checkSourceGates(req: Request, res: Response, configJson: string): Promise<boolean> {
   if (!(await checkForwardingTogglePermission(req, res, configJson))) return false;
-  return checkActionSourcePermissions(req, res, configJson);
+  if (!(await checkActionSourcePermissions(req, res, configJson))) return false;
+  return checkSummarizeReadPermissions(req, res, configJson);
 }
 
 // ─── catalog (for the builder) ───────────────────────────────────────────────

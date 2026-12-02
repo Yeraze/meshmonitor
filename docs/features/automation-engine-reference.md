@@ -688,6 +688,15 @@ Step fields:
 
 - **Sources** and **Channels** — channels are matched by name on each source, as in
   **Send a message**. Meshtastic, MQTT and MeshCore channels work; Reticulum has no channels.
+
+> **Permissions.** The summary can reach other people through a later step, so when you create,
+> edit, import, duplicate, enable or **Run now** a rule, you must be able to read every channel it
+> summarizes, on every chosen source. On Meshtastic and MQTT sources that means **Channel 0** read
+> plus read on the channel itself; on MeshCore, read on the channel or **Node Details & DM**
+> (`messages`) read. A channel name that does not exist on a source yet could match any channel
+> there later, so it needs read on every channel of that source. Admins pass. Without the
+> permission the request fails with `SUMMARIZE_CHANNEL_FORBIDDEN`, and the response lists each
+> step, source and channel (`any` for a name that matched nothing).
 - **Name the summary** — later steps read the summary as `{{ steps.NAME.output }}`. Defaults
   to `summary`.
 - **Messages from** — **The last N hours** (default 24), or **Since this automation last ran**.
