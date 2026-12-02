@@ -1,4 +1,10 @@
 /* Suggested DM path (#6634): sits below the contact's Actions card. */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 .card {
   display: flex;
   flex-direction: column;

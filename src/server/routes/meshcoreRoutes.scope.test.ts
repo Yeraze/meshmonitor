@@ -537,6 +537,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'POST /contacts/:publicKey/trace-path': 'write',
     'POST /contacts/:publicKey/ping': 'write',
     'PUT /contacts/:publicKey/out-path': 'write',
+    // #6634: a path suggestion, gated like the out-path write that applies it.
+    'GET /contacts/:publicKey/suggested-path': 'write',
     'POST /contacts/:publicKey/share': 'write',
     'DELETE /contacts/:publicKey': 'write',
     'POST /contacts/:publicKey/add-to-device': 'write',

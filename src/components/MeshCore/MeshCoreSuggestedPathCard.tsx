@@ -120,7 +120,7 @@ export const MeshCoreSuggestedPathCard: React.FC<Props> = ({
 
   return (
     <div className="node-detail-card node-detail-card-2col">
-      <div className="node-detail-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className={`node-detail-label ${styles.header}`}>
         {t('meshcore.suggested_path.title', 'Suggested path')}
         <button type="button" className="btn-secondary" onClick={onClose} aria-label={t('common.close', 'Close')}>
           {t('common.close', 'Close')}
