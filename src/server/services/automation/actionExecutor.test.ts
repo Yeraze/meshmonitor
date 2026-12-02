@@ -1109,7 +1109,7 @@ describe('executeAction', () => {
     expect(call.args.scriptArgs).toEqual(['--foo', 'bar']);
   });
 
-  it('runScript: {{ trigger.field }} templates interpolate before tokenization', async () => {
+  it('runScript: {{ trigger.field }} templates interpolate inside their argv element', async () => {
     const { calls, deps } = recorder();
     await executeAction(
       node('action.runScript', { scriptPath: 'foo.sh', args: '--text {{ trigger.text }}' }),
@@ -1118,6 +1118,29 @@ describe('executeAction', () => {
     );
     const call = calls.find((x) => x.fn === 'runScript')!;
     expect(call.args.scriptArgs).toEqual(['--text', 'hello']);
+  });
+
+  // #6650 (N03): mesh-controlled text must never add or split argv elements.
+  it('runScript: spaces and quotes in a trigger value stay inside one argument', async () => {
+    const { calls, deps } = recorder();
+    await executeAction(
+      node('action.runScript', { scriptPath: 'foo.sh', args: '--text {{ trigger.text }} --mode safe' }),
+      ctx({ text: 'hi" --mode "evil x' }),
+      deps,
+    );
+    const call = calls.find((x) => x.fn === 'runScript')!;
+    expect(call.args.scriptArgs).toEqual(['--text', 'hi" --mode "evil x', '--mode', 'safe']);
+  });
+
+  it('runScript: a trigger value with an odd quote does not fail the tokenizer', async () => {
+    const { calls, deps } = recorder();
+    await executeAction(
+      node('action.runScript', { scriptPath: 'foo.sh', args: '"{{ trigger.text }}" --flag={{trigger.text}}' }),
+      ctx({ text: "it's a b" }),
+      deps,
+    );
+    const call = calls.find((x) => x.fn === 'runScript')!;
+    expect(call.args.scriptArgs).toEqual(["it's a b", "--flag=it's a b"]);
   });
 
   it('runScript: shell-style quotes keep a spaced value as one arg', async () => {

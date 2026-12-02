@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tokenizeArgv, ArgvTokenizerError } from './argvTokenizer.js';
+import { tokenizeArgv, tokenizeArgvTemplate, ArgvTokenizerError } from './argvTokenizer.js';
 
 describe('tokenizeArgv', () => {
   it('returns [] for empty input', () => {
@@ -90,5 +90,28 @@ describe('tokenizeArgv', () => {
   it('does not expand shell constructs', () => {
     // $var, backticks, $() are all preserved verbatim; this is a splitter, not a shell.
     expect(tokenizeArgv('$FOO `pwd` $(date)')).toEqual(['$FOO', '`pwd`', '$(date)']);
+  });
+});
+
+describe('tokenizeArgvTemplate (#6650)', () => {
+  it('keeps an unquoted {{ token }} with inner spaces as one element', () => {
+    expect(tokenizeArgvTemplate('--text {{ trigger.text }} --n 1')).toEqual(['--text', '{{ trigger.text }}', '--n', '1']);
+  });
+
+  it('keeps a token joined to other text in the same element', () => {
+    expect(tokenizeArgvTemplate('--flag={{ var.x }} "a {{ trigger.text }} b"')).toEqual(['--flag={{ var.x }}', 'a {{ trigger.text }} b']);
+  });
+
+  it('splits like tokenizeArgv when the template has no tokens', () => {
+    const t = `a "b c" 'd e' f\\ g`;
+    expect(tokenizeArgvTemplate(t)).toEqual(tokenizeArgv(t));
+  });
+
+  it('throws on an unterminated quote in the template', () => {
+    expect(() => tokenizeArgvTemplate('"{{ trigger.text }}')).toThrow(ArgvTokenizerError);
+  });
+
+  it('refuses the reserved marker characters', () => {
+    expect(() => tokenizeArgvTemplate('ab')).toThrow(ArgvTokenizerError);
   });
 });
