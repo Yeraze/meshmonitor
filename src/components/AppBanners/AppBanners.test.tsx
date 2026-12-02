@@ -8,7 +8,12 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AppBanners, DISMISSED_UPDATE_VERSION_KEY, type DeploymentMethod } from './AppBanners';
+import {
+  AppBanners,
+  DISMISSED_CONFIG_ISSUE_KEY_PREFIX,
+  DISMISSED_UPDATE_VERSION_KEY,
+  type DeploymentMethod,
+} from './AppBanners';
 
 vi.mock('react-i18next', async () => {
   const { createReactI18nextMock } = await import('../../test/mockI18n');
@@ -197,5 +202,50 @@ describe('AppBanners — LoRa transparent mode banner (#6181)', () => {
     expect(screen.getByTestId('transparent-mode-banner').getAttribute('style')).toContain('var(--banner-height) * 1');
     const issue = screen.getByText(/Cookie is insecure/).closest('.warning-banner') as HTMLElement;
     expect(issue.getAttribute('style')).toContain('var(--banner-height) * 2');
+  });
+});
+
+describe('AppBanners — dismissing config issue banners (#6642)', () => {
+  const cookieIssue = {
+    type: 'cookie_secure',
+    severity: 'error' as const,
+    message: 'Cookie is insecure',
+    docsUrl: 'https://example.com/docs',
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function renderIssues(configIssues: (typeof cookieIssue)[], updateAvailable = false) {
+    return render(
+      <AppBanners {...baseProps} updateAvailable={updateAvailable} deploymentMethod="docker" configIssues={configIssues} />
+    );
+  }
+
+  it('hides the banner and stores the dismissed message per issue type', () => {
+    renderIssues([cookieIssue]);
+    fireEvent.click(screen.getByRole('button', { name: 'banners.config_dismiss' }));
+    expect(screen.queryByText(/Cookie is insecure/)).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + 'cookie_secure')).toBe('Cookie is insecure');
+  });
+
+  it('stays hidden on a later mount', () => {
+    localStorage.setItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + 'cookie_secure', 'Cookie is insecure');
+    renderIssues([cookieIssue]);
+    expect(screen.queryByText(/Cookie is insecure/)).not.toBeInTheDocument();
+  });
+
+  it('shows again when the issue message changes', () => {
+    localStorage.setItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + 'cookie_secure', 'old message');
+    renderIssues([cookieIssue]);
+    expect(screen.getByText(/Cookie is insecure/)).toBeInTheDocument();
+  });
+
+  it('moves the update banner up when an issue is dismissed', () => {
+    const { container } = renderIssues([cookieIssue], true);
+    expect(container.querySelector('.update-banner')!.getAttribute('style')).toContain('var(--banner-height) * 1');
+    fireEvent.click(screen.getByRole('button', { name: 'banners.config_dismiss' }));
+    expect(container.querySelector('.update-banner')!.getAttribute('style')).not.toContain('--banner-height');
   });
 });

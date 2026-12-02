@@ -112,6 +112,20 @@
   opacity: 1;
 }
 
+/* Config-issue banners are centered text, so pin the close button right. */
+.config-issue-dismiss {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: inherit;
+  display: inline-flex;
+}
+
+.warning-banner:has(.config-issue-dismiss) {
+  padding-right: 40px;
+}
+
 /* Adjust banners for mobile */
 @media (max-width: 768px) {
   .warning-banner,
