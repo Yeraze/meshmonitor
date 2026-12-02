@@ -730,7 +730,7 @@ export function forwardingToggleSourceIds(graph: Pick<AutomationGraph, 'nodes'>)
 export interface ActionSourceGrant {
   nodeId: string;
   type: string;
-  resource: 'messages' | 'nodes' | 'configuration' | 'remote_admin';
+  resource: 'messages' | 'nodes' | 'configuration' | 'remote_admin' | 'traceroute' | 'connection' | 'waypoints';
   /**
    * The sources the action acts on, or 'trigger' when it names none and so
    * acts on the source of whatever event fired the rule (any source).
@@ -742,10 +742,15 @@ export interface ActionSourceGrant {
  * Every action in `graph` that acts on a specific source with a per-source
  * power (#6650): action.sendMessage (`messages` write), action.nodeManage
  * (`nodes` write) and action.deviceReboot (`configuration` write, or
- * `remote_admin` write when it names a remote target). Automations are global
- * and run as the system, so the save and run-now routes check the SAVING user
- * holds the grant on each source. Source resolution mirrors actionExecutor:
- * `sourceIds` (send, reboot) wins, then `sourceId`, else the trigger's source.
+ * `remote_admin` write when it names a remote target), action.tapback
+ * (`messages` write), action.requestData (`traceroute` write for traceroute /
+ * neighbors, `connection` write for a MeshCore advert, else `messages` write),
+ * action.tracePathSchedule (`traceroute` write) and action.broadcastWaypoint
+ * (`waypoints` write). Each matches the manual route for the same send.
+ * Automations are global and run as the system, so the save and run-now
+ * routes check the SAVING user holds the grant on each source. Source
+ * resolution mirrors actionExecutor: `sourceIds` wins, then `sourceId`, else
+ * the trigger's source.
  */
 export function actionSourceGrants(graph: Pick<AutomationGraph, 'nodes'>): ActionSourceGrant[] {
   const out: ActionSourceGrant[] = [];
@@ -757,9 +762,27 @@ export function actionSourceGrants(graph: Pick<AutomationGraph, 'nodes'>): Actio
     const p = (n.params ?? {}) as Record<string, unknown>;
     let resource: ActionSourceGrant['resource'];
     let multi = false;
-    if (n.type === 'action.sendMessage') {
+    if (n.type === 'action.sendMessage' || n.type === 'action.tapback') {
       resource = 'messages';
       multi = true;
+    } else if (n.type === 'action.requestData') {
+      // Same default as actionExecutor: an absent op is a telemetry request.
+      const op = String(p.op ?? 'telemetry');
+      resource = op === 'traceroute' || op === 'neighbors' ? 'traceroute'
+        : op === 'advert' ? 'connection'
+        : 'messages';
+      multi = true;
+    } else if (n.type === 'action.tracePathSchedule') {
+      resource = 'traceroute';
+      multi = true;
+    } else if (n.type === 'action.broadcastWaypoint') {
+      // The executor reads only `sourceId`, interpolated with {{ var.* }}; a
+      // templated id can resolve to any source at run time.
+      if (isTemplated(p.sourceId)) {
+        out.push({ nodeId: n.id, type: n.type, resource: 'waypoints', sourceIds: 'trigger' });
+        continue;
+      }
+      resource = 'waypoints';
     } else if (n.type === 'action.nodeManage') {
       resource = 'nodes';
     } else if (n.type === 'action.deviceReboot') {
