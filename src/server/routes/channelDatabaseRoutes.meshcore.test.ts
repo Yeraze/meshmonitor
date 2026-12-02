@@ -249,6 +249,21 @@ describe('MeshCore virtual channels (#5552)', () => {
       const limited = await harness.loginAs(harness.limited);
       expect((await limited.post('/channel-database/import-meshcore').send({ sourceId: MC })).status).toBe(403);
     });
+
+    it('needs configuration:write on the named source, not just global channel_database:write (#6648)', async () => {
+      await harness.grant(harness.limited.id, 'channel_database', 'write');
+      // A grant on a different source opens nothing on MC.
+      await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
+      const limited = await harness.loginAs(harness.limited);
+      const refused = await limited.post('/channel-database/import-meshcore').send({ sourceId: MC });
+      expect(refused.status).toBe(403);
+      expect(await databaseService.channelDatabase.getAllAsync('meshcore')).toEqual([]);
+
+      await harness.grant(harness.limited.id, 'configuration', 'write', MC);
+      const allowed = await limited.post('/channel-database/import-meshcore').send({ sourceId: MC });
+      expect(allowed.status).toBe(200);
+      expect(allowed.body.data.imported).toHaveLength(2);
+    });
   });
 
   describe('decrypt and read gate', () => {

@@ -900,8 +900,20 @@ describe('MeshCore Routes', () => {
     it.each([
       ['reboot'],
       ['Reboot'],
-      ['erase'],
       ['clkreboot'],
+    ])('rejects danger command %s without confirm', async (cmd) => {
+      const response = await authenticatedAgent
+        .post('/api/sources/test-source/meshcore/admin/cli')
+        .send({ publicKey: validKey, command: cmd });
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+      expect(meshcoreManager.sendCliCommand).not.toHaveBeenCalled();
+    });
+
+    // #6649: these match admin-only routes; a non-admin gets 403 even with
+    // confirm. The admin path is in meshcoreRemoteCli.adminGuard.test.ts.
+    it.each([
+      ['erase'],
       ['factory reset'],
       ['set factory mode'],
       ['poweroff'],
@@ -909,12 +921,12 @@ describe('MeshCore Routes', () => {
       [`set prv.key ${'ab'.repeat(64)}`],
       ['SET   prv.key abcd'],
       ['start ota'],
-    ])('rejects danger command %s without confirm', async (cmd) => {
+    ])('refuses admin-only command %s to a non-admin, even with confirm', async (cmd) => {
       const response = await authenticatedAgent
         .post('/api/sources/test-source/meshcore/admin/cli')
-        .send({ publicKey: validKey, command: cmd });
-      expect(response.status).toBe(400);
-      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+        .send({ publicKey: validKey, command: cmd, confirm: true });
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBe('FORBIDDEN_ADMIN');
       expect(meshcoreManager.sendCliCommand).not.toHaveBeenCalled();
     });
 
@@ -1054,8 +1066,20 @@ describe('MeshCore Routes', () => {
     it.each([
       ['reboot'],
       ['Reboot'],
-      ['erase'],
       ['clkreboot'],
+    ])('rejects danger command %s without confirm', async (cmd) => {
+      const response = await authenticatedAgent
+        .post('/api/sources/test-source/meshcore/cli')
+        .send({ command: cmd });
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+      expect(meshcoreManager.sendLocalCliCommand).not.toHaveBeenCalled();
+    });
+
+    // #6649: these match admin-only routes; a non-admin writer gets 403 even
+    // with confirm. The admin path is in meshcoreLocalCli.adminGuard.test.ts.
+    it.each([
+      ['erase'],
       ['factory reset'],
       ['set factory mode'],
       ['poweroff'],
@@ -1063,12 +1087,12 @@ describe('MeshCore Routes', () => {
       [`set prv.key ${'ab'.repeat(64)}`],
       ['SET   prv.key abcd'],
       ['start ota'],
-    ])('rejects danger command %s without confirm', async (cmd) => {
+    ])('refuses admin-only command %s to a non-admin, even with confirm', async (cmd) => {
       const response = await authenticatedAgent
         .post('/api/sources/test-source/meshcore/cli')
-        .send({ command: cmd });
-      expect(response.status).toBe(400);
-      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+        .send({ command: cmd, confirm: true });
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBe('FORBIDDEN_ADMIN');
       expect(meshcoreManager.sendLocalCliCommand).not.toHaveBeenCalled();
     });
 
@@ -2965,17 +2989,17 @@ describe('MeshCore Routes', () => {
   // must accept 128 hex chars — not 64.
   describe('Private Key Management (/config/private-key)', () => {
     const VALID_KEY = 'a'.repeat(128); // 128 hex chars = 64-byte expanded key
+    // Import (P9 #6255) and export (#6649) are both admin only.
+    let adminAgent: ReturnType<typeof request.agent>;
+    beforeEach(async () => {
+      const adminName = `keyadmin${Date.now()}${Math.floor(Math.random() * 1e6)}`;
+      await userModel.create({ username: adminName, password: 'password123', authProvider: 'local', isAdmin: true });
+      adminAgent = request.agent(app);
+      await adminAgent.post('/api/auth/login').send({ username: adminName, password: 'password123' });
+    });
 
     describe('POST (import)', () => {
       // P9 #6255: restoring a key is admin only (both protocols).
-      let adminAgent: ReturnType<typeof request.agent>;
-      beforeEach(async () => {
-        const adminName = `keyadmin${Date.now()}${Math.floor(Math.random() * 1e6)}`;
-        await userModel.create({ username: adminName, password: 'password123', authProvider: 'local', isAdmin: true });
-        adminAgent = request.agent(app);
-        await adminAgent.post('/api/auth/login').send({ username: adminName, password: 'password123' });
-      });
-
       it('403 for a non-admin with configuration:write', async () => {
         const response = await authenticatedAgent
           .post('/api/sources/test-source/meshcore/config/private-key')
@@ -3046,9 +3070,17 @@ describe('MeshCore Routes', () => {
         expect(response.status).toBe(401);
       });
 
+      it('403 for a non-admin with configuration:write (#6649)', async () => {
+        const response = await authenticatedAgent.get(
+          '/api/sources/test-source/meshcore/config/private-key',
+        );
+        expect(response.status).toBe(403);
+        expect(meshcoreManager.exportPrivateKey).not.toHaveBeenCalled();
+      });
+
       it('returns the exported 128-char hex key', async () => {
         meshcoreManager.exportPrivateKey.mockResolvedValueOnce(VALID_KEY);
-        const response = await authenticatedAgent.get(
+        const response = await adminAgent.get(
           '/api/sources/test-source/meshcore/config/private-key',
         );
         expect(response.status).toBe(200);
@@ -3058,7 +3090,7 @@ describe('MeshCore Routes', () => {
 
       it('returns 409 when export is unavailable (disconnected / non-Companion)', async () => {
         meshcoreManager.exportPrivateKey.mockResolvedValueOnce(null);
-        const response = await authenticatedAgent.get(
+        const response = await adminAgent.get(
           '/api/sources/test-source/meshcore/config/private-key',
         );
         expect(response.status).toBe(409);

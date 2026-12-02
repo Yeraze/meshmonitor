@@ -11979,6 +11979,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (trimmed.length === 0) {
       throw new Error('Command must be non-empty');
     }
+    // One serial line per call (#6649): an embedded CR/LF would run several
+    // commands, and the receive-only check below sees only the first verb.
+    if (/[\r\n]/.test(trimmed)) {
+      throw new Error('Command must be a single line');
+    }
     if (this.receiveOnly && isTransmittingLocalCliVerb(trimmed)) {
       throw new TxDisabledError(MESHCORE_RECEIVE_ONLY_MESSAGE);
     }

@@ -8,6 +8,7 @@ import mapFrame from './map/EmbeddedMapFrame.module.css';
 import styles from './GeofenceMapEditor.module.css';
 import { GEOFENCE_RADIUS_KM_MAX } from './automationInputLimits';
 import { UiIcon } from './icons';
+import { escapeHtml } from '../utils/escapeHtml.js';
 import {
   circleEdgePoint,
   clampRadiusMeters,
@@ -252,7 +253,8 @@ const MapDrawingLayer: React.FC<{
       }).addTo(map);
 
       if (node.longName) {
-        marker.bindTooltip(node.longName, { permanent: false, direction: 'top' });
+        // Leaflet renders a string tooltip via innerHTML; longName is mesh-controlled (#6651).
+        marker.bindTooltip(escapeHtml(node.longName), { permanent: false, direction: 'top' });
       }
 
       nodeMarkersRef.current.push(marker);

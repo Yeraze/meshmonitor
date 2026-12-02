@@ -26,6 +26,9 @@ vi.mock('../../services/database.js', () => ({
 
 import DatabaseService from '../../services/database.js';
 
+const LEGACY_SOURCE = 'legacy-source';
+const asLegacySource = (row: any) => ({ ...row, sourceId: row.sourceId ?? LEGACY_SOURCE });
+
 describe('Packet Routes', () => {
   let app: Express;
   let db: Database.Database;
@@ -55,6 +58,14 @@ describe('Packet Routes', () => {
     const authRepo = new AuthRepository(drizzleDb, 'sqlite');
     userModel = new UserTestHelper(authRepo);
     permissionModel = new PermissionTestHelper(authRepo);
+
+    // This fixture's packet_log (baseline schema) has no sourceId column, so it
+    // models a single-source install: every row belongs to LEGACY_SOURCE, the
+    // only source. Non-admin calls with no sourceId span permitted sources
+    // (#6648), which needs both halves.
+    (DatabaseService as any).sources = {
+      getAllSources: async () => [{ id: LEGACY_SOURCE, name: 'Legacy', type: 'meshtastic_tcp', enabled: true }],
+    };
 
     // Mock database service
     // permissionModel wired via checkPermissionAsync / getUserPermissionSetAsync below
@@ -152,11 +163,12 @@ describe('Packet Routes', () => {
         params.push(options.offset);
       }
 
-      return db.prepare(sql).all(...params);
+      return (db.prepare(sql).all(...params) as any[]).map(asLegacySource);
     };
 
     (DatabaseService as any).getPacketLogById = (id: number) => {
-      return db.prepare('SELECT * FROM packet_log WHERE id = ?').get(id) || null;
+      const row = db.prepare('SELECT * FROM packet_log WHERE id = ?').get(id);
+      return row ? asLegacySource(row) : null;
     };
 
     (DatabaseService as any).getPacketLogByIdAsync = async (id: number) => {

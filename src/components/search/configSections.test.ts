@@ -81,6 +81,9 @@ describe('configSections', () => {
       const ids = settingsNavItems(t, { ...baseOptions, isAdmin: false }).map((i) => i.id);
       expect(ids).not.toContain('settings-remote-admin');
       expect(ids).not.toContain('settings-scripts');
+      // #6647: their server routes are admin-only.
+      expect(ids).not.toContain('settings-backup');
+      expect(ids).not.toContain('settings-maintenance');
       expect(ids).toContain('settings-language');
     });
 

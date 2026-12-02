@@ -465,12 +465,25 @@ different.
   → `connection.sendTextMessage(pubkey, text, TxtTypes.CliData)`.
 - Reply arrives async via `ContactMsgRecv` event with `txtType=CliData`.
 - Auth: server-side ACL on the remote, populated by a prior `loginToNode`.
-- Permission: `remote_admin:write` per-source.
+- Permission: `remote_admin:write` per-source. Commands matching
+  `ADMIN_ONLY_CLI_PATTERN` also need a site admin, with or without `confirm`,
+  same as the local console (#6649): a remote `factory reset`, `poweroff`,
+  `get prv.key` or `start ota` does what the admin-only local routes do.
+  `reboot` / `clkreboot` stay open to remote-admin writers, with `confirm`.
+  A command holding a control character is refused (`CLI_COMMAND_INVALID`).
 
 ### Local (`/cli`)
 
 - Target: the locally-connected device. No `publicKey` parameter.
-- Permission: `configuration:write` per-source.
+- Permission: `configuration:write` per-source. Commands matching
+  `ADMIN_ONLY_CLI_PATTERN` (`factory`, `poweroff`, `shutdown`, `erase`,
+  `get`/`set prv.key`, `start ota`) also need a site admin, with or without
+  `confirm`, because the power-off, factory-reset and private-key routes are
+  admin-only (#6649). `reboot` / `clkreboot` stay open to writers, with
+  `confirm`.
+- One line per request: a command holding a control character (CR, LF, …) is
+  refused with 400 `CLI_COMMAND_INVALID`, and `sendLocalCliCommand` throws on
+  CR/LF too.
 - Dispatch depends on local firmware (`deviceType`):
 
 | Local firmware | What you get |
@@ -506,7 +519,9 @@ answers with a `TXT_TYPE_CLI_DATA` message.
   says why). The console is `MeshCoreCompanionRemoteConsole`, under the same
   `remote_admin:write`, danger guard, limiter and receive-only gate as
   `/admin/cli`. Each command is one DM out and one reply back.
-- **Granting.** `POST /nodes/:publicKey/remote-cli` (`configuration:write`)
+- **Granting.** `POST /nodes/:publicKey/remote-cli` (`configuration:write`;
+  `allowed: true` also needs a site admin, #6649, since the peer can then run
+  the admin-only verbs and MeshMonitor cannot filter them; revoking does not)
   runs `set_contact_remote_cli`: read-modify-write of ContactInfo.flags bit
   `0x10`, then a read-back. Local serial only. Once set, the firmware runs
   that peer's commands and replies over the air on its own; MeshMonitor

@@ -703,6 +703,8 @@ describe('MqttBrokerClient — auth stop (#5596)', () => {
       url: URL,
       username: 'alice',
       password: 'hunter2-secret',
+      // A fixed id: a random one can contain the username by chance.
+      clientId: 'mm-test-id',
       maxAuthFailures,
     });
     client.on('error', () => {}); // an unhandled 'error' would throw
@@ -863,6 +865,8 @@ describe('MqttBrokerClient — auth stop (#5596)', () => {
   it('strips credentials typed into the broker URL from every log line', () => {
     const client = new MqttBrokerClient({
       url: 'mqtts://bob:url-secret@broker.test:8883',
+      // A fixed id: a random one ("meshmonitor-ydyvbobb") once contained "bob".
+      clientId: 'mm-test-id',
       maxAuthFailures: 2,
     });
     client.on('error', () => {});

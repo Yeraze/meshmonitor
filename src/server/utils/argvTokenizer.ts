@@ -4,8 +4,9 @@
  * handling that matches user expectations from POSIX shells, minus every
  * expansion. This is NOT a shell: it does not expand `$var`, backticks,
  * `$(...)`, globs, or handle redirects and pipes. Callers that want template
- * expansion (e.g. `{{ event.field }}`) run their template pass BEFORE
- * tokenizing.
+ * expansion (e.g. `{{ trigger.text }}`) tokenize FIRST with
+ * {@link tokenizeArgvTemplate}, then expand each element: expanding first
+ * lets a value split into extra arguments (#6650).
  *
  * Rules:
  *   - Whitespace between tokens is a separator (any run of ASCII whitespace).
@@ -129,4 +130,32 @@ export function tokenizeArgv(input: string): string[] {
 
   flush();
   return argv;
+}
+
+const TEMPLATE_TOKEN = /\{\{\s*[^}]+?\s*\}\}/g;
+const MARK_OPEN = '';
+const MARK_CLOSE = '';
+
+/**
+ * Split an argv template that holds `{{ path }}` tokens into argv BEFORE the
+ * tokens are expanded (#6650, the #6090 rule). Each `{{ … }}` token is kept
+ * whole, even unquoted with spaces inside the braces, and the quote and space
+ * boundaries come only from the template's author. The caller then expands
+ * each element on its own, so a value (mesh-controlled message text, a node
+ * name) can never add or split arguments.
+ *
+ * @throws {ArgvTokenizerError} on an unterminated quote, or a template that
+ *   already holds the private-use marker characters this uses.
+ */
+export function tokenizeArgvTemplate(input: string): string[] {
+  if (input.includes(MARK_OPEN) || input.includes(MARK_CLOSE)) {
+    throw new ArgvTokenizerError('arguments contain reserved characters U+E000/U+E001');
+  }
+  const tokens: string[] = [];
+  const masked = input.replace(TEMPLATE_TOKEN, (m) => {
+    tokens.push(m);
+    return `${MARK_OPEN}${tokens.length - 1}${MARK_CLOSE}`;
+  });
+  const restore = new RegExp(`${MARK_OPEN}(\\d+)${MARK_CLOSE}`, 'g');
+  return tokenizeArgv(masked).map((arg) => arg.replace(restore, (_m, i: string) => tokens[Number(i)]));
 }

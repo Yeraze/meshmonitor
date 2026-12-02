@@ -93,6 +93,17 @@ describe('system backup lifecycle — admin only', () => {
       expect(dl.headers['content-type']).toContain('gzip');
       expect((await agent.delete(`/system/backup/delete/${DIRNAME}`)).status).toBe(200);
     });
+
+    it('saves the backup settings (#6647)', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/system/backup/settings')
+        .send({ enabled: true, maxBackups: 5, backupTime: '02:30' });
+      expect(res.status).toBe(200);
+      expect(await harness.db.settings.getSetting('system_backup_maxBackups')).toBe('5');
+      for (const k of ['system_backup_enabled', 'system_backup_maxBackups', 'system_backup_time']) {
+        await harness.db.settings.deleteSetting(k);
+      }
+    });
   });
 
   describe('a non-admin with a real single-source configuration grant is refused', () => {
@@ -121,6 +132,18 @@ describe('system backup lifecycle — admin only', () => {
       const res = await agent.delete(`/system/backup/delete/${DIRNAME}`);
       expect(res.status).toBe(403);
       expect(backup.deleteBackup).not.toHaveBeenCalled();
+    });
+
+    it('cannot change the backup schedule or retention (#6647)', async () => {
+      await harness.db.settings.setSetting('system_backup_maxBackups', '30');
+      await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
+      const agent = await harness.loginAs(harness.limited);
+
+      const res = await agent.post('/system/backup/settings')
+        .send({ enabled: true, maxBackups: 1, backupTime: '03:00' });
+      expect(res.status).toBe(403);
+      expect(await harness.db.settings.getSetting('system_backup_maxBackups')).toBe('30');
+      await harness.db.settings.deleteSetting('system_backup_maxBackups');
     });
 
     it('cannot download a backup', async () => {

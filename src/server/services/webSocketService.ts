@@ -34,7 +34,7 @@ import { logger } from '../../utils/logger.js';
 import { getEnvironmentConfig } from '../config/environment.js';
 import databaseService from '../../services/database.js';
 import { ALL_SOURCES } from '../../db/repositories/index.js';
-import { automationTraceBus, MAX_TRACE_MS } from './automation/automationTraceBus.js';
+import { automationTraceBus, MAX_TRACE_MS, tracePayloadSourceId, redactAutomationTracePayload } from './automation/automationTraceBus.js';
 import { onAccessChange, type AccessChange } from '../../db/accessChanges.js';
 import { gateFor, WITHHOLD, type SocketEventGate } from './socketEventGates.js';
 import {
@@ -693,7 +693,11 @@ export function initializeWebSocket(
       const deliver = (viewer: SocketViewer | null) => {
         if (!viewer) return;
         if (viewer.can('automations', 'read', '')) {
-          socket.emit('automation:trace', payload);
+          // #6650 (N37): an event from a source the viewer cannot read
+          // messages on reaches them without its fields or results.
+          const sid = tracePayloadSourceId(payload);
+          const visible = viewer.isAdmin || !sid || viewer.can('messages', 'read', sid);
+          socket.emit('automation:trace', visible ? payload : redactAutomationTracePayload(payload));
         } else {
           void socket.leave(`automation-trace:${automationId}`);
           automationTraceBus.disarm(automationId, socket.id);

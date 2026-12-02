@@ -255,6 +255,8 @@ export function settingsNavItems(t: Translate, options: SettingsNavOptions): Nav
     'settings-default-source',
     'settings-remote-admin', 'settings-apprise-server', 'settings-elevation', 'settings-mqtt-root-directory', 'settings-ducting', 'settings-adsb', 'settings-solar', 'settings-meshwars',
     'settings-translation', 'settings-ai-summary', 'settings-channel-database', 'settings-scripts', 'settings-analytics', 'settings-system',
+    // #6647: the server routes behind these two are admin-only.
+    'settings-backup', 'settings-maintenance',
   ]);
   const settingsWriteOnly = new Set(['settings-position-estimation', 'settings-mesh-issues', 'settings-auto-enrichment', 'settings-coverage', 'settings-coverage-mqtt', 'settings-anon-mqtt-consent']);
 

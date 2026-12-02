@@ -53,6 +53,15 @@ export interface PacketVisibility {
   excludeAll?: boolean;
 }
 
+/**
+ * #6648: one source's visibility rule. A list of these scopes an aggregate to
+ * the listed sources, each judged by its own grants; an empty list matches
+ * nothing.
+ */
+export interface SourcePacketVisibility extends PacketVisibility {
+  sourceId: string;
+}
+
 
 /**
  * One deduped broadcast-telemetry timestamp for a node — Mesh Issues A5's
@@ -121,6 +130,17 @@ export class PacketLogRepository extends BaseRepository {
   }
 
   /**
+   * #6648: rows from the listed sources only, each passing its own source's
+   * {@link packetVisibilityCondition}. An empty list matches nothing.
+   */
+  private sourceVisibilityCondition(list: SourcePacketVisibility[], col: '' | 'pl.'): SQL {
+    if (list.length === 0) return sql`1=0`;
+    const id = col === 'pl.' ? sql`pl.${sql.identifier('sourceId')}` : sql`${sql.identifier('sourceId')}`;
+    const parts = list.map((v) => sql`(${id} = ${v.sourceId} AND ${this.packetVisibilityCondition(v, col)})`);
+    return sql`(${sql.join(parts, sql` OR `)})`;
+  }
+
+  /**
    * Filter options for packet log queries
    */
   private buildPacketLogWhere(options: PacketLogFilterOptions): { conditions: any[]; } {
@@ -128,8 +148,14 @@ export class PacketLogRepository extends BaseRepository {
     const { portnum, from_node, to_node, channel, encrypted, since, relay_node, transport_mechanism, transportClass, sourceId, untilTs, untilId, search } = options;
 
     if (options.visibility) conditions.push(this.packetVisibilityCondition(options.visibility, 'pl.'));
+    if (options.sourceVisibility) conditions.push(this.sourceVisibilityCondition(options.sourceVisibility, 'pl.'));
 
     if (sourceId !== undefined) conditions.push(sql`pl.${sql.identifier('sourceId')} = ${sourceId}`);
+    if (options.sourceIds !== undefined) {
+      conditions.push(options.sourceIds.length === 0
+        ? sql`1=0`
+        : sql`pl.${sql.identifier('sourceId')} IN (${sql.join(options.sourceIds.map((id) => sql`${id}`), sql`, `)})`);
+    }
     // Keyset cursor — mirrors ORDER BY pl.timestamp DESC, pl.id DESC so paging never
     // skips/duplicates rows that share a millisecond timestamp.
     if (untilTs !== undefined && untilId !== undefined) {
@@ -491,8 +517,11 @@ export class PacketLogRepository extends BaseRepository {
       for (const rv of relayValues) {
         // Only include nodes that could plausibly be relays:
         // direct neighbors (hopsAway <= 1) or unknown hop distance (NULL)
+        // Candidate names come from the same source's node table (#6648), so
+        // a source-scoped list never names another source's nodes.
+        const sourceScope = sourceId !== undefined ? sql` AND ${this.col('sourceId')} = ${sourceId}` : sql``;
         const matchRows = exclude === 'all' ? [] : await this.executeQuery(
-          sql`SELECT ${nodeNum}, ${longName}, ${shortName} FROM nodes WHERE (${nodeNum} & 255) = ${rv} AND (${hopsAway} IS NULL OR ${hopsAway} <= 1)`
+          sql`SELECT ${nodeNum}, ${longName}, ${shortName} FROM nodes WHERE (${nodeNum} & 255) = ${rv} AND (${hopsAway} IS NULL OR ${hopsAway} <= 1)${sourceScope}`
         );
         const excluded = new Set(Array.isArray(exclude) ? exclude : []);
         results.push({
@@ -679,8 +708,8 @@ export class PacketLogRepository extends BaseRepository {
    * Get packet counts grouped by from_node (for distribution charts).
    * Returns top N nodes by packet count.
    */
-  async getPacketCountsByNode(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByNode[]> {
-    const { since, limit = 10, portnum, sourceId, transportClass, visibility } = options || {};
+  async getPacketCountsByNode(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByNode[]> {
+    const { since, limit = 10, portnum, sourceId, transportClass, visibility, sourceVisibility } = options || {};
 
     try {
       const conditions: any[] = [];
@@ -689,6 +718,7 @@ export class PacketLogRepository extends BaseRepository {
       if (portnum !== undefined) conditions.push(sql`pl.portnum = ${portnum}`);
       conditions.push(...this.transportConditions(sql`pl.transport_mechanism`, { transportClass }));
       if (visibility) conditions.push(this.packetVisibilityCondition(visibility, 'pl.'));
+      if (sourceVisibility) conditions.push(this.sourceVisibilityCondition(sourceVisibility, 'pl.'));
       const whereClause = conditions.length > 0 ? this.combineConditions(conditions) : sql`1=1`;
 
       const longName = this.col('longName');
@@ -702,6 +732,11 @@ export class PacketLogRepository extends BaseRepository {
       const nameConditions: any[] = [sql`n.${nodeNum} = agg.from_node`];
       if (sourceId !== undefined) {
         nameConditions.push(sql`n.${sql.identifier('sourceId')} = ${sourceId}`);
+      } else if (sourceVisibility) {
+        // #6648: never borrow a name from a source the caller cannot read.
+        nameConditions.push(sourceVisibility.length === 0
+          ? sql`1=0`
+          : sql`n.${sql.identifier('sourceId')} IN (${sql.join(sourceVisibility.map((v) => sql`${v.sourceId}`), sql`, `)})`);
       }
       const nameWhere = this.combineConditions(nameConditions);
 
@@ -736,8 +771,8 @@ export class PacketLogRepository extends BaseRepository {
    * Get packet counts grouped by portnum (for distribution charts).
    * Includes port name from meshtastic constants.
    */
-  async getPacketCountsByPortnum(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByPortnum[]> {
-    const { since, from_node, sourceId, transportClass, visibility } = options || {};
+  async getPacketCountsByPortnum(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByPortnum[]> {
+    const { since, from_node, sourceId, transportClass, visibility, sourceVisibility } = options || {};
 
     try {
       const conditions: any[] = [];
@@ -746,6 +781,7 @@ export class PacketLogRepository extends BaseRepository {
       if (from_node !== undefined) conditions.push(sql`from_node = ${from_node}`);
       conditions.push(...this.transportConditions(sql`transport_mechanism`, { transportClass }));
       if (visibility) conditions.push(this.packetVisibilityCondition(visibility, ''));
+      if (sourceVisibility) conditions.push(this.sourceVisibilityCondition(sourceVisibility, ''));
       const whereClause = conditions.length > 0 ? this.combineConditions(conditions) : sql`1=1`;
 
       const rows = await this.executeQuery(sql`
@@ -1149,8 +1185,15 @@ export interface PacketLogFilterOptions {
   transport_mechanism?: number;
   transportClass?: NodeTransportClass;
   sourceId?: string;
+  /**
+   * Restrict to these sources (#6648). An empty list matches nothing, so a
+   * caller with no permitted source never falls through to "every source".
+   */
+  sourceIds?: string[];
   /** Non-admin channel/DM visibility for aggregate counts (see packetVisibilityCondition). */
   visibility?: PacketVisibility;
+  /** #6648: per-source scope + visibility (see sourceVisibilityCondition). */
+  sourceVisibility?: SourcePacketVisibility[];
   /** Free-text substring match across payload_preview + metadata (#4958). */
   search?: string;
   /**

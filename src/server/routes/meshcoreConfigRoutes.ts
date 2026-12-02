@@ -398,12 +398,13 @@ router.post(
  * GET /api/sources/:id/meshcore/config/private-key
  *
  * Export the device's Ed25519 private key for backup. Returns the hex
- * string. SECURITY-SENSITIVE — gated on configuration:write.
+ * string. SECURITY-SENSITIVE — admin only, like the import below (#6649):
+ * whoever holds the key can impersonate the node.
  */
 router.get(
   '/config/private-key',
   requireAuth(),
-  requirePermission('configuration', 'write', { sourceIdFrom: 'params.id' }),
+  requireAdmin(),
   async (req: Request, res: Response) => {
     try {
       const hex = await managerFor(req, res).exportPrivateKey();

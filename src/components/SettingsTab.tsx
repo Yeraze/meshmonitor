@@ -3730,7 +3730,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         </div>}
 
-        {show('settings-backup') && <div id="settings-backup">
+        {show('settings-backup') && isAdmin && <div id="settings-backup">
           <SystemBackupSection />
         </div>}
 
@@ -3740,7 +3740,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {show('settings-scripts') && isAdmin && <ScriptsSection baseUrl={baseUrl} canWrite={canWriteSettings} />}
 
-        {show('settings-maintenance') && <DatabaseMaintenanceSection />}
+        {show('settings-maintenance') && isAdmin && <DatabaseMaintenanceSection />}
 
         {/* Firmware update acts on the device, so it lives on Device
             Configuration (#5683 follow-up). A pointer stays here, on the old

@@ -98,3 +98,30 @@ class AutomationTraceBus {
 }
 
 export const automationTraceBus = new AutomationTraceBus();
+
+/** The source whose event a trace payload describes, or null (schedule, bootup). */
+export function tracePayloadSourceId(payload: unknown): string | null {
+  const sid = payload && typeof payload === 'object' ? (payload as { sourceId?: unknown }).sourceId : null;
+  return typeof sid === 'string' && sid.length > 0 ? sid : null;
+}
+
+/**
+ * A trace payload with the event's fields and the run's results removed
+ * (#6650, N37): what a viewer without `messages` read on the event's source
+ * sees. The verdict (fired / cooldown / …) stays so the trace still shows the
+ * rule was evaluated.
+ */
+export function redactAutomationTracePayload(payload: unknown): Record<string, unknown> {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  return {
+    ts: p.ts,
+    automationId: p.automationId,
+    automationName: p.automationName,
+    triggerType: p.triggerType,
+    sourceId: p.sourceId,
+    outcome: p.outcome,
+    ...(p.status !== undefined ? { status: p.status } : {}),
+    event: null,
+    redacted: true,
+  };
+}

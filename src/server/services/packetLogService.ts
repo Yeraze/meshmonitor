@@ -1,4 +1,4 @@
-import type { PacketVisibility } from '../../db/repositories/packetLog.js';
+import type { PacketVisibility, SourcePacketVisibility } from '../../db/repositories/packetLog.js';
 import databaseService from '../../services/database.js';
 import { DbPacketLog, DbPacketCountByNode, DbPacketCountByPortnum, DbDistinctRelayNode } from '../../db/types.js';
 import { logger } from '../../utils/logger.js';
@@ -86,9 +86,11 @@ class PacketLogService {
     relay_node?: number | 'unknown';
     transport_mechanism?: number;
     sourceId?: string;
+    sourceIds?: string[];
     search?: string;
     untilTs?: number;
     untilId?: number;
+    visibility?: PacketVisibility;
   }): Promise<DbPacketLog[]> {
     return databaseService.getPacketLogsAsync(options);
   }
@@ -135,8 +137,10 @@ class PacketLogService {
     transport_mechanism?: number;
     transportClass?: NodeTransportClass;
     sourceId?: string;
+    sourceIds?: string[];
     search?: string;
     visibility?: PacketVisibility;
+    sourceVisibility?: SourcePacketVisibility[];
   }): Promise<number> {
     return databaseService.getPacketLogCountAsync(options || {});
   }
@@ -183,7 +187,7 @@ class PacketLogService {
   /**
    * Get packet counts grouped by node (for distribution charts)
    */
-  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByNode[]> {
+  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByNode[]> {
     return databaseService.getPacketCountsByNodeAsync(options);
   }
 
@@ -197,7 +201,7 @@ class PacketLogService {
   /**
    * Get packet counts grouped by portnum (for distribution charts)
    */
-  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByPortnum[]> {
+  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByPortnum[]> {
     return databaseService.getPacketCountsByPortnumAsync(options);
   }
 

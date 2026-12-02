@@ -47,6 +47,12 @@ function makeRepeaterManager(repeaterReplies: Record<string, string>) {
 
 describe('sendLocalCliCommand', () => {
   describe('common validation', () => {
+    it.each(['ver\npoweroff', 'ver\rerase'])('rejects a multi-line command %j (#6649)', async (cmd) => {
+      const { manager, repeaterCalls } = makeRepeaterManager({});
+      await expect(manager.sendLocalCliCommand(cmd)).rejects.toThrow(/single line/);
+      expect(repeaterCalls).toEqual([]);
+    });
+
     it('rejects an empty command', async () => {
       const { manager } = makeCompanionManager({});
       await expect(manager.sendLocalCliCommand('  ')).rejects.toThrow(/non-empty/i);
