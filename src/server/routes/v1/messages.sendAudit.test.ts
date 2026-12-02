@@ -95,4 +95,51 @@ describe('v1 POST /messages audit (#6499)', () => {
     expect(res.status).toBe(500);
     expect(rows()).toHaveLength(0);
   });
+
+  describe('tapbacks (#6636)', () => {
+    const send = async (body: Record<string, unknown>) => {
+      const agent = await h.loginAs(h.admin);
+      return agent.post(`/v1/sources/${h.sourceA}/messages`).send({ sourceId: h.sourceA, ...body });
+    };
+
+    it('emoji: 1 with replyId sends a tapback and audits it as one', async () => {
+      const res = await send({ text: '👍', toNodeId: '!0a000002', replyId: 42, emoji: 1 });
+      expect(res.status).toBe(201);
+      const call = stubs.get(h.sourceA).sendTextMessage.mock.calls[0];
+      expect(call[3]).toBe(42); // replyId
+      expect(call[4]).toBe(1); // emoji flag
+      expect(JSON.parse(rows()[0][3] as string)).toMatchObject({ replyId: 42, tapback: true });
+    });
+
+    it('without emoji a reply is still an ordinary reply', async () => {
+      const res = await send({ text: 'ok', channel: 1, replyId: 42 });
+      expect(res.status).toBe(201);
+      expect(stubs.get(h.sourceA).sendTextMessage.mock.calls[0][4]).toBeUndefined();
+    });
+
+    it('emoji: 0 is accepted and sends a plain reply', async () => {
+      const res = await send({ text: 'ok', channel: 1, replyId: 42, emoji: 0 });
+      expect(res.status).toBe(201);
+      expect(stubs.get(h.sourceA).sendTextMessage.mock.calls[0][4]).toBeUndefined();
+    });
+
+    it('rejects emoji without replyId', async () => {
+      const res = await send({ text: '👍', channel: 1, emoji: 1 });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_INPUT');
+      expect(stubs.get(h.sourceA).sendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it.each([2, '1', true])('rejects emoji %j', async (emoji) => {
+      const res = await send({ text: '👍', channel: 1, replyId: 42, emoji });
+      expect(res.status).toBe(400);
+      expect(stubs.get(h.sourceA).sendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it('rejects a tapback too long for one packet instead of splitting it', async () => {
+      const res = await send({ text: 'x'.repeat(400), channel: 1, replyId: 42, emoji: 1 });
+      expect(res.status).toBe(400);
+      expect(stubs.get(h.sourceA).sendTextMessage).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -140,6 +140,14 @@ describe('v1 POST /messages — MeshCore source', () => {
     expect(stub.sendMessageWithResult).not.toHaveBeenCalled();
   });
 
+  it('rejects the Meshtastic tapback flag; emoji: 0 is harmless (#6636)', async () => {
+    user = h.admin;
+    const res = await post({ text: 'x', channel: 0, replyId: 5, emoji: 1 }).expect(400);
+    expect(res.body.code).toBe('INVALID_INPUT');
+    expect(stub.sendMessageWithResult).not.toHaveBeenCalled();
+    await post({ text: 'x', channel: 0, emoji: 0 }).expect(201);
+  });
+
   it('413 over the DM cap (160); at the cap is accepted; not split', async () => {
     user = h.admin;
     expect(VALIDATION.MAX_MESSAGE_BYTES_DM).toBe(160);

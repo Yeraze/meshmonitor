@@ -467,7 +467,7 @@ async function sendMeshCoreMessage(req: Request, res: Response, sourceId: string
  */
 function auditV1Send(
   req: Request,
-  info: { sourceId: string; destinationNum: number | undefined; meshChannel: number; replyId: number | undefined },
+  info: { sourceId: string; destinationNum: number | undefined; meshChannel: number; replyId: number | undefined; tapback?: boolean },
 ): void {
   try {
     databaseService
@@ -483,7 +483,7 @@ function auditV1Send(
             ? `!${(info.destinationNum >>> 0).toString(16).padStart(8, '0')}`
             : null,
           replyId: info.replyId ?? null,
-          tapback: false,
+          tapback: info.tapback === true,
           via: 'v1',
         }),
         req.ip || null
@@ -503,6 +503,8 @@ function auditV1Send(
  * - channel: number (optional) - Channel number (0-7) to send to
  * - toNodeId: string (optional) - Node ID (e.g., "!a1b2c3d4") for direct message
  * - replyId: number (optional) - Request ID of message being replied to
+ * - emoji: 0 | 1 (optional, Meshtastic only) - 1 sends the text as a tapback
+ *   (emoji reaction) to `replyId` instead of an ordinary reply (#6636)
  *
  * Notes:
  * - Either channel OR toNodeId must be provided, not both
@@ -520,11 +522,14 @@ function auditV1Send(
  */
 router.post('/', messageLimiter, async (req: Request, res: Response) => {
   try {
-    const { text, channel, toNodeId, replyId } = req.body;
+    const { text, channel, toNodeId, replyId, emoji } = req.body;
     // Scope priority: path (:sourceId) → query → body.sourceId.
     const msgSourceId = requireScopedSourceId(req, res);
     if (!msgSourceId) return;
     if (isMeshCoreSource(req)) {
+      if (emoji !== undefined && emoji !== null && emoji !== 0) {
+        return fail(res, 400, 'INVALID_INPUT', 'emoji is supported on Meshtastic sources only');
+      }
       return await sendMeshCoreMessage(req, res, msgSourceId);
     }
     if (req.body?.senderName !== undefined && req.body?.senderName !== null) {
@@ -600,6 +605,15 @@ router.post('/', messageLimiter, async (req: Request, res: Response) => {
       });
     }
 
+    // Validate the tapback flag (#6636): 0 or 1, and a tapback must name the
+    // message it reacts to.
+    if (emoji !== undefined && emoji !== 0 && emoji !== 1) {
+      return fail(res, 400, 'INVALID_INPUT', 'emoji must be 0 or 1');
+    }
+    if (emoji === 1 && replyId === undefined) {
+      return fail(res, 400, 'INVALID_INPUT', 'emoji requires replyId');
+    }
+
     // Permission checks
     if (destinationNum) {
       // Direct message - check messages:write permission
@@ -637,6 +651,11 @@ router.post('/', messageLimiter, async (req: Request, res: Response) => {
     const messageBytes = encoder.encode(trimmedText);
 
     if (messageBytes.length > MAX_MESSAGE_BYTES) {
+      // A tapback is one packet; never split one into a run of replies.
+      if (emoji === 1) {
+        return fail(res, 400, 'INVALID_INPUT', `A tapback must fit in one message (${MAX_MESSAGE_BYTES} bytes)`);
+      }
+
       // Split the message into chunks
       const messageParts = activeManager.splitMessageForMeshtastic(trimmedText, MAX_MESSAGE_BYTES);
 
@@ -698,7 +717,7 @@ router.post('/', messageLimiter, async (req: Request, res: Response) => {
         meshChannel,
         destinationNum,
         replyId,
-        undefined, // emoji
+        emoji === 1 ? 1 : undefined,
         req.user?.id
       );
 
@@ -708,7 +727,7 @@ router.post('/', messageLimiter, async (req: Request, res: Response) => {
 
       logger.debug(`📤 v1 API: Sent message via API token (user: ${req.user?.username}, requestId: ${requestId})`);
 
-      auditV1Send(req, { sourceId: activeManager.sourceId, destinationNum, meshChannel, replyId });
+      auditV1Send(req, { sourceId: activeManager.sourceId, destinationNum, meshChannel, replyId, tapback: emoji === 1 });
 
       res.status(201).json({
         success: true,
