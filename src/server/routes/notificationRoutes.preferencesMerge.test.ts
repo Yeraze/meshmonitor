@@ -105,6 +105,25 @@ describe('POST /push/preferences — partial update', () => {
     });
   });
 
+  // #6646 N46: the bundled Apprise server delivers from inside the container,
+  // so a loopback/metadata target must not be saved.
+  it('refuses an Apprise URL aimed at loopback or metadata, and saves nothing', async () => {
+    const agent = await harness.loginAs(harness.limited);
+    for (const url of ['json://127.0.0.1:3001/api/settings', 'forms://169.254.169.254/latest']) {
+      const res = await agent.post('/push/preferences').send({
+        sourceId: harness.sourceA,
+        enableApprise: true,
+        appriseUrls: [url],
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_APPRISE_URL');
+    }
+    expect(await rowFor(harness.sourceA)).toBeNull();
+
+    const mesh = await agent.post('/push/preferences/mesh').send({ appriseUrls: ['json://127.0.0.1/x'] });
+    expect(mesh.status).toBe(400);
+  });
+
   it('a first row with no default row fills unsent fields from the GET defaults', async () => {
     const agent = await harness.loginAs(harness.limited);
     await agent.post('/push/preferences').send({

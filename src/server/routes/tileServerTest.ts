@@ -7,9 +7,28 @@
 import express from 'express';
 import net from 'net';
 import { logger } from '../../utils/logger.js';
-import { assertSafeUrl, safeFetch, SsrfBlockedError } from '../utils/ssrfGuard.js';
+import { assertSafeHost, safeFetch, SsrfBlockedError } from '../utils/ssrfGuard.js';
+import { requireAuth, requirePermission } from '../auth/authMiddleware.js';
 
 const router = express.Router();
+
+// Both routes make the server fetch a URL / open a TCP socket on the caller's
+// behalf, so they are for the people who can save a custom tileset: the same
+// `settings:write` the settings POST asks for (#6646 N24). They used to run for
+// anonymous callers.
+router.use(requireAuth(), requirePermission('settings', 'write'));
+
+/** Largest per-request timeout a caller may ask /test for. */
+const MAX_TEST_TIMEOUT_MS = 15000;
+
+/**
+ * Ports autodetect may probe: the web defaults plus the unprivileged range,
+ * where self-hosted tile servers live. Keeps autodetect from being a probe for
+ * SSH, SMTP, DNS and other system services (#6646 N24).
+ */
+export function isAutodetectPortAllowed(port: number): boolean {
+  return port === 80 || port === 443 || (port >= 1024 && port <= 65535);
+}
 
 /**
  * Common tile URL patterns to test during autodetection
@@ -424,9 +443,13 @@ router.post('/test', async (req, res) => {
   if (!url || typeof url !== 'string') {
     return res.status(400).json({ error: 'URL is required' });
   }
+  const safeTimeout = Math.min(
+    Math.max(typeof timeout === 'number' && Number.isFinite(timeout) ? timeout : 5000, 500),
+    MAX_TEST_TIMEOUT_MS,
+  );
 
   try {
-    const result = await testTileUrl(url, timeout);
+    const result = await testTileUrl(url, safeTimeout);
     res.json(result);
   } catch (error) {
     logger.error('Tile server test error:', error);
@@ -510,13 +533,20 @@ router.post('/autodetect', async (req, res) => {
   // Quick DNS and TCP connectivity check before testing all patterns
   // This prevents hanging when the server is completely unreachable
   const testPort = parseInt(port || '80', 10);
+  if (!isAutodetectPortAllowed(testPort)) {
+    result.errors.push('Port not allowed. Use 80, 443, or a port from 1024 to 65535.');
+    return res.json(result);
+  }
 
   // SSRF guard: validate that host resolves to a non-blocked IP (metadata,
-  // loopback, link-local etc.) before we TCP-connect to it below.
+  // loopback, link-local etc.), then TCP-connect to that checked address, not
+  // to the name, so a DNS rebind cannot swap the target in between (#6645).
+  let checkedAddress: string;
   try {
-    await assertSafeUrl(`http://${host}:${testPort}/`);
+    const resolved = await assertSafeHost(host);
+    checkedAddress = resolved[0].address;
   } catch (error) {
-    if (error instanceof SsrfBlockedError) {
+    if (error instanceof SsrfBlockedError && error.reason !== 'dns_failed') {
       logger.warn(`[TileServerTest] Autodetect host blocked by SSRF guard (${error.reason}): ${host}`);
       result.errors.push('Target address is not allowed.');
       return res.json(result);
@@ -534,7 +564,7 @@ router.post('/autodetect', async (req, res) => {
       resolve(false);
     }, 2000);
 
-    socket.connect(testPort, host, () => {
+    socket.connect(testPort, checkedAddress, () => {
       clearTimeout(timeout);
       socket.destroy();
       resolve(true);

@@ -20,6 +20,14 @@ vi.mock('node:dns/promises', () => ({
   lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
 }));
 
+// safeFetch now runs its own HTTP client (#6645); route it through global fetch
+// here so the tests below can keep stubbing `fetch`. The guard itself is tested
+// in ssrfGuard.safeFetch.test.ts.
+vi.mock('../utils/ssrfGuard.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/ssrfGuard.js')>()),
+  safeFetch: vi.fn((url: string, init?: RequestInit) => globalThis.fetch(url, init)),
+}));
+
 // Mock DatabaseService for authMiddleware's requirePermission
 vi.mock('../../services/database.js', () => ({
   default: {
@@ -162,6 +170,33 @@ describe('MapStyle Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/url/i);
+    });
+
+    // #6646 N31: the fetched body is stored and later served, so it must be a
+    // MapLibre style and size-capped.
+    it('refuses to store a fetched body that is not a MapLibre style', async () => {
+      const spy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response('<html>internal admin page</html>', { status: 200 }),
+      );
+      const res = await request(app)
+        .post('/from-url')
+        .set('Content-Type', 'application/json')
+        .send({ url: 'https://tiles.example.com/style.json' });
+      spy.mockRestore();
+      expect(res.status).toBe(400);
+      expect(service.getStyles()).toHaveLength(0);
+    });
+
+    it('fetches with a response size cap', async () => {
+      const { safeFetch } = await import('../utils/ssrfGuard.js');
+      const spy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(VALID_STYLE, { status: 200 }));
+      await request(app)
+        .post('/from-url')
+        .set('Content-Type', 'application/json')
+        .send({ url: 'https://tiles.example.com/style.json' });
+      spy.mockRestore();
+      const call = vi.mocked(safeFetch).mock.calls.at(-1);
+      expect(call?.[2]).toMatchObject({ maxResponseBytes: 10 * 1024 * 1024 });
     });
   });
 

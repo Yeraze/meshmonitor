@@ -71,6 +71,32 @@ function setCachedPreview(url: string, metadata: LinkMetadata): void {
   previewCache.set(url, { metadata, fetchedAt: Date.now() });
 }
 
+const LINK_PREVIEW_MAX_BYTES = 512 * 1024;
+
+/**
+ * Read at most `maxBytes` of a response body as UTF-8, then cancel the rest,
+ * so a huge page costs no more than its first `maxBytes` (#6646 N19).
+ */
+export async function readTextPrefix(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return (await response.text()).slice(0, maxBytes);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const room = maxBytes - total;
+      const chunk = value.byteLength > room ? value.subarray(0, room) : value;
+      chunks.push(chunk);
+      total += chunk.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return Buffer.concat(chunks).toString('utf-8');
+}
+
 /**
  * Fetches link preview metadata from a URL
  * Extracts Open Graph and meta tags for preview display
@@ -127,10 +153,10 @@ router.get('/link-preview', optionalAuth(), async (req, res) => {
           headers: {
             'User-Agent': 'MeshMonitor-LinkPreview/1.0',
           },
-          // Only fetch the first 50KB to avoid large downloads
-          // @ts-ignore - TypeError is expected for size limit
         },
-        { strict: true } // public URLs only — block RFC1918, loopback, metadata, etc.
+        // Public URLs only: blocks RFC1918, loopback, metadata, etc. on every
+        // redirect hop too (#6645).
+        { strict: true }
       );
 
       clearTimeout(timeoutId);
@@ -155,8 +181,8 @@ router.get('/link-preview', optionalAuth(), async (req, res) => {
         return res.json(metadata);
       }
 
-      // Read response body with size limit
-      const html = await response.text();
+      // The tags we want live in <head>: read at most the first 512 KiB.
+      const html = await readTextPrefix(response, LINK_PREVIEW_MAX_BYTES);
 
       // Parse metadata from HTML
       const metadata = extractMetadata(html, url);
