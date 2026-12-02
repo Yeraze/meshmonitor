@@ -634,6 +634,9 @@ describe('nodes / ignored-nodes / settings / message routes: permission is check
   describe('DELETE /settings', () => {
     const seedSettings = async () => {
       vi.restoreAllMocks();
+      // A real allow-listed key a non-admin may reset, and an internal key
+      // outside VALID_SETTINGS_KEYS that a non-admin reset must keep (#6647).
+      await databaseService.settings.setSetting('maxNodeAgeHours', '72');
       await databaseService.settings.setSetting('scopeTestGlobal', '1');
       await databaseService.settings.setSourceSetting(harness.sourceA, 'scopeTestKey', 'a');
       await databaseService.settings.setSourceSetting(harness.sourceB, 'scopeTestKey', 'b');
@@ -647,9 +650,11 @@ describe('nodes / ignored-nodes / settings / message routes: permission is check
 
       expect((await agent.delete('/settings')).status).toBe(200);
 
-      expect(await databaseService.settings.getSetting('scopeTestGlobal')).toBeNull();
+      expect(await databaseService.settings.getSetting('maxNodeAgeHours')).toBeNull();
+      expect(await databaseService.settings.getSetting('scopeTestGlobal')).toBe('1');
       expect(await valueOn(harness.sourceA)).toBeUndefined();
       expect(await valueOn(harness.sourceB)).toBe('b');
+      await databaseService.settings.deleteSetting('scopeTestGlobal');
     });
 
     it('resets everything for an admin', async () => {
@@ -658,6 +663,8 @@ describe('nodes / ignored-nodes / settings / message routes: permission is check
       expect((await agent.delete('/settings')).status).toBe(200);
       expect(await valueOn(harness.sourceA)).toBeUndefined();
       expect(await valueOn(harness.sourceB)).toBeUndefined();
+      expect(await databaseService.settings.getSetting('maxNodeAgeHours')).toBeNull();
+      expect(await databaseService.settings.getSetting('scopeTestGlobal')).toBeNull();
     });
   });
 

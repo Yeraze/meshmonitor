@@ -402,7 +402,9 @@ systemBackupRouter.get('/settings', requirePermission('configuration', 'read'), 
 });
 
 // Save system backup settings
-systemBackupRouter.post('/settings', requirePermission('configuration', 'write'), async (req: Request, res: Response) => {
+// #6647: admin-only like every other system-backup route; maxBackups=1
+// would purge the admin's existing backups.
+systemBackupRouter.post('/settings', requireAdmin(), async (req: Request, res: Response) => {
   try {
     const { enabled, maxBackups, backupTime } = req.body;
 

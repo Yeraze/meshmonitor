@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { requirePermission } from '../auth/authMiddleware.js';
+import { requireAdmin, requirePermission } from '../auth/authMiddleware.js';
 import { databaseMaintenanceService } from '../services/databaseMaintenanceService.js';
 import { logger } from '../../utils/logger.js';
 
@@ -34,7 +34,9 @@ router.get('/size', requirePermission('configuration', 'read'), async (_req: Req
   }
 });
 
-router.post('/run', requirePermission('configuration', 'write'), async (_req: Request, res: Response) => {
+// #6647: maintenance purges every source's rows and the audit log, so only
+// an admin may run it.
+router.post('/run', requireAdmin(), async (_req: Request, res: Response) => {
   try {
     logger.debug('🔧 Manual database maintenance requested...');
     const stats = await databaseMaintenanceService.runMaintenance();
