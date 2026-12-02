@@ -23,7 +23,7 @@ import {
   auditMeshcoreEvent,
   enhanceNeighborsReply,
   DANGER_COMMAND_PATTERN,
-  ADMIN_ONLY_LOCAL_CLI_PATTERN,
+  ADMIN_ONLY_CLI_PATTERN,
   hasCliControlChars,
   resolveCliTimeoutMs,
   requireMeshcoreTx,
@@ -205,7 +205,9 @@ router.post('/admin/login', extendRequestTimeout(LOGIN_TIMEOUT_MS), meshcoreDevi
  *
  * Returns 504 on timeout (no reply within the window — may indicate stale
  * path, ACL eviction, or the remote being offline). Returns 502 when the
- * underlying bridge rejected the send.
+ * underlying bridge rejected the send. Verbs in `ADMIN_ONLY_CLI_PATTERN`
+ * also need a site admin, and a command holding a control character is
+ * refused (#6649).
  */
 router.post('/admin/cli', extendRequestTimeout(REMOTE_CLI_TIMEOUT_MS), meshcoreDeviceLimiter, requireAuth(), requirePermission('remote_admin', 'write', { sourceIdFrom: 'params.id' }), requireMeshcoreTx(), async (req: Request, res: Response) => {
   try {
@@ -226,6 +228,33 @@ router.post('/admin/cli', extendRequestTimeout(REMOTE_CLI_TIMEOUT_MS), meshcoreD
       // LoRa packet MTU ceiling — anything larger will be truncated by the
       // firmware. Reject up front so the user gets a clear error.
       return res.status(400).json({ success: false, error: 'command too long (max 230 bytes)' });
+    }
+    // One command per request, like the local console (#6649).
+    if (hasCliControlChars(command)) {
+      return fail(res, 400, 'CLI_COMMAND_INVALID', 'command must not contain control characters (one command per request)');
+    }
+    // Power-off, factory reset, erase, private-key import/export and OTA are
+    // admin-only on the local console and its dedicated routes; the remote
+    // console must not reach them with only remote_admin:write (#6649).
+    if (ADMIN_ONLY_CLI_PATTERN.test(command) && !req.user?.isAdmin) {
+      auditMeshcoreEvent(req, 'meshcore_remote_cli_blocked', 'remote_admin', {
+        sourceId: req.params.id,
+        publicKey,
+        command,
+        reason: 'FORBIDDEN_ADMIN',
+      });
+      void recordMeshcoreCliHistory({
+        sourceId: req.params.id!,
+        targetKind: 'remote',
+        targetPublicKey: publicKey,
+        targetName: contactNameOf(res.locals.meshcoreManager as MeshCoreManager | undefined, publicKey),
+        origin: 'user',
+        ...cliRequester(req),
+        command,
+        outcome: 'blocked',
+        error: 'FORBIDDEN_ADMIN',
+      });
+      return fail(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required for this command');
     }
     // Defense-in-depth danger guard. The frontend opens a typed-name
     // confirmation modal for these commands, but server-side enforcement
@@ -359,7 +388,7 @@ router.post('/admin/cli', extendRequestTimeout(REMOTE_CLI_TIMEOUT_MS), meshcoreD
  *
  * Gated on `configuration:write` per-source — matches the existing
  * local-device config routes (`/config/name`, `/config/radio`, etc.).
- * Verbs in `ADMIN_ONLY_LOCAL_CLI_PATTERN` (factory, poweroff, erase,
+ * Verbs in `ADMIN_ONLY_CLI_PATTERN` (factory, poweroff, erase,
  * get/set prv.key, start ota) additionally need a site admin (#6649), and a
  * command holding a control character is refused.
  */
@@ -384,7 +413,7 @@ router.post('/cli', extendRequestTimeout(LOCAL_CLI_TIMEOUT_MS), meshcoreDeviceLi
     }
     // Power-off, factory reset, erase, private-key import/export and OTA are
     // admin-only (their dedicated routes are too), confirm or not.
-    if (ADMIN_ONLY_LOCAL_CLI_PATTERN.test(command) && !req.user?.isAdmin) {
+    if (ADMIN_ONLY_CLI_PATTERN.test(command) && !req.user?.isAdmin) {
       auditMeshcoreEvent(req, 'meshcore_local_cli_blocked', 'configuration', {
         sourceId: req.params.id,
         command,

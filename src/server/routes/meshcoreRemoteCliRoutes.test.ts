@@ -63,12 +63,31 @@ describe('POST /nodes/:publicKey/remote-cli (#5867)', () => {
     expect(b().setContactRemoteCli).not.toHaveBeenCalled();
   });
 
-  it('sets the permission on this source only', async () => {
-    await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
-    const res = await (await harness.loginAs(harness.limited)).post(url(harness.sourceA)).send({ allowed: true });
+  it('lets an admin allow, on this source only', async () => {
+    const res = await (await harness.loginAs(harness.admin)).post(url(harness.sourceA)).send({ allowed: true });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, data: { publicKey: KEY, allowed: true, flags: 0x11 } });
     expect(a().setContactRemoteCli).toHaveBeenCalledWith(KEY, true);
+    expect(b().setContactRemoteCli).not.toHaveBeenCalled();
+  });
+
+  // #6649: allowing hands the peer every CLI verb on this radio, including
+  // factory reset, poweroff and `get prv.key`, which are admin-only.
+  it('403s a configuration:write non-admin who tries to allow', async () => {
+    await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
+    const res = await (await harness.loginAs(harness.limited)).post(url(harness.sourceA)).send({ allowed: true });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ success: false, code: 'FORBIDDEN_ADMIN' });
+    expect(a().setContactRemoteCli).not.toHaveBeenCalled();
+  });
+
+  it('lets a configuration:write non-admin revoke, on this source only', async () => {
+    await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
+    a().setContactRemoteCli.mockResolvedValueOnce({ flags: 0x01 });
+    const res = await (await harness.loginAs(harness.limited)).post(url(harness.sourceA)).send({ allowed: false });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { publicKey: KEY, allowed: false, flags: 0x01 } });
+    expect(a().setContactRemoteCli).toHaveBeenCalledWith(KEY, false);
     expect(b().setContactRemoteCli).not.toHaveBeenCalled();
   });
 
@@ -85,8 +104,7 @@ describe('POST /nodes/:publicKey/remote-cli (#5867)', () => {
   });
 
   it('409 when the firmware is too old, 502 when the radio refuses', async () => {
-    await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
-    const agent = await harness.loginAs(harness.limited);
+    const agent = await harness.loginAs(harness.admin);
     a().setContactRemoteCli.mockRejectedValueOnce(new Error('Remote CLI permission needs firmware 1.18.0 or later on this radio'));
     const old = await agent.post(url(harness.sourceA)).send({ allowed: true });
     expect(old.status).toBe(409);
