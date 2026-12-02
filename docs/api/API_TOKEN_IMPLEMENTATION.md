@@ -14,6 +14,7 @@ This document summarizes the comprehensive API token authentication system imple
 - Generating a new token automatically revokes the previous one
 - Tokens inherit the same permissions as the user account
 - No token expiration (can be manually revoked or regenerated)
+- A password change, admin reset or admin set-password revokes the user's token (#6652); they generate a new one afterwards
 
 ### 2. Secure Token Generation
 - Cryptographically secure random generation using `crypto.randomBytes()`

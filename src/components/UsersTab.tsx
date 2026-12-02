@@ -16,6 +16,7 @@ import type { PermissionSet, ResourceType } from '../types/permission';
 import { RESOURCES, SOURCEY_RESOURCES } from '../types/permission';
 import { useToast } from './ToastContainer';
 import AdminPasskeysDialog from './AdminPasskeysDialog';
+import ConfirmDialog from './shared/automation/ConfirmDialog';
 import { isAnyMeshCoreSourceType } from '../utils/nodeTypeCategory';
 
 interface Source {
@@ -95,6 +96,8 @@ const UsersTab: React.FC = () => {
   const [permissions, setPermissions] = useState<PermissionSet>({});
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showSetPasswordModal, setShowSetPasswordModal] = useState(false);
+  // Setting a password revokes the user's API tokens (#6652): confirm first.
+  const [confirmSetPassword, setConfirmSetPassword] = useState(false);
   const [showPasskeysDialog, setShowPasskeysDialog] = useState(false);
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
   const [userToDeactivate, setUserToDeactivate] = useState<User | null>(null);
@@ -383,6 +386,12 @@ const UsersTab: React.FC = () => {
       return;
     }
 
+    setConfirmSetPassword(true);
+  };
+
+  const submitSetPassword = async () => {
+    setConfirmSetPassword(false);
+    if (!selectedUser) return;
     try {
       await api.post(`/api/users/${selectedUser.id}/set-password`, {
         newPassword: passwordForm.newPassword
@@ -1436,6 +1445,17 @@ const UsersTab: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {confirmSetPassword && selectedUser && (
+        <ConfirmDialog
+          title={t('users.set_password_confirm_title', { username: selectedUser.username })}
+          message={t('users.set_password_revokes_tokens_warning')}
+          confirmLabel={t('users.set_password')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={() => { void submitSetPassword(); }}
+          onCancel={() => setConfirmSetPassword(false)}
+        />
       )}
 
       {/* Deactivate User Confirmation Modal */}

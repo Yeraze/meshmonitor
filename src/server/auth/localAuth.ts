@@ -144,6 +144,33 @@ export class PasswordLoginDisabledError extends Error {
 }
 
 /**
+ * Cut off a user's other ways in after a password change (#6074, #6077, #6652):
+ * delete their sessions (all but `keepSid`, the caller's own session on a
+ * self-service change) and revoke their API tokens, so a stolen cookie or
+ * token stops working when the password changes. Failures are logged, not
+ * thrown: the password is already changed by the time this runs.
+ */
+export async function revokeUserAccessAfterPasswordChange(
+  userId: number,
+  revokedBy: number,
+  keepSid?: string
+): Promise<void> {
+  try {
+    await databaseService.deleteSessionsByUserIdAsync(userId, keepSid);
+  } catch (err) {
+    logger.warn('Failed to invalidate sessions after password change:', err);
+  }
+  try {
+    const revoked = await databaseService.auth.revokeAllUserApiTokens(userId, revokedBy);
+    if (revoked > 0) {
+      logger.info(`🔑 Revoked ${revoked} API token(s) for user ${userId} after password change`);
+    }
+  } catch (err) {
+    logger.warn('Failed to revoke API tokens after password change:', err);
+  }
+}
+
+/**
  * Set a new password for a user who signed in with a passkey recovery code
  * (#5841). No current password: they may not have it. Callers must only use
  * this for the session that redeemed the code.
@@ -256,15 +283,11 @@ export async function resetUserPassword(
     // in (#5841): password login turns back on and the recovery codes go.
     await databaseService.clearPasskeyOnlyAsync(userId);
 
-    // Terminate the target user's active sessions (#6074). A reset is an
-    // incident-response action, so any stolen session cookie must stop working
-    // immediately rather than surviving to its 24h TTL. The admin runs under a
-    // different user, so their own session is untouched.
-    try {
-      await databaseService.deleteSessionsByUserIdAsync(userId);
-    } catch (err) {
-      logger.warn('Failed to invalidate sessions after password reset:', err);
-    }
+    // Terminate the target user's sessions (#6074) and API tokens (#6652). A
+    // reset is an incident-response action, so a stolen cookie or token must
+    // stop working now rather than surviving. The admin runs under a different
+    // user, so their own session is untouched.
+    await revokeUserAccessAfterPasswordChange(userId, adminUserId);
 
     logger.debug(`✅ Password reset for user: ${user.username}`);
 
@@ -316,6 +339,9 @@ export async function setUserPassword(
     await databaseService.updatePasswordAsync(userId, newPassword);
     // Admin recovery for a passkey-only user (#5841): password login back on.
     await databaseService.clearPasskeyOnlyAsync(userId);
+    // Same as a reset (#6652): end the user's sessions and revoke their API
+    // tokens so a stolen credential does not outlive the new password.
+    await revokeUserAccessAfterPasswordChange(userId, adminUserId);
 
     logger.debug(`✅ Password set for user: ${user.username}`);
 
