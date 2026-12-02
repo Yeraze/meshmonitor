@@ -12,6 +12,12 @@ const UPDATING_DOCS_URL = 'https://yeraze.github.io/meshmonitor/configuration/up
 /** localStorage key for the per-version dismissal of the update banner. */
 export const DISMISSED_UPDATE_VERSION_KEY = 'meshmonitor_dismissed_update_version';
 
+/**
+ * localStorage key prefix for a dismissed config-issue banner (#6642). The
+ * value is the message that was dismissed, so a changed message shows again.
+ */
+export const DISMISSED_CONFIG_ISSUE_KEY_PREFIX = 'meshmonitor_dismissed_config_issue:';
+
 interface AppBannersProps {
   isTxDisabled: boolean;
   /**
@@ -47,6 +53,14 @@ function readDismissedVersion(): string | null {
   }
 }
 
+function readDismissedIssue(type: string): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + type);
+  } catch {
+    return null;
+  }
+}
+
 export const AppBanners: React.FC<AppBannersProps> = ({
   isTxDisabled,
   isUdpRelay = false,
@@ -61,6 +75,20 @@ export const AppBanners: React.FC<AppBannersProps> = ({
   const { t } = useTranslation();
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(readDismissedVersion);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  // Dismissals made this session, by issue type; storage covers earlier ones.
+  const [dismissedIssues, setDismissedIssues] = useState<Record<string, string>>({});
+  const visibleIssues = configIssues.filter(
+    issue => (dismissedIssues[issue.type] ?? readDismissedIssue(issue.type)) !== issue.message
+  );
+
+  const handleDismissIssue = (issue: ConfigIssue) => {
+    try {
+      localStorage.setItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + issue.type, issue.message);
+    } catch {
+      // Storage unavailable: hidden for this session only.
+    }
+    setDismissedIssues(prev => ({ ...prev, [issue.type]: issue.message }));
+  };
 
   // Re-sync from storage if another tab dismissed/cleared it.
   useEffect(() => {
@@ -151,7 +179,7 @@ export const AppBanners: React.FC<AppBannersProps> = ({
       )}
 
       {/* Configuration Issue Warning Banners */}
-      {configIssues.map((issue, index) => {
+      {visibleIssues.map((issue, index) => {
         // Calculate how many banners are above this one
         const topOffset = offsetFor(fixedBannersAbove + index);
 
@@ -166,6 +194,13 @@ export const AppBanners: React.FC<AppBannersProps> = ({
             >
               {t('banners.learn_more')} <UiIcon name="forward" size={14} />
             </a>
+            <button
+              className="banner-dismiss config-issue-dismiss"
+              onClick={() => handleDismissIssue(issue)}
+              aria-label={t('banners.config_dismiss')}
+            >
+              <UiIcon name="close" size={16} />
+            </button>
           </div>
         );
       })}
@@ -174,7 +209,7 @@ export const AppBanners: React.FC<AppBannersProps> = ({
       {showUpdateBanner &&
         (() => {
           // Calculate total warning banners above the update banner
-          const topOffset = offsetFor(fixedBannersAbove + configIssues.length);
+          const topOffset = offsetFor(fixedBannersAbove + visibleIssues.length);
 
           return (
             <div className="update-banner" style={{ top: topOffset }}>

@@ -113,6 +113,7 @@
   "banners.receive_only_meshcore": "Receive-Only Mode: this MeshCore source will not transmit. Messages, adverts, path discovery, remote administration and automations are held. Turn it off in MeshCore Settings to transmit again.",
   "banners.config_error": "Configuration Error",
   "banners.learn_more": "Learn more",
+  "banners.config_dismiss": "Hide this warning",
   "banners.update_available": "Update available: v{{version}}",
   "banners.view_release_notes": "View Release Notes",
   "banners.update_show_details": "How do I update?",
