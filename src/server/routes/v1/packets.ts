@@ -7,7 +7,8 @@
 import express, { type Request, type Response } from 'express';
 import packetLogService from '../../services/packetLogService.js';
 import { logger } from '../../../utils/logger.js';
-import { requireScopedSourceId } from './sourceParam.js';
+import { loadV1Access, requireScopedSourceId } from './sourceParam.js';
+import type { ResourceType } from '../../../types/permission.js';
 import { isAnyMeshCoreSourceType } from '../../../utils/nodeTypeCategory.js';
 import { listMeshCorePacketsForViewer } from '../../services/meshcorePacketList.js';
 import { parseMeshCorePacketFilters } from '../meshcorePacketRoutes.js';
@@ -16,6 +17,7 @@ import databaseService from '../../../services/database.js';
 import { fail } from '../../utils/apiResponse.js';
 import { plaintextForPacket } from '../../services/meshcorePacketList.js';
 import type { PacketDecodeViewer } from '../../utils/meshcorePacketPlaintext.js';
+import { filterPacketsByPermissions } from '../packetPermissions.js';
 
 /** Meshtastic-only list filters: a MeshCore source refuses them rather than ignore them. */
 const MESHTASTIC_ONLY_FILTERS = ['portnum', 'from_node', 'to_node', 'channel', 'encrypted'] as const;
@@ -29,6 +31,28 @@ function normalizeSinceToMs(value: string): number {
 }
 
 const router = express.Router({ mergeParams: true });
+
+/**
+ * The caller's packet-content grants on `sourceId` (#6648): the same
+ * channel_N:read / messages:read rule the Packet Monitor applies, so an API
+ * token holding only packetmonitor:read cannot read decrypted channel or DM
+ * packets.
+ */
+async function loadPacketContentAccess(req: Request, sourceId: string) {
+  const access = await loadV1Access(req);
+  if (access.isAdmin) {
+    return { isAdmin: true, allowedChannels: new Set<number>(), canReadMessages: true };
+  }
+  const allowedChannels = new Set<number>();
+  for (let i = 0; i <= 7; i++) {
+    if (access.permissions.can(`channel_${i}` as ResourceType, 'read', sourceId)) allowedChannels.add(i);
+  }
+  return {
+    isAdmin: false,
+    allowedChannels,
+    canReadMessages: access.permissions.can('messages', 'read', sourceId),
+  };
+}
 
 /**
  * GET /api/v1/packets
@@ -100,9 +124,15 @@ export async function listPacketsV1(req: Request, res: Response) {
     const encrypted = req.query.encrypted === 'true' ? true : req.query.encrypted === 'false' ? false : undefined;
     const since = req.query.since ? normalizeSinceToMs(req.query.since as string) : undefined;
 
-    const filterOptions = { portnum, from_node, to_node, channel, encrypted, since, sourceId };
+    const access = await loadPacketContentAccess(req, sourceId);
+    // Non-admins get the SQL twin of filterPacketsByPermissions, so the page
+    // and the total agree.
+    const visibility = access.isAdmin
+      ? undefined
+      : { allowedChannels: [...access.allowedChannels], canReadMessages: access.canReadMessages };
+    const filterOptions = { portnum, from_node, to_node, channel, encrypted, since, sourceId, visibility };
 
-    const [packets, total] = await Promise.all([
+    const [rawPackets, total] = await Promise.all([
       packetLogService.getPacketsAsync({
         offset,
         limit,
@@ -110,6 +140,7 @@ export async function listPacketsV1(req: Request, res: Response) {
       }),
       packetLogService.getPacketCountAsync(filterOptions)
     ]);
+    const packets = filterPacketsByPermissions(rawPackets, access.allowedChannels, access.isAdmin, access.canReadMessages);
 
     res.json({
       success: true,
@@ -166,6 +197,11 @@ router.get('/:id', async (req, res) => {
         error: 'Not Found',
         message: 'Packet not found'
       });
+    }
+
+    const access = await loadPacketContentAccess(req, sourceId);
+    if (filterPacketsByPermissions([packet], access.allowedChannels, access.isAdmin, access.canReadMessages).length === 0) {
+      return fail(res, 403, 'FORBIDDEN', 'You do not have permission to view this packet');
     }
 
     res.json({
