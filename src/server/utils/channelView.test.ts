@@ -8,6 +8,7 @@ import {
   getRoleName,
   getEncryptionStatus,
   DEFAULT_PUBLIC_PSK,
+  DEFAULT_PSK_EXPANDED,
 } from './channelView.js';
 
 describe('channelView', () => {
@@ -35,6 +36,15 @@ describe('channelView', () => {
     it('returns "default" for the publicly known default key', () => {
       expect(getEncryptionStatus(DEFAULT_PUBLIC_PSK)).toBe('default');
       expect(getEncryptionStatus('AQ==')).toBe('default');
+    });
+    it('returns "default" for every key in the public default-key family (#6638)', () => {
+      for (const b64 of ['Ag==', 'Aw==', 'Ww==', '/w==']) {
+        expect(getEncryptionStatus(b64)).toBe('default');
+      }
+      expect(getEncryptionStatus(DEFAULT_PSK_EXPANDED)).toBe('default');
+      expect(getEncryptionStatus('1PG7OiApB1nwvP+rz05pAg==')).toBe('default');
+      expect(getEncryptionStatus('1PG7OiApB1nwvP+rz06pAQ==')).toBe('secure');
+      expect(getEncryptionStatus('1PG7OiApB1nwvP+rz05pAdTxuzogKQdZ8Lz/q89OaQE=')).toBe('secure');
     });
     it('returns "secure" for any other key', () => {
       expect(getEncryptionStatus('AdxUQpUaswPOlEvZIWNryuMxW8KmsooSIB0LsDYWQ4Y=')).toBe('secure');
