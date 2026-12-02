@@ -710,6 +710,36 @@ export function analyzeEmptySends(graph: Pick<AutomationGraph, 'nodes'>): string
   return out;
 }
 
+/** The channels one action.aiSummarize step reads (follow-up to #6650). */
+export interface SummarizeReadSelection {
+  nodeId: string;
+  sourceIds: string[];
+  /** Channel names as stored; matched to slots per source at run time. */
+  channels: Array<{ name: string; protocol: string }>;
+}
+
+/**
+ * Every action.aiSummarize step in `graph`, with the sources and channel names
+ * it reads, parsed the same way actionExecutor does. Automations run as the
+ * system, so the save and run-now routes check the SAVING user may read each
+ * channel. A step with no source or no channel reads nothing (the executor
+ * fails it), so it is left out.
+ */
+export function summarizeReadSelections(graph: Pick<AutomationGraph, 'nodes'>): SummarizeReadSelection[] {
+  const out: SummarizeReadSelection[] = [];
+  for (const n of graph.nodes ?? []) {
+    if (n.type !== 'action.aiSummarize') continue;
+    const p = (n.params ?? {}) as Record<string, unknown>;
+    const sourceIds = Array.isArray(p.sourceIds) ? [...new Set((p.sourceIds as unknown[]).map(String).filter(Boolean))] : [];
+    const channels = Array.isArray(p.channels)
+      ? (p.channels as Array<Record<string, unknown>>).map((c) => ({ name: String(c?.name ?? ''), protocol: String(c?.protocol ?? '') }))
+      : [];
+    if (sourceIds.length === 0 || channels.length === 0) continue;
+    out.push({ nodeId: n.id, sourceIds, channels });
+  }
+  return out;
+}
+
 /**
  * Every source an action.setSourceForwardingEnabled block in `graph` targets
  * (#5537), deduped. Automations are global and run as the system, so the save
