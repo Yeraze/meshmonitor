@@ -229,3 +229,35 @@ describe('splitUtf8Message', () => {
     expect(splitUtf8Message('a'.repeat(20), { maxBytes: 10, maxParts: 1.9 }).parts).toEqual(['a'.repeat(10)]);
   });
 });
+
+describe('splitUtf8Message repeatPrefix (#6666)', () => {
+  const words = 'word '.repeat(60).trimEnd(); // 299 bytes
+
+  it('repeats the prefix after the marker on every part, inside the byte cap', () => {
+    const { parts } = splitUtf8Message(`MT@Alice: ${words}`, { maxBytes: 120, maxParts: 3, repeatPrefix: 'MT@Alice: ' });
+    expect(parts.length).toBeGreaterThan(1);
+    parts.forEach((p, i) => {
+      expect(p.startsWith(`(${i + 1}/${parts.length}) MT@Alice: `)).toBe(true);
+      expect(bytes(p)).toBeLessThanOrEqual(120);
+    });
+    // No text lost or doubled: the bodies rejoin to the original words.
+    expect(parts.map((p) => body(p).slice('MT@Alice: '.length)).join(' ')).toBe(words);
+  });
+
+  it('ignores a prefix the text does not start with', () => {
+    const plain = splitUtf8Message(words, { maxBytes: 120, maxParts: 3 });
+    expect(splitUtf8Message(words, { maxBytes: 120, maxParts: 3, repeatPrefix: 'MT@Alice: ' })).toEqual(plain);
+  });
+
+  it('does not repeat a prefix that would eat more than half of each part', () => {
+    const prefix = `MT@${'x'.repeat(40)}: `;
+    const { parts } = splitUtf8Message(prefix + words, { maxBytes: 60, maxParts: 3, repeatPrefix: prefix });
+    expect(parts[0].startsWith(`(1/${parts.length}) ${prefix}`)).toBe(true);
+    expect(parts.slice(1).some((p) => p.includes(prefix))).toBe(false);
+  });
+
+  it('leaves a text that fits unchanged', () => {
+    expect(splitUtf8Message('MT@Alice: hi', { maxBytes: 120, maxParts: 3, repeatPrefix: 'MT@Alice: ' }).parts)
+      .toEqual(['MT@Alice: hi']);
+  });
+});

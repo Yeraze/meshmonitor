@@ -205,6 +205,7 @@ Before this option existed, MeshMonitor handed the full reply to the radio and s
 **On**: MeshMonitor sends the reply as up to **3 messages**, **10 seconds apart**.
 
 - Each part starts with a marker such as `(1/3)`, so the reader knows more is coming. The marker counts toward the byte cap.
+- A message that starts with a bridge tag such as `MT@Alice: ` or `MC@Bob: ` (the MT↔MC Bridge template) repeats that tag on every part, after the marker. The tag counts toward the byte cap. This keeps the bridge's loop guard working on every part, so parts 2 and 3 are not relayed back.
 - MeshMonitor breaks at a line break, the end of a sentence, a comma, or a space when it can. It only breaks inside a word when there is no better place, and never inside a character.
 - A reply too long for 3 parts loses its tail: the third part is cut to fit and ends in `...`.
 - A reply that fits in one message goes out as before, with no marker.
