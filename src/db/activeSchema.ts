@@ -140,6 +140,9 @@ import {
   meshcoreTraceRunsSqlite, meshcoreTraceRunsPostgres, meshcoreTraceRunsMysql,
 } from './schema/meshcoreTraceRuns.js';
 import {
+  meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
+} from './schema/meshcoreDmPathAttempts.js';
+import {
   nodeNameHistorySqlite, nodeNameHistoryPostgres, nodeNameHistoryMysql,
 } from './schema/nodeNameHistory.js';
 import {
@@ -402,6 +405,8 @@ export interface ActiveSchema {
   meshcoreHopSnr: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6276 same per-backend union as every sibling table in this interface
   meshcoreTraceRuns: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
+  meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5862 matches the existing ActiveSchema per-dialect table pattern
   nodeNameHistory: any;
@@ -613,6 +618,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersSqlite,
     meshcoreHopSnr: meshcoreHopSnrSqlite,
     meshcoreTraceRuns: meshcoreTraceRunsSqlite,
+    meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
     meshcoreCliHistory: meshcoreCliHistorySqlite,
@@ -718,6 +724,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersPostgres,
     meshcoreHopSnr: meshcoreHopSnrPostgres,
     meshcoreTraceRuns: meshcoreTraceRunsPostgres,
+    meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
     meshcoreCliHistory: meshcoreCliHistoryPostgres,
@@ -823,6 +830,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersMysql,
     meshcoreHopSnr: meshcoreHopSnrMysql,
     meshcoreTraceRuns: meshcoreTraceRunsMysql,
+    meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,
     meshcoreCliHistory: meshcoreCliHistoryMysql,
