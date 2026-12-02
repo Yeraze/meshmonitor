@@ -364,6 +364,12 @@ the response lists each missing step, permission and source.
 | Action | Permission needed on each target source |
 |---|---|
 | **Send a message** | **Node Details & DM** (`messages`) write |
+| **Send a tapback** | **Node Details & DM** (`messages`) write |
+| **Request data from a node** (telemetry, position, node info) | **Node Details & DM** (`messages`) write |
+| **Request data from a node** (traceroute, neighbors) | **Traceroute** (`traceroute`) write |
+| **Request data from a node** (MeshCore advert) | **Connection** (`connection`) write |
+| **Trace MeshCore paths on a schedule** | **Traceroute** (`traceroute`) write |
+| **Broadcast a waypoint** | **Waypoints** (`waypoints`) write; a `{{ var.* }}` source needs it on every source |
 | **Manage the node** | **Node List** (`nodes`) write |
 | **Reboot the node** (local) | **Configuration** (`configuration`) write |
 | **Reboot the node** with a remote target | **Remote Administration** (`remote_admin`) write |
