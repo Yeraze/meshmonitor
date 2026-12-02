@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Custom Tile Servers",
+    "Test URL",
+    "GeoJSON layers",
+    "Map Styles",
+    "Carto",
+    "Default map centre",
+    "Admins only"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

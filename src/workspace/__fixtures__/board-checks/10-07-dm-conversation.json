@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Kifisia Rooftop",
+    "Forward",
+    "public key has changed",
+    "Traceroute",
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Exchange Node Info",
+    "Request Telemetry",
+    "Sends",
+    "Scan for Admin"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

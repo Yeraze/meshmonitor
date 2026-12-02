@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Reticulum",
+    "TCP peer",
+    "Host / IP",
+    "TCP Port",
+    "Bridge URL",
+    "Bridge token",
+    "Next"
+  ],
+  "absent": [],
+  "source": "checks/s18.json"
+}

@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Two-Factor",
+    "6-digit",
+    "Invalid code",
+    "Use a backup code",
+    "Backup Code",
+    "8 characters",
+    "Use authenticator code",
+    "Verify",
+    "Back"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

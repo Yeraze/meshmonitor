@@ -1,0 +1,26 @@
+{
+  "must": [
+    "Audit Log",
+    "Who changed or sent what",
+    "All-devices map",
+    "Dashboard",
+    "Messages",
+    "Telemetry",
+    "Packets",
+    "Analysis",
+    "Reports",
+    "Automation Engine",
+    "Users",
+    "Station G2",
+    "Heltec MeshCore",
+    "Rooftop RAK",
+    "Reticulum node",
+    "Athens MQTT",
+    "CSV",
+    "Last 24 h",
+    "MeshCore CLI activity",
+    "Who changed or sent what, on every device"
+  ],
+  "absent": [],
+  "source": "written"
+}

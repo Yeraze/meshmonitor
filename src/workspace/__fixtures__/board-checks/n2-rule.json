@@ -1,0 +1,16 @@
+{
+  "must": [
+    "No limit set",
+    "Live trace",
+    "A message arrives in",
+    "Message text starts with",
+    "LIMITS",
+    "Add a limit",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

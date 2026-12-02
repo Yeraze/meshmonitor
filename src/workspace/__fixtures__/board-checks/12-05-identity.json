@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Long Name",
+    "Short Name",
+    "4 characters",
+    "Unmessageable",
+    "Licensed",
+    "Role",
+    "Device",
+    "Save (may restart)",
+    "Sends nothing on the mesh",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

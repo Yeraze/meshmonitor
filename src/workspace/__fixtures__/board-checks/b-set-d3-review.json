@@ -1,0 +1,18 @@
+{
+  "must": [
+    "⌘,",
+    "Review changes",
+    "Discard",
+    "Modem Preset",
+    "Hop Limit",
+    "Rebroadcast Mode",
+    "May restart",
+    "Save & restart",
+    "Search settings"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

@@ -1,0 +1,26 @@
+{
+  "must": [
+    "General",
+    "Default layout for new users",
+    "Devices",
+    "Notification services",
+    "Security & privacy",
+    "Backup & maintenance",
+    "Channel database",
+    "Scripts",
+    "Map & tiles",
+    "Embed",
+    "Background jobs",
+    "Integrations",
+    "Analytics",
+    "Server",
+    "Admins · applies to everyone",
+    "People who already picked one keep their choice.",
+    "Offer Workspace to Classic users",
+    "Who uses which"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

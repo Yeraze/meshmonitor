@@ -1,0 +1,27 @@
+{
+  "must": [
+    "Apprise API Server URL",
+    "Test Connection",
+    "Connected successfully (42ms)",
+    "Devices",
+    "General",
+    "Notification services",
+    "Security & privacy",
+    "Backup & maintenance",
+    "Channel database",
+    "Scripts",
+    "Map & tiles",
+    "Embed",
+    "Background jobs",
+    "Integrations",
+    "Analytics",
+    "Server",
+    "Admins · applies to everyone"
+  ],
+  "absent": [
+    "Reached in 42 ms",
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

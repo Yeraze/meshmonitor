@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Add device",
+    "Step 3 of 3",
+    "Automatically connect on startup",
+    "Couldn’t connect.",
+    "Edit connection",
+    "Save anyway, connect later",
+    "Try again",
+    "Name",
+    "Back"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

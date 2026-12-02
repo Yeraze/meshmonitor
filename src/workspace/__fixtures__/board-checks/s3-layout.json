@@ -1,0 +1,16 @@
+{
+  "must": [
+    "You",
+    "Same data and settings in both.",
+    "Home",
+    "Layout",
+    "Classic",
+    "Workspace",
+    "Tabs across the top, one source at a time.",
+    "Devices down the left, channels and DMs in one sidebar"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

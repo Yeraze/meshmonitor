@@ -1,0 +1,10 @@
+{
+  "must": [
+    "React with an emoji",
+    "Custom emoji",
+    "Send",
+    "Sends 1 tapback to Kifisia Rooftop"
+  ],
+  "absent": [],
+  "source": "checks/s18.json"
+}

@@ -1,0 +1,29 @@
+{
+  "must": [
+    "Local Public Key",
+    "Local Private Key",
+    "Show",
+    "Copy",
+    "Set private key",
+    "Remote Admin Public Keys",
+    "2 of 3",
+    "Add Admin Key",
+    "Managed Device",
+    "Serial Console Enabled",
+    "Debug Log API Enabled",
+    "Legacy Admin Channel",
+    "Protection Level",
+    "Strict",
+    "Set Protection Level to Strict?",
+    "Type",
+    "G2",
+    "Set Strict",
+    "PKI DM decryption",
+    "Save & restart",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

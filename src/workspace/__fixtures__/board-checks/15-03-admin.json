@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Admin",
+    "Notes",
+    "Save",
+    "Asset tracking",
+    "Track this node as an asset",
+    "Keep history for (days)",
+    "Remote Admin",
+    "public key has changed",
+    "low-entropy",
+    "Share contact",
+    "Copy URL",
+    "Merge history…",
+    "Public Key",
+    "Store & Forward",
+    "Channel"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

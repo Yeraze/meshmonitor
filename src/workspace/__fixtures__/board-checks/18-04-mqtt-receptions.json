@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Packet Detail",
+    "Per-gateway receptions",
+    "Rx time",
+    "SNR",
+    "RSSI",
+    "ok_to_mqtt",
+    "violation"
+  ],
+  "absent": [],
+  "source": "checks/s18.json"
+}

@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Solar",
+    "Re-run analysis",
+    "Re-run forecast",
+    "Forecast",
+    "Nodes predicted at risk",
+    "Low",
+    "Score",
+    "Manual solar classification",
+    "Lookback",
+    "Nodes analyzed",
+    "Avg charge",
+    "Avg discharge",
+    "Nodes with sunlight data",
+    "Recent daily patterns"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

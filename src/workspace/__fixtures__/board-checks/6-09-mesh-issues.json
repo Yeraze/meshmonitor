@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Mesh Issues",
+    "New",
+    "Muted",
+    "Filters",
+    "By issue",
+    "By node",
+    "Router cluster",
+    "Evidence",
+    "Dismiss",
+    "Mute rule"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

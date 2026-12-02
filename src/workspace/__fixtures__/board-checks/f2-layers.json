@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Analysis",
+    "Layers",
+    "Base map",
+    "Tiles",
+    "Map age filter",
+    "Show Estimated Positions",
+    "Links",
+    "Show Route Segments",
+    "Show Cross-Source Links",
+    "Overlays",
+    "Show Position History",
+    "Waypoints",
+    "Ducting"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

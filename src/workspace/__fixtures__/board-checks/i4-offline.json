@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Disconnected",
+    "History is here; sending is paused.",
+    "Connection",
+    "Connecting",
+    "Edit connection",
+    "Nodes",
+    "Home"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

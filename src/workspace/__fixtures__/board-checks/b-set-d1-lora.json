@@ -1,0 +1,24 @@
+{
+  "must": [
+    "⌘,",
+    "Search settings",
+    "Pinned",
+    "On the radio",
+    "In MeshMonitor",
+    "Node Display",
+    "Modem Preset",
+    "Hop Limit",
+    "Transmit",
+    "TX Enabled",
+    "Transmit Power (dBm)",
+    "OK to MQTT",
+    "Discard",
+    "Review",
+    "Save & restart"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Device",
+    "Position",
+    "Power",
+    "Display",
+    "Network",
+    "CLIENT",
+    "Pins in use",
+    "GPIO",
+    "May restart",
+    "Restarts",
+    "⌘,"
+  ],
+  "absent": [
+    "as today",
+    "today’s restart rule",
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

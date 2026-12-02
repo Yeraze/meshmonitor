@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Configuration Error",
+    "Secure cookies are enabled but you are accessing via HTTP",
+    "COOKIE_SECURE",
+    "Learn more",
+    "Device Reboot",
+    "Please do not close this window or refresh the page.",
+    "Elapsed: 34s",
+    "Verifying device connection",
+    "Checking for configuration updates",
+    "Duty cycle limit exceeded",
+    "Protection Level is Balanced",
+    "Device will reboot",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s17.json"
+}

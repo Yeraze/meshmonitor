@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Channel Information",
+    "Encryption",
+    "Show",
+    "Uplink",
+    "Downlink",
+    "AEAD",
+    "Location",
+    "Purge All Messages",
+    "Danger zone",
+    "Mute",
+    "1 hour",
+    "1 week",
+    "Mark all as Read",
+    "Show MQTT/Bridge Messages",
+    "Beacons"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

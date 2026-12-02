@@ -1,0 +1,19 @@
+{
+  "must": [
+    "⌘,",
+    "Canned Messages",
+    "Detection Sensor",
+    "External Notification",
+    "MeshBeacon",
+    "Neighbor Info",
+    "Range Test",
+    "Serial",
+    "Traffic Management",
+    "Search settings"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

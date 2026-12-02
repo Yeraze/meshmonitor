@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Remote repeater",
+    "Lycabettus Repeater",
+    "Logged in",
+    "Quick actions",
+    "reboot",
+    "Send",
+    "Sends",
+    "Remote node status",
+    "Command history"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

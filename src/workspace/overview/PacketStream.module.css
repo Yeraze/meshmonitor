@@ -1,0 +1,240 @@
+/* A packet stream (7-05, 7-08, 18-01, 18-02): the desktop table and the phone rows. */
+.tableWrap {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/*
+ * # … Content share the scroller's visible width (From, To and Content take what the fixed columns
+ * leave), so they fit beside the raw packet panel at 1280 px, as 7-05 and 18-01 draw. With the cue,
+ * the table is four column widths wider: Date, Slot, RSSI and Size sit right of the visible width.
+ */
+.table {
+  --more-col: 64px;
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.table[data-more='behind'] {
+  width: calc(100% + 4 * var(--more-col));
+  min-width: calc(560px + 4 * var(--more-col));
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  padding: 0 5px;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-surface);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colNum { width: 32px; }
+.colSource { width: 64px; }
+.colDir { width: 36px; }
+.colVia { width: 50px; }
+.colTime { width: 56px; }
+.colType { width: 88px; }
+.colNarrow { width: 44px; }
+.colMore { width: var(--more-col); }
+
+.table td {
+  height: 44px;
+  padding: 0 5px;
+  border-bottom: 1px solid var(--color-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover td {
+  background: var(--color-surface-hover);
+}
+
+.row[data-selected] td {
+  background: var(--color-surface);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.num {
+  text-align: right;
+  color: var(--color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono, monospace);
+}
+
+.strong {
+  font-weight: 700;
+}
+
+.type {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* The board's per-type colours as role tokens, by Meshtastic PortNum family (packetRows.ts); encrypted and other types stay muted. */
+.type[data-family] {
+  color: var(--color-bg);
+}
+
+.type[data-family='text'] { background: var(--color-info); }
+.type[data-family='telemetry'] { background: var(--color-warning); }
+.type[data-family='traceroute'] { background: var(--color-accent-alt); }
+.type[data-family='nodeinfo'] { background: var(--color-accent); }
+.type[data-family='position'] { background: var(--color-success); }
+.type[data-family='routing'] { background: var(--color-caution); }
+
+.spoof {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--color-warning);
+}
+
+.loader td {
+  text-align: center;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.cue {
+  align-self: flex-start;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cue:focus-visible,
+.listRow:focus-visible,
+.listLoader:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* Phone rows: at least 52 px, two lines and the time. */
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -12px;
+}
+
+.listRow,
+.listLoader {
+  width: 100%;
+  min-height: 68px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-surface);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.listLoader {
+  display: block;
+  text-align: center;
+  color: var(--color-accent);
+}
+
+.listRow[data-selected] {
+  background: var(--color-surface);
+}
+
+.line1 {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.line2 {
+  grid-row: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  color: var(--color-text-subtle);
+}
+
+.line2 svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.time {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-family: var(--font-mono, monospace);
+  color: var(--color-text-subtle);
+}

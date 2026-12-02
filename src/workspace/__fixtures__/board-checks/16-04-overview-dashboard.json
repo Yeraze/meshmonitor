@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Dashboard",
+    "24 h",
+    "Station G2",
+    "Heltec MeshCore",
+    "Rooftop RAK",
+    "Athens MQTT",
+    "Ch. util",
+    "Airtime TX",
+    "Low battery",
+    "Disconnected",
+    "Kifisia Rooftop",
+    "Live Mesh Activity",
+    "No live numbers while offline",
+    "All devices · tap a row for its dashboard"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Route Segment",
+    "From",
+    "To",
+    "Observations",
+    "Avg SNR",
+    "Direction",
+    "From Elevation",
+    "View terrain profile"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

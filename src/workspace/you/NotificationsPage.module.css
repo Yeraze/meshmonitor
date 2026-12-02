@@ -1,0 +1,67 @@
+/* You › Notifications (board s2-notifications): push per device for this browser. */
+.intro {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text-subtle);
+}
+
+.foot {
+  margin: 12px 4px 0;
+  font-size: 14px;
+  color: var(--color-text-subtle);
+}
+
+/* The device's abbreviation in its own colour, as the rail draws it. */
+.tag {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-bg);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* The kit switch sits inside a 44 px tap target (D8). */
+.hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* "What each device sends › In its settings": the title wraps (s2). */
+.sendsRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.sendsRow:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.sendsTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+}
+
+.sendsWhere {
+  flex: none;
+  max-width: 40%;
+  font-size: 15px;
+  color: var(--color-text-subtle);
+  text-align: right;
+}
