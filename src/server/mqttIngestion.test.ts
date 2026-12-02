@@ -318,7 +318,8 @@ describe('ingestServiceEnvelope — MQTT device telemetry snapshot', () => {
       airUtilTx: 0,
       viaMqtt: true,
     }));
-    expect(node.uptimeSeconds).toBeUndefined();
+    // #6675: uptime is kept on the row too, so it outlives the telemetry purge.
+    expect(node.uptimeSeconds).toBe(12345);
   });
 });
 
