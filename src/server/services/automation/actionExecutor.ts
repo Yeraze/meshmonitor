@@ -23,10 +23,11 @@ import { type EngineEvalContext, type AirtimeGateVerdict, interpolateAsync, reso
 import { logger } from '../../../utils/logger.js';
 import { isTxDisabledError } from '../../errors/txDisabledError.js';
 import { hopCountEmoji } from '../../../utils/hopEmoji.js';
-import { tokenizeArgv } from '../../utils/argvTokenizer.js';
+import { tokenizeArgvTemplate } from '../../utils/argvTokenizer.js';
 import { type MeshCoreAdvertMode, LEGACY_MESHCORE_ADVERT_MODE, resolveMeshCoreAdvertMode } from '../../../types/meshcoreAdvert.js';
 import { parseTracePathEntry, type TracePathEntry } from '../../../types/tracePathSchedule.js';
 import type { SummarizeRequest, SummarizeResult, SummaryTarget } from '../aiSummaryService.js';
+import { isMqttSourceType } from '../../../db/repositories/sources.js';
 
 export type NodeManageOp = 'favorite' | 'unfavorite' | 'ignore' | 'unignore' | 'delete';
 
@@ -482,7 +483,11 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
     case 'action.aiSummarize': {
       // #6566. Resolve the selected unified channels to local slots per
       // source, the same way action.sendMessage does. Reticulum has no
-      // channels; MQTT and other sources are read as Meshtastic.
+      // channels; MQTT and other sources are read as Meshtastic. An MQTT
+      // source (`mqtt_broker`/`mqtt_bridge`) carries Meshtastic channels, so a
+      // `meshtastic` selection matches it; `getSourceProtocol` alone reports it
+      // as 'other'. checkSummarizeReadPermissions (automationRoutes) applies
+      // the same rule. Read-only: TX paths keep using getSourceProtocol.
       const sourceIds = Array.isArray(p.sourceIds) ? (p.sourceIds as unknown[]).map(String).filter(Boolean) : [];
       const channelSel = Array.isArray(p.channels)
         ? (p.channels as Array<Record<string, unknown>>).map((c) => ({ name: String(c?.name ?? ''), protocol: String(c?.protocol ?? '') }))
@@ -490,7 +495,9 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
       if (sourceIds.length === 0 || channelSel.length === 0) throw new Error('action.aiSummarize: pick at least one source and one channel');
       const targets: SummaryTarget[] = [];
       for (const sid of sourceIds) {
-        const proto = (await ctx.data.getSourceProtocol?.(sid)) ?? null;
+        const proto = isMqttSourceType(await ctx.data.getSourceType?.(sid))
+          ? 'meshtastic'
+          : ((await ctx.data.getSourceProtocol?.(sid)) ?? null);
         if (proto === 'reticulum') continue;
         const protocol = proto === 'meshcore' ? 'meshcore' : 'meshtastic';
         const srcChannels = (await ctx.data.getChannels?.(sid)) ?? [];
@@ -560,21 +567,26 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
       const timeoutMs = p.timeoutSeconds != null && Number.isFinite(Number(p.timeoutSeconds))
         ? Math.max(1, Number(p.timeoutSeconds)) * 1000 : undefined;
 
-      // Arguments field: interpolate {{ var.x }} / {{ trigger.field }} templates,
-      // then split the result with shell-style quote handling into argv. An
-      // unterminated quote fails the action cleanly so the run-log records why
-      // rather than silently truncating argv.
+      // Arguments field: split the author's template into argv with shell-style
+      // quote handling FIRST, then interpolate {{ var.x }} / {{ trigger.field }}
+      // inside each element (#6650, same rule as #6090's expandScriptArgsTokens).
+      // `trigger.*` is mesh-controlled text; expanding before splitting let its
+      // quotes and spaces add argv elements. An unterminated quote fails the
+      // action cleanly so the run-log records why rather than silently
+      // truncating argv.
       const rawArgs = typeof p.args === 'string' ? p.args : '';
       let scriptArgs: string[] | undefined;
       if (rawArgs.trim().length > 0) {
-        const interpolated = await interpolateAsync(rawArgs, ctx);
+        let parts: string[];
         try {
-          const tokens = tokenizeArgv(interpolated);
-          if (tokens.length > 0) scriptArgs = tokens;
+          parts = tokenizeArgvTemplate(rawArgs);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
           throw new Error(`action.runScript: invalid arguments — ${reason}`, { cause: err });
         }
+        const tokens: string[] = [];
+        for (const part of parts) tokens.push(await interpolateAsync(part, ctx));
+        if (tokens.length > 0) scriptArgs = tokens;
       }
 
       // Run-scoped output (#5636): the name later steps read as

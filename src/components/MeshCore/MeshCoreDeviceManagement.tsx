@@ -164,6 +164,8 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
 
   const showPowerOff = capabilities.powerOff && isAdmin && !!actions.powerOffDevice;
   const showImport = capabilities.keyImport && isAdmin;
+  // Export is admin-only on the server too (#6649).
+  const showExport = capabilities.keyExport && isAdmin;
 
   return (
     // The id wraps the whole zone so the section filter hides all of it.
@@ -194,7 +196,7 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
             </DangerZoneButton>
           )}
 
-          {capabilities.keyExport && (
+          {showExport && (
             <DangerZoneButton
               variant="plain"
               onClick={handleExportKey}

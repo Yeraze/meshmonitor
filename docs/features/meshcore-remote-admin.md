@@ -136,7 +136,7 @@ The Device Configuration tab gets a **Device console** for the locally connected
 
 Companion firmware 1.18.0 and later can also run CLI commands that another Companion sends over the air. There is no login. The target allows it for each contact:
 
-- **Allow this contact to run CLI commands on this radio** (under **Remote CLI** in a Companion contact's details, needs `configuration:write`) sets flag `0x10` on that contact in your radio. It needs protocol v14 and a contact the radio holds. MeshMonitor reads the flag back from the radio after each change.
+- **Allow this contact to run CLI commands on this radio** (under **Remote CLI** in a Companion contact's details) needs a site admin to turn on, since the contact can then run admin-only commands such as `factory reset`, `poweroff` and `get prv.key` on your radio; `configuration:write` can turn it off. It sets flag `0x10` on that contact in your radio. It needs protocol v14 and a contact the radio holds. MeshMonitor reads the flag back from the radio after each change.
 - A Companion contact then gets a remote console that needs **Remote admin: write** on the source. It uses the same danger guard and rate limit as the repeater console. A target that has not allowed your radio stays silent, and the console says so when the reply times out.
 - Allowing a contact lets it run any command on your radio, including reboot and radio settings, and each command makes your radio reply over the air. MeshMonitor cannot limit this.
 - A CLI command from a contact you have not allowed is logged and dropped. MeshMonitor does not store it as a direct message.
@@ -147,7 +147,7 @@ No login flow: the connection is physical (USB serial or direct TCP), so there's
 
 Once you are logged in to a repeater or room server, the console shows a **Firmware update** section ([#4943](https://github.com/Yeraze/meshmonitor/issues/4943)). It lists the newest MeshCore release for the node's role on the source's channel (Stable or Alpha, set per source in **Analysis & Reports → Firmware Status**), with a link to the release files.
 
-MeshMonitor can only **start** a MeshCore update; someone near the node finishes it. **Start OTA mode…** sends `start ota` through the same typed-name confirmation as other danger commands. The reply lands in the transcript, and the section turns it into the next steps:
+MeshMonitor can only **start** a MeshCore update; someone near the node finishes it. **Start OTA mode…** sends `start ota` through the same typed-name confirmation as other danger commands. Only a site admin can send it. The reply lands in the transcript, and the section turns it into the next steps:
 
 - **ESP32** (reply `Started: http://192.168.4.1/update`): near the node, join the open Wi-Fi network **MeshCore-OTA**, open that address and upload the **non-merged `.bin`** for the board. The node restarts on the new firmware and keeps its settings.
 - **nRF52** (reply `OK - mac: …`): near the node, use Nordic's **nRF Device Firmware Update** app with the **`.zip`** for the board, picking the device with that Bluetooth address. The [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX) makes a failed update recoverable.
@@ -172,6 +172,8 @@ When `SESSION_SECRET` was auto-generated rather than explicitly configured, the 
 ### Danger commands
 
 Destructive commands (`reboot`, `erase`, `clkreboot`, `factory`, `poweroff`, `shutdown`, `set prv.key`, and `start ota`) are gated by a typed-name confirmation modal: the user must type the contact name (or local device name) exactly to enable the Confirm button. The same regex is mirrored server-side — `POST /admin/cli` and `POST /cli` both reject without `confirm: true` in the body with `code: DANGER_CONFIRM_REQUIRED`. Mirrored deliberately so a script bypassing the modal still gets the prompt-as-requirement.
+
+`erase`, `factory`, `poweroff`, `shutdown`, `get prv.key`, `set prv.key` and `start ota` also need a site admin on both consoles, with or without `confirm` (403 `FORBIDDEN_ADMIN`), because the matching local routes (power off, factory reset, private-key export and import) are admin-only. `reboot` and `clkreboot` only need the console's own permission plus `confirm`.
 
 ### Audit log
 

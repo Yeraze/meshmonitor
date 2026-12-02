@@ -10,6 +10,7 @@ import api from '../services/api';
 import { logger } from '../utils/logger';
 import Modal from './common/Modal';
 import { PasswordField } from './shared/config/PasswordField';
+import ConfirmDialog from './shared/automation/ConfirmDialog';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen, onClo
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  // A password change revokes the user's API tokens (#6652): confirm first.
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +59,11 @@ const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen, onClo
       return;
     }
 
+    setConfirmOpen(true);
+  };
+
+  const submitChange = async () => {
+    setConfirmOpen(false);
     setLoading(true);
 
     try {
@@ -101,6 +109,16 @@ const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen, onClo
       closeOnEsc={!forced}
       showCloseButton={!forced}
     >
+      {confirmOpen && (
+        <ConfirmDialog
+          title={t('change_password.confirm_title')}
+          message={t('change_password.revokes_tokens_warning')}
+          confirmLabel={t('change_password.title')}
+          cancelLabel={t('common.cancel')}
+          onConfirm={() => { void submitChange(); }}
+          onCancel={() => setConfirmOpen(false)}
+        />
+      )}
       <form onSubmit={handleSubmit}>
         {forced ? (
           <p className="form-hint">{t('change_password.forced_intro')}</p>

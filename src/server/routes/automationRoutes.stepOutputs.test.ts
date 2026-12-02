@@ -40,6 +40,11 @@ describe('automation routes — run-scoped step outputs (#5636)', () => {
   const writer = async () => {
     await harness.grant(harness.limited.id, 'automations', 'write');
     await harness.grant(harness.limited.id, 'automations', 'read');
+    // The send names no source, so it acts on whichever source triggered it:
+    // saving it needs messages write on every source (#6650).
+    for (const s of await databaseService.sources.getAllSources()) {
+      await harness.grant(harness.limited.id, 'messages', 'write', s.id);
+    }
     return harness.loginAs(harness.limited);
   };
 

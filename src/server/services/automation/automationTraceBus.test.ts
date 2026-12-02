@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { automationTraceBus, MAX_TRACE_MS } from './automationTraceBus.js';
+import { automationTraceBus, MAX_TRACE_MS, tracePayloadSourceId, redactAutomationTracePayload } from './automationTraceBus.js';
 
 const FUTURE = 9_000_000_000_000; // far-future expiry (epoch ms)
 
@@ -54,5 +54,28 @@ describe('automationTraceBus', () => {
 
   it('caps a session at MAX_TRACE_MS (sanity on the exported constant)', () => {
     expect(MAX_TRACE_MS).toBe(5 * 60_000);
+  });
+});
+
+describe('trace payload redaction (#6650, N37)', () => {
+  const payload = {
+    ts: 1, automationId: 'a1', automationName: 'Rule', triggerType: 'trigger.message', sourceId: 'src-b',
+    event: { text: 'secret' }, outcome: 'fired', status: 'completed',
+    actions: [{ nodeId: 'x', ok: true, value: 'secret' }], steps: [{ nodeId: 'x', type: 'action.sendMessage', outcome: 'action:ok' }],
+  };
+
+  it('reads the source id, or null for a source-less event', () => {
+    expect(tracePayloadSourceId(payload)).toBe('src-b');
+    expect(tracePayloadSourceId({ ...payload, sourceId: null })).toBeNull();
+    expect(tracePayloadSourceId(null)).toBeNull();
+  });
+
+  it('keeps the verdict and drops the event fields and results', () => {
+    const r = redactAutomationTracePayload(payload);
+    expect(r).toEqual({
+      ts: 1, automationId: 'a1', automationName: 'Rule', triggerType: 'trigger.message', sourceId: 'src-b',
+      outcome: 'fired', status: 'completed', event: null, redacted: true,
+    });
+    expect(JSON.stringify(r)).not.toContain('secret');
   });
 });

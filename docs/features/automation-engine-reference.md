@@ -356,6 +356,31 @@ itself), give it the **Do nothing** action (see below).
 Actions are the **THEN**. A rule's true path (and/or false path, and/or the FINALLY step) runs one
 or more actions.
 
+**Per-source permissions.** Automations run as the system, so a few actions are checked against
+your per-source permissions when you create, edit, import, duplicate, enable or **Run now** a
+rule. Admins pass. Without the permission the request fails with `ACTION_SOURCE_FORBIDDEN`, and
+the response lists each missing step, permission and source.
+
+| Action | Permission needed on each target source |
+|---|---|
+| **Send a message** | **Node Details & DM** (`messages`) write |
+| **Send a tapback** | **Node Details & DM** (`messages`) write |
+| **Request data from a node** (telemetry, position, node info) | **Node Details & DM** (`messages`) write |
+| **Request data from a node** (traceroute, neighbors) | **Traceroute** (`traceroute`) write |
+| **Request data from a node** (MeshCore advert) | **Connection** (`connection`) write |
+| **Trace MeshCore paths on a schedule** | **Traceroute** (`traceroute`) write |
+| **Broadcast a waypoint** | **Waypoints** (`waypoints`) write; a `{{ var.* }}` source needs it on every source |
+| **Manage the node** | **Node List** (`nodes`) write |
+| **Reboot the node** (local) | **Configuration** (`configuration`) write |
+| **Reboot the node** with a remote target | **Remote Administration** (`remote_admin`) write |
+
+A step that names no source acts on whichever source fired the rule, which can be any source,
+so it needs the permission on **every** source. Pick target sources on the step to need fewer.
+A schedule fire has no source, so on a schedule rule only the sources the step names count.
+
+Viewers without **Node Details & DM** (`messages`) read on a source see runs and live-trace entries from that source
+without the event's fields (message text, sender) or results.
+
 ### Send a tapback (reaction)
 
 Reacts to the triggering message with an emoji. Minimal by design — it carries no routing logic
@@ -613,8 +638,10 @@ Responder uses) when the automation fires.
 
 - **Script** — picked from a dropdown of files in the scripts directory.
 - **Arguments** *(optional)* — CLI arguments passed to the script after its file path. Supports
-  `{{ var.x }}` and `{{ trigger.field }}` templates, resolved before the string is tokenized.
-  Splitting is shell-style: whitespace separates tokens, but a double-quoted phrase such as
+  `{{ var.x }}` and `{{ trigger.field }}` templates. The field is split into arguments first,
+  then each template is filled in inside its own argument, so a value never adds or splits
+  arguments: `--text {{ trigger.text }}` passes the whole message as one argument, quotes and
+  spaces included. Splitting is shell-style: whitespace separates tokens, but a double-quoted phrase such as
   `--text "hello world"` stays one arg, and `\"` inside double quotes emits a literal
   double-quote. Single quotes preserve their contents verbatim. This is a splitter, not a shell:
   `$var`, backticks, `$(...)`, globs, and pipes are passed through unchanged. An unterminated
@@ -667,6 +694,15 @@ Step fields:
 
 - **Sources** and **Channels** — channels are matched by name on each source, as in
   **Send a message**. Meshtastic, MQTT and MeshCore channels work; Reticulum has no channels.
+
+> **Permissions.** The summary can reach other people through a later step, so when you create,
+> edit, import, duplicate, enable or **Run now** a rule, you must be able to read every channel it
+> summarizes, on every chosen source. On Meshtastic and MQTT sources that means **Channel 0** read
+> plus read on the channel itself; on MeshCore, read on the channel or **Node Details & DM**
+> (`messages`) read. A channel name that does not exist on a source yet could match any channel
+> there later, so it needs read on every channel of that source. Admins pass. Without the
+> permission the request fails with `SUMMARIZE_CHANNEL_FORBIDDEN`, and the response lists each
+> step, source and channel (`any` for a name that matched nothing).
 - **Name the summary** — later steps read the summary as `{{ steps.NAME.output }}`. Defaults
   to `summary`.
 - **Messages from** — **The last N hours** (default 24), or **Since this automation last ran**.

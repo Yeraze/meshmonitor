@@ -79,8 +79,8 @@ describe('meshtastic remote-admin CLI route', () => {
     expect(Array.isArray(argv)).toBe(true);
     // argv array handed to execFile — no shell string anywhere.
     expect(argv).toEqual([
-      '--host', '127.0.0.1',
-      '--port', '4403',
+      // host:port on --host — meshtastic's --port is the serial port (#6649).
+      '--host', '127.0.0.1:4403',
       '--dest', DEST,
       '--set', 'device.role', 'CLIENT',
     ]);
@@ -95,7 +95,7 @@ describe('meshtastic remote-admin CLI route', () => {
     expect(res.status).toBe(200);
     const [argv] = runMock.mock.calls[0];
     expect(argv).toEqual([
-      '--host', '127.0.0.1', '--port', '4403', '--dest', DEST,
+      '--host', '127.0.0.1:4403', '--dest', DEST,
       '--set-owner', 'My Node; rm -rf /',
     ]);
   });
@@ -185,7 +185,7 @@ describe('meshtastic remote-admin CLI route', () => {
     expect(argv).toContain('--reboot');
   });
 
-  it.each(['--reset-nodedb', '--remove-node !aabbccee', '--enter-dfu'])(
+  it.each(['--reset-nodedb', '--remove-node !aabbccee', '--enter-dfu', '--reset-noded', '--ent', '--shut'])(
     'flags the Meshtastic-specific destructive flag %s without confirm',
     async (args) => {
       await harness.grant(harness.limited.id, 'remote_admin', 'write', harness.sourceA);
@@ -197,7 +197,12 @@ describe('meshtastic remote-admin CLI route', () => {
     },
   );
 
-  it.each(['--host 10.0.0.1 --info', '--port 4404 --info', '--dest !deadbeef --info', '--host=1.2.3.4 --info'])(
+  it.each([
+    '--host 10.0.0.1 --info', '--port 4404 --info', '--dest !deadbeef --info', '--host=1.2.3.4 --info',
+    // #6649 N01: argparse prefix and short forms reach the same options.
+    '--info --des !deadbeef', '--hos 10.0.0.1:22 --info', '-t10.0.0.1:22 --info', '-t 10.0.0.1 --info',
+    '--tcp 10.0.0.1 --info', '--ser /dev/ttyUSB0 --info',
+  ])(
     'rejects an attempt to re-specify a reserved transport/dest flag: %s',
     async (args) => {
       await harness.grant(harness.limited.id, 'remote_admin', 'write', harness.sourceA);

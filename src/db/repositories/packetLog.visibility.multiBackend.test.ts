@@ -6,7 +6,7 @@
  * DDL copied from `packetLog.transportClass.multiBackend.test.ts`.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PacketLogRepository, type PacketVisibility } from './packetLog.js';
+import { PacketLogRepository, type PacketVisibility, type SourcePacketVisibility } from './packetLog.js';
 import { DbPacketLog } from '../types.js';
 import { PortNum } from '../../server/constants/meshtastic.js';
 import {
@@ -241,6 +241,27 @@ function runVisibilityTests(getBackend: () => TestBackend) {
     expect(await counts(repo, v)).toEqual({ total: 6, byNode: 6, byType: 6 });
     expect(await counts(repo, { ...v, excludeNodes: [HIDDEN] })).toEqual({ total: 4, byNode: 4, byType: 4 });
     expect(await counts(repo, { ...v, excludeAll: true })).toEqual({ total: 0, byNode: 0, byType: 0 });
+  });
+
+  it('#6648: sourceVisibility counts only listed sources, each under its own grants', async () => {
+    const backend = getBackend();
+    if (!backend.available) return;
+    const repo = new PacketLogRepository(backend.drizzleDb, backend.dbType);
+    await seed(repo);
+    await repo.insertPacketLog(pkt({ channel: 0 }), 'src-b');
+    await repo.insertPacketLog(pkt({ channel: 3 }), 'src-b');
+    await repo.insertPacketLog(pkt({ channel: 0 }), 'src-c');
+    const unscoped = async (sourceVisibility: SourcePacketVisibility[]) => ({
+      total: await repo.getPacketLogCount({ sourceVisibility }),
+      byNode: (await repo.getPacketCountsByNode({ limit: 100, sourceVisibility })).reduce((s, r) => s + r.count, 0),
+      byType: (await repo.getPacketCountsByPortnum({ sourceVisibility })).reduce((s, r) => s + r.count, 0),
+    });
+    // A on channel 0 (4, as above) + B on channel 3 only (1); C is not listed.
+    expect(await unscoped([
+      { sourceId: SOURCE, allowedChannels: [0], canReadMessages: false },
+      { sourceId: 'src-b', allowedChannels: [3], canReadMessages: false },
+    ])).toEqual({ total: 5, byNode: 5, byType: 5 });
+    expect(await unscoped([])).toEqual({ total: 0, byNode: 0, byType: 0 });
   });
 }
 

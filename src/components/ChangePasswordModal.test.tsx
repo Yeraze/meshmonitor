@@ -5,7 +5,8 @@
  * (#5841 PR 3): no current-password field, and no way to dismiss it.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import en from '../../public/locales/en.json';
 import ChangePasswordModal from './ChangePasswordModal';
 
 const post = vi.hoisted(() => vi.fn());
@@ -32,6 +33,8 @@ describe('ChangePasswordModal', () => {
     fireEvent.change(screen.getByLabelText('change_password.new_password'), { target: { value: 'brand-new-pass' } });
     fireEvent.change(screen.getByLabelText('change_password.confirm_password'), { target: { value: 'brand-new-pass' } });
     fireEvent.click(screen.getByRole('button', { name: 'change_password.title' }));
+    const confirm = screen.getByRole('dialog', { name: 'change_password.confirm_title' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'change_password.title' }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/auth/change-password', { newPassword: 'brand-new-pass' }));
     expect(await screen.findByText('change_password.success')).toBeInTheDocument();
@@ -44,5 +47,26 @@ describe('ChangePasswordModal', () => {
     expect(screen.getByLabelText('Close dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByText('common.cancel'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  // #6652: a password change revokes the user's API tokens, so the form
+  // asks first and sends nothing when the user backs out.
+  it('warns that API tokens will be revoked and sends nothing on cancel', () => {
+    expect((en as Record<string, string>)['change_password.revokes_tokens_warning'])
+      .toContain('This will revoke any existing API tokens');
+
+    render(<ChangePasswordModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('change_password.current_password'), { target: { value: 'old-password-1' } });
+    fireEvent.change(screen.getByLabelText('change_password.new_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.change(screen.getByLabelText('change_password.confirm_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'change_password.title' }));
+
+    const confirm = screen.getByRole('dialog', { name: 'change_password.confirm_title' });
+    expect(within(confirm).getByText('change_password.revokes_tokens_warning')).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'common.cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'change_password.confirm_title' })).toBeNull();
+    expect(post).not.toHaveBeenCalled();
   });
 });

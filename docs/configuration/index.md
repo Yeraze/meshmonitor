@@ -243,6 +243,27 @@ If you're running multiple MeshMonitor instances on the same host (different por
 
 See the [SSO Setup guide](/configuration/sso) for detailed OIDC configuration.
 
+### Proxy Authentication Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PROXY_AUTH_ENABLED` | Trust identity headers from an authenticating reverse proxy (requires `TRUST_PROXY`) | `false` |
+| `PROXY_AUTH_PROVIDER` | Which proxy's headers to trust: `cloudflare` (`Cf-Access-Jwt-Assertion`), `oauth2-proxy` (`X-Auth-Request-Email` / `-Groups`), `generic` (`PROXY_AUTH_HEADER_*`, default `Remote-User` / `Remote-Groups`), or `auto` (all three, in that order; logs a startup warning) | `auto` |
+| `PROXY_AUTH_AUTO_PROVISION` | Create users on their first proxy login | `false` |
+| `PROXY_AUTH_ADMIN_GROUPS` | Comma-separated groups that grant admin | None |
+| `PROXY_AUTH_ADMIN_EMAILS` | Comma-separated emails that grant admin | None |
+| `PROXY_AUTH_NORMAL_USER_GROUPS` | Comma-separated groups allowed in (empty = all) | None |
+| `PROXY_AUTH_JWT_GROUPS_CLAIM` | Groups claim in the Cloudflare Access JWT | `groups` |
+| `PROXY_AUTH_HEADER_EMAIL` / `PROXY_AUTH_HEADER_GROUPS` | Header names for the `generic` provider | `Remote-User` / `Remote-Groups` |
+| `PROXY_AUTH_LOGOUT_URL` | Where to send users after logout | None |
+| `PROXY_AUTH_AUDIT_LOGGING` | Log proxy auth events | `true` |
+
+::: warning Pin `PROXY_AUTH_PROVIDER`
+In `auto` mode a client can send a header your proxy neither sets nor strips
+(for example a `Cf-Access-Jwt-Assertion` header through oauth2-proxy), and it
+wins. Set `PROXY_AUTH_PROVIDER` to the proxy you actually run.
+:::
+
 ### Push Notification Variables (Web Push)
 
 | Variable | Description | Default |

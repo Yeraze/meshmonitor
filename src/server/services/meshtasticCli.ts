@@ -32,11 +32,15 @@ export { MESHTASTIC_DANGER_COMMAND_PATTERN };
 /**
  * Transport / destination flags the console injects and the user may NOT
  * re-specify. Python `meshtastic` argparse is last-wins, so a trailing
- * `--host`/`--port`/`--dest` in the user's args would override the injected
- * values and defeat the VN-only + remote-only invariants. These are rejected
- * up front (`--flag` and `--flag=value` forms).
+ * `--host`/`--dest` in the user's args would override the injected values and
+ * defeat the VN-only + remote-only invariants. `--port`/`--serial`/`--ble`
+ * pick another transport. argparse also accepts any unique prefix of a long
+ * flag (`--des`, `--hos`) and the short forms `-t`/`-s`/`-b`, glued to their
+ * value or not (`-t10.0.0.1:22`), so all of those are rejected too.
  */
-const RESERVED_FLAG_PATTERN = /^--(host|port|dest)(=|$)/i;
+const RESERVED_LONG_FLAGS = ['host', 'tcp', 'port', 'serial', 'dest', 'ble'] as const;
+/** `-t`, `-s`, `-b` (meshtastic's only short options besides `-h`), alone, glued or clustered. */
+const RESERVED_SHORT_FLAG_PATTERN = /^-[^-]*[tsb]/;
 
 /** Max length of the free-form argument string the user may submit. */
 export const MAX_CLI_ARGS_LENGTH = 2000;
@@ -161,11 +165,17 @@ export function isDangerCommand(args: string): boolean {
 
 /**
  * The first injected-transport/dest flag the user tried to re-specify, or null.
- * See RESERVED_FLAG_PATTERN — these cannot be overridden by free-form args.
+ * See RESERVED_LONG_FLAGS — these cannot be overridden by free-form args, in
+ * full, abbreviated (`--des`) or short (`-t host`, `-thost`) form.
  */
 export function findReservedFlag(userArgs: string[]): string | null {
   for (const tok of userArgs) {
-    if (RESERVED_FLAG_PATTERN.test(tok)) return tok;
+    if (tok.startsWith('--')) {
+      const name = tok.slice(2).split('=')[0].toLowerCase();
+      if (name.length > 0 && RESERVED_LONG_FLAGS.some((flag) => flag.startsWith(name))) return tok;
+    } else if (RESERVED_SHORT_FLAG_PATTERN.test(tok)) {
+      return tok;
+    }
   }
   return null;
 }
@@ -218,7 +228,7 @@ export function isValidMeshtasticNodeId(id: unknown): id is string {
  * is no local-node (no-`--dest`) mode.
  *
  * User args come LAST, which means Python argparse (last-wins) WOULD let a
- * trailing `--host`/`--port`/`--dest` override the injected transport/dest.
+ * trailing `--host`/`--dest` override the injected transport/dest.
  * That is why the caller MUST reject such args first via {@link findReservedFlag}
  * before calling this — the ordering here does not protect the invariants on
  * its own.
@@ -228,9 +238,10 @@ export function buildCliArgv(
   destNodeId: string,
   userArgs: string[],
 ): string[] {
+  // `--host host:port`, never `--host … --port …`: meshtastic's `--port` is
+  // the SERIAL port and argparse rejects it alongside `--host` (#6649).
   return [
-    '--host', target.host,
-    '--port', String(target.port),
+    '--host', `${target.host}:${target.port}`,
     '--dest', destNodeId,
     ...userArgs,
   ];
