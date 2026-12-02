@@ -87,6 +87,68 @@ describe('/api/settings — non-admin gaps (#6647)', () => {
     });
   });
 
+  // #6647 follow-up: every other global sweep that trims all sources' rows.
+  // One key family per entry: packet log, MQTT packet log, ok_to_mqtt
+  // violations, MeshCore packet log, MeshCore trails, and the coverage /
+  // direct-RF windows (global-only, so already dropped for non-admins).
+  const GLOBAL_SWEEP_KEYS: Record<string, string> = {
+    packet_log_max_count: '100',
+    packet_log_max_age_hours: '1',
+    mqtt_packet_log_max_count: '100',
+    mqtt_packet_log_max_age_hours: '1',
+    mqtt_oktomqtt_violation_retention_days: '1',
+    mqtt_oktomqtt_violation_max_count: '1',
+    meshcore_packet_log_max_count: '100',
+    meshcore_mqtt_packet_log_max_count: '100',
+    meshcore_packet_log_max_age_hours: '1',
+    meshcore_position_history_retention_days: '1',
+    coverage_retention_days: '1',
+    direct_rf_contacts_retention_days: '1',
+  };
+  const STORED = '999';
+
+  describe('global retention sweeps are admin-only (#6647 follow-up)', () => {
+    it('a non-admin settings:write save drops every sweep key and still succeeds', async () => {
+      await seedGlobal(Object.fromEntries(Object.keys(GLOBAL_SWEEP_KEYS).map((k) => [k, STORED])));
+      globalKeysToClean.add('maxNodeAgeHours');
+      await harness.grant(harness.limited.id, 'settings', 'write', harness.sourceA);
+      const user = await harness.loginAs(harness.limited);
+
+      const res = await user.post('/api/settings').send({ ...GLOBAL_SWEEP_KEYS, maxNodeAgeHours: '48' });
+
+      expect(res.status).toBe(200);
+      for (const key of Object.keys(GLOBAL_SWEEP_KEYS)) {
+        expect(await harness.db.settings.getSetting(key), key).toBe(STORED);
+      }
+      expect(await harness.db.settings.getSetting('maxNodeAgeHours')).toBe('48');
+    });
+
+    it('an admin may set them', async () => {
+      Object.keys(GLOBAL_SWEEP_KEYS).forEach((k) => globalKeysToClean.add(k));
+      const admin = await harness.loginAs(harness.admin);
+
+      const res = await admin.post('/api/settings').send(GLOBAL_SWEEP_KEYS);
+
+      expect(res.status).toBe(200);
+      for (const [key, value] of Object.entries(GLOBAL_SWEEP_KEYS)) {
+        expect(await harness.db.settings.getSetting(key), key).toBe(value);
+      }
+    });
+
+    it('a non-admin reset keeps them', async () => {
+      await seedGlobal(Object.fromEntries(Object.keys(GLOBAL_SWEEP_KEYS).map((k) => [k, STORED])));
+      await harness.grant(harness.limited.id, 'settings', 'write', harness.sourceA);
+      const user = await harness.loginAs(harness.limited);
+
+      const res = await user.delete('/api/settings');
+
+      expect(res.status).toBe(200);
+      for (const key of Object.keys(GLOBAL_SWEEP_KEYS)) {
+        expect(await harness.db.settings.getSetting(key), key).toBe(STORED);
+      }
+    });
+  });
+
   describe('N21: a non-admin reset keeps protected keys', () => {
     it('keeps secret, admin-only, global-only and internal rows; resets the rest', async () => {
       await seedGlobal({
