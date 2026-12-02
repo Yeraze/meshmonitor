@@ -5,7 +5,7 @@
  * with automatic polling every 15 seconds.
  */
 
-import { useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { appBasename } from '../init';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,6 +17,7 @@ import { unifiedNodeKey } from '../utils/nodeIdentity';
 import { isBlankMacAddr, isPlaceholderLongName, isPlaceholderShortName } from '../utils/nodeFieldBlanks';
 import type { SourceRadioSummary } from '../types/elevation';
 import { isAnyMeshCoreSourceType } from '../utils/nodeTypeCategory';
+import { DashboardDataOptionsContext } from './dashboardDataScope';
 
 /**
  * A data source configured in MeshMonitor
@@ -171,8 +172,10 @@ export interface MqttGatewayMembershipRow {
  * `ageWindow`: ask the server to leave out nodes the Dashboard map hides by
  * age (`?ageWindow=settings`). The server uses the widest node-age setting
  * across every source, keeps favourites, aged-out aircraft and local nodes,
- * and keeps every row of a node that any source heard inside the window. Only
- * DashboardPage sets it: Map Analysis draws nodes of any age.
+ * and keeps every row of a node that any source heard inside the window.
+ * DashboardPage sets it, and the Workspace Overview map for every Map Analysis
+ * call under it (`DashboardDataOptionsContext`); Classic Map Analysis draws
+ * nodes of any age.
  */
 export interface DashboardDataOptions {
   ageWindow?: boolean;
@@ -218,20 +221,28 @@ function useDashboardAuthGate(): { isAuthenticated: boolean; authResolved: boole
 const EMPTY: unknown[] = [];
 
 /**
+ * The sources list's key and request, for a reader that must not add a poll
+ * of its own to a list another observer already polls (#6365).
+ */
+export const dashboardSourcesQuery = {
+  queryKey: ['dashboard', 'sources'],
+  queryFn: async (): Promise<DashboardSource[]> => {
+    const res = await fetch(`${appBasename}/api/sources`, { credentials: 'include' });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch sources: ${res.status}`);
+    }
+    return res.json();
+  },
+};
+
+/**
  * Hook to fetch the list of all configured sources
  *
  * @returns TanStack Query result with DashboardSource[]
  */
 export function useDashboardSources() {
   return useQuery<DashboardSource[]>({
-    queryKey: ['dashboard', 'sources'],
-    queryFn: async () => {
-      const res = await fetch(`${appBasename}/api/sources`, { credentials: 'include' });
-      if (!res.ok) {
-        throw new Error(`Failed to fetch sources: ${res.status}`);
-      }
-      return res.json();
-    },
+    ...dashboardSourcesQuery,
     refetchInterval: DASHBOARD_POLL_INTERVAL,
   });
 }
@@ -259,6 +270,38 @@ export function useSourceStatuses(sourceIds: string[]): Map<string, SourceStatus
     map.set(id, results[index]?.data ?? null);
   });
   return map;
+}
+
+/**
+ * One source's status as the polls above last read it, for a page that sits
+ * beside them (the Workspace Dashboard, Task 8.1): the same query, with no
+ * fetch and no timer of its own, so it adds no request.
+ */
+export function useCachedSourceStatus(sourceId: string): SourceStatus | null {
+  const { isAuthenticated } = useDashboardAuthGate();
+  const { data } = useQuery({
+    queryKey: ['dashboard', 'status', sourceId, isAuthenticated],
+    queryFn: () => fetchJson<SourceStatus>(`${appBasename}/api/sources/${sourceId}/status`),
+    enabled: false,
+  });
+  return data ?? null;
+}
+
+/**
+ * The ids whose status query failed and never answered, read passively from the
+ * polls above (`enabled: false`: no fetch, no timer). A later error keeps old
+ * data, so only a source that has never answered counts.
+ */
+export function useFailedSourceStatuses(sourceIds: string[]): Set<string> {
+  const { isAuthenticated } = useDashboardAuthGate();
+  const results = useQueries({
+    queries: sourceIds.map((id) => ({
+      queryKey: ['dashboard', 'status', id, isAuthenticated],
+      queryFn: () => fetchJson<SourceStatus>(`${appBasename}/api/sources/${id}/status`),
+      enabled: false,
+    })),
+  });
+  return new Set(sourceIds.filter((_, i) => results[i]?.isError && results[i]?.data === undefined));
 }
 
 /**
@@ -861,6 +904,30 @@ export function mergeUnifiedSourceData(
 }
 
 /**
+ * The raw per-source bundles behind useDashboardUnifiedData: ONE request for
+ * the whole unified view instead of four GETs per source per poll (#3735),
+ * polled every 15 s. Exported for a page that needs each source's own rows
+ * (the Workspace Overview dashboard's device rows, Task 8.2).
+ */
+export function useUnifiedDashboardBundles(sourceIds: string[], enabled: boolean, options?: DashboardDataOptions) {
+  const { isAuthenticated, authResolved } = useDashboardAuthGate();
+  // An explicit `options` wins; otherwise a surrounding scope's (the Workspace Overview, #6365).
+  const scoped = useContext(DashboardDataOptionsContext);
+  const ageWindow = (options ?? scoped)?.ageWindow === true;
+  const sourcesKey = sourceIds.join(',');
+  return useQuery({
+    queryKey: ['dashboard', 'unified-dashboard', sourcesKey, isAuthenticated, ageWindow],
+    queryFn: () =>
+      fetchJson<SourceDashboardBundle[]>(
+        `${appBasename}/api/unified/dashboard?sources=${encodeURIComponent(sourcesKey)}${ageWindow ? '&ageWindow=settings' : ''}`,
+      ),
+    enabled: enabled && sourceIds.length > 0 && authResolved,
+    retry: false,
+    refetchInterval: DASHBOARD_POLL_INTERVAL,
+  });
+}
+
+/**
  * Hook that fetches the same per-source data as useDashboardSourceData but
  * for *every* source in parallel, then merges into a single dataset for the
  * synthetic "Unified" view. Disabled (returns empty) when `enabled` is false
@@ -872,8 +939,6 @@ export function useDashboardUnifiedData(
   enabled: boolean,
   options?: DashboardDataOptions,
 ): DashboardSourceData {
-  const { isAuthenticated, authResolved } = useDashboardAuthGate();
-  const ageWindow = options?.ageWindow === true;
   // Accept either bare source-id strings (MapAnalysis layers, which never use
   // the per-node `sources` field) or full DashboardSource objects (the Unified
   // dashboard map, which needs source names + protocol for the popup).
@@ -892,22 +957,10 @@ export function useDashboardUnifiedData(
   );
   const sourceIds = sourceMeta.map((m) => m[0]);
 
-  // ONE request for the whole unified view instead of four GETs per source per
-  // poll (#3735). The endpoint returns a per-source bundle array; we re-key it
-  // by sourceId and stamp the caller's name/protocol metadata back on so the
-  // merge can attribute each node to its source.
-  const sourcesKey = sourceIds.join(',');
+  // We re-key the per-source bundles by sourceId and stamp the caller's
+  // name/protocol metadata back on so the merge can attribute each node to its source.
   const active = enabled && sourceIds.length > 0;
-  const query = useQuery({
-    queryKey: ['dashboard', 'unified-dashboard', sourcesKey, isAuthenticated, ageWindow],
-    queryFn: () =>
-      fetchJson<SourceDashboardBundle[]>(
-        `${appBasename}/api/unified/dashboard?sources=${encodeURIComponent(sourcesKey)}${ageWindow ? '&ageWindow=settings' : ''}`,
-      ),
-    enabled: active && authResolved,
-    retry: false,
-    refetchInterval: DASHBOARD_POLL_INTERVAL,
-  });
+  const query = useUnifiedDashboardBundles(sourceIds, enabled, options);
 
   // The merge is expensive on a large mesh (100+ ms), so it runs only when the
   // fetched data, the source metadata or the position-discard toggle changes,
