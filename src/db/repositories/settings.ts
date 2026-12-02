@@ -107,14 +107,26 @@ export class SettingsRepository extends BaseRepository {
    * Delete every global setting, and the per-source settings of `sourceIds`
    * only. Other sources' `source:{id}:{key}` rows are kept: a caller who may
    * write settings on some sources must not reset the rest.
+   *
+   * `canDelete`, when given, is asked about each candidate with its bare key
+   * (the `source:{id}:` prefix removed) and whether it is a per-source row;
+   * rows it rejects are kept.
    */
-  async deleteGlobalAndSourceSettings(sourceIds: readonly string[]): Promise<void> {
+  async deleteGlobalAndSourceSettings(
+    sourceIds: readonly string[],
+    canDelete?: (bareKey: string, isSourceRow: boolean) => boolean,
+  ): Promise<void> {
     const { settings } = this.tables;
     const rows = await this.db.select({ key: settings.key }).from(settings);
     const prefixes = sourceIds.map((id) => `source:${id}:`);
     const doomed = (rows as Array<{ key: string }>)
       .map((row) => row.key)
-      .filter((key) => !key.startsWith('source:') || prefixes.some((prefix) => key.startsWith(prefix)));
+      .filter((key) => {
+        if (!key.startsWith('source:')) return canDelete ? canDelete(key, false) : true;
+        const prefix = prefixes.find((p) => key.startsWith(p));
+        if (!prefix) return false;
+        return canDelete ? canDelete(key.slice(prefix.length), true) : true;
+      });
     const CHUNK = 200;
     for (let i = 0; i < doomed.length; i += CHUNK) {
       await this.db.delete(settings).where(inArray(settings.key, doomed.slice(i, i + CHUNK)));
