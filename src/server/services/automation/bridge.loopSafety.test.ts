@@ -39,6 +39,9 @@ import { createTestDb } from '../../test-helpers/testDb.js';
 import { bridgeTemplate } from '../../../components/automations/templates/bridge.js';
 import type { BuiltAutomation } from '../../../components/automations/templates/types.js';
 import type { AutomationGraph } from '../../../types/automation.js';
+import { planMeshCoreTextParts } from '../../utils/meshcoreSplitPlan.js';
+import { planAutomatedTextParts } from '../../utils/automatedTextSplit.js';
+import { MAX_MESSAGE_BYTES } from '../../constants/meshtastic.js';
 
 const PARAMS = {
   mtSource: ['mt1'],
@@ -228,6 +231,40 @@ describe('bridgeTemplate loop safety (round-trip)', () => {
     expect(second.matched).toBe(true);
     expect(second.conditionResults).toMatchObject({ c3: false }); // the notContains 'MC@' guard
     expect(second.actions).toHaveLength(0);
+  });
+
+  // #6666: with "Split long messages" on, a relay too long for one MeshCore
+  // channel send goes out as (1/N)..(N/N). Each part comes back through our
+  // own includeSelf trigger, and MeshCore has no is_automation bit, so the
+  // text guard must stop EVERY part, not just the one carrying the tag.
+  const LONG = 'The quick brown fox jumps over the lazy dog near the old mill by the river, '
+    + 'then runs across the field to meet the farmer who waves from the porch at dusk, '
+    + 'before the rain.';
+
+  it('#6666: MT→MC with split on: every MeshCore part is stopped by the MC→MT loop guard', async () => {
+    const first = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: LONG, fromName: 'Alice' });
+    const relayedText = (first.actions[0].resolvedParams as { text: string }).text;
+    const { parts } = planMeshCoreTextParts(relayedText, { isDm: false, nodeName: 'MeshMonitor', split: true });
+    expect(parts.length).toBeGreaterThan(1);
+
+    for (const part of parts) {
+      expect(part).toContain('MT@');
+      const back = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: part, outgoing: true });
+      expect(back.actions).toHaveLength(0);
+    }
+  });
+
+  it('#6666: MC→MT with split on: every Meshtastic part is stopped by the MT→MC loop guard', async () => {
+    const first = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: LONG + ' ' + LONG, fromName: 'Bob' });
+    const relayedText = (first.actions[0].resolvedParams as { text: string }).text;
+    const { parts } = planAutomatedTextParts(relayedText, { maxBytes: MAX_MESSAGE_BYTES, split: true });
+    expect(parts.length).toBeGreaterThan(1);
+
+    for (const part of parts) {
+      expect(part).toContain('MC@');
+      const back = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: part });
+      expect(back.actions).toHaveLength(0);
+    }
   });
 
   it('a Meshtastic DM never relays (isDM gate), even with a fresh, untagged text', async () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   planAutomatedTextParts,
+  leadingBridgeTag,
   sendAutomatedTextParts,
   SplitSequenceLock,
   SPLIT_SEQUENCE_MAX_WAIT_MS,
@@ -34,6 +35,38 @@ describe('planAutomatedTextParts (#6330)', () => {
     const plan = planAutomatedTextParts('\u{1F600}'.repeat(100), { maxBytes: 200, split: false });
     expect(bytes(plan.parts[0])).toBeLessThanOrEqual(200);
     expect(Array.from(plan.parts[0].slice(0, -3)).every((c) => c === '\u{1F600}')).toBe(true);
+  });
+});
+
+describe('bridge tag on every split part (#6666)', () => {
+  it('finds the bridge template tag at the start only', () => {
+    expect(leadingBridgeTag('MT@Alice: hi')).toBe('MT@Alice: ');
+    expect(leadingBridgeTag('MC@Bob Smith: re: lunch')).toBe('MC@Bob Smith: ');
+    expect(leadingBridgeTag('RET@node: x')).toBe('RET@node: ');
+    expect(leadingBridgeTag('hi MT@Alice: x')).toBeUndefined();
+    expect(leadingBridgeTag('(1/2) hello')).toBeUndefined();
+    expect(leadingBridgeTag('MT@Alice no colon')).toBeUndefined();
+  });
+
+  it("repeats the tag on every part, so the reverse rule's notContains guard sees each one", () => {
+    const plan = planAutomatedTextParts(`MT@Alice: ${'word '.repeat(80)}`, { maxBytes: 200, split: true });
+    expect(plan.parts.length).toBeGreaterThan(1);
+    for (const p of plan.parts) {
+      expect(p).toMatch(/^\(\d\/\d\) MT@Alice: /);
+      expect(bytes(p)).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it('keeps the tag on a truncated last part ending in "..."', () => {
+    const plan = planAutomatedTextParts(`MC@Bob: ${'word '.repeat(300)}`, { maxBytes: 200, split: true });
+    expect(plan.parts).toHaveLength(3);
+    expect(plan.parts[2]).toMatch(/^\(3\/3\) MC@Bob: .*\.\.\.$/);
+  });
+
+  it('a human message with no tag splits as before, even one that contains "(1/2)"', () => {
+    const plan = planAutomatedTextParts(`(1/2) ${'word '.repeat(80)}`, { maxBytes: 200, split: true });
+    expect(plan.parts[1]).toMatch(/^\(2\/\d\) word/);
+    expect(plan.parts[1]).not.toContain('(1/2)');
   });
 });
 
