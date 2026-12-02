@@ -1082,7 +1082,7 @@
     "packet_monitor.settings.keep_packets_desc": "Пакеты, старше этого, будут автоматически удалены (диапазон: 1-168 часов / 1 неделя)",
     "packet_monitor.settings.storage_estimate": "Оценка объема хранения",
     "packet_monitor.settings.storage_value": "{{count}} пакетов ≈ {{size}} МБ",
-    "packet_monitor.settings.no_permission": "",
+    "packet_monitor.settings.no_permission": "Только администратор может изменить ограничения монитора пакетов. Они действуют для всех источников.",
     "user_menu.local_account": "Локальная учетная запись",
     "user_menu.change_password": "Изменить пароль",
     "user_menu.api_token": "Токен API",
