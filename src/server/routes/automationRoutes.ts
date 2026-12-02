@@ -33,6 +33,7 @@ import { ok, fail } from '../utils/apiResponse.js';
 import { simulateAutomation, type SimEventInput } from '../services/automation/automationSimulator.js';
 import { createMeshNodeDataProvider } from '../services/automation/meshNodeData.js';
 import { unifyChannels, sourceProtocol } from '../services/automation/channelUnify.js';
+import { isMqttSourceType } from '../../db/repositories/sources.js';
 import { estimateHomeFromNodeHistory } from '../services/automation/leftHomeFromHistory.js';
 
 import { validateCron, cronMinGapMs } from '../utils/cronScheduler.js';
@@ -224,7 +225,9 @@ async function checkSummarizeReadPermissions(req: Request, res: Response, config
     const cached = perSource.get(sid);
     if (cached) return cached;
     const src = await databaseService.sources.getSource(sid);
-    const proto = src ? sourceProtocol(src.type) : null;
+    // Same rule as actionExecutor: an MQTT source carries Meshtastic channels,
+    // so a `meshtastic` selection reads it and needs its channel read.
+    const proto = src ? (isMqttSourceType(src.type) ? 'meshtastic' : sourceProtocol(src.type)) : null;
     const channels = src ? (await databaseService.channels.getAllChannels(sid)).map((c) => ({ id: Number(c.id), name: String(c.name ?? '') })) : [];
     let canRead: (slot: number) => Promise<boolean>;
     if (!user) {
