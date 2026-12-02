@@ -900,8 +900,20 @@ describe('MeshCore Routes', () => {
     it.each([
       ['reboot'],
       ['Reboot'],
-      ['erase'],
       ['clkreboot'],
+    ])('rejects danger command %s without confirm', async (cmd) => {
+      const response = await authenticatedAgent
+        .post('/api/sources/test-source/meshcore/admin/cli')
+        .send({ publicKey: validKey, command: cmd });
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+      expect(meshcoreManager.sendCliCommand).not.toHaveBeenCalled();
+    });
+
+    // #6649: these match admin-only routes; a non-admin gets 403 even with
+    // confirm. The admin path is in meshcoreRemoteCli.adminGuard.test.ts.
+    it.each([
+      ['erase'],
       ['factory reset'],
       ['set factory mode'],
       ['poweroff'],
@@ -909,12 +921,12 @@ describe('MeshCore Routes', () => {
       [`set prv.key ${'ab'.repeat(64)}`],
       ['SET   prv.key abcd'],
       ['start ota'],
-    ])('rejects danger command %s without confirm', async (cmd) => {
+    ])('refuses admin-only command %s to a non-admin, even with confirm', async (cmd) => {
       const response = await authenticatedAgent
         .post('/api/sources/test-source/meshcore/admin/cli')
-        .send({ publicKey: validKey, command: cmd });
-      expect(response.status).toBe(400);
-      expect(response.body.code).toBe('DANGER_CONFIRM_REQUIRED');
+        .send({ publicKey: validKey, command: cmd, confirm: true });
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBe('FORBIDDEN_ADMIN');
       expect(meshcoreManager.sendCliCommand).not.toHaveBeenCalled();
     });
 

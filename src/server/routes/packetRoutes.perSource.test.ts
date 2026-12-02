@@ -136,4 +136,56 @@ describe('packetRoutes — per-source isolation (#6648)', () => {
     expect(text).toContain('alpha-text');
     expect(text).toContain('bravo-text');
   });
+
+  describe('stats endpoints (#6648 follow-up)', () => {
+    it('GET /stats with no sourceId counts only permitted sources', async () => {
+      await grantA();
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get('/api/packets/stats');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.decoded).toBe(1);
+      expect(res.body.encrypted).toBe(0);
+    });
+
+    it('GET /stats and /stats/distribution refuse a source without a grant', async () => {
+      await grantA();
+      const agent = await harness.loginAs(harness.limited);
+      expect((await agent.get(`/api/packets/stats?sourceId=${harness.sourceB}`)).status).toBe(403);
+      expect((await agent.get(`/api/packets/stats/distribution?sourceId=${harness.sourceB}`)).status).toBe(403);
+      const own = await agent.get(`/api/packets/stats?sourceId=${harness.sourceA}`);
+      expect(own.status).toBe(200);
+      expect(own.body.total).toBe(1);
+    });
+
+    it('GET /stats/distribution with no sourceId counts only permitted sources', async () => {
+      // The sender is named only on B; A's chart must not borrow B's name.
+      await harness.db.nodes.upsertNode({ nodeNum: 500, nodeId: '!000001f4', longName: 'BravoOnlyName', hopsAway: 0 }, harness.sourceB);
+      await grantA();
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get('/api/packets/stats/distribution');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.byDevice).toEqual([expect.objectContaining({ from_node: 500, count: 1 })]);
+      expect(res.body.byType).toEqual([expect.objectContaining({ portnum: PortNum.TEXT_MESSAGE_APP, count: 1 })]);
+      expect(JSON.stringify(res.body)).not.toContain('BravoOnlyName');
+    });
+
+    it('GET /stats/distribution judges each source by its own channel grants', async () => {
+      // packetmonitor:read on B but no channel_0 there: B's channel-0 text
+      // must not count just because A grants channel 0.
+      await grantA();
+      await harness.grant(harness.limited.id, 'packetmonitor', 'read', harness.sourceB);
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get('/api/packets/stats/distribution');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+    });
+
+    it('an admin with no sourceId still counts every source', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      expect((await agent.get('/api/packets/stats')).body.total).toBe(2);
+      expect((await agent.get('/api/packets/stats/distribution')).body.total).toBe(2);
+    });
+  });
 });
