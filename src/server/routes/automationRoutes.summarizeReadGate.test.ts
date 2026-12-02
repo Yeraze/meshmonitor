@@ -22,6 +22,7 @@ import { getAutomationEngine } from '../services/automation/automationEngineSing
 const mockedGetEngine = getAutomationEngine as unknown as ReturnType<typeof vi.fn>;
 
 const MC_SOURCE = 'rt-summarize-meshcore';
+const MQTT_SOURCE = 'rt-summarize-mqtt';
 
 function summarize(sourceIds: string[], channels: Array<{ name: string; protocol?: string }>) {
   return {
@@ -49,6 +50,7 @@ describe('action.aiSummarize read gate (follow-up to #6650)', () => {
 
   afterEach(async () => {
     await databaseService.sources.deleteSource(MC_SOURCE).catch(() => {});
+    await databaseService.sources.deleteSource(MQTT_SOURCE).catch(() => {});
     await harness.cleanup();
     vi.clearAllMocks();
   });
@@ -127,6 +129,22 @@ describe('action.aiSummarize read gate (follow-up to #6650)', () => {
     expect(refused.body.denied).toEqual([{ nodeId: 'a', sourceId: MC_SOURCE, channel: 3 }]);
 
     await harness.grant(harness.limited.id, 'channel_3', 'read', MC_SOURCE);
+    const ok = await (await harness.loginAs(harness.limited)).post('/api/automations').send({ name: 'x', config: cfg });
+    expect(ok.status).toBe(201);
+  });
+
+  it('MQTT: a meshtastic selection reads the MQTT source, so it needs channel read there', async () => {
+    await databaseService.sources.createSource({ id: MQTT_SOURCE, name: 'MQTT', type: 'mqtt_bridge', config: {}, enabled: true });
+    await databaseService.channels.upsertChannel({ id: 0, name: 'Primary', role: 1 }, MQTT_SOURCE);
+    await databaseService.channels.upsertChannel({ id: 1, name: 'Ops', role: 2 }, MQTT_SOURCE);
+    const agent = await opsReader();
+    const cfg = summarize([harness.sourceA, MQTT_SOURCE], [{ name: 'Ops', protocol: 'meshtastic' }]);
+    const refused = await agent.post('/api/automations').send({ name: 'x', config: cfg });
+    expect(refused.status).toBe(403);
+    expect(refused.body.denied).toEqual([{ nodeId: 'a', sourceId: MQTT_SOURCE, channel: 1 }]);
+
+    await harness.grant(harness.limited.id, 'channel_0', 'read', MQTT_SOURCE);
+    await harness.grant(harness.limited.id, 'channel_1', 'read', MQTT_SOURCE);
     const ok = await (await harness.loginAs(harness.limited)).post('/api/automations').send({ name: 'x', config: cfg });
     expect(ok.status).toBe(201);
   });
