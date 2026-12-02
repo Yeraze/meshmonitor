@@ -22,6 +22,7 @@ vi.mock('../services/automation/automationEngineSingleton.js', () => ({
 import automationRouter from './automationRoutes.js';
 import databaseService from '../../services/database.js';
 import { getAutomationEngine } from '../services/automation/automationEngineSingleton.js';
+import { TRACE_SCHEDULE_MIN_INTERVAL_MINUTES } from '../../types/tracePathSchedule.js';
 
 const mockedGetEngine = getAutomationEngine as unknown as ReturnType<typeof vi.fn>;
 
@@ -39,6 +40,16 @@ function graph(action: { type: string; params: Record<string, unknown> }) {
 const send = (params: Record<string, unknown>) => graph({ type: 'action.sendMessage', params: { text: 'hi', ...params } });
 const manage = (params: Record<string, unknown>) => graph({ type: 'action.nodeManage', params: { op: 'delete', nodeNum: 1234, ...params } });
 const reboot = (params: Record<string, unknown>) => graph({ type: 'action.deviceReboot', params: { seconds: 5, ...params } });
+const tapback = (params: Record<string, unknown>) => graph({ type: 'action.tapback', params: { emoji: '👍', ...params } });
+const request = (params: Record<string, unknown>) => graph({ type: 'action.requestData', params: { to: '1234', ...params } });
+const tracePaths = (params: Record<string, unknown>) => graph({
+  type: 'action.tracePathSchedule',
+  params: { paths: [{ publicKey: 'ab'.repeat(32), intervalMinutes: TRACE_SCHEDULE_MIN_INTERVAL_MINUTES }], ...params },
+});
+const waypoint = (params: Record<string, unknown>) => graph({
+  type: 'action.broadcastWaypoint',
+  params: { waypointKey: 'k', latitude: 1, longitude: 2, name: 'wp', ...params },
+});
 
 describe('automation per-source action gate (#6650)', () => {
   let harness: RouteTestHarness;
@@ -139,6 +150,78 @@ describe('automation per-source action gate (#6650)', () => {
         .send({ name: 'x', config: reboot({ sourceIds: [harness.sourceA], targetNodeNum: 4242 }) });
       expect(remote.status).toBe(403);
       expect(remote.body.denied).toEqual([{ nodeId: 'a', resource: 'remote_admin', sourceId: harness.sourceA }]);
+    });
+
+    it('tapback needs messages write on its source', async () => {
+      const wrong = await writer('nodes', harness.sourceA);
+      const refused = await wrong.post('/api/automations').send({ name: 'x', config: tapback({ sourceIds: [harness.sourceA] }) });
+      expect(refused.status).toBe(403);
+      expect(refused.body.denied).toEqual([{ nodeId: 'a', resource: 'messages', sourceId: harness.sourceA }]);
+
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
+      const ok = await (await harness.loginAs(harness.limited))
+        .post('/api/automations').send({ name: 'x', config: tapback({ sourceIds: [harness.sourceA] }) });
+      expect(ok.status).toBe(201);
+    });
+
+    it('a tapback with no target source needs messages write on every source', async () => {
+      const agent = await writer('messages', harness.sourceA);
+      const res = await agent.post('/api/automations').send({ name: 'x', config: tapback({}) });
+      expect(res.status).toBe(403);
+      expect(res.body.denied.map((d: { sourceId: string }) => d.sourceId)).toContain(harness.sourceB);
+    });
+
+    it('requestData takes the grant its manual route takes, per op', async () => {
+      const cases: Array<[Record<string, unknown>, string]> = [
+        [{}, 'messages'], // absent op = telemetry
+        [{ op: 'telemetry' }, 'messages'],
+        [{ op: 'position' }, 'messages'],
+        [{ op: 'nodeinfo' }, 'messages'],
+        [{ op: 'traceroute' }, 'traceroute'],
+        [{ op: 'neighbors' }, 'traceroute'],
+        [{ op: 'advert' }, 'connection'],
+      ];
+      const agent = await writer(null);
+      for (const [params, resource] of cases) {
+        const res = await agent.post('/api/automations')
+          .send({ name: 'x', config: request({ ...params, sourceIds: [harness.sourceA] }) });
+        expect(res.status, JSON.stringify(params)).toBe(403);
+        expect(res.body.denied).toEqual([{ nodeId: 'a', resource, sourceId: harness.sourceA }]);
+      }
+
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
+      const ok = await (await harness.loginAs(harness.limited))
+        .post('/api/automations').send({ name: 'x', config: request({ op: 'position', sourceIds: [harness.sourceA] }) });
+      expect(ok.status).toBe(201);
+    });
+
+    it('tracePathSchedule needs traceroute write on its source', async () => {
+      const agent = await writer('messages', harness.sourceA);
+      const refused = await agent.post('/api/automations').send({ name: 'x', config: tracePaths({ sourceIds: [harness.sourceA] }) });
+      expect(refused.status).toBe(403);
+      expect(refused.body.denied).toEqual([{ nodeId: 'a', resource: 'traceroute', sourceId: harness.sourceA }]);
+
+      await harness.grant(harness.limited.id, 'traceroute', 'write', harness.sourceA);
+      const ok = await (await harness.loginAs(harness.limited))
+        .post('/api/automations').send({ name: 'x', config: tracePaths({ sourceIds: [harness.sourceA] }) });
+      expect(ok.status).toBe(201);
+    });
+
+    it('broadcastWaypoint needs waypoints write on its source; a templated source needs it everywhere', async () => {
+      const agent = await writer('messages', harness.sourceA);
+      const refused = await agent.post('/api/automations').send({ name: 'x', config: waypoint({ sourceId: harness.sourceA }) });
+      expect(refused.status).toBe(403);
+      expect(refused.body.denied).toEqual([{ nodeId: 'a', resource: 'waypoints', sourceId: harness.sourceA }]);
+
+      await harness.grant(harness.limited.id, 'waypoints', 'write', harness.sourceA);
+      const granted = await harness.loginAs(harness.limited);
+      const ok = await granted.post('/api/automations').send({ name: 'x', config: waypoint({ sourceId: harness.sourceA }) });
+      expect(ok.status).toBe(201);
+
+      const templated = await granted.post('/api/automations')
+        .send({ name: 'x', config: waypoint({ sourceId: '{{ var.wpSource }}' }) });
+      expect(templated.status).toBe(403);
+      expect(templated.body.denied.map((d: { sourceId: string }) => d.sourceId)).toContain(harness.sourceB);
     });
 
     it('admins pass', async () => {

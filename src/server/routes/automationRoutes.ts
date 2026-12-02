@@ -143,9 +143,10 @@ async function checkForwardingTogglePermission(req: Request, res: Response, conf
 }
 
 /**
- * The per-source gate for actions that act on a source (#6650): sendMessage
- * (`messages` write), nodeManage (`nodes` write) and deviceReboot
- * (`configuration` write, or `remote_admin` write for a remote target).
+ * The per-source gate for actions that act on a source (#6650): sendMessage,
+ * tapback, requestData, tracePathSchedule, broadcastWaypoint, nodeManage and
+ * deviceReboot, each needing the grant its manual route takes (see
+ * actionSourceGrants for the mapping).
  * Automations run as the system, so the saving / running user must hold the
  * grant on every source the action can reach. An action that names no source
  * acts on the triggering event's source, which can be any source, so it needs

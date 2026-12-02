@@ -97,8 +97,10 @@ describe('automation save routes: schedule minimum interval and window (#5515)',
   });
 
   it('a rule that only runs scheduled path traces may tick each minute, but not faster', async () => {
+    // A scheduled trace is a traceroute send, gated per source (#6650).
+    await harness.grant(harness.limited.id, 'traceroute', 'write', harness.sourceA);
     const agent = await writer();
-    const traceGraph = (cron: string, extra: Array<Record<string, unknown>> = []) => ({
+    const traceGraph =(cron: string, extra: Array<Record<string, unknown>> = []) => ({
       version: 1,
       nodes: [
         { id: 't', type: 'trigger.schedule', params: { cron } },
