@@ -74,7 +74,7 @@ function auditCli(
  *
  * Body: { destNodeId: "!xxxxxxxx", args: string, confirm?: boolean, timeoutMs?: number }
  *
- * Runs `meshtastic --host <vnHost> --port <vnPort> --dest <destNodeId> <args...>`
+ * Runs `meshtastic --host <vnHost>:<vnPort> --dest <destNodeId> <args...>`
  * and returns the captured output.
  *
  * Errors: 400 INVALID_NODE_ID / CLI_ARGS_* / DANGER_CONFIRM_REQUIRED,
@@ -119,7 +119,7 @@ router.post(
       }
 
       // Reject any attempt to re-specify the injected transport / destination
-      // flags. argparse is last-wins, so a trailing `--host`/`--port`/`--dest`
+      // flags. argparse is last-wins, so a trailing `--host`/`--dest` (or an abbreviation)
       // would override the VN endpoint or target another node — defeating the
       // VN-only and remote-only invariants (full pass-through covers other
       // flags, not these).

@@ -23,6 +23,8 @@ import {
   auditMeshcoreEvent,
   enhanceNeighborsReply,
   DANGER_COMMAND_PATTERN,
+  ADMIN_ONLY_LOCAL_CLI_PATTERN,
+  hasCliControlChars,
   resolveCliTimeoutMs,
   requireMeshcoreTx,
   rejectIfReceiveOnly,
@@ -357,6 +359,9 @@ router.post('/admin/cli', extendRequestTimeout(REMOTE_CLI_TIMEOUT_MS), meshcoreD
  *
  * Gated on `configuration:write` per-source — matches the existing
  * local-device config routes (`/config/name`, `/config/radio`, etc.).
+ * Verbs in `ADMIN_ONLY_LOCAL_CLI_PATTERN` (factory, poweroff, erase,
+ * get/set prv.key, start ota) additionally need a site admin (#6649), and a
+ * command holding a control character is refused.
  */
 router.post('/cli', extendRequestTimeout(LOCAL_CLI_TIMEOUT_MS), meshcoreDeviceLimiter, requireAuth(), requirePermission('configuration', 'write', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
   try {
@@ -371,6 +376,31 @@ router.post('/cli', extendRequestTimeout(LOCAL_CLI_TIMEOUT_MS), meshcoreDeviceLi
     }
     if (command.length > 230) {
       return res.status(400).json({ success: false, error: 'command too long (max 230 bytes)' });
+    }
+    // One command per request (#6649): a CR/LF would send several serial
+    // lines, and the checks below only look at the first verb.
+    if (hasCliControlChars(command)) {
+      return fail(res, 400, 'CLI_COMMAND_INVALID', 'command must not contain control characters (one command per request)');
+    }
+    // Power-off, factory reset, erase, private-key import/export and OTA are
+    // admin-only (their dedicated routes are too), confirm or not.
+    if (ADMIN_ONLY_LOCAL_CLI_PATTERN.test(command) && !req.user?.isAdmin) {
+      auditMeshcoreEvent(req, 'meshcore_local_cli_blocked', 'configuration', {
+        sourceId: req.params.id,
+        command,
+        reason: 'FORBIDDEN_ADMIN',
+      });
+      void recordMeshcoreCliHistory({
+        sourceId: req.params.id!,
+        targetKind: 'local',
+        targetName: localNameOf(res.locals.meshcoreManager as MeshCoreManager | undefined),
+        origin: 'user',
+        ...cliRequester(req),
+        command,
+        outcome: 'blocked',
+        error: 'FORBIDDEN_ADMIN',
+      });
+      return fail(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required for this command');
     }
     if (DANGER_COMMAND_PATTERN.test(command) && confirm !== true) {
       auditMeshcoreEvent(req, 'meshcore_local_cli_blocked', 'configuration', {

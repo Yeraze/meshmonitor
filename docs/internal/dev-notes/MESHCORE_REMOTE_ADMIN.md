@@ -470,7 +470,15 @@ different.
 ### Local (`/cli`)
 
 - Target: the locally-connected device. No `publicKey` parameter.
-- Permission: `configuration:write` per-source.
+- Permission: `configuration:write` per-source. Commands matching
+  `ADMIN_ONLY_LOCAL_CLI_PATTERN` (`factory`, `poweroff`, `shutdown`, `erase`,
+  `get`/`set prv.key`, `start ota`) also need a site admin, with or without
+  `confirm`, because the power-off, factory-reset and private-key routes are
+  admin-only (#6649). `reboot` / `clkreboot` stay open to writers, with
+  `confirm`.
+- One line per request: a command holding a control character (CR, LF, …) is
+  refused with 400 `CLI_COMMAND_INVALID`, and `sendLocalCliCommand` throws on
+  CR/LF too.
 - Dispatch depends on local firmware (`deviceType`):
 
 | Local firmware | What you get |
