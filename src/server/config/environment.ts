@@ -159,6 +159,10 @@ function parseTrustProxy(
   return { value: trimmed, wasProvided: true };
 }
 
+/** Header families proxy auth can read (#6652). */
+export const PROXY_AUTH_PROVIDERS = ['auto', 'cloudflare', 'oauth2-proxy', 'generic'] as const;
+export type ProxyAuthProvider = typeof PROXY_AUTH_PROVIDERS[number];
+
 /**
  * Parse string with allowed values
  */
@@ -335,6 +339,9 @@ export interface EnvironmentConfig {
   proxyAuthJwtGroupsClaim: string;
   proxyAuthHeaderEmail: string | undefined;
   proxyAuthHeaderGroups: string | undefined;
+  /** Which header family proxy auth reads (#6652). 'auto' tries all three in priority order. */
+  proxyAuthProvider: ProxyAuthProvider;
+  proxyAuthProviderProvided: boolean;
   proxyAuthLogoutUrl: string | undefined;
   proxyAuthAuditLogging: boolean;
   proxyAuthAuditLoggingProvided: boolean;
@@ -738,6 +745,22 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
   const proxyAuthHeaderEmail = process.env.PROXY_AUTH_HEADER_EMAIL || undefined;
   const proxyAuthHeaderGroups = process.env.PROXY_AUTH_HEADER_GROUPS || undefined;
   const proxyAuthLogoutUrl = process.env.PROXY_AUTH_LOGOUT_URL || undefined;
+  const proxyAuthProvider = parseEnum(
+    'PROXY_AUTH_PROVIDER',
+    process.env.PROXY_AUTH_PROVIDER?.trim().toLowerCase() || undefined,
+    PROXY_AUTH_PROVIDERS,
+    'auto'
+  );
+
+  // 'auto' trusts every header family, so a client can send a header the real
+  // proxy never sets or strips (e.g. Cf-Access-Jwt-Assertion behind
+  // oauth2-proxy) and it wins on priority (#6652). Kept as the default so
+  // existing deployments keep working; pinning a provider closes the gap.
+  if (proxyAuthEnabled.value && proxyAuthProvider.value === 'auto') {
+    logger.warn('⚠️  PROXY_AUTH_PROVIDER is "auto": MeshMonitor trusts Cloudflare Access, oauth2-proxy AND generic identity headers.');
+    logger.warn('   Unless your proxy strips the headers it does not set, a client can forge one of the others.');
+    logger.warn('   Set PROXY_AUTH_PROVIDER to cloudflare, oauth2-proxy or generic to trust only your proxy\'s headers.');
+  }
 
   // Warning if enabled without TRUST_PROXY (warn in all environments)
   if (proxyAuthEnabled.value && !trustProxy.wasProvided) {
@@ -911,6 +934,7 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     logger.debug(`   PROXY_AUTH_NORMAL_USER_GROUPS: ${proxyAuthNormalUserGroups.length > 0 ? proxyAuthNormalUserGroups.join(', ') : 'not set (all proxy users allowed)'}`);
     logger.debug(`   PROXY_AUTH_JWT_GROUPS_CLAIM: ${proxyAuthJwtGroupsClaim}`);
     logger.debug(`   PROXY_AUTH_AUDIT_LOGGING: ${proxyAuthAuditLogging.value}`);
+    logger.debug(`   PROXY_AUTH_PROVIDER: ${proxyAuthProvider.value} (${src(proxyAuthProvider.wasProvided)})`);
     if (proxyAuthLogoutUrl) {
       logger.debug(`   PROXY_AUTH_LOGOUT_URL: ${proxyAuthLogoutUrl}`);
     }
@@ -1051,6 +1075,8 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     proxyAuthJwtGroupsClaim,
     proxyAuthHeaderEmail,
     proxyAuthHeaderGroups,
+    proxyAuthProvider: proxyAuthProvider.value,
+    proxyAuthProviderProvided: proxyAuthProvider.wasProvided,
     proxyAuthLogoutUrl,
     proxyAuthAuditLogging: proxyAuthAuditLogging.value,
     proxyAuthAuditLoggingProvided: proxyAuthAuditLogging.wasProvided,

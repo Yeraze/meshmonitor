@@ -89,6 +89,7 @@ describe('User Management Routes', () => {
 
     // Add auth repository mock that delegates to real models
     (DatabaseService as any).auth = {
+      revokeAllUserApiTokens: vi.fn().mockResolvedValue(0),
       getAllUsers: async () => {
         return userModel.findAll();
       },
@@ -487,7 +488,7 @@ describe('User Management Routes', () => {
       expect(response.body.password.length).toBeGreaterThan(0);
 
       // The reset must terminate the target user's active sessions (#6074).
-      expect((DatabaseService as any).deleteSessionsByUserIdAsync).toHaveBeenCalledWith(userId);
+      expect((DatabaseService as any).deleteSessionsByUserIdAsync).toHaveBeenCalledWith(userId, undefined);
     });
 
     it('should deny regular user from resetting passwords', async () => {

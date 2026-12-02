@@ -150,13 +150,15 @@ function extractFromGenericProxy(headers: Record<string, string | string[] | und
 }
 
 /**
- * Extract proxy user from request headers
- * Auto-detects Cloudflare Access, oauth2-proxy, or generic proxy
+ * Extract proxy user from request headers.
  *
- * Priority:
- * 1. Cloudflare Access JWT (Cf-Access-Jwt-Assertion header)
- * 2. oauth2-proxy (X-Auth-Request-Email header)
- * 3. Generic proxy (configurable headers or defaults)
+ * PROXY_AUTH_PROVIDER (#6652) picks which header family is trusted:
+ * - `cloudflare`    — only Cf-Access-Jwt-Assertion
+ * - `oauth2-proxy`  — only X-Auth-Request-Email / -Groups
+ * - `generic`       — only PROXY_AUTH_HEADER_* (default Remote-User / Remote-Groups)
+ * - `auto` (default) — all three, in that priority order. A client-sent header
+ *   from a family the real proxy neither sets nor strips can win, so pin the
+ *   provider when you can.
  */
 export function extractProxyUser(req: Request): ProxyUser | null {
   const config = getEnvironmentConfig();
@@ -165,28 +167,37 @@ export function extractProxyUser(req: Request): ProxyUser | null {
     return null;
   }
 
+  const headers = req.headers as Record<string, string | string[] | undefined>;
+  const provider = config.proxyAuthProvider ?? 'auto';
+
   // Priority 1: Cloudflare Access JWT
-  const cfJwt = getHeader(req.headers as Record<string, string | string[] | undefined>, 'cf-access-jwt-assertion');
-  if (cfJwt) {
-    const user = extractFromCloudflareJwt(cfJwt);
-    if (user) {
-      logger.debug(`✅ Extracted user from Cloudflare Access: ${user.email}`);
-      return user;
+  if (provider === 'auto' || provider === 'cloudflare') {
+    const cfJwt = getHeader(headers, 'cf-access-jwt-assertion');
+    if (cfJwt) {
+      const user = extractFromCloudflareJwt(cfJwt);
+      if (user) {
+        logger.debug(`✅ Extracted user from Cloudflare Access: ${user.email}`);
+        return user;
+      }
     }
   }
 
   // Priority 2: oauth2-proxy
-  const oauth2User = extractFromOauth2Proxy(req.headers as Record<string, string | string[] | undefined>);
-  if (oauth2User) {
-    logger.debug(`✅ Extracted user from oauth2-proxy: ${oauth2User.email}`);
-    return oauth2User;
+  if (provider === 'auto' || provider === 'oauth2-proxy') {
+    const oauth2User = extractFromOauth2Proxy(headers);
+    if (oauth2User) {
+      logger.debug(`✅ Extracted user from oauth2-proxy: ${oauth2User.email}`);
+      return oauth2User;
+    }
   }
 
   // Priority 3: Generic proxy
-  const genericUser = extractFromGenericProxy(req.headers as Record<string, string | string[] | undefined>);
-  if (genericUser) {
-    logger.debug(`✅ Extracted user from generic proxy: ${genericUser.email}`);
-    return genericUser;
+  if (provider === 'auto' || provider === 'generic') {
+    const genericUser = extractFromGenericProxy(headers);
+    if (genericUser) {
+      logger.debug(`✅ Extracted user from generic proxy: ${genericUser.email}`);
+      return genericUser;
+    }
   }
 
   return null;

@@ -14,7 +14,8 @@ let mockConfig = {
   proxyAuthNormalUserGroups: [] as string[],
   proxyAuthJwtGroupsClaim: 'groups',
   proxyAuthHeaderEmail: undefined as string | undefined,
-  proxyAuthHeaderGroups: undefined as string | undefined
+  proxyAuthHeaderGroups: undefined as string | undefined,
+  proxyAuthProvider: 'auto' as 'auto' | 'cloudflare' | 'oauth2-proxy' | 'generic'
 };
 
 // Mock getEnvironmentConfig
@@ -41,7 +42,8 @@ describe('proxyAuth', () => {
       proxyAuthNormalUserGroups: [],
       proxyAuthJwtGroupsClaim: 'groups',
       proxyAuthHeaderEmail: undefined,
-      proxyAuthHeaderGroups: undefined
+      proxyAuthHeaderGroups: undefined,
+      proxyAuthProvider: 'auto'
     };
   });
 
@@ -430,6 +432,50 @@ describe('proxyAuth', () => {
 
       const result = extractProxyUser(req);
       expect(result).toBeNull();
+    });
+  });
+
+  // #6652: PROXY_AUTH_PROVIDER pins one header family so a client-sent header
+  // from another family (one the real proxy never strips) is ignored.
+  describe('PROXY_AUTH_PROVIDER pinning', () => {
+    const forgedCfJwt = () => {
+      const payload = { email: 'victim-admin@example.com', groups: ['admins'] };
+      return `header.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.signature`;
+    };
+    const mixedReq = () => ({
+      headers: {
+        'cf-access-jwt-assertion': forgedCfJwt(),
+        'x-auth-request-email': 'real@example.com',
+        'x-auth-request-groups': 'users',
+        'remote-user': 'generic@example.com',
+      },
+    }) as unknown as Request;
+
+    it('auto keeps the legacy priority (Cloudflare first)', () => {
+      mockConfig.proxyAuthProvider = 'auto';
+      expect(extractProxyUser(mixedReq())?.source).toBe('cloudflare');
+    });
+
+    it('oauth2-proxy ignores a forged Cf-Access-Jwt-Assertion header', () => {
+      mockConfig.proxyAuthProvider = 'oauth2-proxy';
+      expect(extractProxyUser(mixedReq())).toEqual({
+        email: 'real@example.com',
+        groups: ['users'],
+        source: 'oauth2-proxy',
+      });
+    });
+
+    it('cloudflare ignores oauth2-proxy and generic headers', () => {
+      mockConfig.proxyAuthProvider = 'cloudflare';
+      const req = { headers: { 'x-auth-request-email': 'x@example.com', 'remote-user': 'y@example.com' } } as unknown as Request;
+      expect(extractProxyUser(req)).toBeNull();
+    });
+
+    it('generic ignores Cloudflare and oauth2-proxy headers', () => {
+      mockConfig.proxyAuthProvider = 'generic';
+      expect(extractProxyUser(mixedReq())?.email).toBe('generic@example.com');
+      const req = { headers: { 'cf-access-jwt-assertion': forgedCfJwt(), 'x-auth-request-email': 'x@example.com' } } as unknown as Request;
+      expect(extractProxyUser(req)).toBeNull();
     });
   });
 
