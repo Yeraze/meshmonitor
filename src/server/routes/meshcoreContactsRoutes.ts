@@ -51,6 +51,7 @@ import { applySignFlipToMeshCoreRows } from '../services/signFlipCorrection.js';
 import { extendRequestTimeout } from '../middleware/requestTimeout.js';
 import { recordMeshcoreCliHistory, cliRequester, cliErrorOutcome } from '../services/meshcoreCliHistoryService.js';
 import { applyMeshCorePositionOverridesForViewer } from '../utils/meshcorePositionOverride.js';
+import { attachMeshCoreUptime } from '../utils/meshcoreNodeUptime.js';
 import { MESHCORE_TRACE_SOCKET_TIMEOUT_MS } from '../constants/meshcoreFirmwareTimeout.js';
 import {
   runTelemetryQueryCascade,
@@ -112,11 +113,13 @@ const router = Router({ mergeParams: true });
 router.get('/nodes', optionalAuth(), requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
   try {
     // #5842: an enabled location override wins over the advert position.
-    const nodes = await applySignFlipToMeshCoreRows(await maskContactPositionsForViewOnMap(
+    const masked = await applySignFlipToMeshCoreRows(await maskContactPositionsForViewOnMap(
       await applyMeshCorePositionOverridesForViewer(await managerFor(req, res).getAllNodes(), req.user, req.params.id),
       req.user ?? null,
       req.params.id,
     ), req.params.id); // #5363 display-only sign-flip correction
+    // #6675: latest stored uptime, which the node row itself does not carry.
+    const nodes = await attachMeshCoreUptime(masked, req.params.id);
     res.json({
       success: true,
       data: nodes,
