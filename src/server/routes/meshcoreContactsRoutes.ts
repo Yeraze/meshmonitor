@@ -2371,9 +2371,11 @@ router.post(
  *
  * Allow or stop a contact running CLI commands on this Companion (contact
  * flag 0x10, fw 1.18.0+, #5867). Body: { allowed: boolean }. Allowing hands
- * that peer every CLI verb on this radio, `reboot` and `set radio` included,
- * so it takes `configuration:write`, like the local console. A local serial
- * write: no RF, and receive-only mode does not block it.
+ * that peer every CLI verb on this radio, including the admin-only ones
+ * (`factory reset`, `poweroff`, `get prv.key`), and MeshMonitor cannot filter
+ * them, so allowing needs a site admin (#6649). Revoking stays
+ * `configuration:write`, like the local console. A local serial write: no RF,
+ * and receive-only mode does not block it.
  */
 router.post(
   '/nodes/:publicKey/remote-cli',
@@ -2388,6 +2390,9 @@ router.post(
     const { allowed } = req.body ?? {};
     if (typeof allowed !== 'boolean') {
       return fail(res, 400, 'INVALID_INPUT', 'allowed must be a boolean');
+    }
+    if (allowed && !req.user?.isAdmin) {
+      return fail(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required to allow a contact to run CLI commands on this radio');
     }
     try {
       const manager = managerFor(req, res);
