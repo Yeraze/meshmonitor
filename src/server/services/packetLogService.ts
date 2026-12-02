@@ -86,9 +86,11 @@ class PacketLogService {
     relay_node?: number | 'unknown';
     transport_mechanism?: number;
     sourceId?: string;
+    sourceIds?: string[];
     search?: string;
     untilTs?: number;
     untilId?: number;
+    visibility?: PacketVisibility;
   }): Promise<DbPacketLog[]> {
     return databaseService.getPacketLogsAsync(options);
   }
@@ -135,6 +137,7 @@ class PacketLogService {
     transport_mechanism?: number;
     transportClass?: NodeTransportClass;
     sourceId?: string;
+    sourceIds?: string[];
     search?: string;
     visibility?: PacketVisibility;
   }): Promise<number> {

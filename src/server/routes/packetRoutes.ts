@@ -3,7 +3,7 @@ import packetLogService from '../services/packetLogService.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { RequestHandler } from 'express';
-import { filterPacketsByPermissions, getAllowedChannels } from './packetPermissions.js';
+import { filterPacketsByPermissions, canSeePacketContent, getAllowedChannels } from './packetPermissions.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { NODE_ACTIVITY_WINDOWS, NODE_ACTIVITY_DEFAULT_WINDOW } from '../../utils/nodeActivity.js';
@@ -48,6 +48,51 @@ async function withConsentExclusion(
   return { ...visibility, excludeNodes: hidden.nodeNumsFor(sourceId) };
 }
 
+/** One source's packet-content grants for a non-admin caller. */
+interface PacketSourceAccess {
+  allowedChannels: Set<number>;
+  canReadMessages: boolean;
+}
+
+/**
+ * #6648: a non-admin request with no `sourceId` spans only the sources where
+ * the caller holds packetmonitor:read, each with its OWN channel/DM grants.
+ * (The legacy merged permission set would let a channel grant on source A
+ * reveal channel content on source B.)
+ */
+async function loadPerSourcePacketAccess(userId: number): Promise<Map<string, PacketSourceAccess>> {
+  const sources = await databaseService.sources.getAllSources();
+  const entries = await Promise.all(sources.map(async (s) => {
+    if (!(await databaseService.checkPermissionAsync(userId, 'packetmonitor', 'read', s.id))) return null;
+    const perms = await databaseService.getUserPermissionSetAsync(userId, s.id);
+    const access: PacketSourceAccess = {
+      allowedChannels: getAllowedChannels(perms),
+      canReadMessages: perms.messages?.read === true,
+    };
+    return [s.id, access] as const;
+  }));
+  return new Map(entries.filter((e): e is NonNullable<typeof e> => e !== null));
+}
+
+/** Keep the packets whose own source grants the caller their content. */
+function filterPacketsPerSource<T extends Parameters<typeof canSeePacketContent>[0] & { sourceId?: string | null }>(
+  packets: T[],
+  access: Map<string, PacketSourceAccess>,
+): T[] {
+  return packets.filter((p) => {
+    const a = p.sourceId ? access.get(p.sourceId) : undefined;
+    return a !== undefined && canSeePacketContent(p, a.allowedChannels, false, a.canReadMessages);
+  });
+}
+
+type PacketPermReq = express.Request & {
+  perSourceAccess?: Map<string, PacketSourceAccess>;
+  scopedSourceId?: string;
+  isAdmin?: boolean;
+  allowedChannels?: Set<number>;
+  canReadMessages?: boolean;
+};
+
 const requirePacketPermissions: RequestHandler = async (req, res, next) => {
   try {
     const user = (req as any).user;
@@ -89,6 +134,10 @@ const requirePacketPermissions: RequestHandler = async (req, res, next) => {
     (req as any).isAdmin = false;
     (req as any).allowedChannels = getAllowedChannels(permissions);
     (req as any).canReadMessages = permissions.messages?.read === true;
+
+    if (sourceIdQ === undefined && userId !== null) {
+      (req as PacketPermReq).perSourceAccess = await loadPerSourcePacketAccess(userId);
+    }
 
     // Also check channel database permissions for virtual channels
     if (userId !== null) {
@@ -147,6 +196,8 @@ router.get('/', requirePacketPermissions, async (req, res) => {
     const allowedChannels = (req as any).allowedChannels as Set<number>;
     const canReadMessages = (req as any).canReadMessages as boolean;
     const sourceId = (req as any).scopedSourceId as string | undefined;
+    const perSource = (req as PacketPermReq).perSourceAccess;
+    const sourceIds = perSource ? [...perSource.keys()] : undefined;
 
     const rawPackets = await packetLogService.getPacketsAsync({
       offset,
@@ -160,14 +211,17 @@ router.get('/', requirePacketPermissions, async (req, res) => {
       relay_node,
       transport_mechanism,
       sourceId,
+      sourceIds,
       search
     });
 
     // Filter packets by channel and message permissions
     // #5156: an anonymous caller loses packets from/to consent-hidden nodes.
     const packets = dropPacketsNamingHiddenNodes(
-      filterPacketsByPermissions(rawPackets, allowedChannels, isAdmin, canReadMessages),
-      await loadMqttConsentHiddenSet(req.user, sourceId ? [sourceId] : undefined),
+      perSource
+        ? filterPacketsPerSource(rawPackets, perSource)
+        : filterPacketsByPermissions(rawPackets, allowedChannels, isAdmin, canReadMessages),
+      await loadMqttConsentHiddenSet(req.user, sourceId ? [sourceId] : sourceIds),
       sourceId,
     );
 
@@ -181,6 +235,7 @@ router.get('/', requirePacketPermissions, async (req, res) => {
       relay_node,
       transport_mechanism,
       sourceId,
+      sourceIds,
       search
     });
 
@@ -564,13 +619,32 @@ router.get(
 router.get('/relay-nodes', requirePacketPermissions, async (req, res) => {
   try {
     const sourceId = (req as any).scopedSourceId as string | undefined;
-    // #5156: an anonymous caller's candidate names leave out consent-hidden nodes.
-    const hidden = await loadMqttConsentHiddenSet(req.user, sourceId ? [sourceId] : undefined);
-    const relayNodes = await packetLogService.getDistinctRelayNodesAsync(
-      sourceId,
-      hidden.blocksAll(sourceId) ? 'all' : hidden.nodeNumsFor(sourceId),
-    );
-    res.json({ relayNodes });
+    const perSource = (req as PacketPermReq).perSourceAccess;
+    // #6648: without a sourceId a non-admin sees only permitted sources' relays.
+    const scopes: Array<string | undefined> = perSource ? [...perSource.keys()] : [sourceId];
+    type RelayRow = Awaited<ReturnType<typeof packetLogService.getDistinctRelayNodesAsync>>[number];
+    const merged = new Map<number, RelayRow>();
+    for (const scope of scopes) {
+      // #5156: an anonymous caller's candidate names leave out consent-hidden nodes.
+      const hidden = await loadMqttConsentHiddenSet(req.user, scope ? [scope] : undefined);
+      const rows = await packetLogService.getDistinctRelayNodesAsync(
+        scope,
+        hidden.blocksAll(scope) ? 'all' : hidden.nodeNumsFor(scope),
+      );
+      for (const row of rows) {
+        const cur = merged.get(row.relay_node);
+        if (!cur) {
+          merged.set(row.relay_node, { ...row, matching_nodes: [...row.matching_nodes] });
+          continue;
+        }
+        for (const n of row.matching_nodes) {
+          if (!cur.matching_nodes.some((m) => m.longName === n.longName && m.shortName === n.shortName)) {
+            cur.matching_nodes.push(n);
+          }
+        }
+      }
+    }
+    res.json({ relayNodes: [...merged.values()] });
   } catch (error) {
     logger.error('❌ Error fetching relay nodes:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -597,6 +671,8 @@ router.get('/export', requirePacketPermissions, async (req, res) => {
     const allowedChannels = (req as any).allowedChannels as Set<number>;
     const canReadMessages = (req as any).canReadMessages as boolean;
     const sourceId = (req as any).scopedSourceId as string | undefined;
+    const perSource = (req as PacketPermReq).perSourceAccess;
+    const sourceIds = perSource ? [...perSource.keys()] : undefined;
 
     // Fetch all matching packets (up to configured max)
     const maxCount = await packetLogService.getMaxCount();
@@ -611,14 +687,17 @@ router.get('/export', requirePacketPermissions, async (req, res) => {
       since,
       relay_node,
       transport_mechanism,
-      sourceId
+      sourceId,
+      sourceIds
     });
 
     // Filter packets by channel and message permissions
     // #5156: an anonymous caller loses packets from/to consent-hidden nodes.
     const packets = dropPacketsNamingHiddenNodes(
-      filterPacketsByPermissions(rawPackets, allowedChannels, isAdmin, canReadMessages),
-      await loadMqttConsentHiddenSet(req.user, sourceId ? [sourceId] : undefined),
+      perSource
+        ? filterPacketsPerSource(rawPackets, perSource)
+        : filterPacketsByPermissions(rawPackets, allowedChannels, isAdmin, canReadMessages),
+      await loadMqttConsentHiddenSet(req.user, sourceId ? [sourceId] : sourceIds),
       sourceId,
     );
 
@@ -665,18 +744,31 @@ router.get('/:id', requirePacketPermissions, async (req, res) => {
     }
 
     const packet = await packetLogService.getPacketByIdAsync(id);
-    if (!packet) {
+    const permReq = req as PacketPermReq;
+    const sourceId = permReq.scopedSourceId;
+    const isAdmin = permReq.isAdmin === true;
+    const perSource = permReq.perSourceAccess;
+    const packetSourceId = (packet as { sourceId?: string | null } | null)?.sourceId ?? undefined;
+    // #6648: the packet must belong to the named source, or (with no sourceId)
+    // to a source the caller can read. Either miss reads as "not found".
+    if (
+      !packet
+      || (sourceId !== undefined && packetSourceId !== sourceId)
+      || (!isAdmin && perSource !== undefined && (packetSourceId === undefined || !perSource.has(packetSourceId)))
+    ) {
       return res.status(404).json({ error: 'Packet not found' });
     }
 
-    // Check channel and message permissions for this packet
-    const isAdmin = (req as any).isAdmin;
-    const allowedChannels = (req as any).allowedChannels as Set<number>;
-    const canReadMessages = (req as any).canReadMessages as boolean;
+    // Check channel and message permissions against the grants on the
+    // packet's own source.
+    const access = perSource && packetSourceId ? perSource.get(packetSourceId) : undefined;
+    const allowedChannels = access?.allowedChannels ?? permReq.allowedChannels ?? new Set<number>();
+    const canReadMessages = access?.canReadMessages ?? permReq.canReadMessages === true;
     // #5156: a packet from/to a consent-hidden node reads as not permitted.
     const filtered = dropPacketsNamingHiddenNodes(
       filterPacketsByPermissions([packet], allowedChannels, isAdmin, canReadMessages),
-      await loadMqttConsentHiddenSet(req.user),
+      await loadMqttConsentHiddenSet(req.user, packetSourceId ? [packetSourceId] : undefined),
+      packetSourceId,
     );
     if (filtered.length === 0) {
       return res.status(403).json({ error: 'You do not have permission to view this packet' });

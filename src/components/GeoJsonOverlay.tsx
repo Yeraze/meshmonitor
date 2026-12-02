@@ -3,6 +3,7 @@ import { GeoJSON } from 'react-leaflet';
 import L from 'leaflet';
 import type { GeoJsonLayer } from '../server/services/geojsonService.js';
 import api from '../services/api';
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 interface GeoJsonOverlayProps {
   layers: GeoJsonLayer[];
@@ -15,24 +16,6 @@ interface GeoJsonOverlayProps {
 }
 
 type GeoJsonData = GeoJSON.GeoJsonObject;
-
-/**
- * Escape untrusted text for safe interpolation into an HTML string.
- *
- * GeoJSON feature property keys and values are attacker-controlled (any user
- * with upload rights can supply them, and public layers reach anonymous embed
- * viewers). Leaflet renders popup/tooltip content via `node.innerHTML`, so a
- * raw `<img onerror=…>` in a property would execute. Escaping the HTML
- * metacharacters renders such payloads inert as plain text (issues #6065/#6066).
- */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 const GeoJsonOverlay: React.FC<GeoJsonOverlayProps> = ({
   layers,

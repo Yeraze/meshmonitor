@@ -777,7 +777,8 @@ export async function deleteChannelHandler(req: Request, res: Response) {
 }
 
 /**
- * POST /import-meshcore — channel_database:write (#5552)
+ * POST /import-meshcore — channel_database:write (#5552) plus
+ * configuration:write on the named source (#6648)
  *
  * Copy the channels of ONE MeshCore source into channel_database as MeshCore
  * virtual channels. Opt-in and one-shot: nothing mirrors a device on its own,
@@ -796,6 +797,16 @@ export async function importMeshcoreChannelsHandler(req: Request, res: Response)
     }
     const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId : '';
     if (!sourceId) return fail(res, 400, 'SOURCE_ID_REQUIRED', 'sourceId is required');
+    // #6648: channel_database:write is global, but this copies ONE source's
+    // channel secrets. Require configuration:write on that source, the grant
+    // that already lets the caller set those channels on the device.
+    if (
+      !scope.isAdmin
+      && !(scope.userId !== null
+        && await databaseService.checkPermissionAsync(scope.userId, 'configuration', 'write', sourceId))
+    ) {
+      return forbidden(res, 'configuration:write permission on this source required to import its channels');
+    }
     const source = await databaseService.sources.getSource(sourceId);
     if (!source) return fail(res, 404, 'SOURCE_NOT_FOUND', 'Source not found');
     if (source.type !== 'meshcore') {
