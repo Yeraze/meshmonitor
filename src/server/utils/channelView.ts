@@ -17,17 +17,43 @@ import { NO_ENCRYPTION_PSK } from './channelPsk.js';
 /** Default public PSK (base64 of single byte 0x01) — known publicly, not secure. */
 export const DEFAULT_PUBLIC_PSK = 'AQ==';
 
+/**
+ * The firmware's expanded `defaultpsk` (16 bytes). A 1-byte PSK alias n
+ * (1..255) expands to this key with its last byte bumped by n - 1
+ * (`Channels::getKey`), so every alias and every expanded key differing only
+ * in the last byte is publicly derivable.
+ */
+export const DEFAULT_PSK_EXPANDED = '1PG7OiApB1nwvP+rz05pAQ==';
+const DEFAULT_PSK_BYTES = Buffer.from(DEFAULT_PSK_EXPANDED, 'base64');
+
+/**
+ * True when the PSK is in the public default-key family (#6638), matching the
+ * firmware's `usesPublicKey()` (meshtastic/firmware#10665): any 1-byte PSK
+ * 1..255, or a 16-byte key equal to `defaultpsk` in its first 15 bytes.
+ * Mirrors `isDefaultFamilyPsk` in src/utils/publicChannel.ts.
+ */
+export function isDefaultFamilyPsk(psk: string | null | undefined): boolean {
+  if (!psk) return false;
+  const k = Buffer.from(psk, 'base64');
+  if (k.length === 1) return k[0] >= 1;
+  return (
+    k.length === DEFAULT_PSK_BYTES.length &&
+    k.subarray(0, k.length - 1).equals(DEFAULT_PSK_BYTES.subarray(0, k.length - 1))
+  );
+}
+
 export type ChannelEncryptionStatus = 'none' | 'default' | 'secure';
 
 /**
  * Classify a channel's PSK without exposing the key itself.
  *   - 'none'    no PSK configured, or the `AA==` "encryption off" byte
- *   - 'default' the publicly known default key (`AQ==`)
+ *   - 'default' a publicly known key: `AQ==`, any other 1-byte alias, or the
+ *               expanded default-key family (#6638)
  *   - 'secure'  any other (custom) key
  */
 export function getEncryptionStatus(psk: string | null | undefined): ChannelEncryptionStatus {
   if (!psk || psk === '' || psk === NO_ENCRYPTION_PSK) return 'none';
-  if (psk === DEFAULT_PUBLIC_PSK) return 'default';
+  if (isDefaultFamilyPsk(psk)) return 'default';
   return 'secure';
 }
 
