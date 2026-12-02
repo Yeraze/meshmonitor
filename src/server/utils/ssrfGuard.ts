@@ -14,15 +14,26 @@
  *                       (self-hosted tile servers, internal webhooks) still work.
  *                       Still blocks metadata/loopback/link-local.
  *
- * Note: this does a pre-fetch DNS resolution and then passes the resolved IP
- * through fetch's connect phase by re-using the URL. Because the Node http agent
- * re-resolves on connect, a determined attacker could still DNS-rebind; this guard
- * is a meaningful barrier but not a complete mitigation. For the threat model here
- * (admin-configured URLs plus user-supplied link previews), it is sufficient.
+ * `safeFetch` closes the two gaps a check-then-fetch leaves open (#6645):
+ *   - Redirects are followed by hand (at most `maxRedirects` hops), and every
+ *     `Location` goes through `assertSafeUrl` with the same options before it is
+ *     requested. Global `fetch` would follow up to 20 hops with no check at all.
+ *   - The socket connects to an address that passed the check. The request's
+ *     DNS `lookup` hook resolves the host, classifies every address and hands
+ *     only checked addresses to the socket, so a DNS rebind between the check
+ *     and the connect cannot swap in a blocked address.
+ * It also caps the response body (`maxResponseBytes`).
+ *
+ * `assertSafeUrl` / `assertSafeHost` on their own still only check: a caller
+ * that connects afterwards must connect to the address they returned.
  */
 
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { isIP, type LookupFunction } from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
+import zlib from 'node:zlib';
+import { Readable, Transform, type TransformCallback } from 'node:stream';
 
 const BLOCKED_HOSTS = new Set([
   '169.254.169.254', // AWS / GCP / Azure / DO instance metadata
@@ -215,9 +226,6 @@ export async function assertSafeHost(
   rawHost: string,
   opts: SsrfCheckOptions = {}
 ): Promise<Array<{ address: string; family: number }>> {
-  const strict = opts.strict ?? false;
-  const allowLoopback = opts.allowLoopback ?? false;
-
   // URL.hostname keeps brackets for IPv6 literals (e.g. "[::1]"). Strip them
   // before passing to isIP() and for downstream comparisons.
   const host = rawHost.startsWith('[') && rawHost.endsWith(']')
@@ -248,6 +256,22 @@ export async function assertSafeHost(
     }
   }
 
+  assertSafeAddresses(resolved, opts);
+  return resolved;
+}
+
+/**
+ * Classify already-resolved addresses and throw SsrfBlockedError if any of
+ * them is disallowed. Split out of `assertSafeHost` so the connect-time DNS
+ * hook in `safeFetch` applies exactly the same rules.
+ */
+function assertSafeAddresses(
+  resolved: ReadonlyArray<{ address: string; family: number }>,
+  opts: SsrfCheckOptions,
+): void {
+  const strict = opts.strict ?? false;
+  const allowLoopback = opts.allowLoopback ?? false;
+
   for (const { address, family } of resolved) {
     // Normalize an IPv4-mapped IPv6 literal (either textual form) to the v4
     // address before the always-blocked check so the hex-group cloud-metadata
@@ -277,20 +301,244 @@ export async function assertSafeHost(
       }
     }
   }
+}
 
-  return resolved;
+/** Options for `safeFetch`: the SSRF rules plus redirect and size limits. */
+export interface SafeFetchOptions extends SsrfCheckOptions {
+  /** Redirect hops to follow (each one re-checked). Defaults to 5. */
+  maxRedirects?: number;
+  /** Largest response body to read, in bytes. Defaults to 32 MiB. Reading a
+   *  bigger body rejects with `ResponseTooLargeError`. */
+  maxResponseBytes?: number;
+}
+
+export const SAFE_FETCH_DEFAULT_MAX_REDIRECTS = 5;
+export const SAFE_FETCH_DEFAULT_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+
+export class ResponseTooLargeError extends Error {
+  constructor(public readonly limit: number) {
+    super(`Response body exceeds ${limit} bytes`);
+    this.name = 'ResponseTooLargeError';
+  }
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+
+/**
+ * A DNS `lookup` hook for http.request / net.connect / an https.Agent:
+ * resolves the host, runs the same classification as `assertSafeHost`, and
+ * only then gives the addresses to the socket. The socket can therefore only
+ * ever connect to a checked address, which is what closes the DNS-rebind
+ * window (#6645). IP-literal hosts skip `lookup` in Node, so check those with
+ * `assertSafeUrl` / `assertSafeHost` first.
+ */
+export function createCheckedLookup(opts: SsrfCheckOptions): LookupFunction {
+  const checked = (
+    hostname: string,
+    options: { family?: number | string; all?: boolean } | undefined,
+    callback: (err: Error | null, address?: unknown, family?: number) => void,
+  ): void => {
+    const rawFamily = options?.family;
+    const family = rawFamily === 'IPv4' ? 4 : rawFamily === 'IPv6' ? 6 : Number(rawFamily ?? 0) || 0;
+    lookup(hostname, { all: true, family })
+      .then((addresses) => {
+        if (addresses.length === 0) {
+          throw new SsrfBlockedError(`DNS lookup failed for ${hostname}`, 'dns_failed');
+        }
+        assertSafeAddresses(addresses, opts);
+        if (options?.all) {
+          callback(null, addresses);
+        } else {
+          callback(null, addresses[0].address, addresses[0].family);
+        }
+      })
+      .catch((err: unknown) => {
+        callback(err instanceof Error ? err : new Error(String(err)));
+      });
+  };
+  return checked as unknown as LookupFunction;
+}
+
+/** Fails the stream once more than `limit` bytes have passed through. */
+class ByteLimit extends Transform {
+  private seen = 0;
+  constructor(private readonly limit: number) {
+    super();
+  }
+  override _transform(chunk: Buffer, _enc: BufferEncoding, cb: TransformCallback): void {
+    this.seen += chunk.length;
+    if (this.seen > this.limit) {
+      cb(new ResponseTooLargeError(this.limit));
+      return;
+    }
+    cb(null, chunk);
+  }
+}
+
+function encodeBody(body: RequestInit['body'], headers: Headers): Buffer | undefined {
+  if (body === undefined || body === null) return undefined;
+  if (typeof body === 'string') {
+    if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
+    return Buffer.from(body, 'utf-8');
+  }
+  if (body instanceof URLSearchParams) {
+    if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+    return Buffer.from(body.toString(), 'utf-8');
+  }
+  if (body instanceof ArrayBuffer) return Buffer.from(body);
+  if (ArrayBuffer.isView(body)) return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  throw new TypeError('safeFetch: unsupported request body type');
+}
+
+function requestOnce(
+  url: URL,
+  method: string,
+  headers: Headers,
+  body: Buffer | undefined,
+  signal: AbortSignal | undefined,
+  opts: SsrfCheckOptions,
+): Promise<http.IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const outgoing: Record<string, string> = {};
+    headers.forEach((value, key) => {
+      outgoing[key] = value;
+    });
+    if (body) outgoing['content-length'] = String(body.length);
+
+    const transport = url.protocol === 'https:' ? https : http;
+    const req = transport.request(url, {
+      method,
+      headers: outgoing,
+      signal,
+      // No pooled sockets: a socket opened under one set of options must never
+      // serve a request checked under another.
+      agent: false,
+      lookup: createCheckedLookup(opts),
+    });
+    req.once('response', resolve);
+    req.once('error', reject);
+    req.end(body);
+  });
+}
+
+function toWebResponse(res: http.IncomingMessage, method: string, maxResponseBytes: number): Response {
+  const status = res.statusCode ?? 0;
+  if (status < 200 || status > 599) {
+    res.resume();
+    throw new TypeError(`safeFetch: unsupported HTTP status ${status}`);
+  }
+
+  const headers = new Headers();
+  for (let i = 0; i + 1 < res.rawHeaders.length; i += 2) {
+    try {
+      headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+    } catch {
+      // A header the Fetch API refuses: drop it rather than fail the request.
+    }
+  }
+
+  if (NULL_BODY_STATUSES.has(status) || method === 'HEAD') {
+    res.resume();
+    return new Response(null, { status, statusText: res.statusMessage, headers });
+  }
+
+  let stream: Readable = res;
+  const encoding = String(res.headers['content-encoding'] ?? '').toLowerCase().trim();
+  const decoder =
+    encoding === 'gzip' || encoding === 'x-gzip' ? zlib.createGunzip()
+      : encoding === 'deflate' ? zlib.createInflate()
+        : encoding === 'br' ? zlib.createBrotliDecompress()
+          : null;
+  if (decoder) {
+    res.once('error', (err) => decoder.destroy(err));
+    stream = res.pipe(decoder);
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+  }
+  const limiter = new ByteLimit(maxResponseBytes);
+  stream.once('error', (err) => limiter.destroy(err));
+  limiter.once('error', () => res.destroy());
+  stream.pipe(limiter);
+
+  return new Response(Readable.toWeb(limiter) as unknown as ReadableStream<Uint8Array>, {
+    status,
+    statusText: res.statusMessage,
+    headers,
+  });
 }
 
 /**
- * Thin wrapper around global fetch that first validates the URL with assertSafeUrl.
- * Uses the parsed URL (so the tainted raw string never reaches fetch directly),
- * which also silences the CodeQL js/request-forgery flow-based tracker.
+ * SSRF-guarded replacement for `fetch` (#6645).
+ *
+ * - Checks the URL with `assertSafeUrl` before every hop, including each
+ *   redirect target, with the same `opts`.
+ * - Connects only to addresses that passed the check (`createCheckedLookup`).
+ * - Follows at most `maxRedirects` redirects. `init.redirect` keeps its fetch
+ *   meaning: `'follow'` (default), `'manual'` (return the 3xx) or `'error'`.
+ * - Caps the body at `maxResponseBytes`.
+ *
+ * Request bodies may be a string, URLSearchParams, ArrayBuffer or typed array.
+ * The returned Response has an empty `url`; no server code reads it.
  */
 export async function safeFetch(
   rawUrl: string,
   init: RequestInit = {},
-  opts: SsrfCheckOptions = {}
+  opts: SafeFetchOptions = {}
 ): Promise<Response> {
-  const safeUrl = await assertSafeUrl(rawUrl, opts);
-  return fetch(safeUrl, init);
+  const maxRedirects = opts.maxRedirects ?? SAFE_FETCH_DEFAULT_MAX_REDIRECTS;
+  const maxResponseBytes = opts.maxResponseBytes ?? SAFE_FETCH_DEFAULT_MAX_RESPONSE_BYTES;
+  const redirectMode = init.redirect ?? 'follow';
+  const signal = init.signal ?? undefined;
+
+  let method = (init.method ?? 'GET').toUpperCase();
+  const headers = new Headers(init.headers);
+  if (!headers.has('accept')) headers.set('accept', '*/*');
+  if (!headers.has('user-agent')) headers.set('user-agent', 'MeshMonitor');
+  headers.set('accept-encoding', 'gzip, deflate, br');
+  let body = encodeBody(init.body, headers);
+
+  let current = rawUrl;
+  for (let hop = 0; ; hop++) {
+    signal?.throwIfAborted();
+    const url = await assertSafeUrl(current, opts);
+    const res = await requestOnce(url, method, headers, body, signal, opts);
+    const status = res.statusCode ?? 0;
+    const location = res.headers.location;
+
+    if (!REDIRECT_STATUSES.has(status) || !location || redirectMode === 'manual') {
+      return toWebResponse(res, method, maxResponseBytes);
+    }
+
+    res.resume();
+    if (redirectMode === 'error') {
+      throw new TypeError(`safeFetch: redirect refused (redirect: 'error')`);
+    }
+    if (hop >= maxRedirects) {
+      throw new TypeError(`safeFetch: more than ${maxRedirects} redirects`);
+    }
+
+    let next: URL;
+    try {
+      next = new URL(location, url);
+    } catch {
+      throw new TypeError('safeFetch: invalid redirect location');
+    }
+
+    // Fetch's method rewrite: 303 turns anything but HEAD into GET; 301/302
+    // turn POST into GET. 307/308 keep the method and body.
+    if ((status === 303 && method !== 'GET' && method !== 'HEAD') ||
+        ((status === 301 || status === 302) && method === 'POST')) {
+      method = 'GET';
+      body = undefined;
+      headers.delete('content-type');
+    }
+    // Never carry credentials to another origin.
+    if (next.origin !== url.origin) {
+      headers.delete('authorization');
+      headers.delete('cookie');
+      headers.delete('proxy-authorization');
+    }
+    current = next.href;
+  }
 }
