@@ -10,6 +10,7 @@ import {
   authenticateLocal,
   changePassword,
   setPasswordAfterRecovery,
+  revokeUserAccessAfterPasswordChange,
   PasswordLoginDisabledError,
 } from '../auth/localAuth.js';
 import { fail } from '../utils/apiResponse.js';
@@ -517,14 +518,10 @@ router.post('/change-password', requireAuth(), async (req: Request, res: Respons
     }
     req.session.passwordChangeRequired = undefined;
 
-    // Invalidate the user's other active sessions (#6077) so a stolen cookie
-    // stops working the moment its owner changes the password. The current
-    // session (the one making this request) is preserved by sid.
-    try {
-      await databaseService.deleteSessionsByUserIdAsync(req.user.id, req.sessionID);
-    } catch (err) {
-      logger.warn('Failed to invalidate other sessions after password change:', err);
-    }
+    // Invalidate the user's other active sessions (#6077) and API tokens
+    // (#6652) so a stolen cookie or token stops working the moment its owner
+    // changes the password. The current session is preserved by sid.
+    await revokeUserAccessAfterPasswordChange(req.user.id, req.user.id, req.sessionID);
 
     return res.json({
       success: true,

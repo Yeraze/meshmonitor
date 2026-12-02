@@ -127,6 +127,7 @@ services:
     environment:
       # Enable proxy authentication
       - PROXY_AUTH_ENABLED=true
+      - PROXY_AUTH_PROVIDER=oauth2-proxy   # or cloudflare / generic
       - PROXY_AUTH_AUTO_PROVISION=true
       
       # Admin detection
@@ -146,6 +147,7 @@ services:
 1. MeshMonitor is **NOT directly accessible** (use Docker networks, firewall rules, or VPN)
 2. `TRUST_PROXY` is configured to trust your reverse proxy
 3. Your proxy validates authentication before forwarding requests
+4. `PROXY_AUTH_PROVIDER` names your proxy, so MeshMonitor ignores the other proxies' headers. The default, `auto`, trusts all three header families (Cloudflare Access, then oauth2-proxy, then generic) and logs a startup warning: a client could send a header your proxy does not strip, and it would win.
 
 As of v4.13, `TRUST_PROXY` defaults to `false`; you MUST set `TRUST_PROXY=1` (or the appropriate hop count/subnet) whenever MeshMonitor runs behind any reverse proxy, or client IP resolution, rate limiting, and audit logs will all show the proxy's IP.
 
@@ -159,6 +161,7 @@ As of v4.13, `TRUST_PROXY` defaults to `false`; you MUST set `TRUST_PROXY=1` (or
 # Core settings
 PROXY_AUTH_ENABLED=false              # Enable proxy auth (default: false)
 PROXY_AUTH_AUTO_PROVISION=false       # Auto-create users (default: false)
+PROXY_AUTH_PROVIDER=auto              # cloudflare | oauth2-proxy | generic | auto (default: auto, trusts all, warns)
 
 # Admin detection (at least one recommended)
 PROXY_AUTH_ADMIN_GROUPS=              # Comma-separated admin groups (case-insensitive match)
