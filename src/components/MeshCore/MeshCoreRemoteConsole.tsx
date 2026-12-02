@@ -581,7 +581,8 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
               <PasswordField
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                autoComplete="off"
+                name="meshcore-node-password"
+                noAutofill
                 autoFocus
                 disabled={loginBusy}
                 className="mrc-input"

@@ -101,4 +101,18 @@ describe('PasswordField', () => {
     render(<Controlled initial="x" />);
     expect(input().type).toBe('password');
   });
+
+  it('noAutofill opts out of browser and password-manager autofill (#6673)', () => {
+    render(<PasswordField aria-label="Secret" value="" onChange={() => {}} autoComplete="off" noAutofill />);
+    expect(input().getAttribute('autocomplete')).toBe('one-time-code');
+    expect(input().getAttribute('data-1p-ignore')).toBe('true');
+    expect(input().getAttribute('data-lpignore')).toBe('true');
+    expect(input().getAttribute('data-bwignore')).toBe('true');
+  });
+
+  it('leaves autofill alone without noAutofill', () => {
+    render(<PasswordField aria-label="Secret" value="" onChange={() => {}} />);
+    expect(input().getAttribute('autocomplete')).toBe('new-password');
+    expect(input().hasAttribute('data-1p-ignore')).toBe(false);
+  });
 });

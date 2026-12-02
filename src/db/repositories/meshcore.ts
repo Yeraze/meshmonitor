@@ -1817,7 +1817,11 @@ export class MeshCoreRepository extends BaseRepository {
    * saves a new password or forgets the old one, so a fresh attempt is never
    * judged by the previous credential's record.
    */
-  async clearRoomSyncFailure(sourceId: string, publicKey: string): Promise<void> {
+  async clearRoomSyncFailure(
+    sourceId: string,
+    publicKey: string,
+    options: { reenable?: boolean } = {},
+  ): Promise<void> {
     if (!sourceId) {
       throw new Error('MeshCoreRepository.clearRoomSyncFailure requires a sourceId');
     }
@@ -1825,7 +1829,13 @@ export class MeshCoreRepository extends BaseRepository {
     const now = this.now();
     await this.db
       .update(meshcoreNodes)
-      .set({ roomSyncFailureCount: 0, roomSyncLastError: null, updatedAt: now })
+      .set({
+        roomSyncFailureCount: 0,
+        roomSyncLastError: null,
+        // A login after the scheduler gave up switches auto-sync back on (#6673).
+        ...(options.reenable ? { roomSyncEnabled: true } : {}),
+        updatedAt: now,
+      })
       .where(and(eq(meshcoreNodes.publicKey, publicKey), eq(meshcoreNodes.sourceId, sourceId)));
   }
 

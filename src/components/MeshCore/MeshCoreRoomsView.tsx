@@ -192,6 +192,28 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
   const [roomClear, setRoomClear] = useState<{ lastClearAt: number | null; cooldownMs?: number }>({ lastClearAt: null });
   const [forgetting, setForgetting] = useState(false);
 
+  // Seed "logged in" from the server (#6673). Room Sync logs in on its own
+  // (and re-joins after a restart), so a fresh page knowing only its own
+  // clicks showed every room as logged out and asked for a password the
+  // scheduler had already used. Re-read on source/connection change and when
+  // a room is opened. Read-only: nothing is sent over RF.
+  const { getLoggedInRooms } = actions;
+  useEffect(() => {
+    if (!sourceId || !getLoggedInRooms) return;
+    let cancelled = false;
+    void (async () => {
+      const keys = await getLoggedInRooms();
+      if (cancelled || !keys || keys.length === 0) return;
+      setLoggedInRooms(prev => {
+        if (keys.every(k => prev.has(k))) return prev;
+        const next = new Set(prev);
+        for (const k of keys) next.add(k);
+        return next;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [sourceId, getLoggedInRooms, status?.connected, selectedRoom]);
+
   // Fetch credential capability on mount
   useEffect(() => {
     void (async () => {
@@ -418,6 +440,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
       } else if (result.success) {
         setLoggedInRooms(prev => new Set(prev).add(selectedRoom));
         setSyncFailure(null);
+        // The server switched auto-sync back on (#6673).
+        if (result.syncReenabled) setSyncEnabled(true);
       } else if (result.reason === 'no_reply' || result.code === 'ROOM_LOGIN_NO_REPLY') {
         setLoginNoReply(true);
       } else if (result.reason === 'rejected') {
@@ -512,6 +536,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
         // The server clears the stored failure record on a successful login;
         // mirror that here so the warning does not linger.
         setSyncFailure(null);
+        if (result.syncReenabled) setSyncEnabled(true);
       } else {
         setLoginError(result.error || t('meshcore.rooms.login_failed', 'Login failed'));
         setLoginNoReply(result.reason === 'no_reply' || result.code === 'ROOM_LOGIN_NO_REPLY');
@@ -844,7 +869,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
             <div className={styles.loginBannerControls}>
               <PasswordField
                 className="meshcore-room-login-input"
-                autoComplete="off"
+                name="meshcore-room-password"
+                noAutofill
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && !loginLoading && !receiveOnly && (useSavedLogin ? handleLoginWithSaved() : handleLogin())}

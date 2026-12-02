@@ -642,6 +642,7 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
               <label htmlFor="mc-rep-admin-password">{t('meshcore.repeater.admin_password', 'Admin password')}</label>
               <PasswordField
                 id="mc-rep-admin-password"
+                noAutofill
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
                 placeholder={t('meshcore.repeater.leave_blank', 'Leave blank to keep')}
@@ -662,6 +663,7 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
               <label htmlFor="mc-rep-guest-password">{t('meshcore.repeater.guest_password', 'Guest password')}</label>
               <PasswordField
                 id="mc-rep-guest-password"
+                noAutofill
                 value={guestPassword}
                 onChange={(e) => setGuestPassword(e.target.value)}
                 placeholder={t('meshcore.repeater.leave_blank', 'Leave blank to keep')}

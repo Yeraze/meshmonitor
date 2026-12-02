@@ -66,7 +66,24 @@ const DEFAULT_TICK_MS = 60_000;
  * past what a lossy link explains, and each one costs up to three login
  * floods, so waiting longer buys nothing but airtime.
  */
-const MAX_CONSECUTIVE_FAILURES = 3;
+export const MAX_CONSECUTIVE_FAILURES = 3;
+
+/**
+ * Did the scheduler switch this room's auto-sync off itself (#6673)? It does
+ * so on a refusal (`lastError = 'rejected'`) or after MAX_CONSECUTIVE_FAILURES
+ * misses. A user who turns sync off does so while it is on, so the record
+ * shows neither: an enabled room never holds a refusal, and re-enabling
+ * clears the count. A successful login switches only a scheduler-off room
+ * back on, never one the user turned off.
+ */
+export function isRoomSyncAutoDisabled(config: {
+  enabled: boolean;
+  failureCount: number;
+  lastError: string | null;
+}): boolean {
+  if (config.enabled) return false;
+  return config.lastError === 'rejected' || config.failureCount >= MAX_CONSECUTIVE_FAILURES;
+}
 
 /**
  * Re-join on connect (#6408): a room is not re-joined on startup / source
@@ -177,6 +194,12 @@ export class MeshCoreRoomSyncScheduler {
    * the persisted timestamps (STARTUP_REJOIN_QUIET_MS), never from this set.
    */
   private readonly rejoinSettled = new Map<string, Set<string>>();
+  /**
+   * Per source: rooms already reported as "nothing to log in with" this
+   * connection, so the skip shows once at info level instead of every tick
+   * at debug, where nobody saw it (#6673).
+   */
+  private readonly skipReported = new Map<string, Set<string>>();
 
   constructor(opts: RoomSyncSchedulerOptions) {
     this.registry = opts.registry;
@@ -207,6 +230,7 @@ export class MeshCoreRoomSyncScheduler {
       for (const manager of managers) {
         if (!manager.isConnected()) {
           this.rejoinSettled.delete(manager.sourceId);
+          this.skipReported.delete(manager.sourceId);
           continue;
         }
         try {
@@ -289,10 +313,20 @@ export class MeshCoreRoomSyncScheduler {
         password = '';
         break;
       }
-      logger.debug(
+      let reported = this.skipReported.get(sourceId);
+      if (!reported) {
+        reported = new Set();
+        this.skipReported.set(sourceId, reported);
+      }
+      const skipMsg =
         `[RoomSyncScheduler] No usable credential for room ${room.publicKey.substring(0, 12)}… (${cred.kind}) ` +
-        'and never joined from this source, skipping',
-      );
+        'and never joined from this source, skipping. Log in to the room once (or save its password) to start auto-sync.';
+      if (reported.has(room.publicKey)) {
+        logger.debug(skipMsg);
+      } else {
+        reported.add(room.publicKey);
+        logger.info(skipMsg);
+      }
     }
     if (!target) return;
     // Claim the slot atomically BEFORE settling: a skipped tick must not
@@ -359,7 +393,7 @@ export class MeshCoreRoomSyncScheduler {
             ? `[RoomSyncScheduler] Room ${shortKey} refused the blank-password re-join (it may have cleared ` +
               'its member list or changed its password) — auto-sync disabled. Log in again with the password to re-enable it.'
             : `[RoomSyncScheduler] Room ${shortKey} refused the saved password — auto-sync disabled. ` +
-              'Forget the saved password (or log in again with the right one) to re-enable it.',
+              'Log in again with the right password and "Remember password" ticked to re-enable it.',
         );
         return;
       }
