@@ -76,6 +76,7 @@ import {
   systemBackupHistorySqlite, systemBackupHistoryPostgres, systemBackupHistoryMysql,
   customThemesSqlite, customThemesPostgres, customThemesMysql,
   userMapPreferencesSqlite, userMapPreferencesPostgres, userMapPreferencesMysql,
+  userPreferencesSqlite, userPreferencesPostgres, userPreferencesMysql,
   autoTracerouteNodesSqlite, autoTracerouteNodesPostgres, autoTracerouteNodesMysql,
   meshcorePathfindingTargetsSqlite, meshcorePathfindingTargetsPostgres, meshcorePathfindingTargetsMysql,
   autoTimeSyncNodesSqlite, autoTimeSyncNodesPostgres, autoTimeSyncNodesMysql,
@@ -363,6 +364,8 @@ export interface ActiveSchema {
   systemBackupHistory: any;
   customThemes: any;
   userMapPreferences: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6365 same untyped table slot as its siblings
+  userPreferences: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6523 matches the existing ActiveSchema per-dialect table pattern; typing burn-down is #3962 Phase 6
   solarIrradiance: any;
   autoTracerouteNodes: any;
@@ -607,6 +610,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistorySqlite,
     customThemes: customThemesSqlite,
     userMapPreferences: userMapPreferencesSqlite,
+    userPreferences: userPreferencesSqlite,
     solarIrradiance: solarIrradianceSqlite,
     autoTracerouteNodes: autoTracerouteNodesSqlite,
     meshcorePathfindingTargets: meshcorePathfindingTargetsSqlite,
@@ -717,6 +721,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistoryPostgres,
     customThemes: customThemesPostgres,
     userMapPreferences: userMapPreferencesPostgres,
+    userPreferences: userPreferencesPostgres,
     solarIrradiance: solarIrradiancePostgres,
     autoTracerouteNodes: autoTracerouteNodesPostgres,
     meshcorePathfindingTargets: meshcorePathfindingTargetsPostgres,
@@ -827,6 +832,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistoryMysql,
     customThemes: customThemesMysql,
     userMapPreferences: userMapPreferencesMysql,
+    userPreferences: userPreferencesMysql,
     solarIrradiance: solarIrradianceMysql,
     autoTracerouteNodes: autoTracerouteNodesMysql,
     meshcorePathfindingTargets: meshcorePathfindingTargetsMysql,

@@ -118,7 +118,9 @@ import {
   TimeSyncRepository,
   DistanceDeleteLogRepository,
   MapPreferencesRepository,
+  UserPreferencesRepository,
   ThemesRepository,
+  ActivityRepository,
   ALL_SOURCES,
 } from '../db/repositories/index.js';
 import type { SourceSetScope } from '../db/repositories/index.js';
@@ -140,6 +142,7 @@ import type { MeshIssueFinding } from '../server/services/meshIssues/types.js';
 import type { ConversationReadStateMap, AircraftFlightMatchRow, FlightMatchLookupWrite, FlightMatchRecheckWrite, AssetNode, AssetNodeSettings } from '../db/repositories/index.js';
 import type { MeshCoreIgnoredNodeRow, MeshCoreMessageFilterRow, MeshCoreMessageFilterInput, MeshCoreFilterMode } from '../db/repositories/index.js';
 import type { MessageSourceScope } from '../db/repositories/index.js';
+import type { ActivityPage, MeshtasticActivityQuery, MeshcoreActivityQuery } from '../db/repositories/index.js';
 import type { PasskeySummary, DbPasskey, CreatePasskeyInput } from '../db/repositories/index.js';
 import { assetRetentionCutoff } from '../utils/assetTracking.js';
 import type { ConversationKind } from '../db/schema/conversationReadState.js';
@@ -669,6 +672,7 @@ class DatabaseService {
   public mqttOkToMqttViolationsRepo: MqttOkToMqttViolationsRepository | null = null;
   public atakContactsRepo: AtakContactsRepository | null = null;
   public meshBeaconOffersRepo: MeshBeaconOffersRepository | null = null;
+  public activityRepo: ActivityRepository | null = null;
   public nodeIdentityMergeRepo: NodeIdentityMergeRepository | null = null;
   public reticulumRepo: ReticulumRepository | null = null;
   public estimatedPositionsRepo: EstimatedPositionsRepository | null = null;
@@ -721,6 +725,7 @@ class DatabaseService {
   public timeSyncRepo: TimeSyncRepository | null = null;
   public distanceDeleteLogRepo: DistanceDeleteLogRepository | null = null;
   public mapPreferencesRepo: MapPreferencesRepository | null = null;
+  public userPreferencesRepo: UserPreferencesRepository | null = null;
   public themesRepo: ThemesRepository | null = null;
 
   /**
@@ -1008,6 +1013,11 @@ class DatabaseService {
     return this.distanceDeleteLogRepo;
   }
 
+  get userPreferences(): UserPreferencesRepository {
+    if (!this.userPreferencesRepo) throw new Error('Database not initialized');
+    return this.userPreferencesRepo;
+  }
+
   get mapPreferences(): MapPreferencesRepository {
     if (!this.mapPreferencesRepo) throw new Error('Database not initialized');
     return this.mapPreferencesRepo;
@@ -1102,6 +1112,12 @@ class DatabaseService {
   get meshBeaconOffers(): MeshBeaconOffersRepository {
     if (!this.meshBeaconOffersRepo) throw new Error('Database not initialized');
     return this.meshBeaconOffersRepo;
+  }
+
+  /** Workspace Activity feed reads (#6365). */
+  get activity(): ActivityRepository {
+    if (!this.activityRepo) throw new Error('Database not initialized');
+    return this.activityRepo;
   }
 
   /** Node identity-merge tool + undo journal (#5032). */
@@ -1366,6 +1382,7 @@ class DatabaseService {
       this.mqttOkToMqttViolationsRepo = new MqttOkToMqttViolationsRepository(drizzleDb, this.drizzleDbType);
       this.atakContactsRepo = new AtakContactsRepository(drizzleDb, this.drizzleDbType);
       this.meshBeaconOffersRepo = new MeshBeaconOffersRepository(drizzleDb, this.drizzleDbType);
+      this.activityRepo = new ActivityRepository(drizzleDb, this.drizzleDbType);
       this.nodeIdentityMergeRepo = new NodeIdentityMergeRepository(drizzleDb, this.drizzleDbType);
       this.reticulumRepo = new ReticulumRepository(drizzleDb, this.drizzleDbType);
       this.estimatedPositionsRepo = new EstimatedPositionsRepository(drizzleDb, this.drizzleDbType);
@@ -1418,6 +1435,7 @@ class DatabaseService {
       this.timeSyncRepo = new TimeSyncRepository(drizzleDb, this.drizzleDbType);
       this.distanceDeleteLogRepo = new DistanceDeleteLogRepository(drizzleDb, this.drizzleDbType);
       this.mapPreferencesRepo = new MapPreferencesRepository(drizzleDb, this.drizzleDbType);
+      this.userPreferencesRepo = new UserPreferencesRepository(drizzleDb, this.drizzleDbType);
       this.themesRepo = new ThemesRepository(drizzleDb, this.drizzleDbType);
 
       logger.info('[DatabaseService] Drizzle repositories initialized successfully');
@@ -2161,6 +2179,18 @@ class DatabaseService {
 
   // Direct messages methods moved to MessagesRepository (databaseService.messages.getDirectMessages)
 
+
+  /** One page of a source's Activity feed (#6365); see ActivityRepository. */
+  async getActivityAsync(
+    q: ({ protocol: 'meshtastic' } & MeshtasticActivityQuery) | ({ protocol: 'meshcore' } & MeshcoreActivityQuery),
+  ): Promise<ActivityPage> {
+    return q.protocol === 'meshcore' ? this.activity.listMeshcore(q) : this.activity.listMeshtastic(q);
+  }
+
+  /** Whether a Meshtastic `replyId` points at one of our messages (#6365); see ActivityRepository. */
+  async isReplyToOwnMeshtasticMessageAsync(sourceId: string, ownNodeNum: number, replyId: number): Promise<boolean> {
+    return this.activity.isReplyToOwnMeshtastic(sourceId, ownNodeNum, replyId);
+  }
 
   async searchMessagesAsync(options: {
     query: string;
@@ -6045,6 +6075,26 @@ class DatabaseService {
       sourceId
     );
     return node as DbNode | null;
+  }
+
+  async getUserPreferencesAsync(userId: number): Promise<Record<string, unknown>> {
+    return this.userPreferences.getAll(userId);
+  }
+
+  async getUserPreferenceAsync(userId: number, key: string): Promise<unknown | undefined> {
+    return this.userPreferences.get(userId, key);
+  }
+
+  async setUserPreferenceAsync(userId: number, key: string, value: unknown): Promise<void> {
+    return this.userPreferences.set(userId, key, value);
+  }
+
+  async deleteUserPreferenceAsync(userId: number, key: string): Promise<void> {
+    return this.userPreferences.delete(userId, key);
+  }
+
+  async countUserPreferenceValuesAsync(key: string, userIds: number[]): Promise<Record<string, number>> {
+    return this.userPreferences.countByValue(key, userIds);
   }
 
   /**
