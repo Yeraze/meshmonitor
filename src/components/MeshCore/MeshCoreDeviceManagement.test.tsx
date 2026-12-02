@@ -45,10 +45,12 @@ describe('MeshCoreDeviceManagement', () => {
     expect(screen.queryByTestId('meshcore-factory-reset-button')).toBeNull();
   });
 
-  it('hides power-off and restore from a non-admin', () => {
+  it('hides power-off, backup and restore from a non-admin', () => {
     setup({ isAdmin: false });
     expect(screen.queryByTestId('meshcore-power-off-button')).toBeNull();
     expect(screen.queryByTestId('meshcore-import-key-button')).toBeNull();
+    // #6649: key export is admin-only on the server.
+    expect(screen.queryByText('meshcore.config.export_key_button')).toBeNull();
     expect(screen.getByTestId('meshcore-reboot-button')).toBeTruthy();
   });
 

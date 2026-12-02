@@ -582,7 +582,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'DELETE /saved-regions/:regionId': 'write',
     'POST /config/sync-time': 'write',
     'POST /config/reboot': 'write',
-    'GET /config/private-key': 'write',
+    // #6649: exporting the key is admin only too.
+    'GET /config/private-key': 'site-admin',
     // P9 #6255: restoring a key is admin only on both protocols.
     'POST /config/private-key': 'site-admin',
     'GET /config/repeater-settings': 'read',
