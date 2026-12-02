@@ -48,6 +48,8 @@ interface MessageComposeInputProps {
   sending?: boolean;
   /** Default true. False: Shift+Enter adds no newline; pasted newlines become spaces. */
   allowNewlines?: boolean;
+  /** Default true. False: no byte counter (a protocol with no per-message byte budget, LXMF). */
+  showByteCounter?: boolean;
   /**
    * Entries for a + menu between the compose box and Send (#6370). Unset or
    * empty: no + button. Inserted text counts toward `maxBytes` like typing.
@@ -86,6 +88,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   buildMentionInsertion,
   sending = false,
   allowNewlines = true,
+  showByteCounter = true,
   insertMenuItems,
   imageByteLimit,
 }) => {
@@ -235,9 +238,11 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
             {overLimitHint}
           </div>
         )}
-        <div className={byteCountDisplay.className}>
-          {byteCountDisplay.text}
-        </div>
+        {showByteCounter && (
+          <div className={byteCountDisplay.className}>
+            {byteCountDisplay.text}
+          </div>
+        )}
       </div>
       {menuItems.length > 0 && (
         <ComposeInsertMenu

@@ -15,6 +15,7 @@ import {
   FREE_DAILY_BUDGET,
   callsPerDay,
   freeTierCellCap,
+  SOLAR_GRID_KM,
 } from '../utils/solarGrid';
 import styles from './SolarMonitoringSettings.module.css';
 
@@ -23,9 +24,6 @@ interface SolarUsage {
   freeDailyBudget: number;
   cellsByGrid: Record<string, number>;
 }
-
-/** Approximate cell width at the equator, in km, for each grid size. */
-const GRID_KM: Record<string, number> = { '0.05': 5.5, '0.1': 11, '0.25': 28, '0.5': 55, '1': 111 };
 
 interface SolarMonitoringSettingsProps {
   isAdmin: boolean;
@@ -106,7 +104,7 @@ const SolarMonitoringSettings: React.FC<SolarMonitoringSettingsProps> = ({
         >
           {SOLAR_GRID_SIZES.map((g) => (
             <option key={g} value={String(g)}>
-              {t('settings.solar_grid_option', { degrees: g, km: GRID_KM[String(g)] })}
+              {t('settings.solar_grid_option', { degrees: g, km: SOLAR_GRID_KM[String(g)] })}
             </option>
           ))}
         </select>
