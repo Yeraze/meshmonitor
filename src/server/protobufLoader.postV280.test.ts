@@ -35,6 +35,15 @@ describe('resolveProtoImport', () => {
     expect(resolved.startsWith(protoRoot)).toBe(false);
   });
 
+  it('returns the same forward-slash path for a top-level load and an import on Windows (#6637)', () => {
+    const winRoot = 'C:\\Program Files\\MeshMonitor\\protobufs';
+    const viaImport = resolveProtoImport(winRoot, `${winRoot}\\meshtastic\\admin.proto`, 'meshtastic/mesh.proto');
+    const viaTopLevel = resolveProtoImport(winRoot, '', `${winRoot}\\meshtastic\\mesh.proto`);
+    expect(viaImport).not.toContain('\\');
+    expect(viaImport).toBe(viaTopLevel);
+    expect(resolveProtoImport(winRoot, '', 'google/protobuf/descriptor.proto')).not.toContain('\\');
+  });
+
   it('resolves other imports relative to the importing file', () => {
     expect(resolveProtoImport(protoRoot, origin, 'nanopb.proto')).toBe('/app/protobufs/meshtastic/nanopb.proto');
   });
