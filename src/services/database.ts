@@ -144,7 +144,7 @@ import type { ConversationKind } from '../db/schema/conversationReadState.js';
 import type { DatabaseType, DbPacketLog as DbTypesPacketLog, DbPacketCountByNode, DbPacketCountByPortnum, DbDistinctRelayNode } from '../db/types.js';
 import { updateNodeMobility } from '../server/services/nodeMobilityService.js';
 import { selectNodeNeedingTraceroute, parseTracerouteFilterMode, type TracerouteFilterMode } from '../server/services/autoTracerouteSelectionService.js';
-import type { PacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
+import type { PacketVisibility, SourcePacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
 import { NodeCacheService } from '../server/services/nodeCacheService.js';
 
 // Configuration constants for traceroute history
@@ -5080,7 +5080,7 @@ class DatabaseService {
     portnum?: number; from_node?: number; to_node?: number; channel?: number;
     encrypted?: boolean; since?: number; relay_node?: number | 'unknown';
     transport_mechanism?: number; transportClass?: NodeTransportClass; sourceId?: string; search?: string;
-    sourceIds?: string[];
+    sourceIds?: string[]; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[];
   } = {}): Promise<number> {
     return this.packetLog.getPacketLogCount(options);
   }
@@ -5113,7 +5113,7 @@ class DatabaseService {
     return this.packetLogRepo.cleanupOldPacketLogs(maxAgeHours);
   }
 
-  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByNode[]> {
+  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByNode[]> {
     return this.packetLog.getPacketCountsByNode(options);
   }
 
@@ -5127,7 +5127,7 @@ class DatabaseService {
     return this.packetLog.getOldestPacketTimestamp();
   }
 
-  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByPortnum[]> {
+  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByPortnum[]> {
     return this.packetLog.getPacketCountsByPortnum(options);
   }
 

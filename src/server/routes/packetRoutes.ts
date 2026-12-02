@@ -18,7 +18,7 @@ import { nodeNumFromPubkey } from '../../utils/meshcoreNodeNum.js';
 import meshcorePacketLogService from '../services/meshcorePacketLogService.js';
 import { runTrafficReplay, TrafficReplayUnavailableError } from '../services/trafficManagementReplayService.js';
 import { loadMqttConsentHiddenSet, dropPacketsNamingHiddenNodes } from '../utils/mqttConsentVisibility.js';
-import type { PacketVisibility } from '../../db/repositories/packetLog.js';
+import type { PacketVisibility, SourcePacketVisibility } from '../../db/repositories/packetLog.js';
 
 /** Normalize a `since` timestamp to milliseconds (auto-detect seconds vs ms) */
 function normalizeSinceToMs(value: string): number {
@@ -260,9 +260,12 @@ router.get('/', requirePacketPermissions, async (req, res) => {
 router.get('/stats', requirePacketPermissions, async (req, res) => {
   try {
     const sourceId = (req as any).scopedSourceId as string | undefined;
-    const total = await packetLogService.getPacketCountAsync({ sourceId });
-    const encrypted = await packetLogService.getPacketCountAsync({ encrypted: true, sourceId });
-    const decoded = await packetLogService.getPacketCountAsync({ encrypted: false, sourceId });
+    // #6648: without a sourceId a non-admin counts only permitted sources.
+    const perSource = (req as PacketPermReq).perSourceAccess;
+    const sourceIds = perSource ? [...perSource.keys()] : undefined;
+    const total = await packetLogService.getPacketCountAsync({ sourceId, sourceIds });
+    const encrypted = await packetLogService.getPacketCountAsync({ encrypted: true, sourceId, sourceIds });
+    const decoded = await packetLogService.getPacketCountAsync({ encrypted: false, sourceId, sourceIds });
 
     res.json({
       total,
@@ -318,19 +321,34 @@ router.get('/stats/distribution', requirePacketPermissions, async (req, res) => 
 
     // Non-admins only count packets they could see in the packet list: the
     // same channel/DM rule as filterPacketsByPermissions, applied in SQL.
-    const permReq = req as typeof req & { isAdmin?: boolean; allowedChannels?: Set<number>; canReadMessages?: boolean };
-    const visibility = permReq.isAdmin
-      ? undefined
-      : await withConsentExclusion({
-          allowedChannels: [...(permReq.allowedChannels ?? [])],
-          canReadMessages: permReq.canReadMessages === true,
-        }, req.user, sourceId);
+    const permReq = req as PacketPermReq;
+    const perSource = permReq.perSourceAccess;
+    let visibility: PacketVisibility | undefined;
+    let sourceVisibility: SourcePacketVisibility[] | undefined;
+    if (permReq.isAdmin) {
+      // Admins count every source.
+    } else if (perSource) {
+      // #6648: no sourceId — count only sources the caller can read, each
+      // under its own channel/DM grants and consent exclusion.
+      sourceVisibility = await Promise.all([...perSource.entries()].map(async ([sid, a]) => ({
+        sourceId: sid,
+        ...(await withConsentExclusion({
+          allowedChannels: [...a.allowedChannels],
+          canReadMessages: a.canReadMessages,
+        }, req.user, sid)),
+      })));
+    } else {
+      visibility = await withConsentExclusion({
+        allowedChannels: [...(permReq.allowedChannels ?? [])],
+        canReadMessages: permReq.canReadMessages === true,
+      }, req.user, sourceId);
+    }
 
     // Fetch distribution data - limit to top 10 devices
     const [byDevice, byType, total] = await Promise.all([
-      packetLogService.getPacketCountsByNodeAsync({ since, limit: 10, portnum, sourceId, transportClass, visibility }),
-      packetLogService.getPacketCountsByPortnumAsync({ since, from_node, sourceId, transportClass, visibility }),
-      packetLogService.getPacketCountAsync({ since, from_node, portnum, sourceId, transportClass, visibility })
+      packetLogService.getPacketCountsByNodeAsync({ since, limit: 10, portnum, sourceId, transportClass, visibility, sourceVisibility }),
+      packetLogService.getPacketCountsByPortnumAsync({ since, from_node, sourceId, transportClass, visibility, sourceVisibility }),
+      packetLogService.getPacketCountAsync({ since, from_node, portnum, sourceId, transportClass, visibility, sourceVisibility })
     ]);
 
     res.json({
