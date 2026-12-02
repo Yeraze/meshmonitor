@@ -1363,7 +1363,7 @@
     "packet_monitor.settings.storage_value": "{{count}} packet ≈ {{size}} MB",
     "packet_monitor.settings.note": "Catatan",
     "packet_monitor.settings.cleanup_note": "Pembersihan otomatis berjalan setiap 15 menit untuk menerapkan batas ini.",
-    "packet_monitor.settings.no_permission": "Anda memerlukan izin settings:write untuk mengubah pengaturan monitor packet.",
+    "packet_monitor.settings.no_permission": "Hanya admin yang dapat mengubah batas monitor paket. Batas ini berlaku untuk semua sumber.",
     "info.about": "Tentang",
     "info.connected_node": "Node yang terhubung",
     "info.has_wifi": "Memiliki WiFi",
