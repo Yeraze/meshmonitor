@@ -18,6 +18,7 @@ import { meshcoreMessageFilter } from '../services/meshcoreMessageFilter.js';
 import { requireAuth, optionalAuth, requirePermission, hasPermission } from '../auth/authMiddleware.js';
 import { meshcoreDeviceLimiter, messageLimiter } from '../middleware/rateLimiters.js';
 import { getMeshCoreCredentialStore } from '../services/meshcoreCredentialStore.js';
+import { isRoomSyncAutoDisabled } from '../services/meshcoreRoomSyncScheduler.js';
 import { failContactNotOnDevice, managerFor, VALIDATION, isValidPublicKey, isValidMessage, auditMeshcoreEvent,
   requireMeshcoreChannelAccess, canAccessMeshcoreChannel, requireMeshcoreTx, failIfTxDisabled,
   startTrackedLogin, respondLoginCancelled } from './meshcoreRouteShared.js';
@@ -41,6 +42,36 @@ import { isMeshCoreReactionError, MESHCORE_REACTION_ERROR_STATUS } from '../erro
 const ROOM_LOGIN_TIMEOUT_MS = 120_000;
 
 const router = Router({ mergeParams: true });
+
+/**
+ * After a successful interactive room login: clear the stale failure record
+ * and switch back on an auto-sync the scheduler had switched off (#6673),
+ * when the scheduler's own next login would succeed — that is, unless a
+ * DIFFERENT saved password is still on file (it would just be refused again).
+ * Best-effort; returns whether auto-sync was switched back on.
+ */
+async function reenableRoomSyncAfterLogin(
+  sourceId: string,
+  publicKey: string,
+  passwordThatWorked: string,
+): Promise<boolean> {
+  try {
+    const config = await databaseService.meshcore.getRoomSyncConfig(sourceId, publicKey);
+    let reenable = !!config && isRoomSyncAutoDisabled(config);
+    if (reenable) {
+      const saved = await getMeshCoreCredentialStore().loadRoom(sourceId, publicKey);
+      reenable = !(saved.kind === 'ok' && saved.password !== passwordThatWorked);
+    }
+    await databaseService.meshcore.clearRoomSyncFailure(sourceId, publicKey, { reenable });
+    if (reenable) {
+      logger.info(`[API] Room ${publicKey.substring(0, 12)}… login succeeded — auto-sync switched back on`);
+    }
+    return reenable;
+  } catch (err) {
+    logger.debug('[API] Could not clear room sync failure state:', err);
+    return false;
+  }
+}
 
 /**
  * GET /api/meshcore/messages
@@ -780,26 +811,34 @@ router.post('/rooms/login', extendRequestTimeout(ROOM_LOGIN_TIMEOUT_MS), meshcor
       });
     }
 
-    // A successful interactive login proves the room is reachable and the
-    // password works, so any record of the previous credential's failures is
-    // stale — clear it before it can count towards the auto-disable threshold.
-    try {
-      await databaseService.meshcore.clearRoomSyncFailure(sourceId, publicKey);
-    } catch (err) {
-      logger.debug('[API] Could not clear room sync failure state:', err);
-    }
-
+    let persisted = false;
+    let persistFailed = false;
     if (rememberPassword) {
       try {
         await store.storeRoom(sourceId, publicKey, password);
+        persisted = true;
       } catch (err) {
         logger.warn('[API] Room login succeeded but credential persistence failed:', err);
-        return res.json({ success: true, message: 'Room login successful, but saving the password failed', persisted: false });
+        persistFailed = true;
       }
-      return res.json({ success: true, message: 'Room login successful', persisted: true });
     }
 
-    res.json({ success: true, message: 'Room login successful', persisted: false });
+    // A successful interactive login proves the room is reachable and the
+    // password works, so any record of the previous credential's failures is
+    // stale — clear it before it can count towards the auto-disable threshold.
+    // If the scheduler had switched auto-sync off, switch it back on (#6673) —
+    // but only when the scheduler would now log in with something that works:
+    // no saved password (it re-joins blank via the ACL this login refreshed),
+    // or a saved one equal to what just worked. A different saved password
+    // would only be refused again.
+    const syncReenabled = await reenableRoomSyncAfterLogin(sourceId, publicKey, password);
+
+    res.json({
+      success: true,
+      message: persistFailed ? 'Room login successful, but saving the password failed' : 'Room login successful',
+      persisted,
+      syncReenabled,
+    });
   } catch (error) {
     if (failIfTxDisabled(res, error)) return;
     logger.error('[API] Error logging into room:', error);
@@ -858,8 +897,10 @@ router.post('/rooms/login-with-saved', extendRequestTimeout(ROOM_LOGIN_TIMEOUT_M
         reason: 'no_reply',
       });
     }
-    await databaseService.meshcore.clearRoomSyncFailure(sourceId, publicKey).catch(() => {});
-    res.json({ success: true, usedStored: true });
+    // The saved password just worked, so the scheduler's credential is good:
+    // a room it had switched off can sync again (#6673).
+    const syncReenabled = await reenableRoomSyncAfterLogin(sourceId, publicKey, result.password);
+    res.json({ success: true, usedStored: true, syncReenabled });
   } catch (error) {
     if (failIfTxDisabled(res, error)) return;
     logger.error('[API] Error logging into room with saved credential:', error);

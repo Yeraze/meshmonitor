@@ -23,7 +23,26 @@ export interface PasswordFieldProps
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   /** Class for the wrapper that holds the input and the toggle. */
   wrapperClassName?: string;
+  /**
+   * Keep browsers and password managers out of this field (#6673). For
+   * secrets that are not this site's account password — a MeshCore room or
+   * repeater password, a pasted key — where an autofilled saved password is
+   * always wrong. `autocomplete="off"` does not do this: Chrome and most
+   * password managers ignore it on password inputs. Chrome does not fill
+   * saved passwords into `one-time-code` fields, and the data attributes are
+   * the opt-outs 1Password, LastPass and Bitwarden read. Overrides
+   * `autoComplete`.
+   */
+  noAutofill?: boolean;
 }
+
+const NO_AUTOFILL_ATTRS = {
+  autoComplete: 'one-time-code',
+  'data-1p-ignore': 'true',
+  'data-lpignore': 'true',
+  'data-bwignore': 'true',
+  'data-form-type': 'other',
+} as const;
 
 export const PasswordField: React.FC<PasswordFieldProps> = ({
   value,
@@ -32,6 +51,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
   autoComplete = 'new-password',
   className,
   wrapperClassName,
+  noAutofill = false,
   ...inputProps
 }) => {
   const { t } = useTranslation();
@@ -55,6 +75,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
         onChange={onChange}
         disabled={disabled}
         autoComplete={autoComplete}
+        {...(noAutofill ? NO_AUTOFILL_ATTRS : {})}
         className={className ? `${styles.input} ${className}` : styles.input}
       />
       <button

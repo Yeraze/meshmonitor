@@ -612,7 +612,7 @@ export const MeshCoreObserverSection: React.FC<MeshCoreObserverSectionProps> = (
               <div className={styles.panel}>
                 <p>{t('meshcore.observer.manual_heading', "Paste the node's 128-character hex private key")}</p>
                 <PasswordField
-                  autoComplete="off"
+                  noAutofill
                   value={manualDraft}
                   onChange={(e) => setManualDraft(e.target.value)}
                   placeholder={t('meshcore.observer.manual_placeholder', '128-character hex private key')}
