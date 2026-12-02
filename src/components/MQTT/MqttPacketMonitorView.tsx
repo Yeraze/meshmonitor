@@ -80,7 +80,7 @@ function outcomeBadgeClass(outcome: string): string {
 export const MqttPacketMonitorView: React.FC<MqttPacketMonitorViewProps> = ({ baseUrl, sourceId }) => {
   const { t } = useTranslation();
   const csrfFetch = useCsrfFetch();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
   const { nodes } = useNodes();
 
   // 'settings' is sourcey (Phase 6 #4416). Deviates from the PHASE6 spec §5.3
@@ -92,6 +92,9 @@ export const MqttPacketMonitorView: React.FC<MqttPacketMonitorViewProps> = ({ ba
   // as a prop). anySource mirrors the unscoped write it actually gates.
   const canWriteSettings = hasPermission('settings', 'write', { anySource: true });
   const canClear = hasPermission('packetmonitor', 'write');
+  // Max count / max age trim every source's rows: admin-only on the server
+  // (ADMIN_ONLY_SETTINGS_KEYS, #6647 follow-up).
+  const canEditRetention = authStatus?.user?.isAdmin === true;
 
   const prefix = `${baseUrl}/api/sources/${encodeURIComponent(sourceId)}/mqtt/packets`;
 
@@ -453,6 +456,7 @@ export const MqttPacketMonitorView: React.FC<MqttPacketMonitorViewProps> = ({ ba
                 <input type="checkbox" checked={enabled} disabled={savingSettings} onChange={() => void handleToggleEnabled()} />
                 {t('mqtt.packets.captureEnabled', 'Capture enabled')}
               </label>
+              {canEditRetention && (<>
               <label>
                 {t('mqtt.packets.maxCount', 'Max count')}
                 <NumberInput
@@ -484,6 +488,7 @@ export const MqttPacketMonitorView: React.FC<MqttPacketMonitorViewProps> = ({ ba
                   }}
                 />
               </label>
+              </>)}
             </>
           )}
         </div>

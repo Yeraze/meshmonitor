@@ -122,7 +122,7 @@ export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps>
   const csrfFetch = useCsrfFetch();
   const { state: wsState } = useWebSocketContext();
   const socket = wsState.socket;
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
 
   // 'settings' is sourcey (Phase 6 #4416). Deviates from the PHASE6 spec §5.3
   // table's suggested `{ sourceId }` default: verified that saveSettings()
@@ -134,6 +134,9 @@ export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps>
   // unscoped write it actually gates.
   const canWriteSettings = hasPermission('settings', 'write', { anySource: true });
   const canClear = hasPermission('packetmonitor', 'write');
+  // Max count / max age trim every source's rows: admin-only on the server
+  // (ADMIN_ONLY_SETTINGS_KEYS, #6647 follow-up).
+  const canEditRetention = authStatus?.user?.isAdmin === true;
 
   const [error, setError] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
@@ -520,6 +523,7 @@ export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps>
                 <input type="checkbox" checked={enabled} disabled={savingSettings} onChange={() => void handleToggleEnabled()} />
                 {t('meshcore.packets.captureEnabled', 'Capture enabled')}
               </label>
+              {canEditRetention && (<>
               <label>
                 {t('meshcore.packets.maxCount', 'Max count')}
                 <NumberInput
@@ -567,6 +571,7 @@ export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps>
                   }}
                 />
               </label>
+              </>)}
             </>
           )}
         </div>

@@ -186,7 +186,7 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
   const { t } = useTranslation();
   const { sourceId } = useSource();
   const csrfFetch = useCsrfFetch();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
   const [showPaths, setShowPaths] = useState(true);
   const [showNeighbors, setShowNeighbors] = useState(true);
   // #3636: node-to-node LOS distance measurement tool.
@@ -351,6 +351,9 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
   // shared /api/settings endpoint (requires settings:write, like the packet
   // monitor's max-age control).
   const [retentionDays, setRetentionDays] = useState(7);
+  // The sweep trims every source's trails, so only an admin may change it
+  // (ADMIN_ONLY_SETTINGS_KEYS, #6647 follow-up).
+  const canEditRetention = authStatus?.user?.isAdmin === true;
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -1022,6 +1025,7 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
         retentionDays={retentionDays}
         setRetentionDays={setRetentionDays}
         saveRetentionDays={saveRetentionDays}
+        canEditRetention={canEditRetention}
         hidePositionlessAdverts={hidePositionlessAdverts}
         setHidePositionlessAdverts={setHidePositionlessAdverts}
         showPolarGrid={showPolarGrid}
