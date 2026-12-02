@@ -4359,7 +4359,7 @@ export class MeshCoreRepository extends BaseRepository {
     sinceMs: number,
     limit: number,
   ): Promise<{
-    messages: Array<{ fromPublicKey: string; routePath: string; snr: number | null; heardAt: number }>;
+    messages: Array<{ fromPublicKey: string; fromName: string | null; routePath: string; snr: number | null; heardAt: number }>;
     packets: Array<{ senderPubKey: string | null; pathHops: string; snr: number | null; heardAt: number }>;
   }> {
     if (!sourceId) throw new Error('getHeardRouteSamples requires a sourceId');
@@ -4367,6 +4367,7 @@ export class MeshCoreRepository extends BaseRepository {
     const msgRows = await this.db
       .select({
         fromPublicKey: meshcoreMessages.fromPublicKey,
+        fromName: meshcoreMessages.fromName,
         routePath: meshcoreMessages.routePath,
         snr: meshcoreMessages.snr,
         createdAt: meshcoreMessages.createdAt,
@@ -4398,8 +4399,9 @@ export class MeshCoreRepository extends BaseRepository {
       .orderBy(desc(meshcorePacketLog.timestamp))
       .limit(limit);
     return {
-      messages: msgRows.map((r: { fromPublicKey: string; routePath: string | null; snr: number | null; createdAt: number | bigint }) => ({
+      messages: msgRows.map((r: { fromPublicKey: string; fromName: string | null; routePath: string | null; snr: number | null; createdAt: number | bigint }) => ({
         fromPublicKey: String(r.fromPublicKey),
+        fromName: r.fromName == null ? null : String(r.fromName),
         routePath: String(r.routePath),
         snr: r.snr == null ? null : Number(r.snr),
         heardAt: Number(r.createdAt),

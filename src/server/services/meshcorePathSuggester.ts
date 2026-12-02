@@ -9,7 +9,8 @@
  * Evidence, per link (undirected; MeshCore links are not always symmetric, so
  * a link heard only one way is still weaker than one a delivered DM used):
  *  - heard routes: relay chains on messages and packet-log rows our radio
- *    received (sender → h1 → … → hn → us);
+ *    received (sender → h1 → … → hn → us). A channel message names its
+ *    sender only by display name, matched to a contact when the name is unique;
  *  - neighbour lists polled from repeaters (full keys, SNR);
  *  - trace hops whose both ends resolved (full keys, SNR);
  *  - learned paths: a contact's cached out path, which the firmware learned
@@ -64,8 +65,12 @@ export interface SuggesterInput {
   /** Bytes per hop token in the suggested path (the source's path hash size). */
   hashBytes: 1 | 2 | 3;
   nodes: SuggesterNode[];
-  /** Relay chains toward us: sender (if known) → hops… → us. */
-  heardRoutes: Array<{ sender: string | null; hops: string[]; heardAt: number }>;
+  /**
+   * Relay chains toward us: sender → hops… → us. `sender` is a full key when
+   * the packet named one; a channel message names only a display name
+   * (`senderName`), matched to a contact when exactly one has that name.
+   */
+  heardRoutes: Array<{ sender: string | null; senderName?: string | null; hops: string[]; heardAt: number }>;
   /** Full-key links with SNR (dB): neighbour lists and resolved trace hops. */
   links: Array<{ a: string; b: string; snr: number | null; heardAt: number; kind: 'neighbor' | 'trace' }>;
   dmAttempts: Array<{ contactPublicKey: string; pathHex: string | null; outcome: 'delivered' | 'timeout'; sentAt: number }>;
@@ -110,7 +115,7 @@ export interface PathEvaluation {
   edges: SuggestedEdge[];
 }
 
-export type SuggestionReason = 'no_local_node' | 'unknown_contact' | 'no_route' | 'ok';
+export type SuggestionReason = 'no_local_node' | 'unknown_contact' | 'self' | 'no_route' | 'ok';
 
 export interface PathSuggestion {
   reason: SuggestionReason;
@@ -194,6 +199,15 @@ export function suggestPath(input: SuggesterInput): PathSuggestion {
   });
   if (!localKey) return empty('no_local_node');
   if (!targetKey || !target) return empty('unknown_contact');
+  if (targetKey === localKey) return empty('self');
+
+  // Display name → key, for names exactly one known node uses.
+  const keyByName = new Map<string, string | null>();
+  for (const n of input.nodes) {
+    if (!n.name) continue;
+    const k = lc(n.publicKey);
+    keyByName.set(n.name, keyByName.has(n.name) && keyByName.get(n.name) !== k ? null : k);
+  }
 
   // Full-key adjacency from neighbour/trace links, used to break prefix ties.
   const strongAdj = new Map<string, Set<string>>();
@@ -295,7 +309,9 @@ export function suggestPath(input: SuggesterInput): PathSuggestion {
   // Heard routes: sender → hops → us.
   for (const r of input.heardRoutes) {
     if (now - r.heardAt > SUGGESTER_WINDOW_MS || r.hops.length === 0) continue;
-    const sender = r.sender && nodeByKey.has(lc(r.sender)) ? lc(r.sender) : null;
+    let sender = r.sender && nodeByKey.has(lc(r.sender)) ? lc(r.sender) : null;
+    if (!sender && r.senderName) sender = keyByName.get(r.senderName) ?? null;
+    if (sender === localKey) sender = null;
     const hops = resolveChain(r.hops, sender, localKey);
     const w = decay(now, r.heardAt);
     eachLink([sender, ...hops, localKey], (acc) => {
@@ -484,7 +500,7 @@ export interface SuggesterReads {
     latitude?: number | null; longitude?: number | null; outPath?: string | null; pathLen?: number | null;
   }>>;
   getHeardRouteSamples(sourceId: string, sinceMs: number, limit: number): Promise<{
-    messages: Array<{ fromPublicKey: string; routePath: string; heardAt: number }>;
+    messages: Array<{ fromPublicKey: string; fromName?: string | null; routePath: string; heardAt: number }>;
     packets: Array<{ senderPubKey: string | null; pathHops: string; heardAt: number }>;
   }>;
   getNeighbors(sourceIds: string[], sinceMs: number): Promise<Array<{ publicKey: string; neighborPublicKey: string; snr: number | null; timestamp: number }>>;
@@ -529,9 +545,9 @@ export async function gatherSuggesterInput(
       pathLen: n.pathLen ?? null,
     })),
     heardRoutes: [
-      // A channel message's "sender" is a channel pseudo-key, not a node; the
-      // suggester ignores senders it does not know.
-      ...heard.messages.map((m) => ({ sender: m.fromPublicKey, hops: splitHops(m.routePath), heardAt: m.heardAt })),
+      // A channel message's "sender" is a channel pseudo-key, not a node, so
+      // its display name goes along for the suggester to match.
+      ...heard.messages.map((m) => ({ sender: m.fromPublicKey, senderName: m.fromName ?? null, hops: splitHops(m.routePath), heardAt: m.heardAt })),
       ...heard.packets.map((p) => ({ sender: p.senderPubKey, hops: splitHops(p.pathHops), heardAt: p.heardAt })),
     ],
     links: [

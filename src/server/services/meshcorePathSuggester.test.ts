@@ -53,6 +53,18 @@ describe('suggestPath', () => {
     expect(r.suggestion).toBeNull();
   });
 
+  it('refuses to suggest a path to our own node', () => {
+    expect(suggestPath(input({ targetKey: LOCAL })).reason).toBe('self');
+  });
+
+  it('matches a channel sender by its unique display name', () => {
+    const chan = { sender: 'channel-0', senderName: 'ee00', hops: ['a1'], heardAt: NOW - HOUR };
+    expect(suggestPath(input({ heardRoutes: [chan] })).suggestion?.outPath).toBe('a1');
+    // Two nodes share the name: no match, no route.
+    const nodes = [...input().nodes, node(key('ef'), { advType: 1, name: 'ee00' })];
+    expect(suggestPath(input({ nodes, heardRoutes: [chan] })).reason).toBe('no_route');
+  });
+
   it('builds a path from heard routes, reversed into our direction', () => {
     // Target → c3 → a1 → us, so our path out is a1 then c3.
     const r = suggestPath(input({ heardRoutes: [heard(['c3', 'a1']), heard(['c3', 'a1'])] }));
@@ -178,7 +190,7 @@ describe('gatherSuggesterInput', () => {
     const got = await gatherSuggesterInput({
       getNodesBySource: async () => [{ publicKey: R1, advType: 2 }],
       getHeardRouteSamples: async () => ({
-        messages: [{ fromPublicKey: TARGET, routePath: 'c3,a1', heardAt: NOW }],
+        messages: [{ fromPublicKey: TARGET, fromName: 'Alice', routePath: 'c3,a1', heardAt: NOW }],
         packets: [{ senderPubKey: null, pathHops: 'b2,zz', heardAt: NOW }],
       }),
       getNeighbors: async () => [{ publicKey: R1, neighborPublicKey: R2, snr: 4, timestamp: NOW }],
@@ -193,7 +205,7 @@ describe('gatherSuggesterInput', () => {
     }, 'src', LOCAL, TARGET, 1, NOW);
     expect(got.nodes[0]).toMatchObject({ publicKey: R1, name: null, outPath: null, pathLen: null });
     expect(got.heardRoutes).toEqual([
-      { sender: TARGET, hops: ['c3', 'a1'], heardAt: NOW },
+      { sender: TARGET, senderName: 'Alice', hops: ['c3', 'a1'], heardAt: NOW },
       { sender: null, hops: ['b2'], heardAt: NOW },
     ]);
     expect(got.links).toEqual([
