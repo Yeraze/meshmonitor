@@ -17,8 +17,12 @@ vi.mock('react-i18next', async () => {
 });
 
 let hasPermissionImpl: (resource: string, action: string) => boolean = () => true;
+let isAdminImpl = true;
 vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ hasPermission: (resource: string, action: string) => hasPermissionImpl(resource, action) }),
+  useAuth: () => ({
+    hasPermission: (resource: string, action: string) => hasPermissionImpl(resource, action),
+    authStatus: { user: { isAdmin: isAdminImpl } },
+  }),
 }));
 
 const csrfFetchMock = vi.fn();
@@ -503,5 +507,23 @@ describe('MqttPacketMonitorView', () => {
     await waitFor(() => expect(settingsPosts()).toHaveLength(1));
     expect(JSON.parse((settingsPosts()[0][1] as RequestInit).body as string))
       .toEqual({ mqtt_packet_log_max_count: '2000' });
+  });
+
+  it('hides the retention limits from a non-admin settings writer (#6647 follow-up)', async () => {
+    isAdminImpl = false;
+    try {
+      installFetchRouter({ packets: [basePacket()] });
+      localStorage.setItem('mqttPacketMonitor.showFilters', 'true');
+
+      render(<MqttPacketMonitorView baseUrl={baseUrl} sourceId={sourceId} />);
+      await screen.findByText('hello world');
+
+      // The capture toggle stays; the global sweep limits are admin-only.
+      expect(screen.getByLabelText('Capture enabled')).toBeTruthy();
+      expect(screen.queryByLabelText('Max count')).toBeNull();
+      expect(screen.queryByLabelText('Max age (h)')).toBeNull();
+    } finally {
+      isAdminImpl = true;
+    }
   });
 });

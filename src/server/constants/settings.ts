@@ -1357,6 +1357,20 @@ export const ADMIN_ONLY_SETTINGS_KEYS = new Set<string>([
   'neighborInfoRetentionDays',
   'auditLogRetentionDays',
   'meshcoreCliHistoryRetentionDays',
+  // #6647 follow-up: the packet-log, ok_to_mqtt violation and MeshCore trail
+  // sweeps read these bare keys and trim every source's rows. (The coverage
+  // and direct-RF windows are in GLOBAL_ONLY_SETTINGS_KEYS, which already
+  // drops them from a non-admin save.)
+  'packet_log_max_count',
+  'packet_log_max_age_hours',
+  'mqtt_packet_log_max_count',
+  'mqtt_packet_log_max_age_hours',
+  'mqtt_oktomqtt_violation_retention_days',
+  'mqtt_oktomqtt_violation_max_count',
+  'meshcore_packet_log_max_count',
+  'meshcore_mqtt_packet_log_max_count',
+  'meshcore_packet_log_max_age_hours',
+  'meshcore_position_history_retention_days',
 ]);
 
 /**
