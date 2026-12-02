@@ -130,6 +130,8 @@ export { MapMarkersRepository } from './mapMarkers.js';
 export { MeshCoreHopSnrRepository } from './meshcoreHopSnr.js';
 export type { MeshCoreHopSnrRow } from './meshcoreHopSnr.js';
 export { MeshCoreTraceRunsRepository } from './meshcoreTraceRuns.js';
+export { MeshCoreDmPathAttemptsRepository } from './meshcoreDmPathAttempts.js';
+export type { MeshCoreDmPathAttemptRow, MeshCoreDmPathOutcome } from './meshcoreDmPathAttempts.js';
 export type { MeshCoreTraceRunRow, MeshCoreTraceRunStatus, MeshCoreTraceRunOrigin } from './meshcoreTraceRuns.js';
 export { NodeNameHistoryRepository, NODE_NAME_HISTORY_CAP } from './nodeNameHistory.js';
 export type { NodeNameHistoryRow, NodeNameProtocol } from './nodeNameHistory.js';

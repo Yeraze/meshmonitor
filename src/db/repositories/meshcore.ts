@@ -4349,6 +4349,71 @@ export class MeshCoreRepository extends BaseRepository {
   // endpoints. Direct messages we received from one contact, per source.
 
   /**
+   * Relay chains this source's radio heard (#6634 path suggester): received
+   * messages that carried a route, plus our own radio's packet-log rows with
+   * relay hops. Newest first, each list capped at `limit`. Uses `createdAt`
+   * (our clock), not the sender's `timestamp`. `sourceId` is required.
+   */
+  async getHeardRouteSamples(
+    sourceId: string,
+    sinceMs: number,
+    limit: number,
+  ): Promise<{
+    messages: Array<{ fromPublicKey: string; routePath: string; snr: number | null; heardAt: number }>;
+    packets: Array<{ senderPubKey: string | null; pathHops: string; snr: number | null; heardAt: number }>;
+  }> {
+    if (!sourceId) throw new Error('getHeardRouteSamples requires a sourceId');
+    const { meshcoreMessages, meshcorePacketLog } = this.tables;
+    const msgRows = await this.db
+      .select({
+        fromPublicKey: meshcoreMessages.fromPublicKey,
+        routePath: meshcoreMessages.routePath,
+        snr: meshcoreMessages.snr,
+        createdAt: meshcoreMessages.createdAt,
+      })
+      .from(meshcoreMessages)
+      .where(and(
+        eq(meshcoreMessages.sourceId, sourceId),
+        isNotNull(meshcoreMessages.routePath),
+        ne(meshcoreMessages.routePath, ''),
+        gte(meshcoreMessages.createdAt, sinceMs),
+      ))
+      .orderBy(desc(meshcoreMessages.createdAt))
+      .limit(limit);
+    const pktRows = await this.db
+      .select({
+        senderPubKey: meshcorePacketLog.senderPubKey,
+        pathHops: meshcorePacketLog.pathHops,
+        snr: meshcorePacketLog.snr,
+        timestamp: meshcorePacketLog.timestamp,
+      })
+      .from(meshcorePacketLog)
+      .where(and(
+        eq(meshcorePacketLog.sourceId, sourceId),
+        isNull(meshcorePacketLog.observerId),
+        isNotNull(meshcorePacketLog.pathHops),
+        ne(meshcorePacketLog.pathHops, ''),
+        gte(meshcorePacketLog.timestamp, sinceMs),
+      ))
+      .orderBy(desc(meshcorePacketLog.timestamp))
+      .limit(limit);
+    return {
+      messages: msgRows.map((r: { fromPublicKey: string; routePath: string | null; snr: number | null; createdAt: number | bigint }) => ({
+        fromPublicKey: String(r.fromPublicKey),
+        routePath: String(r.routePath),
+        snr: r.snr == null ? null : Number(r.snr),
+        heardAt: Number(r.createdAt),
+      })),
+      packets: pktRows.map((r: { senderPubKey: string | null; pathHops: string | null; snr: number | null; timestamp: number | bigint }) => ({
+        senderPubKey: r.senderPubKey == null ? null : String(r.senderPubKey),
+        pathHops: String(r.pathHops),
+        snr: r.snr == null ? null : Number(r.snr),
+        heardAt: Number(r.timestamp),
+      })),
+    };
+  }
+
+  /**
    * Hop-count samples (ms timestamps, ascending) for messages received from a
    * contact. `sourceId` is required: a read without it would pool sources.
    */

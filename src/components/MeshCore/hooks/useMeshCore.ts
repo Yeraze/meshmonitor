@@ -16,6 +16,7 @@
  * `enabled: false` short-circuits all fetches; used to honour permission
  * gates that should suppress polling entirely.
  */
+import type { PathSuggestion } from '../../../server/services/meshcorePathSuggester.js';
 import { parseUsableSenderNames } from './parseUsableSenderNames';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -464,6 +465,8 @@ export interface MeshCoreActions {
    *  `outPath` is a comma-separated hex chain ("a3,7f,02"); empty string
    *  sets a zero-hop direct path. Requires nodes:write. */
   setContactOutPath: (publicKey: string, outPath: string, hashBytes?: 1 | 2 | 3) => Promise<boolean>;
+  /** Suggest a DM path to a contact from stored evidence (#6634). Null on any failure. */
+  suggestContactPath: (publicKey: string) => Promise<PathSuggestion | null>;
   /** Send a trace-path diagnostic along the contact's cached forwarding
    *  route and return per-hop SNR data. Resolves `null` on failure. */
   traceContactPath: (publicKey: string, opts?: { autoReturn?: boolean }) => Promise<TracePathResult | TracePathTimeout | null>;
@@ -1929,6 +1932,16 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
     }
   }, [mcPrefix, csrfFetch, reportTxDisabled]);
 
+  const suggestContactPath = useCallback(async (publicKey: string): Promise<PathSuggestion | null> => {
+    try {
+      const response = await csrfFetch(`${mcPrefix}/contacts/${encodeURIComponent(publicKey)}/suggested-path`);
+      const data = await parseJsonResponse(response);
+      return data?.success ? (data.data as PathSuggestion) : null;
+    } catch {
+      return null;
+    }
+  }, [csrfFetch, mcPrefix]);
+
   const setContactOutPath = useCallback(async (publicKey: string, outPath: string, hashBytes: 1 | 2 | 3 = 1): Promise<boolean> => {
     try {
       const response = await csrfFetch(
@@ -3062,6 +3075,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       deleteSavedRegion,
       shareContact,
       setContactOutPath,
+      suggestContactPath,
       traceContactPath,
       pingContactZeroHop,
       removeContact,

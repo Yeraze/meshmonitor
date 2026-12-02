@@ -1978,6 +1978,15 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * bubble that ends `delivered` on any ACK or `failed` only after all attempts
    * are exhausted.
    */
+  /**
+   * DM path-attempt log (#6634): ack CRC → the attempt row it settles. Set when
+   * an attempt is armed, settled by `send_confirmed` (delivered) or the ack
+   * timeout (timeout). `insert` is the pending row's write, awaited before the
+   * row is settled so a fast ack cannot race it.
+   */
+  private dmPathAttemptsByCrc = new Map<number, { messageId: string; attempt: number; armedAt: number; insert: Promise<void> }>();
+  private dmPathAttemptsLastPrune = 0;
+
   private pendingDmRetries: Map<
     number,
     {
@@ -3316,6 +3325,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // An Auto Ping (#5953) ping? Its RTT is the trip time. Our pings arm no
       // retry, so the bookkeeping below only marks the bubble delivered.
       this.autoPing.handleSendConfirmed(data.ack_code, data.round_trip_ms);
+      if (typeof data.ack_code === 'number') this.settleDmPathAttempt(data.ack_code, 'delivered');
       // Ack arrived in time — cancel the auto-retry timer (#3977) so a
       // stale-path resend doesn't fire after the fact.
       const retryPending = this.pendingDmRetries.get(data.ack_code);
@@ -6982,6 +6992,63 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       senderTimestamp,
       attempt,
     });
+    this.recordDmPathAttempt(ackCrc, messageId, toPublicKey, attempt);
+  }
+
+  /** Path-attempt log retention (#6634), same window as the trace logs. */
+  private static readonly DM_PATH_ATTEMPT_RETENTION_MS = 90 * 24 * 60 * 60_000;
+
+  /**
+   * Log the route this DM attempt used (#6634): the contact's cached out path
+   * at send time, or a flood when it has none. The #3977 flood retry resets
+   * the path before it resends, so that attempt reads back as a flood here.
+   * Never throws; the log is best-effort and must not affect delivery.
+   */
+  private recordDmPathAttempt(ackCrc: number, messageId: string, toPublicKey: string, attempt: number): void {
+    const now = Date.now();
+    // Auto Ping drops its pending entry without a timeout, so an unacked ping
+    // never settles; drop map entries older than any ack could be.
+    for (const [crc, e] of this.dmPathAttemptsByCrc) {
+      if (now - e.armedAt > 10 * 60_000) this.dmPathAttemptsByCrc.delete(crc);
+    }
+    const contact = this.contacts.get(toPublicKey) ?? this.contacts.get(toPublicKey.toLowerCase());
+    let pathHex: string | null = null;
+    let hashBytes: number | null = null;
+    if (contact && contact.pathLen != null && contact.pathLen >= 0) {
+      pathHex = contact.pathLen === 0 ? '' : (contact.outPath ?? null);
+      if (pathHex) {
+        const hops = parsePathHops(pathHex);
+        hashBytes = hops.length > 0 ? pathHashBytesOf(hops) : null;
+        if (hashBytes == null) pathHex = null;
+      }
+    }
+    let insert: Promise<void>;
+    try {
+      insert = databaseService.meshcoreDmPathAttempts
+        .insertPending({ sourceId: this.sourceId, messageId, contactPublicKey: toPublicKey, attempt, pathHex, hashBytes, sentAt: now })
+        .catch((err) => logger.debug(`[MeshCore:${this.sourceId}] DM path attempt log write failed:`, err));
+      if (now - this.dmPathAttemptsLastPrune > 24 * 60 * 60_000) {
+        this.dmPathAttemptsLastPrune = now;
+        void databaseService.meshcoreDmPathAttempts
+          .deleteOlderThan(this.sourceId, now - MeshCoreManager.DM_PATH_ATTEMPT_RETENTION_MS)
+          .catch(() => { /* best-effort */ });
+      }
+    } catch (err) {
+      // Database not ready (startup, tests): skip the log, never the send.
+      logger.debug(`[MeshCore:${this.sourceId}] DM path attempt log unavailable:`, err);
+      return;
+    }
+    this.dmPathAttemptsByCrc.set(ackCrc, { messageId, attempt, armedAt: now, insert });
+  }
+
+  /** Settle the logged attempt for `ackCrc` (#6634). Never throws. */
+  private settleDmPathAttempt(ackCrc: number, outcome: 'delivered' | 'timeout'): void {
+    const entry = this.dmPathAttemptsByCrc.get(ackCrc);
+    if (!entry) return;
+    this.dmPathAttemptsByCrc.delete(ackCrc);
+    void entry.insert
+      .then(() => databaseService.meshcoreDmPathAttempts.resolve(this.sourceId, entry.messageId, entry.attempt, outcome, Date.now()))
+      .catch((err) => logger.debug(`[MeshCore:${this.sourceId}] DM path attempt settle failed:`, err));
   }
 
   /**
@@ -7012,6 +7079,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     const pending = this.pendingDmRetries.get(ackCrc);
     if (!pending) return; // already acked (or manager torn down) — nothing to do
     this.pendingDmRetries.delete(ackCrc);
+    this.settleDmPathAttempt(ackCrc, 'timeout');
 
     if (!this.connected) {
       this.failDmDelivery(pending.messageId, ackCrc);
