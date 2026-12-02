@@ -130,6 +130,11 @@ export class PacketLogRepository extends BaseRepository {
     if (options.visibility) conditions.push(this.packetVisibilityCondition(options.visibility, 'pl.'));
 
     if (sourceId !== undefined) conditions.push(sql`pl.${sql.identifier('sourceId')} = ${sourceId}`);
+    if (options.sourceIds !== undefined) {
+      conditions.push(options.sourceIds.length === 0
+        ? sql`1=0`
+        : sql`pl.${sql.identifier('sourceId')} IN (${sql.join(options.sourceIds.map((id) => sql`${id}`), sql`, `)})`);
+    }
     // Keyset cursor — mirrors ORDER BY pl.timestamp DESC, pl.id DESC so paging never
     // skips/duplicates rows that share a millisecond timestamp.
     if (untilTs !== undefined && untilId !== undefined) {
@@ -491,8 +496,11 @@ export class PacketLogRepository extends BaseRepository {
       for (const rv of relayValues) {
         // Only include nodes that could plausibly be relays:
         // direct neighbors (hopsAway <= 1) or unknown hop distance (NULL)
+        // Candidate names come from the same source's node table (#6648), so
+        // a source-scoped list never names another source's nodes.
+        const sourceScope = sourceId !== undefined ? sql` AND ${this.col('sourceId')} = ${sourceId}` : sql``;
         const matchRows = exclude === 'all' ? [] : await this.executeQuery(
-          sql`SELECT ${nodeNum}, ${longName}, ${shortName} FROM nodes WHERE (${nodeNum} & 255) = ${rv} AND (${hopsAway} IS NULL OR ${hopsAway} <= 1)`
+          sql`SELECT ${nodeNum}, ${longName}, ${shortName} FROM nodes WHERE (${nodeNum} & 255) = ${rv} AND (${hopsAway} IS NULL OR ${hopsAway} <= 1)${sourceScope}`
         );
         const excluded = new Set(Array.isArray(exclude) ? exclude : []);
         results.push({
@@ -1149,6 +1157,11 @@ export interface PacketLogFilterOptions {
   transport_mechanism?: number;
   transportClass?: NodeTransportClass;
   sourceId?: string;
+  /**
+   * Restrict to these sources (#6648). An empty list matches nothing, so a
+   * caller with no permitted source never falls through to "every source".
+   */
+  sourceIds?: string[];
   /** Non-admin channel/DM visibility for aggregate counts (see packetVisibilityCondition). */
   visibility?: PacketVisibility;
   /** Free-text substring match across payload_preview + metadata (#4958). */

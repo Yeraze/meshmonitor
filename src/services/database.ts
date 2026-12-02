@@ -5053,7 +5053,8 @@ class DatabaseService {
     offset?: number; limit?: number; portnum?: number; from_node?: number;
     to_node?: number; channel?: number; encrypted?: boolean; since?: number;
     relay_node?: number | 'unknown'; transport_mechanism?: number; sourceId?: string;
-    search?: string; untilTs?: number; untilId?: number;
+    sourceIds?: string[]; search?: string; untilTs?: number; untilId?: number;
+    visibility?: PacketVisibility;
   }): Promise<DbPacketLog[]> {
     return this.packetLog.getPacketLogs(options);
   }
@@ -5079,6 +5080,7 @@ class DatabaseService {
     portnum?: number; from_node?: number; to_node?: number; channel?: number;
     encrypted?: boolean; since?: number; relay_node?: number | 'unknown';
     transport_mechanism?: number; transportClass?: NodeTransportClass; sourceId?: string; search?: string;
+    sourceIds?: string[];
   } = {}): Promise<number> {
     return this.packetLog.getPacketLogCount(options);
   }

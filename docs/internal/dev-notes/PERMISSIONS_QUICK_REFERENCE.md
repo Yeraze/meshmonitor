@@ -10,7 +10,7 @@
 | **messages** | Direct message handling | Read Only | GET /api/messages/direct/:nodeId1/:nodeId2 | POST /api/messages/send<br>DELETE /api/messages/:id (DMs)<br>DELETE /api/messages/direct-messages/:nodeNum |
 | **settings** | User application settings | None | - | - |
 | **configuration** | Device config & imports | None | GET /api/device-config<br>GET /api/device/backup<br>POST /api/channels/decode-url<br>GET /api/backup/* | POST /api/channels/import-config<br>POST /api/backup/settings<br>DELETE /api/backup/delete/:filename<br>POST /api/system/backup<br>DELETE /api/system/backup/delete/:dirname |
-| **info** | Telemetry & network info | Read Only | GET /api/route-segments/*<br>GET /api/neighbor-info*<br>GET /api/telemetry/available/nodes | DELETE /api/route-segments/record-holder |
+| **info** | Telemetry & network info | Read Only | GET /api/route-segments/*<br>GET /api/neighbor-info* (also needs nodes:read on the source)<br>GET /api/telemetry/available/nodes | DELETE /api/route-segments/record-holder |
 | **automation** | Automated tasks | None | - | - |
 | **connection** | Reconnect/disconnect node | Read Only | - | POST /api/connection/disconnect<br>POST /api/connection/reconnect |
 | **traceroute** | Network tracing | Read Only | - | POST /api/traceroute |
