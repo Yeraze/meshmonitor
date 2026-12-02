@@ -42,6 +42,7 @@ import embedProfileRoutes from './embedProfileRoutes.js';
 import { privacyAdminRouter } from './privacyRoutes.js';
 import firmwareUpdateRoutes from './firmwareUpdateRoutes.js';
 import sourceRoutes from './sourceRoutes.js';
+import activityRoutes from './activityRoutes.js';
 import unifiedRoutes from './unifiedRoutes.js';
 import analysisRoutes from './analysisRoutes.js';
 import batteryChemistryRoutes from './batteryChemistryRoutes.js';
@@ -264,6 +265,9 @@ export function createApiRouter({ geojsonRouter, mapStyleRouter, includeDebugRou
 
   // Firmware OTA update routes (admin only)
   apiRouter.use('/firmware', firmwareUpdateRoutes);
+
+  // Workspace Activity feed (#6365) — read-only, per source.
+  apiRouter.use('/sources/:id/activity', activityRoutes);
 
   // Sources management routes
   apiRouter.use('/sources', sourceRoutes);

@@ -274,6 +274,8 @@ import { migration as isAutomationFlagMigration, runMigration239Postgres, runMig
 import { migration as scriptSecretsMigration, runMigration240Postgres, runMigration240Mysql } from '../server/migrations/240_add_script_secrets.js';
 import { migration as refileMeshcoreMqttSlotChannelsMigration, runMigration228Postgres, runMigration228Mysql } from '../server/migrations/228_refile_meshcore_mqtt_slot_channels.js';
 import { migration as meshcoreNeighborWatchMigration, runMigration230Postgres, runMigration230Mysql } from '../server/migrations/230_add_meshcore_neighbor_watch.js';
+import { migration as addUserPreferencesMigration, runMigration256Postgres, runMigration256Mysql } from '../server/migrations/256_add_user_preferences.js';
+import { migration as addNotifyOnReplyMigration, runMigration257Postgres, runMigration257Mysql } from '../server/migrations/257_add_notify_on_reply.js';
 
 // =====================================================================
 // Registry
@@ -4092,4 +4094,32 @@ registry.register({
   sqlite: (db) => nodesUptimeSecondsMigration.up(db),
   postgres: (client) => runMigration255Postgres(client),
   mysql: (pool) => runMigration255Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 256: user_preferences (#6365). Per-user key/value store for the
+// Workspace layout. GLOBAL per user (no sourceId); cascades with the user.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 256,
+  name: 'add_user_preferences',
+  settingsKey: 'migration_256_add_user_preferences',
+  sqlite: (db) => addUserPreferencesMigration.up(db),
+  postgres: (client) => runMigration256Postgres(client),
+  mysql: (pool) => runMigration256Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 257: notify_on_reply (#6365). PER-SOURCE (user_notification_preferences
+// row). Opt-in push for a reply to one of the source's own Meshtastic messages.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 257,
+  name: 'add_notify_on_reply',
+  settingsKey: 'migration_257_add_notify_on_reply',
+  sqlite: (db) => addNotifyOnReplyMigration.up(db),
+  postgres: (client) => runMigration257Postgres(client),
+  mysql: (pool) => runMigration257Mysql(pool),
 });
