@@ -17,6 +17,10 @@
  * came FROM the MC→MT rule and would otherwise bounce straight back). See
  * `bridge.loopSafety.test.ts` for the round-trip proof.
  *
+ * With "Split long messages" on, the shared splitter repeats the leading tag on
+ * every part (`planAutomatedTextParts`, #6666), so parts 2..N hit the same
+ * guard. That lives in the splitter, not here, so it also covers saved rules.
+ *
  * Built via `compile()` (`../compile.ts`) exactly like `autoAck.ts` — no
  * hand-rolled node/edge assembly — which is what keeps each installed
  * automation `decompile()`-able back into the friendly builder UI.

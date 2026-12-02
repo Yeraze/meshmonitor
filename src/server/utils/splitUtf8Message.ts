@@ -94,6 +94,11 @@ export interface SplitUtf8Options {
   maxBytes: number;
   /** Most parts to produce. 1 means "truncate, never split". */
   maxParts: number;
+  /**
+   * Leading text that every part repeats, right after its marker (#6666).
+   * Ignored unless `text` starts with it. Counted in each part's budget.
+   */
+  repeatPrefix?: string;
 }
 
 export interface SplitUtf8Result {
@@ -113,20 +118,31 @@ export interface SplitUtf8Result {
  * - The last allowed part is truncated to fit; `truncated` reports the loss.
  * - With `maxParts` 1 (or a budget too small for a marker) the text is
  *   truncated to `maxBytes` and sent as one part with no marker.
+ * - With `repeatPrefix` (and `text` starting with it), every part reads
+ *   marker + prefix + body. The prefix comes off the budget of every part; if
+ *   that leaves too little room the prefix is not repeated.
  */
 export function splitUtf8Message(text: string, options: SplitUtf8Options): SplitUtf8Result {
   const { maxBytes } = options;
   if (utf8ByteLength(text) <= maxBytes) return { parts: [text], truncated: false };
 
   const maxParts = Math.max(1, Math.floor(options.maxParts) || 1);
-  const bodyBudget = maxBytes - utf8ByteLength(partMarker(maxParts, maxParts));
-  if (maxParts === 1 || bodyBudget < MIN_BODY_BYTES) {
+  const markerBudget = maxBytes - utf8ByteLength(partMarker(maxParts, maxParts));
+  if (maxParts === 1 || markerBudget < MIN_BODY_BYTES) {
     return { parts: [truncateUtf8Bytes(text, maxBytes)], truncated: true };
   }
 
+  // Repeat the prefix only when it still leaves each part at least half its room.
+  const candidate = options.repeatPrefix;
+  const prefix = candidate && text.startsWith(candidate)
+    && markerBudget - utf8ByteLength(candidate) >= Math.max(MIN_BODY_BYTES, markerBudget / 2)
+    ? candidate
+    : '';
+  const bodyBudget = markerBudget - utf8ByteLength(prefix);
+
   const bodies: string[] = [];
   let truncated = false;
-  let remaining = text;
+  let remaining = text.slice(prefix.length);
   while (remaining.length > 0) {
     if (utf8ByteLength(remaining) <= bodyBudget) {
       const tail = remaining.trimEnd();
@@ -150,9 +166,9 @@ export function splitUtf8Message(text: string, options: SplitUtf8Options): Split
 
   if (bodies.length === 0) return { parts: [truncateUtf8Bytes(text, maxBytes)], truncated: true };
   // Only whitespace overflowed: one part, sent bare.
-  if (bodies.length === 1) return { parts: bodies, truncated };
+  if (bodies.length === 1) return { parts: [prefix + bodies[0]], truncated };
   return {
-    parts: bodies.map((body, i) => partMarker(i + 1, bodies.length) + body),
+    parts: bodies.map((body, i) => partMarker(i + 1, bodies.length) + prefix + body),
     truncated,
   };
 }
