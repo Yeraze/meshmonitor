@@ -672,6 +672,15 @@ components:
           type: integer
           description: Request ID of the message being replied to (optional)
           example: 123456789
+        emoji:
+          type: integer
+          enum: [0, 1]
+          description: |
+            Meshtastic only. `1` sends `text` (usually a single emoji) as a tapback
+            (emoji reaction) to the message named by `replyId`, which is then required.
+            A tapback must fit in one packet; it is never split. Rejected with HTTP 400
+            on MeshCore sources.
+          example: 0
         scope:
           type: string
           maxLength: 63
@@ -1717,6 +1726,8 @@ paths:
         - Returns HTTP 202 (Accepted) when messages are queued for delivery
         - The response includes `messageCount` and `queueIds` for tracking split messages
         - Only the first message part will have the `replyId` set (if provided)
+        - Set `emoji: 1` together with `replyId` to send a tapback (emoji reaction)
+          instead of an ordinary reply
 
         **MeshCore sources:**
         - `channel` is a slot from 0 to 255 (needs write on that slot, or `messages:write`).
@@ -1755,6 +1766,13 @@ paths:
                   text: "This is a reply"
                   channel: 0
                   replyId: 123456789
+              tapback:
+                summary: Tapback (emoji reaction) to a message
+                value:
+                  text: "👍"
+                  toNodeId: "!a1b2c3d4"
+                  replyId: 123456789
+                  emoji: 1
               longMessage:
                 summary: Long message (will be split)
                 description: Messages exceeding 200 bytes are automatically split and queued
