@@ -1260,7 +1260,7 @@
     "packet_monitor.settings.storage_value": "{{count}} pakietów ≈ {{size}} MB",
     "packet_monitor.settings.note": "Uwaga",
     "packet_monitor.settings.cleanup_note": "Automatyczne czyszczenie jest uruchamiane co 15 minut w celu egzekwowania tych limitów.",
-    "packet_monitor.settings.no_permission": "Do zmiany ustawień monitora pakietów wymagane jest uprawnienie settings:write.",
+    "packet_monitor.settings.no_permission": "",
     "info.about": "O programie",
     "info.connected_node": "Połączony węzeł",
     "info.has_wifi": "Obsługuje WiFi",

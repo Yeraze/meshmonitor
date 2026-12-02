@@ -1345,7 +1345,7 @@
     "packet_monitor.settings.storage_value": "{{count}}封包 ≈{{size}}MB",
     "packet_monitor.settings.note": "注意",
     "packet_monitor.settings.cleanup_note": "自動清理每 15 分鐘執行一次以強制執行這些限制。",
-    "packet_monitor.settings.no_permission": "您需要設定：寫入權限才能修改封包監視器設定。",
+    "packet_monitor.settings.no_permission": "",
     "info.about": "關於",
     "info.connected_node": "連線節點",
     "info.has_wifi": "有無線網路",

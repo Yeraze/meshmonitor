@@ -946,7 +946,7 @@
     "packet_monitor.settings.storage_value": "{{count}} 个数据包 ≈ {{size}} MB",
     "packet_monitor.settings.note": "说明",
     "packet_monitor.settings.cleanup_note": "每 15 分钟自动清理一次以执行这些限制。",
-    "packet_monitor.settings.no_permission": "需要 settings:write 权限才能修改数据包监视设置。",
+    "packet_monitor.settings.no_permission": "",
     "info.about": "关于",
     "info.version": "版本：",
     "info.connected_node": "已连接节点",

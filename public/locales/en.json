@@ -1982,7 +1982,7 @@
   "packet_monitor.settings.storage_value": "{{count}} packets ≈ {{size}} MB",
   "packet_monitor.settings.note": "Note",
   "packet_monitor.settings.cleanup_note": "Automatic cleanup runs every 15 minutes to enforce these limits.",
-  "packet_monitor.settings.no_permission": "You need settings:write permission to modify packet monitor settings.",
+  "packet_monitor.settings.no_permission": "Only an admin can change the packet monitor limits. They apply to every source.",
   "info.about": "About",
   "info.connected_node": "Connected Node",
   "info.has_wifi": "Has WiFi",
