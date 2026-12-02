@@ -82,6 +82,7 @@ import {
   MapMarkersRepository,
   MeshCoreHopSnrRepository,
   MeshCoreTraceRunsRepository,
+  MeshCoreDmPathAttemptsRepository,
   NodeNameHistoryRepository,
   MeshCoreCliHistoryRepository,
   MqttBrokerPresetsRepository,
@@ -680,6 +681,7 @@ class DatabaseService {
   public mapMarkersRepo: MapMarkersRepository | null = null;
   public meshcoreHopSnrRepo: MeshCoreHopSnrRepository | null = null;
   public meshcoreTraceRunsRepo: MeshCoreTraceRunsRepository | null = null;
+  public meshcoreDmPathAttemptsRepo: MeshCoreDmPathAttemptsRepository | null = null;
   public nodeNameHistoryRepo: NodeNameHistoryRepository | null = null;
   public meshcoreCliHistoryRepo: MeshCoreCliHistoryRepository | null = null;
   public mqttBrokerPresetsRepo: MqttBrokerPresetsRepository | null = null;
@@ -805,6 +807,11 @@ class DatabaseService {
   get meshcoreTraceRuns(): MeshCoreTraceRunsRepository {
     if (!this.meshcoreTraceRunsRepo) throw new Error('Database not initialized');
     return this.meshcoreTraceRunsRepo;
+  }
+
+  get meshcoreDmPathAttempts(): MeshCoreDmPathAttemptsRepository {
+    if (!this.meshcoreDmPathAttemptsRepo) throw new Error('Database not initialized');
+    return this.meshcoreDmPathAttemptsRepo;
   }
 
   get meshcoreHopSnr(): MeshCoreHopSnrRepository {
@@ -1358,6 +1365,7 @@ class DatabaseService {
       this.mapMarkersRepo = new MapMarkersRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreHopSnrRepo = new MeshCoreHopSnrRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTraceRunsRepo = new MeshCoreTraceRunsRepository(drizzleDb, this.drizzleDbType);
+      this.meshcoreDmPathAttemptsRepo = new MeshCoreDmPathAttemptsRepository(drizzleDb, this.drizzleDbType);
       this.nodeNameHistoryRepo = new NodeNameHistoryRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreCliHistoryRepo = new MeshCoreCliHistoryRepository(drizzleDb, this.drizzleDbType);
       this.mqttBrokerPresetsRepo = new MqttBrokerPresetsRepository(drizzleDb, this.drizzleDbType);

@@ -29,6 +29,8 @@ import { shouldDiscardPosition } from '../../utils/nullIsland';
 import { getDiscardInvalidPositions } from '../../utils/positionDisplayConfig';
 import { isHiddenByPositionlessAdvert, readHidePositionlessAdverts } from '../../utils/meshcoreAdvertPosition';
 import { ShowCoverageLink } from '../Analysis/ShowCoverageLink';
+import { MeshCoreSuggestedPathCard } from './MeshCoreSuggestedPathCard';
+import type { PathSuggestion, PathEvaluation } from '../../server/services/meshcorePathSuggester.js';
 import { DirectRfSection } from '../DirectRfSection';
 import { SignFlipNotice } from '../SignFlipNotice';
 import { MeshCoreNeighboursFetchProgress } from './MeshCoreNeighboursFetchProgress';
@@ -71,6 +73,8 @@ interface MeshCoreContactDetailPanelProps {
    *  via CMD_ADD_UPDATE_CONTACT. `outPath` is a comma-separated hex chain
    *  ("a3,7f,02"). Unset hides the Define Path… button. */
   onSetOutPath?: (publicKey: string, outPath: string, hashBytes?: 1 | 2 | 3) => Promise<boolean>;
+  /** Suggest a DM path from stored evidence (#6634). Unset hides Suggest Path. */
+  onSuggestPath?: (publicKey: string) => Promise<PathSuggestion | null>;
   /** Known contacts used to build a path by repeater name (the picker maps a
    *  repeater to its first-public-key-byte hop). Typically the full contact
    *  list; the panel filters to repeaters/room servers internally. */
@@ -219,6 +223,7 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
   onResetPath,
   onShareContact,
   onSetOutPath,
+  onSuggestPath,
   repeaters,
   selfPublicKey,
   onTracePath,
@@ -369,6 +374,9 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
   const [customByte, setCustomByte] = useState('');
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  // Suggested path (#6634): null = card closed.
+  const [suggest, setSuggest] = useState<{ loading: boolean; data: PathSuggestion | null; error: string | null } | null>(null);
+  const [suggestApplying, setSuggestApplying] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(COLLAPSED_KEY, isCollapsed.toString());
@@ -388,6 +396,8 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
     setEditorOpen(false);
     setEditorError(null);
     setEditorSaving(false);
+    setSuggest(null);
+    setSuggestApplying(false);
     setTracing(false);
     setTraceResult(null);
     setTraceError(null);
@@ -736,6 +746,39 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
     }
   };
 
+  const handleSuggestPath = async () => {
+    if (!onSuggestPath) return;
+    const isCurrent = beginContactAction();
+    setSuggest({ loading: true, data: null, error: null });
+    const data = await onSuggestPath(publicKey);
+    if (!isCurrent()) return;
+    setSuggest(data
+      ? { loading: false, data, error: null }
+      : { loading: false, data: null, error: t('meshcore.suggested_path.failed', 'Could not load a suggestion.') });
+  };
+
+  const applySuggestedPath = async (ev: PathEvaluation) => {
+    if (!onSetOutPath || suggestApplying) return;
+    const isCurrent = beginContactAction();
+    setSuggestApplying(true);
+    try {
+      const ok = await onSetOutPath(publicKey, ev.outPath, ev.hashBytes as 1 | 2 | 3);
+      if (!isCurrent()) return;
+      if (ok) setSuggest(null);
+      else setSuggest((prev) => prev && { ...prev, error: t('meshcore.contact_details.edit_path_save_failed', 'Save failed.') });
+    } finally {
+      if (isCurrent()) setSuggestApplying(false);
+    }
+  };
+
+  const editSuggestedPath = (ev: PathEvaluation) => {
+    setEditorHops(ev.hops.map((h) => h.token));
+    setEditorHashBytes(ev.hashBytes as 1 | 2 | 3);
+    setCustomByte('');
+    setEditorError(null);
+    setEditorOpen(true);
+  };
+
   const handleShareContact = async () => {
     if (!onShareContact || sharing) return;
     const confirmMessage = t(
@@ -1023,6 +1066,17 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
                     {t('meshcore.contact_details.edit_path_button', 'Define Path…')}
                   </button>
                 )}
+                {canShowEditButton && onSuggestPath && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleSuggestPath}
+                    disabled={suggest?.loading}
+                    title={t('meshcore.suggested_path.button_hint', 'Find a short, reliable path from the routes MeshMonitor has heard. Sends nothing.')}
+                  >
+                    {t('meshcore.suggested_path.button', 'Suggest Path')}
+                  </button>
+                )}
                 {canShowTraceButton && (
                   <button
                     type="button"
@@ -1168,6 +1222,20 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
                 )}
               </div>
             </div>
+          )}
+
+          {/* Suggested path (#6634) */}
+          {suggest && (
+            <MeshCoreSuggestedPathCard
+              contactName={name}
+              data={suggest.data}
+              loading={suggest.loading}
+              error={suggest.error}
+              applying={suggestApplying}
+              onApply={applySuggestedPath}
+              onEdit={editSuggestedPath}
+              onClose={() => setSuggest(null)}
+            />
           )}
 
           {/* Zero-hop ping result (#4393). A reply proves a direct RF link;
