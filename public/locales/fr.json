@@ -974,7 +974,7 @@
     "traceroute_history.showing_count": "Affichage de {{count}} traceroute(s)",
     "settings.map_pin_description": "Choisissez le style des marqueurs de nœuds sur la carte",
     "node_filter.channel_number": "Canal {{number}}",
-    "packet_monitor.settings.no_permission": "Vous avez besoin de la permission settings:write pour modifier les paramètres du moniteur de paquets.",
+    "packet_monitor.settings.no_permission": "Seul un administrateur peut modifier les limites du moniteur de paquets. Elles s’appliquent à toutes les sources.",
     "import_config.title": "Importer la configuration Meshtastic",
     "hardware.betafpv_900_nano_tx": "BetaFPV 900 Nano TX",
     "system_backup.create_button": "Créer une sauvegarde maintenant",
