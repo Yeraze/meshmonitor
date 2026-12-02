@@ -7,6 +7,7 @@ import {
   NO_ENCRYPTION_PSK,
   pskEncryptionStatus,
   hasPrivatePsk,
+  DEFAULT_PSK_EXPANDED,
 } from './publicChannel';
 
 /**
@@ -33,7 +34,9 @@ describe('isKnownPublicChannel', () => {
   });
 
   it('is case-sensitive — base64 is, and a differing case is a different key', () => {
-    expect(isKnownPublicChannel('aq==')).toBe(false);
+    // A 1-byte value is always a public alias whatever its case ('aq==' is
+    // byte 0x6A, alias 106 — #6638), so check case on the 16-byte form.
+    expect(isKnownPublicChannel('1pg7oiapb1nwvp+rz05paq==')).toBe(false);
   });
 });
 
@@ -84,6 +87,26 @@ describe('AA== "encryption off" key (#5826)', () => {
     expect(pskEncryptionStatus('AA==')).toBe('none');
     expect(pskEncryptionStatus(DEFAULT_PUBLIC_PSK)).toBe('default');
     expect(pskEncryptionStatus('BwcHBwcHBwcHBwcHBwcHBw==')).toBe('secure');
+  });
+
+  it('treats the whole default-key family as public, like firmware usesPublicKey() (#6638)', () => {
+    // 1-byte aliases 1..255 ("simpleN" in the apps)
+    for (const b64 of ['Ag==', 'Aw==', 'Ww==', '/w==']) {
+      expect(pskEncryptionStatus(b64)).toBe('default');
+      expect(isKnownPublicChannel(b64)).toBe(true);
+      expect(hasPrivatePsk(b64)).toBe(false);
+    }
+    expect(exceedsPublicChannelPrecisionClamp('Ag==', 32)).toBe(true);
+    // Expanded default key, and its last-byte variants
+    expect(pskEncryptionStatus(DEFAULT_PSK_EXPANDED)).toBe('default');
+    expect(pskEncryptionStatus('1PG7OiApB1nwvP+rz05pAg==')).toBe('default');
+    expect(pskEncryptionStatus('1PG7OiApB1nwvP+rz05p/w==')).toBe('default');
+    // Differs earlier than the last byte -> custom
+    expect(pskEncryptionStatus('1PG7OiApB1nwvP+rz06pAQ==')).toBe('secure');
+    // 32-byte key starting with defaultpsk -> custom
+    expect(pskEncryptionStatus('1PG7OiApB1nwvP+rz05pAdTxuzogKQdZ8Lz/q89OaQE=')).toBe('secure');
+    // Invalid base64 -> custom, not a throw
+    expect(pskEncryptionStatus('not base64!')).toBe('secure');
   });
 
   it('hasPrivatePsk is true only for a custom key', () => {
