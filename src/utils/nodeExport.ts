@@ -2,6 +2,7 @@ import type { DeviceInfo } from '../types/device.js';
 import type { NodeHopsCalculation } from '../contexts/SettingsContext.js';
 import { getRoleName, getHardwareModelName, getEffectivePosition } from './nodeHelpers.js';
 import { getEffectiveHops } from './nodeHops.js';
+import { escapeHtml } from './escapeHtml.js';
 
 /**
  * Node List Export (Issue #3499)
@@ -158,15 +159,6 @@ const MESHTASTIC_COLUMNS: ExportColumn<NodeExportRow>[] = NODE_EXPORT_COLUMNS.ma
 /** Render export rows as RFC 4180 CSV (CRLF line endings, no BOM). */
 export function nodesToCsv(rows: NodeExportRow[]): string {
   return rowsToCsv(MESHTASTIC_COLUMNS, rows);
-}
-
-/** Escape text for safe interpolation into HTML. */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 export interface NodesToHtmlOptions {

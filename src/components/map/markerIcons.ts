@@ -1,5 +1,6 @@
 import L from 'leaflet';
 import { isEmoji } from '../../utils/text.js';
+import { escapeHtml } from '../../utils/escapeHtml.js';
 import { categoryMarkerKind, type NodeTypeCategory } from '../../utils/nodeTypeCategory.js';
 import { isRoleBadgeKind } from '../../utils/nodeRoleMarker.js';
 import {
@@ -112,7 +113,9 @@ export function createNodeIcon(options: CreateNodeIconOptions): L.DivIcon {
   if (variant === 'meshcore') {
     const category = roleCategory ?? 'standard';
     const color = fixedColor ?? MESHCORE_DEFAULT_COLOR;
-    const name = labelName ?? '';
+    // Mesh-controlled (MeshCore advert name / Reticulum peer name): escape
+    // before it lands in divIcon html, which Leaflet sets via innerHTML (#6651).
+    const name = escapeHtml(labelName ?? '');
     const glyph = roleGlyphMarkerSvg(category, color, 24);
     const body = glyph
       ? `<div style="width:24px;height:24px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));">${glyph}</div>`
@@ -155,6 +158,9 @@ export function createNodeIcon(options: CreateNodeIconOptions): L.DivIcon {
 
   // --- Meshtastic (default) — unchanged code paths below ---
   const color = fixedColor ?? getHopColor(hops);
+  // The short name is mesh-controlled; every html interpolation below uses
+  // the escaped form (#6651). isEmoji() checks still read the raw value.
+  const safeShortName = shortName ? escapeHtml(shortName) : shortName;
   // A non-standard role gets a dedicated glyph; standard falls through to the
   // existing pin/circle rendering.
   const roleInner =
@@ -265,7 +271,7 @@ export function createNodeIcon(options: CreateNodeIconOptions): L.DivIcon {
              terrain (snow/sand/cloud). paint-order draws the stroke first so the
              text fill sits on top of its own outline (#4860). With a node-color
              fill (#4880) both text and halo are luminance-picked for contrast. -->
-        <text x="24" y="28" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="${textFill}" stroke="${textHalo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${shortName || '?'}</text>
+        <text x="24" y="28" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="${textFill}" stroke="${textHalo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${safeShortName || '?'}</text>
       </svg>
     `;
 
@@ -282,7 +288,7 @@ export function createNodeIcon(options: CreateNodeIconOptions): L.DivIcon {
         font-size: 18px;
         line-height: 1;
         pointer-events: none;
-      ">${shortName}</div>
+      ">${safeShortName}</div>
     ` : '';
 
     // Small corner badge carrying the role glyph (router tower, sensor,
@@ -382,7 +388,7 @@ export function createNodeIcon(options: CreateNodeIconOptions): L.DivIcon {
       white-space: nowrap;
       box-shadow: 0 1px 3px rgba(0,0,0,0.3);
       color: #333;
-    ">${shortName}</div>
+    ">${safeShortName}</div>
   ` : '';
 
   const classes = [
@@ -442,7 +448,8 @@ export function createAtakContactIcon({
   callsign,
   stale,
 }: CreateAtakContactIconOptions): L.DivIcon {
-  const label = callsign && callsign.length > 0 ? callsign : 'ATAK';
+  // The callsign arrives over the mesh (CoT/PLI): escape it (#6651).
+  const label = callsign && callsign.length > 0 ? escapeHtml(callsign) : 'ATAK';
   const opacity = stale ? 0.5 : 1;
   const html = `
     <div style="opacity: ${opacity};">
