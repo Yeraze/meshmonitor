@@ -13,6 +13,8 @@ import { generateStyleFromTileJson, type TileJsonResponse } from '../utils/tileS
 import { safeFetch, SsrfBlockedError } from '../utils/ssrfGuard.js';
 import { markPublicInstanceExempt } from '../middleware/publicInstanceRedaction.js';
 
+const MAX_STYLE_BYTES = 10 * 1024 * 1024;
+
 export function createMapStyleRouter(service: MapStyleService): Router {
   const router = Router();
 
@@ -89,10 +91,11 @@ export function createMapStyleRouter(service: MapStyleService): Router {
 
         let content: string;
         try {
+          // Same 10 MB ceiling as /upload (#6646 N31).
           const response = await safeFetch(url, {
             signal: controller.signal,
             headers: { 'User-Agent': 'MeshMonitor/1.0' },
-          });
+          }, { maxResponseBytes: MAX_STYLE_BYTES });
           clearTimeout(timeoutId);
           if (!response.ok) {
             return res.status(400).json({ error: `Failed to fetch URL: HTTP ${response.status}` });

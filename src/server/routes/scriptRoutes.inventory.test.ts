@@ -44,6 +44,11 @@ const mockDb = vi.hoisted(() => ({
 }));
 vi.mock('../../services/database.js', () => ({ default: mockDb }));
 
+const mockPermitted = vi.hoisted(() => vi.fn<() => Promise<'all' | string[]>>());
+vi.mock('../utils/sourceScopedAccess.js', () => ({
+  listPermittedSourceIds: mockPermitted,
+}));
+
 import scriptRoutes from './scriptRoutes.js';
 
 const app = express();
@@ -65,6 +70,7 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPermitted.mockResolvedValue('all');
 });
 
 describe('GET /scripts/inventory', () => {
@@ -118,6 +124,33 @@ describe('GET /scripts/inventory', () => {
     expect(res.body.data.scripts.every((s: any) => s.usedBy.length === 0)).toBe(true);
     // The sourceIds.length guard must short-circuit the settings query.
     expect(mockDb.settings.getSettingForSources).not.toHaveBeenCalled();
+  });
+
+  // #6646 N23: settings:read on one source must not reveal another source's
+  // trigger configuration.
+  it('only reports usage from sources the caller may read settings on', async () => {
+    mockPermitted.mockResolvedValue(['src1']);
+    mockDb.sources.getAllSources.mockResolvedValue([
+      { id: 'src1', name: 'Node A', type: 'meshtastic_tcp' },
+      { id: 'src2', name: 'Hidden', type: 'meshtastic_tcp' },
+    ]);
+    mockDb.settings.getSettingForSources.mockImplementation(async (ids: string[], key: string) => {
+      if (key !== 'autoResponderTriggers') return new Map();
+      const all = new Map([
+        ['src1', JSON.stringify([{ id: 't1', trigger: 'a', responseType: 'script', response: '/data/scripts/weather.py' }])],
+        ['src2', JSON.stringify([{ id: 't2', trigger: 'secret', responseType: 'script', response: '/data/scripts/orphan.sh' }])],
+      ]);
+      return new Map([...all].filter(([id]) => ids.includes(id)));
+    });
+
+    const res = await request(app).get('/scripts/inventory');
+    expect(res.status).toBe(200);
+    for (const call of mockDb.settings.getSettingForSources.mock.calls) {
+      expect(call[0]).toEqual(['src1']);
+    }
+    const scripts: any[] = res.body.data.scripts;
+    expect(scripts.find(s => s.filename === 'orphan.sh').usedBy).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toContain('Hidden');
   });
 
   it('returns a fail envelope when the DB throws', async () => {
