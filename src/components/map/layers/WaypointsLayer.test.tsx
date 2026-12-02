@@ -114,6 +114,30 @@ describe('WaypointsLayer', () => {
   });
 });
 
+describe('WaypointsLayer icon escaping (#6651)', () => {
+  it('escapes a mesh-supplied icon codepoint before it reaches divIcon html', async () => {
+    const L = (await import('leaflet')).default as unknown as { divIcon: ReturnType<typeof vi.fn> };
+    L.divIcon.mockClear();
+    const saved = sample[0].iconEmoji;
+    sample[0].iconEmoji = '<';
+    try {
+      const qc = new QueryClient();
+      render(
+        <QueryClientProvider client={qc}>
+          <MapAnalysisProvider>
+            <WaypointsLayer />
+          </MapAnalysisProvider>
+        </QueryClientProvider>,
+      );
+      const html = (L.divIcon.mock.calls.at(-1)?.[0] as { html: string }).html;
+      // ensureEmojiPresentation may append VS16 (U+FE0F) after the codepoint.
+      expect(html).toMatch(/>&lt;️?<\/div>/);
+    } finally {
+      sample[0].iconEmoji = saved;
+    }
+  });
+});
+
 describe('PerSourceWaypoints — popup actions', () => {
   it('renders Edit and Delete buttons when canEdit/canDelete are true and wires them to callbacks', async () => {
     const { PerSourceWaypoints } = await import('./WaypointsLayer');
