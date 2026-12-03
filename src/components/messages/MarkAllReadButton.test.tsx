@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MarkAllReadButton } from './MarkAllReadButton';
 
 afterEach(() => vi.restoreAllMocks());
@@ -39,5 +39,36 @@ describe('MarkAllReadButton', () => {
     rerender(<MarkAllReadButton label="Mark" onMarkAll={onMarkAll} disabled />);
     fireEvent.click(screen.getByText('Mark'));
     expect(onMarkAll).toHaveBeenCalledTimes(1);
+  });
+
+  describe('onMarked (#6644)', () => {
+    it('runs after onMarkAll resolves', async () => {
+      let resolve!: () => void;
+      const onMarkAll = vi.fn(() => new Promise<void>(r => { resolve = r; }));
+      const onMarked = vi.fn();
+      render(<MarkAllReadButton label="Mark" onMarkAll={onMarkAll} onMarked={onMarked} />);
+      fireEvent.click(screen.getByText('Mark'));
+      await Promise.resolve();
+      expect(onMarked).not.toHaveBeenCalled();
+      resolve();
+      await waitFor(() => expect(onMarked).toHaveBeenCalledTimes(1));
+    });
+
+    it('runs after a synchronous onMarkAll', async () => {
+      const onMarked = vi.fn();
+      render(<MarkAllReadButton label="Mark" onMarkAll={() => {}} onMarked={onMarked} />);
+      fireEvent.click(screen.getByText('Mark'));
+      await waitFor(() => expect(onMarked).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not run when the confirm is cancelled', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const onMarked = vi.fn();
+      render(<MarkAllReadButton label="Mark" onMarkAll={vi.fn()} onMarked={onMarked} unreadCount={50} />);
+      fireEvent.click(screen.getByText('Mark'));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onMarked).not.toHaveBeenCalled();
+    });
   });
 });

@@ -95,6 +95,9 @@ interface MeshCoreMessageStreamProps {
   /** Stable key identifying the current conversation. When it changes, the
    *  stream re-runs its entry scroll (to the first-unread row, or the bottom). */
   conversationKey?: string;
+  /** Bump to scroll the list to the newest message (#6644, "Mark all as
+   *  read"). The value seen at mount never scrolls; only a later change does. */
+  scrollToBottomSignal?: number;
   /** Maximum UTF-8 byte length for a message. Send is blocked when exceeded. */
   maxBytes?: number;
   /**
@@ -260,6 +263,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
   onReact,
   reactionEmojis,
   conversationKey,
+  scrollToBottomSignal,
   maxBytes = MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
   initialDraft,
   onInitialDraftConsumed,
@@ -728,6 +732,15 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
       });
     }
   }, []);
+
+  // Parent-requested scroll to newest (#6644). Compare against the last seen
+  // value so a remount (or the first render) never scrolls on its own.
+  const lastScrollSignalRef = useRef(scrollToBottomSignal);
+  useEffect(() => {
+    if (scrollToBottomSignal === lastScrollSignalRef.current) return;
+    lastScrollSignalRef.current = scrollToBottomSignal;
+    scrollToBottom();
+  }, [scrollToBottomSignal, scrollToBottom]);
 
   useEffect(() => {
     const container = listRef.current;

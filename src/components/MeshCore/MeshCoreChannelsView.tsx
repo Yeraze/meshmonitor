@@ -14,7 +14,7 @@
  * send (meshcoreManager.ts:sendMessage, phase 2 addition). The per-channel
  * filter therefore matches either direction.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { parseJsonResponse } from '../../utils/parseJsonResponse';
@@ -197,6 +197,8 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
   // Mirrors `history` so `loadOlderHistory` always reads the current backlog
   // length (as the fetch offset) without depending on `history` and thereby
   // getting a fresh callback identity on every page load.
+  // "Mark all as read" scrolls the open conversation to its newest message (#6644).
+  const [scrollToNewestSignal, bumpScrollToNewest] = useReducer((n: number) => n + 1, 0);
   const historyRef = useRef<MeshCoreMessage[]>([]);
   historyRef.current = history;
   // Guards `loadOlderHistory` against a stale response landing after the
@@ -912,6 +914,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
             {unreadChannelEntries.length > 0 && (
               <MarkAllReadButton
                 onMarkAll={handleMarkAllChannelsRead}
+                onMarked={bumpScrollToNewest}
                 label={t('channels.mark_all_read_button', 'Mark all as Read')}
                 title={t('meshcore.channels.mark_all_read_title', 'Mark every channel as read')}
                 unreadCount={unreadChannelEntries.length}
@@ -1189,6 +1192,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
           onNodeNameClick={onNodeNameClick}
           onReply={handleReply}
           conversationKey={`channel-${active.id}`}
+          scrollToBottomSignal={scrollToNewestSignal}
           unreadAnchorMs={entryLastRead}
           backlogLoading={!historyReady}
           onLoadOlder={loadOlderHistory}
