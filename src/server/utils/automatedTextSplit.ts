@@ -36,9 +36,9 @@ export function leadingBridgeTag(text: string): string | undefined {
  * missing. Pure; no IO.
  *
  * A text that starts with a bridge-style origin tag ("MT@name: ") repeats that
- * tag on every part (#6666). The bridge's loop guard is `notContains 'MT@'` /
- * `'MC@'`; an untagged part 2 passed the reverse rule's guard and was relayed
- * back. Doing it here, not in the template, also covers bridge rules saved
+ * tag on every part (#6666). The bridge's loop guard blocks "MT@" / "MC@"
+ * (except inside a mention, "@[MT@x]"); an untagged part 2 passed the reverse
+ * rule's guard and was relayed back. Doing it here, not in the template, also covers bridge rules saved
  * before this fix.
  */
 export function planAutomatedTextParts(
