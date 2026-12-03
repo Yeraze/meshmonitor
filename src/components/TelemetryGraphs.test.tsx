@@ -1157,4 +1157,82 @@ describe('TelemetryGraphs Component', () => {
       expect(screen.getByText('Packets RX (Device)')).toBeInTheDocument();
     });
   });
+
+  describe('Battery (estimated) favorite (#6674)', () => {
+    const voltageOnly = (favorites: Array<{ nodeId: string; telemetryType: string }>) => (url: string) => {
+      if (url.includes('/api/settings')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ telemetryFavorites: JSON.stringify(favorites) }),
+        });
+      }
+      if (url.includes('/api/solar/irradiance')) {
+        return Promise.resolve({ ok: true, json: async () => ({ count: 0, estimates: [] }) });
+      }
+      if (url.includes('/api/csrf-token')) {
+        return Promise.resolve({ ok: true, json: async () => ({ token: 'test-csrf-token' }) });
+      }
+      if (url.includes('/api/battery-chemistry')) {
+        return Promise.resolve({ ok: true, json: async () => ({ success: true, data: {} }) });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => [
+          { nodeId: mockNodeId, telemetryType: 'voltage', timestamp: Date.now() - 3600000, value: 3.9, unit: 'V' },
+          { nodeId: mockNodeId, telemetryType: 'airUtilTx', timestamp: Date.now() - 3600000, value: 5.2 },
+        ],
+      });
+    };
+
+    const estimateWidgets = () =>
+      screen.getAllByText('Battery (estimated) (%)').map((title) => title.closest('.graph-container') as HTMLElement);
+
+    it('shows the favorite star on the estimate, without the purge menu', async () => {
+      (global.fetch as Mock).mockImplementation(voltageOnly([]));
+      renderWithProviders(<TelemetryGraphs nodeId={mockNodeId} />);
+
+      await screen.findByText('Battery (estimated) (%)');
+      const [widget] = estimateWidgets();
+      const star = widget.querySelector('.favorite-btn');
+      expect(star).not.toBeNull();
+      expect(star!.getAttribute('aria-label')).toBe('telemetry.add_favorite');
+      // No stored rows to purge or clean.
+      expect(widget.querySelector('.graph-menu-btn')).toBeNull();
+    });
+
+    it('a favorited estimate shows starred, in the Favorites group, first', async () => {
+      (global.fetch as Mock).mockImplementation(
+        voltageOnly([{ nodeId: mockNodeId, telemetryType: 'battery_estimated' }])
+      );
+      renderWithProviders(<TelemetryGraphs nodeId={mockNodeId} />);
+
+      await waitFor(() => expect(screen.getAllByText('Battery (estimated) (%)')).toHaveLength(2));
+      const favSection = document.querySelector('section[aria-labelledby="telemetry-cat-favorites"]') as HTMLElement;
+      expect(favSection).not.toBeNull();
+      // The Favorites group is drawn first and holds the estimate.
+      expect(document.querySelector('section.telemetry-category')).toBe(favSection);
+      const titles = Array.from(favSection.querySelectorAll('.graph-title')).map((el) => el.textContent?.trim());
+      expect(titles).toEqual(['Battery (estimated) (%)']);
+      for (const widget of estimateWidgets()) {
+        expect(widget.querySelector('.favorite-btn')!.classList.contains('favorited')).toBe(true);
+      }
+    });
+
+    it('clicking the star saves battery_estimated to the favorites list', async () => {
+      (global.fetch as Mock).mockImplementation(voltageOnly([]));
+      renderWithProviders(<TelemetryGraphs nodeId={mockNodeId} />);
+
+      await screen.findByText('Battery (estimated) (%)');
+      fireEvent.click(estimateWidgets()[0].querySelector('.favorite-btn')!);
+
+      await waitFor(() => {
+        const post = (global.fetch as Mock).mock.calls.find(
+          ([url, init]: [string, RequestInit?]) => url.includes('/api/settings') && init?.method === 'POST'
+        );
+        expect(post).toBeDefined();
+        const saved = JSON.parse(JSON.parse(post![1].body as string).telemetryFavorites);
+        expect(saved).toEqual([{ nodeId: mockNodeId, telemetryType: 'battery_estimated' }]);
+      });
+    });
+  });
 });

@@ -20,6 +20,13 @@ import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory.js';
 import { loadNodeViewAccess, omitPositionTelemetry, type NodeViewAccess } from '../utils/nodeEnhancer.js';
 import { expandFavoriteType, parseTelemetryFavorites } from '../../utils/telemetryRetention.js';
 import { getTelemetryCategory, isObserverRelative, type TelemetryCategory } from '../../utils/telemetryCategory.js';
+import {
+  batteryChemistryKey,
+  deriveEstimatedBatteryRows,
+  ESTIMATED_BATTERY_INPUT_TYPES,
+  ESTIMATED_BATTERY_TELEMETRY_TYPE,
+  type BatteryChemistry,
+} from '../../utils/batteryChemistry.js';
 import type { User } from '../../types/auth.js';
 
 /** Longest window either read serves: the telemetry retention window. */
@@ -244,12 +251,28 @@ export async function getFavoriteTelemetrySeries(user: User | null | undefined, 
       favoritedOn.add(`${sourceId}\u0000${f.nodeId}\u0000${f.telemetryType}`);
       let types = wanted.get(f.nodeId);
       if (!types) wanted.set(f.nodeId, (types = new Map()));
-      for (const stored of expandFavoriteType(f.telemetryType)) {
+      // The battery estimate (#6674) has no rows of its own: it stays one
+      // series, computed below from the voltage rows it is read from.
+      const storedTypes = f.telemetryType === ESTIMATED_BATTERY_TELEMETRY_TYPE
+        ? [ESTIMATED_BATTERY_TELEMETRY_TYPE]
+        : expandFavoriteType(f.telemetryType);
+      for (const stored of storedTypes) {
         if (!types.has(stored)) types.set(stored, f.telemetryType);
       }
     }
   }
   if (wanted.size === 0) return { series: [] };
+
+  // Chemistry is global (keyed by node id), read once when any estimate is wanted.
+  const wantsEstimate = [...wanted.values()].some((m) => m.has(ESTIMATED_BATTERY_TELEMETRY_TYPE));
+  let chemistries = new Map<string, BatteryChemistry>();
+  if (wantsEstimate) {
+    try {
+      chemistries = await databaseService.batteryChemistryOverrides.getMapAsync();
+    } catch (err) {
+      logger.warn('Unified telemetry series: failed to read battery chemistry, using the default:', err);
+    }
+  }
 
   // `${subject}\0${type}` → series under construction.
   const bySeries = new Map<string, TelemetrySeries>();
@@ -263,16 +286,26 @@ export async function getFavoriteTelemetrySeries(user: User | null | undefined, 
         [...wanted].map(async ([subjectKey, typeMap]) => {
           const subject = subjects.get(subjectKey);
           if (!subject) return;
+          const estimate = typeMap.has(ESTIMATED_BATTERY_TELEMETRY_TYPE);
+          const queryTypes = new Set(typeMap.keys());
+          if (estimate) {
+            queryTypes.delete(ESTIMATED_BATTERY_TELEMETRY_TYPE);
+            for (const t of ESTIMATED_BATTERY_INPUT_TYPES) queryTypes.add(t);
+          }
           let rows;
           try {
             rows = await databaseService.getTelemetryByNodeAveragedAsync(
-              subjectKey, cutoff, undefined, hours, source.id, [...typeMap.keys()],
+              subjectKey, cutoff, undefined, hours, source.id, [...queryTypes],
             );
           } catch (err) {
             logger.warn(`Unified telemetry series: failed to read ${subjectKey} on source ${source.id}:`, err);
             return;
           }
           if (subject.hidePosition) rows = omitPositionTelemetry(rows);
+          if (estimate) {
+            const key = batteryChemistryKey(subjectKey);
+            rows = [...rows, ...deriveEstimatedBatteryRows(rows, key ? chemistries.get(key) : null)];
+          }
           if (rows.length === 0) return;
 
           const name = subject.longName || subject.shortName;
