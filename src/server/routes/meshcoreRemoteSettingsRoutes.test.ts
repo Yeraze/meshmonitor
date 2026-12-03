@@ -320,4 +320,61 @@ describe('meshcore remote settings routes (#6256)', () => {
       expect((await first).status).toBe(200);
     });
   });
+
+  describe('read-only password (#6682, firmware 1.19)', () => {
+    const v118 = GET_REPLIES.ver;
+    afterEach(() => {
+      GET_REPLIES.ver = v118;
+      delete GET_REPLIES['get ro.password'];
+    });
+
+    it('reads ro.password only once ver says 1.19, and reports only whether it is set', async () => {
+      GET_REPLIES.ver = 'v1.19.0 (Build: 3-Dec-2026)';
+      GET_REPLIES['get ro.password'] = '> ropw';
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post(readUrl(harness.sourceA)).send({ groups: ['access'] });
+      expect(res.status).toBe(200);
+      expect(sentCommands()).toEqual(['ver', 'get guest.password', 'get ro.password', 'get allow.read.only']);
+      expect(res.body.data.roPasswordSet).toBe(true);
+      expect(res.body.data.gates.roPassword).toBe(true);
+      expect(JSON.stringify(res.body)).not.toContain('ropw');
+    });
+
+    it('never reads it on 1.18', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post(readUrl(harness.sourceA)).send({ groups: ['access'] });
+      expect(sentCommands()).not.toContain('get ro.password');
+      expect(res.body.data).not.toHaveProperty('roPasswordSet');
+    });
+
+    it('a save needs the firmware known to be 1.19 first', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      const unknown = await agent.patch(patchUrl(harness.sourceA)).send({ roPassword: 'newro' });
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.field).toBe('roPassword');
+      expect(sendCliMock).not.toHaveBeenCalled();
+
+      GET_REPLIES.ver = 'v1.19.0 (Build: 3-Dec-2026)';
+      GET_REPLIES['get ro.password'] = '> ';
+      await agent.post(readUrl(harness.sourceA)).send({ groups: ['access'] });
+      sendCliMock.mockClear();
+      sendCliMock.mockImplementation((_pk: string, cmd: string) => {
+        if (cmd === 'set ro.password newro') GET_REPLIES['get ro.password'] = '> newro';
+        return defaultReply(_pk, cmd);
+      });
+      const res = await agent.patch(patchUrl(harness.sourceA)).send({ roPassword: 'newro' });
+      expect(res.status).toBe(200);
+      expect(sentCommands()).toEqual(['set ro.password newro', 'get ro.password']);
+      expect(res.body.data.results.roPassword).toMatchObject({ ok: true, changed: true });
+      expect(res.body.data.roPasswordSet).toBe(true);
+      expect(JSON.stringify(res.body)).not.toContain('newro');
+    });
+
+    it('a Room Server is never offered it', async () => {
+      GET_REPLIES.ver = 'v1.19.0 (Build: 3-Dec-2026)';
+      const agent = await harness.loginAs(harness.admin);
+      await agent.post(readUrl(harness.sourceA, ROOM)).send({ groups: ['access'] });
+      expect(sentCommands()).not.toContain('get ro.password');
+    });
+  });
 });

@@ -24,6 +24,7 @@ export type RepeaterSettingKey =
   | 'directTxDelay'
   | 'adminPassword'
   | 'guestPassword'
+  | 'roPassword'
   | 'allowReadOnly'
   | 'name'
   | 'txPower'
@@ -46,6 +47,9 @@ export type RepeaterSettingType = 'bool' | 'int' | 'float' | 'string' | 'secret'
 export type RepeaterAirtimeClass = 'none' | 'zero-hop-advert' | 'flood-advert' | 'forwarding' | 'duty-cap';
 
 export type RepeaterSettingValue = number | boolean | string;
+
+/** RepeaterGates flags a setting can require. */
+export type RepeaterSettingGate = 'roPassword';
 
 export interface RepeaterSettingDef {
   key: RepeaterSettingKey;
@@ -82,6 +86,13 @@ export interface RepeaterSettingDef {
   writeOnly?: boolean;
   /** First firmware release that validates the range itself (older ones accept anything). */
   validatedFrom?: string;
+  /**
+   * The firmware gate this key needs (see RepeaterGates). Closed gate: the key is
+   * not offered, not read and not written. Unlike the range gates, these stay
+   * closed while the version is unknown, so a node that may not have the verb
+   * costs no command over the air.
+   */
+  gate?: RepeaterSettingGate;
   airtime: RepeaterAirtimeClass;
 }
 
@@ -121,6 +132,14 @@ export const REPEATER_SETTINGS: readonly RepeaterSettingDef[] = [
     key: 'guestPassword', group: 'access', getVerb: 'guest.password', setVerb: 'set guest.password', type: 'secret',
     min: 0, max: 15, unit: 'B', secret: true, writeOnly: true, airtime: 'none',
   }),
+  // Firmware 1.19.0 (meshcore-dev/MeshCore#4014): a third password that grants the
+  // read-only role. Repeaters and sensors only; blank turns it off. `set ro.password`
+  // with no value clears it; the firmware refuses a value equal to the admin or guest
+  // password ("Error, must differ from admin and guest passwords").
+  def({
+    key: 'roPassword', group: 'access', deviceTypes: REPEATER_ONLY, getVerb: 'ro.password', setVerb: 'set ro.password',
+    type: 'secret', min: 0, max: 15, unit: 'B', secret: true, writeOnly: true, airtime: 'none', gate: 'roPassword',
+  }),
   def({ key: 'allowReadOnly', group: 'access', getVerb: 'allow.read.only', setVerb: 'set allow.read.only', type: 'bool', airtime: 'none' }),
   // P10 additions: owned by other sections of the local config view (localDefault false).
   def({ key: 'name', group: 'identity', getVerb: 'name', setVerb: 'set name', type: 'string', min: 1, max: 31, unit: 'B', airtime: 'none', localDefault: false }),
@@ -145,20 +164,29 @@ export function isRepeaterSettingKey(key: string): key is RepeaterSettingKey {
 export interface SettingsForOptions {
   mode: RepeaterMode;
   deviceType?: RepeaterDeviceType;
-  /** Accepted for symmetry; every key is offered and an old firmware answers per key. */
+  /** Firmware gates. Keys without a gate are offered whatever the version; gated keys need it open. */
   gates?: RepeaterGates;
   /** Restrict to these groups (default: all). */
   groups?: readonly RepeaterSettingGroup[];
 }
 
-/** The settings offered for a mode / device type / group selection, in schema order. */
+/** True when the firmware gate a key needs is open (keys without a gate always are). */
+export function repeaterSettingGateOpen(def: RepeaterSettingDef, gates: RepeaterGates | undefined): boolean {
+  return !def.gate || gates?.[def.gate] === true;
+}
+
+/**
+ * The settings offered for a mode / device type / group selection, in schema order.
+ * A key with a firmware gate is offered only when `gates` opens it.
+ */
 export function settingsFor(opts: SettingsForOptions): RepeaterSettingDef[] {
   const deviceType = opts.deviceType ?? 'repeater';
   return REPEATER_SETTINGS.filter(
     (d) =>
       d.deviceTypes.includes(deviceType) &&
       (opts.mode === 'local' || d.remote !== 'none') &&
-      (!opts.groups || opts.groups.includes(d.group)),
+      (!opts.groups || opts.groups.includes(d.group)) &&
+      repeaterSettingGateOpen(d, opts.gates),
   );
 }
 
@@ -237,7 +265,14 @@ export interface RepeaterGates {
   keyImport: boolean;
   /** `set prv.key` replies with the new pubkey from 1.12.0. */
   keyImportReportsPubkey: boolean;
+  /** `get/set ro.password` exists from 1.19.0 (#6682). Closed while the version is unknown. */
+  roPassword: boolean;
 }
+
+/** First firmware release each setting gate opens at, for messages. */
+export const REPEATER_GATE_MIN_VERSION: Record<RepeaterSettingGate, string> = {
+  roPassword: '1.19.0',
+};
 
 export function getRepeaterGates(ver?: string | null): RepeaterGates {
   const v = parseRepeaterFirmwareVersion(ver);
@@ -248,6 +283,7 @@ export function getRepeaterGates(ver?: string | null): RepeaterGates {
     keyExport: atLeast(v, [1, 8, 0]),
     keyImport: atLeast(v, [1, 9, 0]),
     keyImportReportsPubkey: atLeast(v, [1, 12, 0]),
+    roPassword: v !== null && atLeast(v, [1, 19, 0]),
   };
 }
 
@@ -349,6 +385,10 @@ export function validateRepeaterPatch(
       errors.push({ field: k as RepeaterSettingKey, code: 'VALIDATION', message: `Unknown setting: ${k}` });
       continue;
     }
+    if (!repeaterSettingGateOpen(DEF_BY_KEY[k], gates)) {
+      errors.push({ field: k, code: 'VALIDATION', message: `${k} needs newer firmware (${REPEATER_GATE_MIN_VERSION[DEF_BY_KEY[k].gate!]} or later)` });
+      continue;
+    }
     if (ctx) {
       const block = repeaterWriteBlock(DEF_BY_KEY[k], ctx);
       if (block) {
@@ -402,7 +442,8 @@ export function formatSet(key: RepeaterSettingKey, value: RepeaterSettingValue):
     arg = value;
   }
   // The firmware matches the verb with its trailing space, so an empty guest
-  // password is still `set guest.password ` (CommonCLI.cpp:513-516).
+  // password is still `set guest.password ` (CommonCLI.cpp:513-516). An empty
+  // `set ro.password ` clears it too (the verb also takes no value at all).
   return `${def.setVerb} ${arg}`;
 }
 

@@ -14,6 +14,7 @@ import { EventEmitter } from 'events';
 import { logger } from '../utils/logger.js';
 import { redactCliCommand, extractCliSecret, isSecretReadCommand } from './utils/meshcoreCliRedact.js';
 import { isRepeaterReplyTerminator, parseCliReply, getRepeaterGates, type RepeaterGates } from '../utils/meshcoreRepeaterSettings.js';
+import { meshcoreLoginRole, type MeshCoreLoginRole } from '../utils/meshcoreLoginRole.js';
 import { meshcoreTraceIngestService, type TraceIngestOptions } from './services/meshcoreTraceIngestService.js';
 import { decodeTracePacket, traceDataEventFromPacket, formatMeshCoreTraceRoute, formatMeshCorePathDiscovery, type TraceDataEvent } from '../utils/meshcoreTrace.js';
 import {
@@ -10910,15 +10911,14 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // relay; on older firmware they are undefined and callers fall back to
         // the legacy guest/no-version behaviour.
         const d = response.data ?? {};
-        return {
-          result: {
-            isAdmin: typeof d.is_admin === 'number' ? d.is_admin !== 0 : undefined,
-            firmwareVerLevel: typeof d.firmware_ver_level === 'number' ? d.firmware_ver_level : undefined,
-            serverTimestamp: typeof d.server_timestamp === 'number' ? d.server_timestamp : undefined,
-            aclPermissions: typeof d.acl_permissions === 'number' ? d.acl_permissions : undefined,
-          },
-          outcome: 'ok',
+        const result: MeshCoreLoginResult = {
+          isAdmin: typeof d.is_admin === 'number' ? d.is_admin !== 0 : undefined,
+          firmwareVerLevel: typeof d.firmware_ver_level === 'number' ? d.firmware_ver_level : undefined,
+          serverTimestamp: typeof d.server_timestamp === 'number' ? d.server_timestamp : undefined,
+          aclPermissions: typeof d.acl_permissions === 'number' ? d.acl_permissions : undefined,
         };
+        this.noteLoginRole(publicKey, result);
+        return { result, outcome: 'ok' };
       }
       if (response.error === MESHCORE_LOGIN_CANCELLED) {
         logger.debug(`[MeshCore:${this.sourceId}] Login to ${publicKey.substring(0, 8)}… cancelled`);
@@ -11223,6 +11223,31 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   // A row only counts while the connected companion still has the key it was
   // recorded with. A different radio on the source is a different ACL entry.
 
+  /**
+   * The role each node granted on our last successful login to it (#6682),
+   * from the LoginSuccess ACL byte. In memory: a restart forgets it, and then
+   * nothing is refused on our side (the node still drops non-admin CLI). Keyed
+   * by the lower-cased 64-hex key; one entry per node logged in to.
+   */
+  private loginRoles = new Map<string, MeshCoreLoginRole>();
+
+  private noteLoginRole(publicKey: string, result: MeshCoreLoginResult): void {
+    const key = publicKey.toLowerCase();
+    const role = meshcoreLoginRole(result);
+    if (role) this.loginRoles.set(key, role);
+    else this.loginRoles.delete(key);
+  }
+
+  /** The role `publicKey` granted on our last login to it, or null when unknown. */
+  getLoginRole(publicKey: string): MeshCoreLoginRole | null {
+    return this.loginRoles.get(publicKey.toLowerCase()) ?? null;
+  }
+
+  /** Forget the granted role (Log out). Sends nothing. */
+  forgetLoginRole(publicKey: string): void {
+    this.loginRoles.delete(publicKey.toLowerCase());
+  }
+
   /** Our companion's own 64-hex key, lower-cased, or null when unknown. */
   private getSelfPublicKey(): string | null {
     if (this.deviceType !== MeshCoreDeviceType.COMPANION || !this.connected) return null;
@@ -11274,7 +11299,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     result: MeshCoreLoginResult | null,
     opts: { guest?: boolean } = {},
   ): Promise<void> {
-    const isGuest = result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true);
+    // The ACL role byte is the authority when the reply carries it (#6682): a
+    // read-only (ro.password) or read-write login is no admin session either.
+    const role = meshcoreLoginRole(result);
+    const isGuest = role !== null
+      ? role !== 'admin'
+      : result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true);
     if (isGuest) {
       await this.clearAdminSession(publicKey);
       return;

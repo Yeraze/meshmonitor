@@ -58,6 +58,8 @@ const LOCAL_DRAFT_KEYS: DraftKey[] = [
 export interface RepeaterSettingsFormProps {
   values: RepeaterSettingsValues;
   guestPasswordSet: boolean;
+  /** Whether a read-only password is set; undefined when not read (firmware before 1.19, #6682). */
+  roPasswordSet?: boolean;
   /** Firmware version string (`ver`), for the version gates. */
   firmwareVersion?: string | null;
   /** The repeater's radio, for the airtime estimate. */
@@ -111,6 +113,7 @@ function readFileText(file: File): Promise<string> {
 export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
   values,
   guestPasswordSet,
+  roPasswordSet,
   firmwareVersion,
   radio,
   canWrite,
@@ -129,8 +132,8 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
   const numbers = useNumberInputScope();
   const remote = mode === 'remote';
   const offered = useMemo(
-    () => new Set<RepeaterSettingKey>(settingsFor({ mode, deviceType }).map((d) => d.key)),
-    [mode, deviceType],
+    () => new Set<RepeaterSettingKey>(settingsFor({ mode, deviceType, gates }).map((d) => d.key)),
+    [mode, deviceType, gates],
   );
   const shows = (key: RepeaterSettingKey) => offered.has(key);
   const draftKeys = useMemo<DraftKey[]>(
@@ -158,6 +161,8 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
   const [adminPassword, setAdminPassword] = useState('');
   const [guestPassword, setGuestPassword] = useState('');
   const [clearGuest, setClearGuest] = useState(false);
+  const [roPassword, setRoPassword] = useState('');
+  const [clearRo, setClearRo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [results, setResults] = useState<RepeaterSaveResponse['results'] | null>(null);
   const [drifted, setDrifted] = useState(false);
@@ -192,12 +197,16 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
   const adminCheck = adminPassword === '' || !shows('adminPassword') ? null : validateRepeaterValue('adminPassword', adminPassword, gates);
   const guestValue = clearGuest ? '' : guestPassword;
   const guestCheck = (guestValue === '' && !clearGuest) || !groupRead('access') ? null : validateRepeaterValue('guestPassword', guestValue, gates);
+  // Read-only password (firmware 1.19+, #6682): offered only when the gate is open.
+  const roValue = clearRo ? '' : roPassword;
+  const roCheck = !shows('roPassword') || (roValue === '' && !clearRo) || !groupRead('access') ? null : validateRepeaterValue('roPassword', roValue, gates);
   if (adminCheck?.ok) changed.adminPassword = adminPassword;
   if (guestCheck?.ok) changed.guestPassword = guestValue;
+  if (roCheck?.ok) changed.roPassword = roValue;
   const nameCheck = remote && typeof draft.name === 'string' && baseline.name !== undefined && draft.name !== baseline.name
     ? validateRepeaterValue('name', draft.name, gates)
     : null;
-  const secretInvalid = adminCheck?.ok === false || guestCheck?.ok === false || nameCheck?.ok === false;
+  const secretInvalid = adminCheck?.ok === false || guestCheck?.ok === false || roCheck?.ok === false || nameCheck?.ok === false;
   const changedCount = Object.keys(changed).length;
   const locked = disabled || !canWrite || saving;
 
@@ -226,6 +235,8 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
         setAdminPassword('');
         setGuestPassword('');
         setClearGuest(false);
+        setRoPassword('');
+        setClearRo(false);
       }
       onSaved?.(patch, response);
     } finally {
@@ -238,6 +249,8 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
     setAdminPassword('');
     setGuestPassword('');
     setClearGuest(false);
+    setRoPassword('');
+    setClearRo(false);
     setResults(null);
     setDrifted(false);
     numbers.reset();
@@ -505,6 +518,7 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
   const floodMaxLow = typeof floodMaxValue === 'number' && floodMaxValue <= 2;
   const adminHasError = adminCheck?.ok === false;
   const guestHasError = guestCheck?.ok === false;
+  const roHasError = roCheck?.ok === false;
 
   const radioText = typeof values.radio === 'string' ? values.radio : null;
 
@@ -690,6 +704,39 @@ export const RepeaterSettingsForm: React.FC<RepeaterSettingsFormProps> = ({
               )}
               {resultFor('guestPassword')}
             </div>
+            {shows('roPassword') && (<div className={styles.field}>
+              <label htmlFor="mc-rep-ro-password">{t('meshcore.repeater.ro_password', 'Read-only password')}</label>
+              <PasswordField
+                id="mc-rep-ro-password"
+                noAutofill
+                value={roPassword}
+                onChange={(e) => setRoPassword(e.target.value)}
+                placeholder={t('meshcore.repeater.leave_blank', 'Leave blank to keep')}
+                disabled={locked || clearRo || !groupRead('access')}
+              />
+              <span className={roHasError ? styles.err : styles.note} data-testid="repeater-ro-state">
+                {roHasError
+                  ? t('meshcore.repeater.password_invalid_ro', 'Use up to 15 bytes, with no control characters.')
+                  : roPasswordSet === true
+                    ? t('meshcore.repeater.ro_set', 'A read-only password is set. It must differ from the admin and guest passwords.')
+                    : roPasswordSet === false
+                      ? t('meshcore.repeater.ro_unset', 'No read-only password: read-only login is off.')
+                      : t('meshcore.repeater.ro_hint', 'Logins with this password can read status and telemetry but cannot change anything. Must differ from the admin and guest passwords.')}
+              </span>
+              {roPasswordSet === true && groupRead('access') && (
+                <label className={styles.inline}>
+                  <input
+                    type="checkbox"
+                    checked={clearRo}
+                    disabled={locked}
+                    onChange={(e) => { setClearRo(e.target.checked); if (e.target.checked) setRoPassword(''); }}
+                    data-testid="repeater-clear-ro"
+                  />
+                  {t('meshcore.repeater.clear_ro', 'Turn read-only login off')}
+                </label>
+              )}
+              {resultFor('roPassword')}
+            </div>)}
             <div className={styles.fieldWide}>
               <label className={styles.inline}>
                 <input

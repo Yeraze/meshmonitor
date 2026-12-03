@@ -516,6 +516,7 @@ export const MeshCoreConfigurationView: React.FC<MeshCoreConfigurationViewProps>
             <RepeaterSettingsForm
               values={repeaterSnapshot.values}
               guestPasswordSet={repeaterSnapshot.guestPasswordSet}
+              roPasswordSet={repeaterSnapshot.roPasswordSet}
               firmwareVersion={repeaterSnapshot.firmware?.version ?? local?.ver}
               radio={{ sf: local?.radioSf, bw: local?.radioBw, cr: local?.radioCr }}
               canWrite={canWriteConfig}

@@ -100,7 +100,7 @@ describe('MeshCore repeater settings routes (P9 #6255)', () => {
       expect(res.body.data.values.advertInterval).toBe(120);
       expect(res.body.data.values.repeat).toBe(true);
       expect(res.body.data.guestPasswordSet).toBe(true);
-      expect(res.body.data.capabilities).toEqual({ powerOff: true, keyExport: true, keyImport: true });
+      expect(res.body.data.capabilities).toEqual({ powerOff: true, keyExport: true, keyImport: true, roPassword: false });
       expect(res.body.data.firmware).toBe('1.18.0');
       expect(JSON.stringify(res.body)).not.toContain('guestpw');
     });

@@ -48,6 +48,7 @@ import { isTransmittingLocalCliVerb } from '../constants/meshcoreTx.js';
 import { extendRequestTimeout } from '../middleware/requestTimeout.js';
 import { recordMeshcoreCliHistory, cliRequester, cliErrorOutcome } from '../services/meshcoreCliHistoryService.js';
 import type { MeshCoreManager } from '../meshcoreManager.js';
+import { isMeshcoreNonAdminRole, meshcoreLoginRole } from '../../utils/meshcoreLoginRole.js';
 
 /** Contact name for a history row; best effort, never throws. */
 function contactNameOf(manager: MeshCoreManager | undefined, publicKey: string): string | null {
@@ -92,6 +93,9 @@ const router = Router({ mergeParams: true });
  *   - `rememberPassword: true` persists the password (AES-256-GCM, see
  *     MeshCoreCredentialStore). Rejected with 400 when SESSION_SECRET was
  *     auto-generated — check GET /admin/credentials-capability first.
+ *
+ * The response carries `role` ('admin' | 'read_only' | 'read_write' |
+ * 'guest') when the node's reply holds the ACL byte (#6682).
  *
  * Retries up to MESHCORE_LOGIN_MAX_ATTEMPTS times, but only when nothing came
  * back; a refusal or a contact missing from the radio stops at once (#5400).
@@ -141,6 +145,10 @@ router.post('/admin/login', extendRequestTimeout(LOGIN_TIMEOUT_MS), meshcoreDevi
       tracked.finish(finalOutcome);
     }
     const { result: success, outcome, attempts } = loginResult;
+    // The role the node granted (#6682): admin, or less (guest, the 1.19
+    // read-only password, a room's read-write). Absent on legacy firmware.
+    const role = meshcoreLoginRole(success);
+    const roleField = role ? { role } : {};
     // Remember the session so the console can resume it later (#5785); a
     // refusal means any remembered one is no good either.
     if (success) await manager.recordAdminSession(publicKey, success, { guest: password === '' });
@@ -175,22 +183,25 @@ router.post('/admin/login', extendRequestTimeout(LOGIN_TIMEOUT_MS), meshcoreDevi
           success: true,
           message: 'Login successful, but saving the password failed',
           persisted: false,
+          ...roleField,
         });
       }
       auditMeshcoreEvent(req, 'meshcore_remote_login', 'remote_admin', {
         sourceId,
         publicKey,
         persisted: true,
+        role,
       });
-      return res.json({ success: true, message: 'Login successful', persisted: true });
+      return res.json({ success: true, message: 'Login successful', persisted: true, ...roleField });
     }
 
     auditMeshcoreEvent(req, 'meshcore_remote_login', 'remote_admin', {
       sourceId,
       publicKey,
       persisted: false,
+      role,
     });
-    res.json({ success: true, message: 'Login successful', persisted: false });
+    res.json({ success: true, message: 'Login successful', persisted: false, ...roleField });
   } catch (error) {
     if (failIfTxDisabled(res, error)) return;
     logger.error('[API] Error logging in:', error);
@@ -232,6 +243,27 @@ router.post('/admin/cli', extendRequestTimeout(REMOTE_CLI_TIMEOUT_MS), meshcoreD
     // One command per request, like the local console (#6649).
     if (hasCliControlChars(command)) {
       return fail(res, 400, 'CLI_COMMAND_INVALID', 'command must not contain control characters (one command per request)');
+    }
+    // The node runs CLI text only from an admin and drops the rest with no
+    // reply (#6682). When our last login to it granted less (guest, or the
+    // 1.19 read-only password), say so now instead of sending a command that
+    // can only time out.
+    const loginRole = (res.locals.meshcoreManager as MeshCoreManager | undefined)?.getLoginRole?.(publicKey) ?? null;
+    if (isMeshcoreNonAdminRole(loginRole)) {
+      void recordMeshcoreCliHistory({
+        sourceId: req.params.id!,
+        targetKind: 'remote',
+        targetPublicKey: publicKey,
+        targetName: contactNameOf(res.locals.meshcoreManager as MeshCoreManager | undefined, publicKey),
+        origin: 'user',
+        ...cliRequester(req),
+        command,
+        outcome: 'blocked',
+        error: 'REMOTE_SESSION_NOT_ADMIN',
+      });
+      return fail(res, 403, 'REMOTE_SESSION_NOT_ADMIN',
+        'This node granted a non-admin login and ignores CLI commands from it. Log in again with the admin password.',
+        { role: loginRole });
     }
     // Power-off, factory reset, erase, private-key import/export and OTA are
     // admin-only on the local console and its dedicated routes; the remote
@@ -698,10 +730,11 @@ router.post('/admin/login-with-saved', extendRequestTimeout(LOGIN_TIMEOUT_MS), m
       });
       return res.status(401).json({ success: false, error: 'Saved credential rejected by the remote', code: 'STORED_CREDENTIAL_REJECTED', reason: 'rejected' });
     }
+    const savedRole = meshcoreLoginRole(loggedIn);
     auditMeshcoreEvent(req, 'meshcore_remote_login_saved', 'remote_admin', {
-      sourceId, publicKey,
+      sourceId, publicKey, role: savedRole,
     });
-    res.json({ success: true, usedStored: true });
+    res.json({ success: true, usedStored: true, ...(savedRole ? { role: savedRole } : {}) });
   } catch (error) {
     if (failIfTxDisabled(res, error)) return;
     logger.error('[API] Error in login-with-saved:', error);
@@ -814,6 +847,7 @@ router.delete('/admin/session/:publicKey', requireAuth(), requirePermission('rem
     }
     // Straight to the repository so a DB failure reaches the user.
     await databaseService.meshcoreAdminSessions.clear(req.params.id!, publicKey);
+    (res.locals.meshcoreManager as MeshCoreManager | undefined)?.forgetLoginRole?.(publicKey);
     auditMeshcoreEvent(req, 'meshcore_remote_logout', 'remote_admin', { sourceId: req.params.id, publicKey });
     return ok(res);
   } catch (error) {
