@@ -1334,6 +1334,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
               <MarkAllReadButton
                 className="mark-all-read-btn"
                 onMarkAll={() => markMessagesAsRead(undefined, undefined, undefined, true)}
+                onMarked={scrollToBottom}
                 title={t('messages.mark_all_read_title')}
                 label={t('messages.mark_all_read_button')}
               />
