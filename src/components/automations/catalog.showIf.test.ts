@@ -245,9 +245,15 @@ describe("condition.string regex case-sensitivity hint (#4507)", () => {
   });
 
   it('offers the (?i) workaround only on the regex operator', () => {
-    const regexValue = valueFields.find((f) => f.showIf?.equals === 'regex');
+    const regexValue = valueFields.find((f) => f.showIf?.oneOf?.includes('regex'));
     expect(regexValue?.help).toMatch(/\(\?i\)/);
     expect(regexValue?.placeholder).toMatch(/\(\?i\)/);
+  });
+
+  it('shows the regex Value input for notRegex too (#6667)', () => {
+    const visible = valueFields.filter((f) => fieldVisible(f, { op: 'notRegex' }));
+    expect(visible).toHaveLength(1);
+    expect(visible[0].help).toMatch(/\(\?i\)/);
   });
 
   it('shows exactly one Value input for every operator', () => {

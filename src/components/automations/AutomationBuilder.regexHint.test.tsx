@@ -79,7 +79,7 @@ describe('AutomationBuilder — string condition case guidance (#4507)', () => {
   it('renders exactly one Value input whichever operator is selected', () => {
     // The two `value` FieldDef variants share a param name; if their showIf
     // guards ever overlap the user sees two inputs bound to the same key.
-    for (const op of ['contains', 'regex', 'eq']) {
+    for (const op of ['contains', 'regex', 'notRegex', 'eq']) {
       const { unmount } = renderWithStringOp(op);
       expect(screen.getAllByText('Value'), `op=${op}`).toHaveLength(1);
       unmount();

@@ -73,6 +73,10 @@ export interface FieldDef {
     field: string;
     equals?: unknown;
     notEquals?: unknown;
+    /** Visible only when the sibling param is one of these values. */
+    oneOf?: unknown[];
+    /** Hidden when the sibling param is one of these values. */
+    noneOf?: unknown[];
     /** Visible only when the sibling param is truthy (`true`) / falsy (`false`).
      *  Covers "a number field that is unset, blank, or 0" in one operator (#4340 Phase 2). */
     truthy?: boolean;
@@ -91,6 +95,8 @@ export function fieldVisible(field: FieldDef, params: Record<string, unknown>): 
   const v = params[c.field];
   if ('equals' in c && v !== c.equals) return false;
   if ('notEquals' in c && v === c.notEquals) return false;
+  if (c.oneOf && !c.oneOf.includes(v)) return false;
+  if (c.noneOf && c.noneOf.includes(v)) return false;
   // Boolean(v) covers undefined / '' / 0 / false uniformly. Known, harmless
   // wart: the string '0' is truthy — it only shows an extra select.
   if (c.truthy !== undefined && Boolean(v) !== c.truthy) return false;
@@ -636,7 +642,8 @@ const NUMERIC_OP_OPTIONS = [
 export const STRING_OP_OPTIONS = [
   { value: 'contains', label: 'contains' }, { value: 'eq', label: 'equals' },
   { value: 'startsWith', label: 'starts with' }, { value: 'endsWith', label: 'ends with' },
-  { value: 'regex', label: 'matches regex' }, { value: 'notContains', label: "doesn't contain" },
+  { value: 'regex', label: 'matches regex' }, { value: 'notRegex', label: "doesn't match regex" },
+  { value: 'notContains', label: "doesn't contain" },
   // #4340 Phase 3: membership in a comma/whitespace-separated list, mirroring
   // Auto-Acknowledge's own autoAckIgnoredNodes parser (meshtasticManager.ts,
   // separators + case-insensitivity) — see conditionEvaluator.ts's `in`/`notIn`.
@@ -681,7 +688,7 @@ export const CONDITIONS: BlockDef[] = [
         // STRING_OP_OPTIONS — naming an operator the dropdown doesn't offer
         // would be worse than saying nothing. See stringCompare() in
         // server/services/automation/conditionEvaluator.ts.
-        help: '“Equals” and “matches regex” are case-sensitive. The other operators ignore case.',
+        help: '“Equals”, “matches regex” and “doesn\'t match regex” are case-sensitive. The other operators ignore case.',
       },
       // Two `value` variants sharing one param name: same stored key, so the
       // typed value survives switching operators, while the regex case gets its
@@ -689,15 +696,15 @@ export const CONDITIONS: BlockDef[] = [
       // visible would render a duplicate input on a duplicate React key.
       {
         name: 'value', label: 'Value', kind: 'text', tokens: true, placeholder: 'e.g. ROUTER',
-        showIf: { field: 'op', notEquals: 'regex' },
+        showIf: { field: 'op', noneOf: ['regex', 'notRegex'] },
       },
       // `(?i)` works because the evaluator compiles with RE2
       // (src/utils/safeRegex.ts) — plain JS RegExp rejects inline flags.
       {
         name: 'value', label: 'Value', kind: 'text', tokens: true,
         placeholder: 'e.g. (?i)^(test|ping)',
-        help: 'Case-sensitive. Prefix with (?i) to ignore case — e.g. (?i)^(test|ping).',
-        showIf: { field: 'op', equals: 'regex' },
+        help: 'Case-sensitive. Prefix with (?i) to ignore case — e.g. (?i)^(test|ping). For “doesn\'t match regex”, a pattern that fails to compile blocks every message.',
+        showIf: { field: 'op', oneOf: ['regex', 'notRegex'] },
       },
     ],
   },

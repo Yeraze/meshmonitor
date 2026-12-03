@@ -42,6 +42,11 @@ function stringCompare(op: string, a: string, b: string): boolean {
     case 'regex':
       // RE2 (linear-time) — immune to ReDoS from user-supplied patterns.
       try { return compileUserRegex(b).test(a); } catch { return false; }
+    case 'notRegex':
+      // A bad pattern fails CLOSED (false), not open: this op is used as a
+      // guard (the MT↔MC Bridge loop guard, #6667), and a guard that cannot
+      // compile must block rather than let everything through.
+      try { return !compileUserRegex(b).test(a); } catch { return false; }
     // #4340 Phase 3: membership in a literal list. Separators and casing mirror
     // Auto-Acknowledge's own autoAckIgnoredNodes parser (meshtasticManager.ts:
     // 10040-10043) — comma OR whitespace, case-insensitive — so a converted

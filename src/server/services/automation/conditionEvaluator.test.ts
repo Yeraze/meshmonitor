@@ -232,6 +232,17 @@ describe('evaluateCondition', () => {
     expect(await evaluateCondition(node('condition.string', { field: 'text', op: 'notContains', value: 'xyz' }), ctx({ text: 'ping' }))).toBe(true);
   });
 
+  it('string: notRegex is the negation of regex, case-sensitive, and fails CLOSED on a bad pattern (#6667)', async () => {
+    const notRegex = (value: string) => node('condition.string', { field: 'text', op: 'notRegex', value });
+    expect(await evaluateCondition(notRegex('^pi'), ctx({ text: 'ping' }))).toBe(false);
+    expect(await evaluateCondition(notRegex('^po'), ctx({ text: 'ping' }))).toBe(true);
+    expect(await evaluateCondition(notRegex('^PI'), ctx({ text: 'ping' }))).toBe(true);
+    expect(await evaluateCondition(notRegex('(?i)^PI'), ctx({ text: 'ping' }))).toBe(false);
+    // An unclosed group and an RE2-unsupported lookahead both block, not pass.
+    expect(await evaluateCondition(notRegex('(unclosed'), ctx({ text: 'ping' }))).toBe(false);
+    expect(await evaluateCondition(notRegex('^(?!x)'), ctx({ text: 'ping' }))).toBe(false);
+  });
+
   /**
    * #4507: casing is NOT uniform across the string operators, and nothing in the
    * builder said so. `contains`/`startsWith`/`endsWith`/`in` lower-case both
