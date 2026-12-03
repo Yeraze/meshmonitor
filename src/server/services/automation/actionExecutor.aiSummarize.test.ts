@@ -60,6 +60,30 @@ describe('action.aiSummarize', () => {
     expect(req.minMessages).toBe(1);
   });
 
+  it('a meshtastic selection includes MQTT sources, which carry Meshtastic channels', async () => {
+    const { deps, summarizeChannels } = makeDeps({ messageCount: 3, summary: 'x' });
+    const types: Record<string, string> = { mt: 'meshtastic_tcp', mqtt: 'mqtt_bridge', mc: 'meshcore' };
+    const base = makeCtx();
+    const ctx = makeCtx({
+      data: {
+        ...base.data,
+        // The live provider maps MQTT types to 'other'.
+        getSourceProtocol: async (sid: string) => (sid === 'mqtt' ? 'other' : await base.data.getSourceProtocol!(sid)),
+        getSourceType: async (sid: string) => types[sid] ?? null,
+        getChannels: async (sid: string) => (sid === 'mqtt' ? [{ id: 3, name: 'gauntlet', role: 2 }] : await base.data.getChannels!(sid)),
+      } as any,
+    });
+    await executeAction(
+      node({ sourceIds: ['mt', 'mqtt', 'mc'], channels: [{ name: 'Gauntlet', protocol: 'meshtastic' }] }),
+      ctx,
+      deps,
+    );
+    expect(summarizeChannels.mock.calls[0][0].targets).toEqual([
+      { sourceId: 'mt', protocol: 'meshtastic', channel: 2, channelName: 'Gauntlet' },
+      { sourceId: 'mqtt', protocol: 'meshtastic', channel: 3, channelName: 'gauntlet' },
+    ]);
+  });
+
   it('stores the summary for later steps and keeps the text out of the run-log detail', async () => {
     const ctx = makeCtx();
     const { deps } = makeDeps({ messageCount: 4, summary: 'Bob asked about the repeater', model: 'm' });

@@ -2,6 +2,7 @@ import {
   TRANSLATION_PROVIDER_SETTING_KEYS,
   TRANSLATION_PROVIDER_SECRET_SETTING_KEYS,
 } from '../../types/translationProviders.js';
+import { SETTINGS_TAB_PER_SOURCE_KEYS } from '../../constants/nodeDisplayDefaults.js';
 
 /**
  * Valid settings keys allowlist.
@@ -1341,6 +1342,75 @@ export const ADMIN_ONLY_SETTINGS_KEYS = new Set<string>([
   'aiSummaryBaseUrl',
   'aiSummaryModel',
   'ai_summary_api_token',
+  // #6647: the one-click script update installs code from these URLs. The
+  // dedicated PUT /scripts/:filename/source route is admin-only; this closes
+  // the same write through the generic settings POST.
+  'scriptUpdateSources',
+  // #6647: database maintenance is global. It purges every source's rows and
+  // the audit log, so a single-source operator must not set the schedule or
+  // the retention windows.
+  'maintenanceEnabled',
+  'maintenanceTime',
+  'messageRetentionDays',
+  'tracerouteRetentionDays',
+  'routeSegmentRetentionDays',
+  'neighborInfoRetentionDays',
+  'auditLogRetentionDays',
+  'meshcoreCliHistoryRetentionDays',
+  // #6647 follow-up: the packet-log, ok_to_mqtt violation and MeshCore trail
+  // sweeps read these bare keys and trim every source's rows. (The coverage
+  // and direct-RF windows are in GLOBAL_ONLY_SETTINGS_KEYS, which already
+  // drops them from a non-admin save.)
+  'packet_log_max_count',
+  'packet_log_max_age_hours',
+  'mqtt_packet_log_max_count',
+  'mqtt_packet_log_max_age_hours',
+  'mqtt_oktomqtt_violation_retention_days',
+  'mqtt_oktomqtt_violation_max_count',
+  'meshcore_packet_log_max_count',
+  'meshcore_mqtt_packet_log_max_count',
+  'meshcore_packet_log_max_age_hours',
+  'meshcore_position_history_retention_days',
+]);
+
+/**
+ * Per-source keys that `GET /api/settings?sourceId=X` merges for a caller
+ * WITHOUT `settings:read` on X (#6647). Such a caller gets the global map with
+ * only these source rows on top. They are the display preferences the map,
+ * node list, dashboard and message views read for any viewer of the source;
+ * automation config (trigger URLs, script args, auto-ack text, ...) stays
+ * behind `settings:read`. A key missing here falls back to its global value
+ * for such a viewer, so add new viewer-facing per-source keys here.
+ */
+export const VIEWER_PER_SOURCE_SETTINGS_KEYS = new Set<string>([
+  ...SETTINGS_TAB_PER_SOURCE_KEYS,
+  // Map preferences read by SettingsContext. (Global-only UI prefs such as
+  // units and theme never come from a source row, so they are not listed.)
+  'defaultMapCenterLat',
+  'defaultMapCenterLon',
+  'defaultMapCenterZoom',
+  'mapCenterTargetZoom',
+  'mapClusteringEnabled',
+  'mapZoomGateThreshold',
+  'mapTileset',
+  'mapTilesetDark',
+  'mapTilesetLight',
+  'neighborInfoMinZoom',
+  'positionHistoryLineStyle',
+  'telemetryVisualizationHours',
+  'favoriteTelemetryStorageDays',
+  // Dashboard layout (useDashboardData / useFavorites).
+  'telemetryFavorites',
+  'telemetryCustomOrder',
+  'dashboardWidgets',
+  'dashboardChartYRange',
+  'dashboardSolarVisibility',
+  // Walkabout hex-map colour bands (useWalkaboutSnrBands).
+  'walkaboutSnrBands',
+  // MeshCore "heard by" resend hint in the channel and DM views.
+  'meshcoreRequiredRepeaters',
+  'meshcoreRequiredRepeaterMode',
+  'meshcoreRequiredRepeater',
 ]);
 
 /**

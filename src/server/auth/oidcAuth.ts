@@ -142,6 +142,37 @@ export async function generateAuthorizationUrl(
 }
 
 /**
+ * Pick the local account a first-time OIDC login may take over (#6652).
+ * Only an email the IdP marks `email_verified: true` counts, only when exactly
+ * one local account has it, and never a local admin: admin rights must not
+ * move to whoever controls an IdP account. Returns null when nothing links.
+ */
+async function findLocalUserToLink(email: string | undefined, emailVerified: boolean) {
+  if (!email || !emailVerified) return null;
+  const matches = (await databaseService.auth.getAllUsers()).filter(u => u.email === email);
+  if (matches.length !== 1 || matches[0].authMethod !== 'local') return null;
+  if (matches[0].isAdmin) {
+    logger.warn(`⚠️  OIDC login with verified email matches local admin '${matches[0].username}'; not linking (#6652). A separate OIDC account is created instead.`);
+    return null;
+  }
+  return matches[0];
+}
+
+/**
+ * A username for a new OIDC account. The claim-derived name is only a label:
+ * when a local or other OIDC account already has it, add a suffix instead of
+ * linking to that account (#6652).
+ */
+async function pickFreeUsername(base: string): Promise<string> {
+  if (!(await databaseService.auth.getUserByUsername(base))) return base;
+  for (let i = 1; i <= 50; i++) {
+    const candidate = i === 1 ? `${base}-oidc` : `${base}-oidc-${i}`;
+    if (!(await databaseService.auth.getUserByUsername(candidate))) return candidate;
+  }
+  return `${base}-oidc-${Date.now()}`;
+}
+
+/**
  * Handle OIDC callback and create/update user
  */
 export async function handleOIDCCallback(
@@ -236,17 +267,14 @@ export async function handleOIDCCallback(
         throw new Error('OIDC user not found and auto-creation is disabled');
       }
 
-      // Check if a native-login user exists with the same username or email
-      let existingUser: User | null = null;
-      existingUser = await databaseService.findUserByUsernameAsync(username) as User | null;
-      // If no match by username, try matching by email (if provided)
-      if (!existingUser && email) {
-        const allUsers = await databaseService.auth.getAllUsers();
-        const foundUser = allUsers.find(u => u.email === email);
-        existingUser = foundUser ? foundUser as unknown as User : null;
-      }
+      // Link an existing local account only by an email the IdP has VERIFIED,
+      // and never a local admin (#6652). preferred_username and unverified
+      // email are user-editable on many IdPs, so matching on them let anyone
+      // claim (and inherit the admin rights of) a local account. Everything
+      // else is keyed on the OIDC subject above.
+      const existingUser = await findLocalUserToLink(email, idTokenClaims.email_verified === true);
 
-      if (existingUser && existingUser.authProvider === 'local') {
+      if (existingUser) {
         // Migrate existing native-login user to OIDC
         logger.info(`🔄 Migrating existing native-login user '${existingUser.username}' to OIDC`);
 
@@ -289,7 +317,7 @@ export async function handleOIDCCallback(
         const grantAdmin = groupRole.adminGroupsConfigured ? groupRole.isAdmin : isFirstOidcUser;
 
         const userId = await databaseService.auth.createUser({
-          username,
+          username: await pickFreeUsername(username),
           email: email || null,
           displayName: name || null,
           authMethod: 'oidc',
@@ -350,7 +378,7 @@ export async function handleOIDCCallback(
           user!.id,
           grantAdmin ? 'oidc_user_created_admin' : 'oidc_user_created',
           'users',
-          JSON.stringify({ userId: user!.id, username, oidcSubject: sub, isAdmin: grantAdmin }),
+          JSON.stringify({ userId: user!.id, username: user!.username, oidcSubject: sub, isAdmin: grantAdmin }),
           null
         );
       }

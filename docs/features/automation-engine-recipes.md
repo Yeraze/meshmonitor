@@ -134,8 +134,13 @@ of near-identical automations:
 **RULE** (all conditions must match — this is the AND chain)
 1. **Number comparison:** `isDM == 0` — channel broadcasts only; a DM was never meant for the other
    mesh.
-2. **Text comparison:** Message text **doesn't contain** `MT@`.
-3. **Text comparison:** Message text **doesn't contain** `MC@`.
+2. **Text comparison:** Message text **doesn't match regex** `(?i)(^|[^\[])MT@`.
+3. **Text comparison:** Message text **doesn't match regex** `(?i)(^|[^\[])MC@`.
+
+   Both block any message holding `MT@` / `MC@`, in any case, unless the tag comes right after
+   `[`. That one exception lets a MeshCore mention such as `@[MT@Bob]` through (see
+   [replies](#bridge-replies)). Use **doesn't match regex**, not a regex lookahead: lookaheads are
+   not supported, and a pattern that fails to compile blocks every message.
 
 **THEN**
 - `Send a message` → **Send via sources:** the MeshCore source. **On channels:** your MeshCore
@@ -146,8 +151,34 @@ of near-identical automations:
   ```
 
 **Automation B — "MC → MT Bridge"** is the mirror image: trigger on the **MeshCore** source/channel,
-same two `notContains` guards, and the `Send a message` action targets the **Meshtastic**
+same two guards, and the `Send a message` action targets the **Meshtastic**
 source/channel instead.
+
+### Replies across the bridge {#bridge-replies}
+
+MeshMonitor threads replies across the bridge on its own. Any relay whose text starts with the
+`MT@` / `MC@` tag gets this, including bridges you set up before it existed. It sends no extra
+packets: only the relayed text and reply link change.
+
+- **MeshCore → Meshtastic.** To answer a Meshtastic user, mention them in MeshCore's mention form,
+  either by the name after `MT@` (`@[Bob] sounds good`) or by the whole tag
+  (`@[MT@Bob] sounds good`). The relay goes out as a Meshtastic reply to Bob's last relayed
+  message, without the mention token. A message with no mention, or a mention of a name the
+  bridge has not relayed (or has forgotten), goes out as before, mention and all.
+- **Mentions from Meshtastic.** A Meshtastic user can write `@[MC@Alice] yes` too; it is relayed
+  as plain text.
+- **Meshtastic → MeshCore.** When a Meshtastic user replies to a message the bridge relayed from
+  MeshCore, the MeshCore side gets `MT@Carol: @[Alice] yes` (a mention of the original MeshCore
+  sender) instead of `MT@Carol: ↩️ reply: yes`. Tapbacks, and replies to anything else, keep the
+  `↩️` prefix.
+
+MeshMonitor keeps these links in memory for 2 hours (at most 200 per Meshtastic source or channel)
+and forgets them on restart. After that, replies fall back to the plain behaviour above.
+
+Bridges installed before this release used **doesn't contain** `MT@` / `MC@` guards, which dropped
+`@[MT@Bob]`. An upgrade rewrites those two guards to the new ones in any bridge rule still in its
+stock form. A rule whose guards or send text you edited is left alone; change its guards by hand
+to the ones [above](#manual-construction) if you want the mention form.
 
 ### Flood safety {#flood-safety}
 
@@ -158,13 +189,14 @@ MeshCore community. The recipe above layers three independent safeguards; unders
 before you flip either automation on.
 :::
 
-1. **Content guard** (the two `notContains` conditions). Without it, a message relayed MT→MC would
+1. **Content guard** (the two **doesn't match regex** conditions). Without it, a message relayed MT→MC would
    land back in front of the MC→MT automation looking like any other MeshCore channel post, get
    relayed straight back to Meshtastic, and bounce forever — an amplifying loop, not a one-time
    relay. Tagging every relayed message with its origin (`MT@…` / `MC@…`) and refusing to *re-relay*
    anything already carrying **either** tag breaks the cycle: it also protects against a remote node
    on the far side simply echoing a bridged message back at you, not just against MeshMonitor's own
-   sends.
+   sends. The only tag the guard lets through sits right after `[` (a mention); a relay always
+   starts with its own tag, or with a `(1/2) ` part marker and then the tag, so no relay passes.
 2. **Rate limit** — a flood ceiling on each direction (default 20 relays / 60 seconds), independent
    of how many different senders are triggering it. Keep this conservative; it's your last line of
    defense if something upstream ever does start looping.

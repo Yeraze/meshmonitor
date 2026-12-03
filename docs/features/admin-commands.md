@@ -529,11 +529,14 @@ safeguards are:
   `--factory-reset`, `--shutdown`, `--reset-nodedb`, `--remove-node`,
   `--enter-dfu` (and similar) opens a modal that asks you to type the node's
   name before it will send. The server enforces this against the *parsed*
-  arguments — so a script, a direct API call, or evasive quoting such as
-  `--rebo"o"t` cannot skip the prompt.
-- **Transport is fixed.** You cannot re-specify `--host`, `--port`, or `--dest`
-  in your arguments — those are injected by MeshMonitor to keep the console
-  VN-only and remote-only, and are rejected if you include them.
+  arguments — so a script, a direct API call, evasive quoting such as
+  `--rebo"o"t`, or a shortened flag such as `--reset-noded` cannot skip the
+  prompt.
+- **Transport is fixed.** You cannot set `--host`, `--tcp`, `--port`,
+  `--serial`, `--ble` or `--dest` in your arguments, in full, shortened
+  (`--des`) or short (`-t`, `-s`, `-b`) form. MeshMonitor injects the transport
+  and destination to keep the console VN-only and remote-only, and rejects
+  these flags if you include them.
 - **Transmit must be enabled.** A receive-only / TX-disabled source refuses the
   command server-side rather than relaying admin packets over RF.
 - **Permission-gated.** Requires `remote_admin:write` on that specific source,

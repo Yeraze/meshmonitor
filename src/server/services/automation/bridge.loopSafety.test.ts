@@ -39,6 +39,10 @@ import { createTestDb } from '../../test-helpers/testDb.js';
 import { bridgeTemplate } from '../../../components/automations/templates/bridge.js';
 import type { BuiltAutomation } from '../../../components/automations/templates/types.js';
 import type { AutomationGraph } from '../../../types/automation.js';
+import { planMeshCoreTextParts } from '../../utils/meshcoreSplitPlan.js';
+import { planAutomatedTextParts } from '../../utils/automatedTextSplit.js';
+import { MAX_MESSAGE_BYTES } from '../../constants/meshtastic.js';
+import { clearBridgeReplyMaps, recordRelayedFromMeshtastic } from './bridgeReplyMap.js';
 
 const PARAMS = {
   mtSource: ['mt1'],
@@ -182,11 +186,11 @@ describe('bridgeTemplate loop safety (round-trip)', () => {
 
     // The relayed "MT@..." text now arrives on the MeshCore side. The trigger
     // pre-filter still matches (it only checks channel/text-contains/regex,
-    // not the notContains guard) — the guard lives in the condition chain, so
+    // not the notRegex guard) — the guard lives in the condition chain, so
     // it shows up as zero actions, not a trigger miss.
     const second = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: relayedText });
     expect(second.matched).toBe(true);
-    expect(second.conditionResults).toMatchObject({ c2: false }); // the notContains 'MT@' guard
+    expect(second.conditionResults).toMatchObject({ c2: false }); // the notRegex MT@ guard
     expect(second.actions).toHaveLength(0);
   });
 
@@ -226,8 +230,146 @@ describe('bridgeTemplate loop safety (round-trip)', () => {
 
     const second = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: relayedText });
     expect(second.matched).toBe(true);
-    expect(second.conditionResults).toMatchObject({ c3: false }); // the notContains 'MC@' guard
+    expect(second.conditionResults).toMatchObject({ c3: false }); // the notRegex MC@ guard
     expect(second.actions).toHaveLength(0);
+  });
+
+  // #6666: with "Split long messages" on, a relay too long for one MeshCore
+  // channel send goes out as (1/N)..(N/N). Each part comes back through our
+  // own includeSelf trigger, and MeshCore has no is_automation bit, so the
+  // text guard must stop EVERY part, not just the one carrying the tag.
+  const LONG = 'The quick brown fox jumps over the lazy dog near the old mill by the river, '
+    + 'then runs across the field to meet the farmer who waves from the porch at dusk, '
+    + 'before the rain.';
+
+  it('#6666: MT→MC with split on: every MeshCore part is stopped by the MC→MT loop guard', async () => {
+    const first = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: LONG, fromName: 'Alice' });
+    const relayedText = (first.actions[0].resolvedParams as { text: string }).text;
+    const { parts } = planMeshCoreTextParts(relayedText, { isDm: false, nodeName: 'MeshMonitor', split: true });
+    expect(parts.length).toBeGreaterThan(1);
+
+    for (const part of parts) {
+      expect(part).toContain('MT@');
+      const back = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: part, outgoing: true });
+      expect(back.actions).toHaveLength(0);
+    }
+  });
+
+  it('#6666: MC→MT with split on: every Meshtastic part is stopped by the MT→MC loop guard', async () => {
+    const first = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: LONG + ' ' + LONG, fromName: 'Bob' });
+    const relayedText = (first.actions[0].resolvedParams as { text: string }).text;
+    const { parts } = planAutomatedTextParts(relayedText, { maxBytes: MAX_MESSAGE_BYTES, split: true });
+    expect(parts.length).toBeGreaterThan(1);
+
+    for (const part of parts) {
+      expect(part).toContain('MC@');
+      const back = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: part });
+      expect(back.actions).toHaveLength(0);
+    }
+  });
+
+  // ── #6667: a MeshCore mention of a relayed sender (`@[MT@alice]`) must pass
+  // the guard, and still never open a loop. Every relay starts with its own
+  // tag, so the `^` branch of the reverse rule's guard always stops the echo.
+  describe('mention forms (#6667)', () => {
+    afterEach(() => clearBridgeReplyMaps());
+
+    const textOf = (r: { actions: Array<{ resolvedParams?: unknown }> }) => (r.actions[0].resolvedParams as { text: string }).text;
+
+    it.each(['@[MT@alice] yes', '@[mt@alice] yes', '@[Mt@alice]: yes', '@[alice] yes'])(
+      'MC→MT relays the mention %j, and the echo is stopped by MT→MC',
+      async (text) => {
+        const first = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text, fromName: 'Bob' });
+        expect(first.actions).toHaveLength(1);
+        const relayed = textOf(first);
+        // No map entry (expired, or never relayed): the mention stays in the text.
+        expect(relayed).toBe(`MC@Bob: ${text}`);
+
+        const back = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: relayed });
+        expect(back.matched).toBe(true);
+        expect(back.conditionResults).toMatchObject({ c3: false }); // ^MC@
+        expect(back.actions).toHaveLength(0);
+      },
+    );
+
+    it('MC→MT with a live map entry strips the mention and threads; the echo is still stopped', async () => {
+      recordRelayedFromMeshtastic('mt1', 0, 'alice', 4242, Date.now());
+      const first = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: '@[MT@alice] yes', fromName: 'Bob' });
+      expect(first.actions).toHaveLength(1);
+      const params = first.actions[0].resolvedParams as { text: string; replyId?: number };
+      expect(params.text).toBe('MC@Bob: yes');
+      expect(params.replyId).toBe(4242);
+
+      const back = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: params.text });
+      expect(back.actions).toHaveLength(0);
+    });
+
+    it.each(['@[MC@bob] yes', '@[mc@bob] yes'])(
+      'MT→MC relays the symmetric mention %j, and the echo is stopped by MC→MT (both stored shapes)',
+      async (text) => {
+        const first = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text, fromName: 'Alice' });
+        expect(first.actions).toHaveLength(1);
+        const relayed = textOf(first);
+        expect(relayed).toMatch(/^MT@.*: @\[(MC|mc)@bob\] yes$/);
+
+        for (const outgoing of [false, true]) {
+          const back = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: relayed, outgoing });
+          expect(back.conditionResults).toMatchObject({ c2: false }); // ^MT@
+          expect(back.actions).toHaveLength(0);
+        }
+      },
+    );
+
+    it.each([
+      ['a bare tag', 'MT@alice: hi'],
+      ['a lower-case bare tag', 'mt@alice: hi'],
+      ['an unsplit MeshCore sender prefix', 'Bridge: MT@alice: hi'],
+      ['a mention plus a bare tag', '@[MT@alice] MT@bob: hi'],
+      ['a bare tag after a newline', 'hi\nMT@x'],
+      ['the other tag', 'MC@bob: hi'],
+      ['the other tag, mixed case', 'Mc@bob: hi'],
+    ])('MC→MT still blocks %s', async (_label, text) => {
+      const r = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text, fromName: 'Bob' });
+      expect(r.actions).toHaveLength(0);
+    });
+
+    it.each([
+      ['a bare tag', 'MC@bob: hi'],
+      ['a lower-case bare tag', 'mc@bob: hi'],
+      ['a mention plus a bare tag', '@[MC@bob] MC@carol: hi'],
+      ['the other tag', 'MT@alice: hi'],
+    ])('MT→MC still blocks %s', async (_label, text) => {
+      const r = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text });
+      expect(r.actions).toHaveLength(0);
+    });
+
+    it('split: a long MC→MT relay holding a mention is stopped part by part', async () => {
+      const first = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: `@[MT@alice] ${LONG} ${LONG}`, fromName: 'Bob' });
+      const { parts } = planAutomatedTextParts(textOf(first), { maxBytes: MAX_MESSAGE_BYTES, split: true });
+      expect(parts.length).toBeGreaterThan(1);
+      for (const part of parts) {
+        // "(i/N) " marker, then the tag: the tag follows a space, never "[".
+        expect(part).toMatch(/^\(\d+\/\d+\) MC@Bob: /);
+        const back = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: part });
+        expect(back.actions).toHaveLength(0);
+      }
+    });
+
+    it('split: a long MT→MC relay holding a mention is stopped part by part', async () => {
+      const first = await simMeshtastic(mtToMc.config, { sourceId: 'mt1', channelName: 'General', text: `@[MC@bob] ${LONG}`, fromName: 'Alice' });
+      const { parts } = planMeshCoreTextParts(textOf(first), { isDm: false, nodeName: 'MeshMonitor', split: true });
+      expect(parts.length).toBeGreaterThan(1);
+      for (const part of parts) {
+        expect(part).toMatch(/^\(\d+\/\d+\) MT@Alice: /);
+        for (const outgoing of [false, true]) {
+          const back = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: part, outgoing });
+          expect(back.actions).toHaveLength(0);
+        }
+        // The same part as a MeshCore app shows it, with the sender prefix.
+        const prefixed = await simMeshCore(mcToMt.config, { sourceId: 'mc1', channelName: 'General', text: `MeshMonitor: ${part}` });
+        expect(prefixed.actions).toHaveLength(0);
+      }
+    });
   });
 
   it('a Meshtastic DM never relays (isDM gate), even with a fresh, untagged text', async () => {

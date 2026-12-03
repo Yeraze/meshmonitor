@@ -3,6 +3,8 @@ import { optionalAuth, requireAuth, requirePermission, requireAdmin } from '../a
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { fail } from '../utils/apiResponse.js';
+import { SsrfBlockedError } from '../utils/ssrfGuard.js';
+import { assertSafeAppriseTargetUrl } from '../utils/appriseTargetUrl.js';
 import path from 'path';
 import { getAppriseConfigDir } from '../config/dataDir.js';
 import { validateMessageTemplate, normalizeTemplate, validateMessageTextMax } from '../../utils/notificationTemplate.js';
@@ -104,6 +106,10 @@ pushRouter.post(
 
       res.json({ success: true });
     } catch (error: any) {
+      if (error instanceof SsrfBlockedError) {
+        logger.warn(`Push subscription endpoint refused (${error.reason})`);
+        return fail(res, 400, 'INVALID_PUSH_ENDPOINT', 'Push endpoint must be an https URL on a public host');
+      }
       logger.error('Error saving push subscription:', error);
       res.status(500).json({ error: error.message || 'Failed to save subscription' });
     }
@@ -248,6 +254,10 @@ pushRouter.post(
 
       res.json({ success: true, ...result });
     } catch (error) {
+      if (error instanceof SsrfBlockedError) {
+        logger.warn(`Push renewal endpoint refused (${error.reason})`);
+        return fail(res, 400, 'INVALID_PUSH_ENDPOINT', 'Push endpoint must be an https URL on a public host');
+      }
       logger.error('Error renewing push subscription:', error);
       return fail(res, 500, 'INTERNAL_ERROR', error instanceof Error && error.message ? error.message : 'Failed to renew subscription');
     }
@@ -472,6 +482,26 @@ function rejectInvalidPreferencesBody(body: PreferencesBody, res: Response): Res
   return null;
 }
 
+/**
+ * Refuse per-user Apprise target URLs that point at loopback, link-local or
+ * metadata addresses (#6646 N46). Runs after `rejectInvalidPreferencesBody`,
+ * which has already checked `appriseUrls` is an array of strings. Sends the
+ * 400 and returns true when a URL is refused.
+ */
+async function rejectUnsafeAppriseUrls(body: PreferencesBody, res: Response): Promise<boolean> {
+  const urls: string[] = Array.isArray(body.appriseUrls) ? body.appriseUrls : [];
+  for (const url of urls) {
+    try {
+      await assertSafeAppriseTargetUrl(url);
+    } catch (error) {
+      if (!(error instanceof SsrfBlockedError)) throw error;
+      fail(res, 400, 'INVALID_APPRISE_URL', 'Apprise URL target not allowed', { reason: error.reason });
+      return true;
+    }
+  }
+  return false;
+}
+
 // Get notification preferences (unified for Web Push and Apprise)
 pushRouter.get(
   '/preferences',
@@ -556,6 +586,7 @@ pushRouter.post(
     }
 
     if (rejectInvalidPreferencesBody(body, res)) return;
+    if (await rejectUnsafeAppriseUrls(body, res)) return;
 
     // Base row. The own-row read rethrows: a failed read must fail the save,
     // not fall through to defaults and overwrite the user's settings.
@@ -706,6 +737,7 @@ pushRouter.post(
         return fail(res, 400, 'SOURCE_ONLY_FIELD', 'Channel settings are per source; save them on the source', { fields: sourceOnly });
       }
       if (rejectInvalidPreferencesBody(body, res)) return;
+      if (await rejectUnsafeAppriseUrls(body, res)) return;
 
       let pushSourceIds: string[] | null | undefined;
       if (body.pushSourceIds !== undefined) {

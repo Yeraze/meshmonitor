@@ -12,7 +12,7 @@
  *   - Sync-since tracking (newest post timestamp)
  *   - Auto-sync configuration (periodic re-login interval)
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MeshCoreMessage, MeshCoreActions, ConnectionStatus, RoomSyncFailureReason } from './hooks/useMeshCore';
 import { MeshCoreContact } from '../../utils/meshcoreHelpers';
@@ -150,6 +150,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
   const [roomHasMore, setRoomHasMore] = useState(false);
   const [roomLoadingOlder, setRoomLoadingOlder] = useState(false);
   const [serverRoomStats, setServerRoomStats] = useState<Array<{ roomPublicKey: string; count: number; latest: number }>>([]);
+  // "Mark all as read" scrolls the open conversation to its newest message (#6644).
+  const [scrollToNewestSignal, bumpScrollToNewest] = useReducer((n: number) => n + 1, 0);
   const roomHistoryRef = useRef<MeshCoreMessage[]>([]);
   const activeRoomRef = useRef<string | null>(null);
   useEffect(() => { roomHistoryRef.current = roomHistory; }, [roomHistory]);
@@ -191,6 +193,28 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
   // Last "Clear stored posts & re-sync" on the selected room (#6579).
   const [roomClear, setRoomClear] = useState<{ lastClearAt: number | null; cooldownMs?: number }>({ lastClearAt: null });
   const [forgetting, setForgetting] = useState(false);
+
+  // Seed "logged in" from the server (#6673). Room Sync logs in on its own
+  // (and re-joins after a restart), so a fresh page knowing only its own
+  // clicks showed every room as logged out and asked for a password the
+  // scheduler had already used. Re-read on source/connection change and when
+  // a room is opened. Read-only: nothing is sent over RF.
+  const { getLoggedInRooms } = actions;
+  useEffect(() => {
+    if (!sourceId || !getLoggedInRooms) return;
+    let cancelled = false;
+    void (async () => {
+      const keys = await getLoggedInRooms();
+      if (cancelled || !keys || keys.length === 0) return;
+      setLoggedInRooms(prev => {
+        if (keys.every(k => prev.has(k))) return prev;
+        const next = new Set(prev);
+        for (const k of keys) next.add(k);
+        return next;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [sourceId, getLoggedInRooms, status?.connected, selectedRoom]);
 
   // Fetch credential capability on mount
   useEffect(() => {
@@ -418,6 +442,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
       } else if (result.success) {
         setLoggedInRooms(prev => new Set(prev).add(selectedRoom));
         setSyncFailure(null);
+        // The server switched auto-sync back on (#6673).
+        if (result.syncReenabled) setSyncEnabled(true);
       } else if (result.reason === 'no_reply' || result.code === 'ROOM_LOGIN_NO_REPLY') {
         setLoginNoReply(true);
       } else if (result.reason === 'rejected') {
@@ -512,6 +538,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
         // The server clears the stored failure record on a successful login;
         // mirror that here so the warning does not linger.
         setSyncFailure(null);
+        if (result.syncReenabled) setSyncEnabled(true);
       } else {
         setLoginError(result.error || t('meshcore.rooms.login_failed', 'Login failed'));
         setLoginNoReply(result.reason === 'no_reply' || result.code === 'ROOM_LOGIN_NO_REPLY');
@@ -710,6 +737,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
           {unreadRoomEntries.length > 0 && (
             <MarkAllReadButton
               onMarkAll={() => markManyRead(sourceId, unreadRoomEntries)}
+              onMarked={bumpScrollToNewest}
               label={t('channels.mark_all_read_button', 'Mark all as Read')}
               title={t('meshcore.rooms.mark_all_read', 'Mark every room as read')}
               unreadCount={unreadRoomEntries.length}
@@ -844,7 +872,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
             <div className={styles.loginBannerControls}>
               <PasswordField
                 className="meshcore-room-login-input"
-                autoComplete="off"
+                name="meshcore-room-password"
+                noAutofill
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && !loginLoading && !receiveOnly && (useSavedLogin ? handleLoginWithSaved() : handleLogin())}
@@ -986,6 +1015,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
               maxBytes={MESHCORE_MAX_MESSAGE_BYTES_DM}
               onNodeNameClick={onNodeNameClick}
               conversationKey={`room-${selectedRoom}`}
+              scrollToBottomSignal={scrollToNewestSignal}
               unreadAnchorMs={entryRoomLastRead}
               onLoadOlder={loadOlderRoomHistory}
               hasMoreOlder={roomHistoryReady && roomHasMore}

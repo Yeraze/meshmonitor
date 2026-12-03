@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MeshCoreVirtualList } from './MeshCoreVirtualList';
 import { companionHasNativeCli } from '../../utils/meshcoreCompanionCli';
 import { MeshCoreIgnoreBlockControls } from './MeshCoreIgnoreBlockControls';
@@ -185,6 +185,8 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   // DM threads that have stored history, sourced from a server query so a
   // thread whose whole history aged out of the window still shows.
   const [serverPeers, setServerPeers] = useState<Array<{ publicKey: string; lastMessageAt: number }>>([]);
+  // "Mark all as read" scrolls the open conversation to its newest message (#6644).
+  const [scrollToNewestSignal, bumpScrollToNewest] = useReducer((n: number) => n + 1, 0);
   const dmHistoryRef = useRef<MeshCoreMessage[]>([]);
   const activePeerRef = useRef<string | null>(null);
   useEffect(() => { dmHistoryRef.current = dmHistory; }, [dmHistory]);
@@ -676,6 +678,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
               {unreadDmEntries.length > 0 && (
                 <MarkAllReadButton
                   onMarkAll={() => { if (sourceId) markManyRead(sourceId, unreadDmEntries); }}
+                  onMarked={bumpScrollToNewest}
                   label={t('messages.mark_all_read_button', 'Mark All Read')}
                   title={t('messages.mark_all_read_title', 'Mark all direct messages as read')}
                   unreadCount={unreadDmEntries.length}
@@ -869,6 +872,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                   onReact={canReact ? (m, e) => actions.sendReaction(m, e) : undefined}
                   reactionEmojis={tapbackEmojis}
                   conversationKey={`dm-${selected}`}
+                  scrollToBottomSignal={scrollToNewestSignal}
                   initialDraft={selected === initialSelectedContact ? initialDraft : null}
                   onInitialDraftConsumed={onInitialDraftConsumed}
                   unreadAnchorMs={entryLastRead}
@@ -895,6 +899,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                 onResetPath={actions.resetContactPath}
                 onShareContact={actions.shareContact}
                 onSetOutPath={actions.setContactOutPath}
+                onSuggestPath={actions.suggestContactPath}
                 onTracePath={actions.traceContactPath}
                 onPingZeroHop={actions.pingContactZeroHop}
                 onDiscoverPath={actions.discoverContactPath}

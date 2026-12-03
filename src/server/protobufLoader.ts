@@ -23,9 +23,19 @@ const PROTOBUFJS_DIR = path.dirname(createRequire(import.meta.url).resolve('prot
  * importing file. Shared by every loader so they cannot drift.
  */
 export function resolveProtoImport(protoRoot: string, origin: string, target: string): string {
-  if (target.startsWith('meshtastic/')) return path.join(protoRoot, target);
-  if (target.startsWith('google/protobuf/')) return path.join(PROTOBUFJS_DIR, target);
+  // Every branch returns forward slashes (#6637). protobufjs dedupes loaded
+  // files by exact string, and a top-level `root.load()` path goes through
+  // `protobuf.util.path.resolve`, which normalizes `\` to `/`. A Windows
+  // `path.join` result keeps backslashes, so `admin.proto` importing
+  // `meshtastic/mesh.proto` would parse mesh.proto a second time and throw
+  // "duplicate name 'Position'".
+  if (target.startsWith('meshtastic/')) return toForwardSlashes(path.join(protoRoot, target));
+  if (target.startsWith('google/protobuf/')) return toForwardSlashes(path.join(PROTOBUFJS_DIR, target));
   return protobuf.util.path.resolve(origin, target);
+}
+
+function toForwardSlashes(p: string): string {
+  return p.replace(/\\/g, '/');
 }
 
 export async function loadProtobufDefinitions(): Promise<protobuf.Root> {

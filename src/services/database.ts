@@ -82,6 +82,7 @@ import {
   MapMarkersRepository,
   MeshCoreHopSnrRepository,
   MeshCoreTraceRunsRepository,
+  MeshCoreDmPathAttemptsRepository,
   NodeNameHistoryRepository,
   MeshCoreCliHistoryRepository,
   MqttBrokerPresetsRepository,
@@ -143,7 +144,7 @@ import type { ConversationKind } from '../db/schema/conversationReadState.js';
 import type { DatabaseType, DbPacketLog as DbTypesPacketLog, DbPacketCountByNode, DbPacketCountByPortnum, DbDistinctRelayNode } from '../db/types.js';
 import { updateNodeMobility } from '../server/services/nodeMobilityService.js';
 import { selectNodeNeedingTraceroute, parseTracerouteFilterMode, type TracerouteFilterMode } from '../server/services/autoTracerouteSelectionService.js';
-import type { PacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
+import type { PacketVisibility, SourcePacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
 import { NodeCacheService } from '../server/services/nodeCacheService.js';
 
 // Configuration constants for traceroute history
@@ -176,6 +177,8 @@ export interface DbNode {
   voltage?: number;
   channelUtilization?: number;
   airUtilTx?: number;
+  /** #6675: latest device-metrics uptime, seconds. Outlives the telemetry purge. */
+  uptimeSeconds?: number;
   lastHeard?: number;
   /** #5390: earliest reception on this source, Unix SECONDS. Set once. */
   firstHeard?: number;
@@ -680,6 +683,7 @@ class DatabaseService {
   public mapMarkersRepo: MapMarkersRepository | null = null;
   public meshcoreHopSnrRepo: MeshCoreHopSnrRepository | null = null;
   public meshcoreTraceRunsRepo: MeshCoreTraceRunsRepository | null = null;
+  public meshcoreDmPathAttemptsRepo: MeshCoreDmPathAttemptsRepository | null = null;
   public nodeNameHistoryRepo: NodeNameHistoryRepository | null = null;
   public meshcoreCliHistoryRepo: MeshCoreCliHistoryRepository | null = null;
   public mqttBrokerPresetsRepo: MqttBrokerPresetsRepository | null = null;
@@ -805,6 +809,11 @@ class DatabaseService {
   get meshcoreTraceRuns(): MeshCoreTraceRunsRepository {
     if (!this.meshcoreTraceRunsRepo) throw new Error('Database not initialized');
     return this.meshcoreTraceRunsRepo;
+  }
+
+  get meshcoreDmPathAttempts(): MeshCoreDmPathAttemptsRepository {
+    if (!this.meshcoreDmPathAttemptsRepo) throw new Error('Database not initialized');
+    return this.meshcoreDmPathAttemptsRepo;
   }
 
   get meshcoreHopSnr(): MeshCoreHopSnrRepository {
@@ -1358,6 +1367,7 @@ class DatabaseService {
       this.mapMarkersRepo = new MapMarkersRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreHopSnrRepo = new MeshCoreHopSnrRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTraceRunsRepo = new MeshCoreTraceRunsRepository(drizzleDb, this.drizzleDbType);
+      this.meshcoreDmPathAttemptsRepo = new MeshCoreDmPathAttemptsRepository(drizzleDb, this.drizzleDbType);
       this.nodeNameHistoryRepo = new NodeNameHistoryRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreCliHistoryRepo = new MeshCoreCliHistoryRepository(drizzleDb, this.drizzleDbType);
       this.mqttBrokerPresetsRepo = new MqttBrokerPresetsRepository(drizzleDb, this.drizzleDbType);
@@ -5045,7 +5055,8 @@ class DatabaseService {
     offset?: number; limit?: number; portnum?: number; from_node?: number;
     to_node?: number; channel?: number; encrypted?: boolean; since?: number;
     relay_node?: number | 'unknown'; transport_mechanism?: number; sourceId?: string;
-    search?: string; untilTs?: number; untilId?: number;
+    sourceIds?: string[]; search?: string; untilTs?: number; untilId?: number;
+    visibility?: PacketVisibility;
   }): Promise<DbPacketLog[]> {
     return this.packetLog.getPacketLogs(options);
   }
@@ -5071,6 +5082,7 @@ class DatabaseService {
     portnum?: number; from_node?: number; to_node?: number; channel?: number;
     encrypted?: boolean; since?: number; relay_node?: number | 'unknown';
     transport_mechanism?: number; transportClass?: NodeTransportClass; sourceId?: string; search?: string;
+    sourceIds?: string[]; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[];
   } = {}): Promise<number> {
     return this.packetLog.getPacketLogCount(options);
   }
@@ -5103,7 +5115,7 @@ class DatabaseService {
     return this.packetLogRepo.cleanupOldPacketLogs(maxAgeHours);
   }
 
-  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByNode[]> {
+  async getPacketCountsByNodeAsync(options?: { since?: number; limit?: number; portnum?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByNode[]> {
     return this.packetLog.getPacketCountsByNode(options);
   }
 
@@ -5117,7 +5129,7 @@ class DatabaseService {
     return this.packetLog.getOldestPacketTimestamp();
   }
 
-  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility }): Promise<DbPacketCountByPortnum[]> {
+  async getPacketCountsByPortnumAsync(options?: { since?: number; from_node?: number; sourceId?: string; transportClass?: NodeTransportClass; visibility?: PacketVisibility; sourceVisibility?: SourcePacketVisibility[] }): Promise<DbPacketCountByPortnum[]> {
     return this.packetLog.getPacketCountsByPortnum(options);
   }
 

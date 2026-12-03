@@ -572,11 +572,11 @@ router.get('/solar-nodes', async (req: Request, res: Response) => {
       'ch3Voltage',
     ];
 
-    const telemetryRows = await databaseService.telemetry.getTelemetryByTypesSince(
-      telemetryTypes,
-      sinceMs,
-      sourceIds.length > 0 ? sourceIds : undefined,
-    );
+    // An empty permitted set means no rows: passing `undefined` would drop
+    // the source filter and return every source's telemetry (#6648).
+    const telemetryRows = sourceIds.length > 0
+      ? await databaseService.telemetry.getTelemetryByTypesSince(telemetryTypes, sinceMs, sourceIds)
+      : [];
 
     // #5156: an anonymous caller loses consent-hidden nodes' telemetry.
     const hidden = await loadMqttConsentHiddenSet(req.user, sourceIds);
@@ -672,11 +672,11 @@ router.get('/solar-forecast', async (req: Request, res: Response) => {
       'ch3Voltage',
     ];
 
-    const telemetryRows = await databaseService.telemetry.getTelemetryByTypesSince(
-      telemetryTypes,
-      sinceMs,
-      sourceIds.length > 0 ? sourceIds : undefined,
-    );
+    // An empty permitted set means no rows: passing `undefined` would drop
+    // the source filter and return every source's telemetry (#6648).
+    const telemetryRows = sourceIds.length > 0
+      ? await databaseService.telemetry.getTelemetryByTypesSince(telemetryTypes, sinceMs, sourceIds)
+      : [];
 
     // #5156: an anonymous caller loses consent-hidden nodes' telemetry.
     const hidden = await loadMqttConsentHiddenSet(req.user, sourceIds);

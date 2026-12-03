@@ -7,8 +7,16 @@ import request from 'supertest';
 // re-run on every vi.resetModules() in loadRoutes) always closes over the same
 // object. `linkPreviewsEnabled === undefined` means the setting is unset, which
 // the route treats as enabled (default behavior).
-const { settingsState } = vi.hoisted(() => ({
+const { settingsState, fetchSpy } = vi.hoisted(() => ({
   settingsState: { linkPreviewsEnabled: undefined as string | undefined },
+  fetchSpy: vi.fn(),
+}));
+
+// safeFetch is the route's only network call (it no longer goes through global
+// fetch, #6645). Keep the real error classes.
+vi.mock('../utils/ssrfGuard.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/ssrfGuard.js')>()),
+  safeFetch: fetchSpy,
 }));
 
 vi.mock('../../services/database.js', () => ({
@@ -64,12 +72,9 @@ async function loadRoutes() {
 }
 
 describe('Link Preview Routes', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    fetchSpy = vi.fn();
-    global.fetch = fetchSpy;
+    fetchSpy.mockReset();
     settingsState.linkPreviewsEnabled = undefined; // default: enabled
     delete process.env.LINK_PREVIEWS_ENABLED;
   });
@@ -263,6 +268,30 @@ describe('Link Preview Routes', () => {
       const second = await request(app).get('/api/link-preview?url=https://example.com/missing');
       expect(second.status).toBe(200);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('fetches with the strict SSRF options (public targets only)', async () => {
+      const routes = await loadRoutes();
+      const app = createApp();
+      app.use('/api', routes);
+      fetchSpy.mockResolvedValueOnce(new Response(sampleHtml, { headers: { 'content-type': 'text/html' } }));
+
+      await request(app).get('/api/link-preview?url=https://example.com/strict');
+      expect(fetchSpy.mock.calls[0][2]).toMatchObject({ strict: true });
+    });
+  });
+
+  describe('readTextPrefix (#6646 N19)', () => {
+    it('reads only the first maxBytes of a large body', async () => {
+      const { readTextPrefix } = await import('./linkPreviewRoutes.js');
+      const big = new Response('a'.repeat(10_000) + '<title>late</title>');
+      const text = await readTextPrefix(big, 1000);
+      expect(text).toHaveLength(1000);
+    });
+
+    it('returns a short body whole', async () => {
+      const { readTextPrefix } = await import('./linkPreviewRoutes.js');
+      expect(await readTextPrefix(new Response('<title>x</title>'), 1000)).toBe('<title>x</title>');
     });
   });
 });

@@ -27,6 +27,7 @@ import type { Waypoint } from '../../../types/waypoint';
 import { UiIcon } from '../../icons';
 import styles from './WaypointsLayer.module.css';
 import { geofenceSummary } from './waypointGeofenceSummary';
+import { escapeHtml } from '../../../utils/escapeHtml.js';
 
 const FALLBACK_EMOJI = '\u{1F4CD}';
 
@@ -79,7 +80,8 @@ function ensureEmojiPresentation(s: string): string {
 
 function emojiDivIcon(emoji: string | null | undefined, isLocked: boolean): L.DivIcon {
   const raw = emoji && emoji.length > 0 ? emoji : FALLBACK_EMOJI;
-  const display = ensureEmojiPresentation(raw);
+  // The codepoint comes off the mesh and could be '<' or '&': escape it (#6651).
+  const display = escapeHtml(ensureEmojiPresentation(raw));
   const ring = isLocked
     ? 'box-shadow: 0 0 0 2px rgba(220,80,80,0.85);'
     : 'box-shadow: 0 0 0 2px rgba(255,255,255,0.85);';

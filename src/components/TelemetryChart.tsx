@@ -45,6 +45,8 @@ import { chartYDomain, hasFixedYBound, type ChartYRange } from '../utils/chartYR
 import ChartYRangeEditor from './ChartYRangeEditor/ChartYRangeEditor';
 import yRangeStyles from './ChartYRangeEditor/ChartYRangeEditor.module.css';
 import TelemetryDetailModal from './TelemetryDetailModal/TelemetryDetailModal';
+import { chemistryFor, useBatteryChemistryMap } from '../hooks/useBatteryChemistry';
+import { deriveEstimatedBatteryRows, ESTIMATED_BATTERY_TELEMETRY_TYPE } from '../utils/batteryChemistry';
 
 interface FavoriteChart {
   nodeId: string;
@@ -507,11 +509,17 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
 
     const isPaxcounterCombined = favorite.telemetryType === 'paxcounterWifi';
 
+    // A favorited battery estimate (#6674) has no stored rows: derive it from
+    // the node's voltage rows, as the node-detail graphs do.
+    const isEstimatedBattery = favorite.telemetryType === ESTIMATED_BATTERY_TELEMETRY_TYPE;
+    const batteryChemistry = chemistryFor(useBatteryChemistryMap(), favorite.nodeId);
+
     // Filter data to only the specific telemetry type
     const telemetryData = useMemo(() => {
       if (!rawTelemetryData) return [];
+      if (isEstimatedBattery) return deriveEstimatedBatteryRows(rawTelemetryData, batteryChemistry);
       return rawTelemetryData.filter(d => d.telemetryType === favorite.telemetryType);
-    }, [rawTelemetryData, favorite.telemetryType]);
+    }, [rawTelemetryData, favorite.telemetryType, isEstimatedBattery, batteryChemistry]);
 
     // For combined paxcounter chart, also get BLE data
     const paxBleData = useMemo(() => {

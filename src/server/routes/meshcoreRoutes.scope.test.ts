@@ -537,6 +537,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'POST /contacts/:publicKey/trace-path': 'write',
     'POST /contacts/:publicKey/ping': 'write',
     'PUT /contacts/:publicKey/out-path': 'write',
+    // #6634: a path suggestion, gated like the out-path write that applies it.
+    'GET /contacts/:publicKey/suggested-path': 'write',
     'POST /contacts/:publicKey/share': 'write',
     'DELETE /contacts/:publicKey': 'write',
     'POST /contacts/:publicKey/add-to-device': 'write',
@@ -580,7 +582,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'DELETE /saved-regions/:regionId': 'write',
     'POST /config/sync-time': 'write',
     'POST /config/reboot': 'write',
-    'GET /config/private-key': 'write',
+    // #6649: exporting the key is admin only too.
+    'GET /config/private-key': 'site-admin',
     // P9 #6255: restoring a key is admin only on both protocols.
     'POST /config/private-key': 'site-admin',
     'GET /config/repeater-settings': 'read',

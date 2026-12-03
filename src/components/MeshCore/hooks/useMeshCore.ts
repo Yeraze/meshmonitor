@@ -16,6 +16,7 @@
  * `enabled: false` short-circuits all fetches; used to honour permission
  * gates that should suppress polling entirely.
  */
+import type { PathSuggestion } from '../../../server/services/meshcorePathSuggester.js';
 import { parseUsableSenderNames } from './parseUsableSenderNames';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +43,7 @@ import { remapChannelCustomOrder } from '../meshcoreChannelOrder';
 import { emitChannelsReordered, remapChannelKey, slotMoveMap } from '../meshcoreChannelReorderEvents';
 import { useMessageSound, meshcoreSoundArgs } from '../../../hooks/useMessageSound';
 import { emitFiltersChanged, subscribeFiltersChanged } from '../meshcoreFilterEvents';
+import { parseMeshcoreLoginRole, type MeshCoreLoginRole } from '../../../utils/meshcoreLoginRole';
 
 /** A Repeater's readable settings (#6255 P9). Secrets are never in here. */
 export interface RepeaterSettingsValues {
@@ -76,6 +78,8 @@ export interface RepeaterCapabilities {
 export interface RepeaterSettingsSnapshot {
   values: RepeaterSettingsValues;
   guestPasswordSet: boolean;
+  /** Present when the firmware (1.19+) has `ro.password`: true when one is set (#6682). */
+  roPasswordSet?: boolean;
   capabilities: RepeaterCapabilities;
   firmware?: { version?: string | null; gates?: unknown };
 }
@@ -83,6 +87,7 @@ export interface RepeaterSettingsSnapshot {
 export type RepeaterSettingsPatch = Partial<RepeaterSettingsValues> & {
   adminPassword?: string;
   guestPassword?: string;
+  roPassword?: string;
 };
 
 export interface RepeaterKeyResult {
@@ -101,6 +106,7 @@ export interface RepeaterSaveResponse {
   results: Record<string, RepeaterKeyResult>;
   values?: RepeaterSettingsValues;
   guestPasswordSet?: boolean;
+  roPasswordSet?: boolean;
   read?: boolean;
   drifted?: boolean;
   /** Remote only: radio commands this request sent. */
@@ -113,6 +119,7 @@ export type RemoteSettingsGroup = 'identity' | 'adverts' | 'access';
 export interface RemoteSettingsReadData {
   values: RepeaterSettingsValues;
   guestPasswordSet: boolean;
+  roPasswordSet?: boolean;
   errors: Record<string, string>;
   firmware: string | null;
   deviceType: 'repeater' | 'room';
@@ -464,6 +471,8 @@ export interface MeshCoreActions {
    *  `outPath` is a comma-separated hex chain ("a3,7f,02"); empty string
    *  sets a zero-hop direct path. Requires nodes:write. */
   setContactOutPath: (publicKey: string, outPath: string, hashBytes?: 1 | 2 | 3) => Promise<boolean>;
+  /** Suggest a DM path to a contact from stored evidence (#6634). Null on any failure. */
+  suggestContactPath: (publicKey: string) => Promise<PathSuggestion | null>;
   /** Send a trace-path diagnostic along the contact's cached forwarding
    *  route and return per-hop SNR data. Resolves `null` on failure. */
   traceContactPath: (publicKey: string, opts?: { autoReturn?: boolean }) => Promise<TracePathResult | TracePathTimeout | null>;
@@ -621,7 +630,7 @@ export interface MeshCoreActions {
     password: string,
     rememberPassword?: boolean,
     opts?: MeshCoreLoginCallOptions,
-  ) => Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number }>;
+  ) => Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number; role?: MeshCoreLoginRole | null }>;
   /** Send a CLI command to a remote node and await its single-packet reply.
    *  Resolves the reply text + elapsedMs on success; `error` carries the
    *  human message for any failure (timeouts, send rejections). */
@@ -654,7 +663,7 @@ export interface MeshCoreActions {
   loginRemoteWithSaved: (
     publicKey: string,
     opts?: MeshCoreLoginCallOptions,
-  ) => Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number }>;
+  ) => Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number; role?: MeshCoreLoginRole | null }>;
   /** Progress of a login started with `opts.requestId` (#5400). Null when
    *  unknown (not started yet, expired, or not ours). No radio traffic. */
   getLoginProgress: (requestId: string) => Promise<MeshCoreLoginProgressSnapshot | null>;
@@ -695,11 +704,14 @@ export interface MeshCoreActions {
 
   // ----- Room server -----
   /** Login to a room server. Password may be empty for guest access. */
-  loginRoom: (publicKey: string, password: string, rememberPassword?: boolean, opts?: MeshCoreLoginCallOptions) => Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }>;
+  loginRoom: (publicKey: string, password: string, rememberPassword?: boolean, opts?: MeshCoreLoginCallOptions) => Promise<{ success: boolean; persisted?: boolean; syncReenabled?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }>;
   /** Login to a room server using a previously saved credential. `reason`
    *  separates a password the room server actively refused from one whose
    *  login simply went unanswered. */
-  loginRoomWithSaved: (publicKey: string, opts?: MeshCoreLoginCallOptions) => Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }>;
+  loginRoomWithSaved: (publicKey: string, opts?: MeshCoreLoginCallOptions) => Promise<{ success: boolean; usedStored?: boolean; syncReenabled?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }>;
+  /** Room servers this source is logged in to right now, from the server —
+   *  including logins made by Room Sync (#6673). Null on error. */
+  getLoggedInRooms?: () => Promise<string[] | null>;
   /** Send a text post to a room server. */
   sendRoomPost: (roomPublicKey: string, text: string) => Promise<boolean>;
   /** Get room credential info for this source. */
@@ -1723,11 +1735,13 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return {
         success: !!data.success,
         persisted: data.persisted,
+        syncReenabled: data.syncReenabled === true,
         error: data.error,
         code: data.code,
         reason: data.reason,
         cancelled: data.code === 'LOGIN_CANCELLED',
         attempts: data.attempts,
+        role: parseMeshcoreLoginRole(data.role),
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Network error' };
@@ -1809,11 +1823,13 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return {
         success: !!data.success,
         usedStored: data.usedStored,
+        syncReenabled: data.syncReenabled === true,
         error: data.error,
         code: data.code,
         reason: data.reason,
         cancelled: data.code === 'LOGIN_CANCELLED',
         attempts: data.attempts,
+        role: parseMeshcoreLoginRole(data.role),
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Network error' };
@@ -1928,6 +1944,16 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return { ok: false, error };
     }
   }, [mcPrefix, csrfFetch, reportTxDisabled]);
+
+  const suggestContactPath = useCallback(async (publicKey: string): Promise<PathSuggestion | null> => {
+    try {
+      const response = await csrfFetch(`${mcPrefix}/contacts/${encodeURIComponent(publicKey)}/suggested-path`);
+      const data = await parseJsonResponse(response);
+      return data?.success ? (data.data as PathSuggestion) : null;
+    } catch {
+      return null;
+    }
+  }, [csrfFetch, mcPrefix]);
 
   const setContactOutPath = useCallback(async (publicKey: string, outPath: string, hashBytes: 1 | 2 | 3 = 1): Promise<boolean> => {
     try {
@@ -2882,7 +2908,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
 
   // ----- Room server -----
 
-  const loginRoom = useCallback(async (publicKey: string, password: string, rememberPassword?: boolean, opts?: MeshCoreLoginCallOptions): Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }> => {
+  const loginRoom = useCallback(async (publicKey: string, password: string, rememberPassword?: boolean, opts?: MeshCoreLoginCallOptions): Promise<{ success: boolean; persisted?: boolean; syncReenabled?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }> => {
     try {
       const response = await csrfFetch(`${mcPrefix}/rooms/login`, {
         method: 'POST',
@@ -2904,7 +2930,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
     }
   }, [mcPrefix, csrfFetch, reportTxDisabled]);
 
-  const loginRoomWithSaved = useCallback(async (publicKey: string, opts?: MeshCoreLoginCallOptions): Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }> => {
+  const loginRoomWithSaved = useCallback(async (publicKey: string, opts?: MeshCoreLoginCallOptions): Promise<{ success: boolean; usedStored?: boolean; syncReenabled?: boolean; error?: string; code?: string; reason?: RoomSyncFailureReason; cancelled?: boolean }> => {
     try {
       const response = await csrfFetch(`${mcPrefix}/rooms/login-with-saved`, {
         method: 'POST',
@@ -2945,6 +2971,19 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return false;
     }
   }, [mcPrefix, csrfFetch, reportTxDisabled]);
+
+  const getLoggedInRooms = useCallback(async (): Promise<string[] | null> => {
+    try {
+      const response = await csrfFetch(`${mcPrefix}/rooms/servers`);
+      const data = await parseJsonResponse(response);
+      if (!data.success || !Array.isArray(data.data)) return null;
+      return (data.data as Array<{ publicKey: string; loggedIn?: boolean }>)
+        .filter(r => r.loggedIn === true)
+        .map(r => r.publicKey);
+    } catch (_err) {
+      return null;
+    }
+  }, [mcPrefix, csrfFetch]);
 
   const getRoomCredentials = useCallback(async (): Promise<{ canRemember: boolean; stored: Array<{ publicKey: string }> } | null> => {
     try {
@@ -3062,6 +3101,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       deleteSavedRegion,
       shareContact,
       setContactOutPath,
+      suggestContactPath,
       traceContactPath,
       pingContactZeroHop,
       removeContact,
@@ -3127,6 +3167,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       loginRoomWithSaved,
       sendRoomPost,
       getRoomCredentials,
+      getLoggedInRooms,
       forgetRoomCredential,
       getRoomSyncConfig,
       setRoomSyncConfig,

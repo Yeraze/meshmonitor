@@ -2030,6 +2030,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore trace runs for deleted source ${req.params.id}:`, traceRunsError);
     }
 
+    // #6634: the source's MeshCore DM path-attempt log (path suggester learning).
+    try {
+      await databaseService.meshcoreDmPathAttempts.deleteBySourceId(req.params.id);
+    } catch (dmPathError) {
+      logger.warn(`Failed to purge MeshCore DM path attempts for deleted source ${req.params.id}:`, dmPathError);
+    }
+
     // #6274: the source's MeshCore neighbour-watch ledger. Deleting the source
     // re-baselines for good; a node purge clears it through the repository.
     try {

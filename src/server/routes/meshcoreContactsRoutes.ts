@@ -9,7 +9,8 @@
  */
 
 import { Router, Request, Response } from 'express';
-import { MeshCoreDiscoverFilter, type MeshCoreDiscoverMode, type MeshCoreManager, type ImportContactTokenResult } from '../meshcoreManager.js';
+import { MeshCoreDiscoverFilter, MeshCoreDeviceType, type MeshCoreDiscoverMode, type MeshCoreManager, type ImportContactTokenResult } from '../meshcoreManager.js';
+import { gatherSuggesterInput, suggestPath } from '../services/meshcorePathSuggester.js';
 import { parseMeshCoreContactToken } from '../../utils/meshcoreContactToken.js';
 import {
   MAX_INTERVAL_MINUTES,
@@ -50,6 +51,7 @@ import { applySignFlipToMeshCoreRows } from '../services/signFlipCorrection.js';
 import { extendRequestTimeout } from '../middleware/requestTimeout.js';
 import { recordMeshcoreCliHistory, cliRequester, cliErrorOutcome } from '../services/meshcoreCliHistoryService.js';
 import { applyMeshCorePositionOverridesForViewer } from '../utils/meshcorePositionOverride.js';
+import { attachMeshCoreUptime } from '../utils/meshcoreNodeUptime.js';
 import { MESHCORE_TRACE_SOCKET_TIMEOUT_MS } from '../constants/meshcoreFirmwareTimeout.js';
 import {
   runTelemetryQueryCascade,
@@ -111,11 +113,13 @@ const router = Router({ mergeParams: true });
 router.get('/nodes', optionalAuth(), requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
   try {
     // #5842: an enabled location override wins over the advert position.
-    const nodes = await applySignFlipToMeshCoreRows(await maskContactPositionsForViewOnMap(
+    const masked = await applySignFlipToMeshCoreRows(await maskContactPositionsForViewOnMap(
       await applyMeshCorePositionOverridesForViewer(await managerFor(req, res).getAllNodes(), req.user, req.params.id),
       req.user ?? null,
       req.params.id,
     ), req.params.id); // #5363 display-only sign-flip correction
+    // #6675: latest stored uptime, which the node row itself does not carry.
+    const nodes = await attachMeshCoreUptime(masked, req.params.id);
     res.json({
       success: true,
       data: nodes,
@@ -823,6 +827,53 @@ router.put(
     } catch (error) {
       logger.error('[API] Error setting contact out_path:', error);
       res.status(500).json({ success: false, error: 'Failed to set out_path' });
+    }
+  },
+);
+
+/**
+ * GET /api/sources/:id/meshcore/contacts/:publicKey/suggested-path (#6634)
+ *
+ * Suggest a DM path to this contact from the source's stored evidence: heard
+ * routes, neighbour lists, traces, learned contact paths and our own DM
+ * outcomes. Read-only: it sends nothing, and the UI applies a suggestion
+ * through PUT .../out-path. Companion sources only, because only a Companion
+ * can set an out path. Gated like that apply route (nodes:write).
+ */
+router.get(
+  '/contacts/:publicKey/suggested-path',
+  requireAuth(),
+  requirePermission('nodes', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    try {
+      const sourceId = (req.params as { id?: string }).id!;
+      const publicKey = req.params.publicKey;
+      if (!isValidPublicKey(publicKey)) {
+        return fail(res, 400, 'INVALID_PUBLIC_KEY', 'Invalid public key — must be 64-char hex');
+      }
+      const manager = managerFor(req, res);
+      if (manager.getDeviceType() !== MeshCoreDeviceType.COMPANION) {
+        return fail(res, 409, 'NOT_COMPANION', 'Path suggestions need a Companion device');
+      }
+      const localKey = manager.getLocalNode()?.publicKey ?? '';
+      const hashBytes = await manager.getDefaultPathHashSize();
+      const input = await gatherSuggesterInput(
+        {
+          getNodesBySource: (id) => databaseService.meshcore.getNodesBySource(id),
+          getHeardRouteSamples: (id, since, limit) => databaseService.meshcore.getHeardRouteSamples(id, since, limit),
+          getNeighbors: (ids, since) => databaseService.meshcore.getNeighbors(ids, since),
+          getResolvedLinks: (id, since, limit) => databaseService.meshcoreHopSnr.getResolvedLinks(id, since, limit),
+          getSettledDmAttempts: (id, since, limit) => databaseService.meshcoreDmPathAttempts.getSettledSince(id, since, limit),
+        },
+        sourceId,
+        localKey,
+        publicKey.toLowerCase(),
+        hashBytes,
+      );
+      return ok(res, suggestPath(input));
+    } catch (error) {
+      logger.error('[API] Error suggesting MeshCore path:', error);
+      return fail(res, 500, 'SUGGEST_PATH_FAILED', 'Failed to suggest a path');
     }
   },
 );
@@ -2323,9 +2374,11 @@ router.post(
  *
  * Allow or stop a contact running CLI commands on this Companion (contact
  * flag 0x10, fw 1.18.0+, #5867). Body: { allowed: boolean }. Allowing hands
- * that peer every CLI verb on this radio, `reboot` and `set radio` included,
- * so it takes `configuration:write`, like the local console. A local serial
- * write: no RF, and receive-only mode does not block it.
+ * that peer every CLI verb on this radio, including the admin-only ones
+ * (`factory reset`, `poweroff`, `get prv.key`), and MeshMonitor cannot filter
+ * them, so allowing needs a site admin (#6649). Revoking stays
+ * `configuration:write`, like the local console. A local serial write: no RF,
+ * and receive-only mode does not block it.
  */
 router.post(
   '/nodes/:publicKey/remote-cli',
@@ -2340,6 +2393,9 @@ router.post(
     const { allowed } = req.body ?? {};
     if (typeof allowed !== 'boolean') {
       return fail(res, 400, 'INVALID_INPUT', 'allowed must be a boolean');
+    }
+    if (allowed && !req.user?.isAdmin) {
+      return fail(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required to allow a contact to run CLI commands on this radio');
     }
     try {
       const manager = managerFor(req, res);

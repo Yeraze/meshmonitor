@@ -100,7 +100,7 @@ describe('MeshCore repeater settings routes (P9 #6255)', () => {
       expect(res.body.data.values.advertInterval).toBe(120);
       expect(res.body.data.values.repeat).toBe(true);
       expect(res.body.data.guestPasswordSet).toBe(true);
-      expect(res.body.data.capabilities).toEqual({ powerOff: true, keyExport: true, keyImport: true });
+      expect(res.body.data.capabilities).toEqual({ powerOff: true, keyExport: true, keyImport: true, roPassword: false });
       expect(res.body.data.firmware).toBe('1.18.0');
       expect(JSON.stringify(res.body)).not.toContain('guestpw');
     });
@@ -310,14 +310,19 @@ describe('MeshCore repeater settings routes (P9 #6255)', () => {
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('FIRMWARE_UNSUPPORTED');
     });
-    it('export stays configuration:write and works on a Repeater', async () => {
+    it('export: 403 for a non-admin with configuration:write (#6649)', async () => {
       const res = await (await writer()).get(url('private-key'));
+      expect(res.status).toBe(403);
+      expect(A.m.exportPrivateKey).not.toHaveBeenCalled();
+    });
+    it('export: admin reaches the manager on a Repeater', async () => {
+      const res = await (await admin()).get(url('private-key'));
       expect(res.status).toBe(200);
       expect(res.body.data.privateKey).toBe('b'.repeat(128));
     });
     it('export: 409 FIRMWARE_UNSUPPORTED on old firmware', async () => {
       A.m.exportPrivateKey.mockRejectedValue(new MeshCoreDeviceCommandError('FIRMWARE_UNSUPPORTED', 'needs 1.8'));
-      const res = await (await writer()).get(url('private-key'));
+      const res = await (await admin()).get(url('private-key'));
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('FIRMWARE_UNSUPPORTED');
     });

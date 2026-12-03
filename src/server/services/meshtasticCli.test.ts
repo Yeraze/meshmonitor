@@ -65,6 +65,15 @@ describe('isDangerCommand', () => {
     '--reset-nodedb',
     '--remove-node !aabbccdd',
     '--enter-dfu',
+    // argparse accepts unique prefixes (allow_abbrev) — #6649 N02.
+    '--reset-noded',
+    '--reset-n',
+    '--ent',
+    '--shut',
+    '--remove-n !aabbccdd',
+    '--factory-reset-d',
+    '--info --reboot-o',
+    '--remove-node=!aabbccdd',
   ])('flags %s as destructive', (cmd) => {
     expect(isDangerCommand(cmd)).toBe(true);
   });
@@ -75,6 +84,8 @@ describe('isDangerCommand', () => {
     '--get lora.region',
     '--nodes',
     '--get reboot.interval',
+    '--remove-position',
+    '--set-owner Ent',
   ])('does not flag %s', (cmd) => {
     expect(isDangerCommand(cmd)).toBe(false);
   });
@@ -87,10 +98,20 @@ describe('findReservedFlag', () => {
       expect(findReservedFlag(['--info', flag, 'x'])).toBe(flag);
     },
   );
+  // #6649 N01: argparse prefix matching and short forms reach the same options.
+  it.each([
+    '--des', '--de', '--hos', '--h', '--tc', '--tcp', '--tcp=evil:22', '--ser', '--serial',
+    '--po', '--bl', '--ble', '--des=!11111111',
+    '-t', '-s', '-b', '-t10.0.0.1:22', '-sCOM3', '-bany', '-ht',
+  ])('rejects abbreviated or short reserved flag %s', (flag) => {
+    expect(findReservedFlag(['--info', flag, 'x'])).toBe(flag);
+  });
   it('returns null when no reserved flag is present', () => {
     expect(findReservedFlag(['--set', 'device.role', 'CLIENT'])).toBeNull();
     // A value that merely looks like a host is fine; only the flag itself is reserved.
     expect(findReservedFlag(['--set-owner', '--host-ish-name'])).toBeNull();
+    // Flags that share a first letter with a reserved name but are not prefixes of one.
+    expect(findReservedFlag(['--set-time', '--ble-scan', '--debug', '--setlat', '-27.5'])).toBeNull();
   });
 });
 
@@ -108,10 +129,15 @@ describe('isValidMeshtasticNodeId', () => {
 });
 
 describe('buildCliArgv', () => {
-  it('prepends host/port/dest ahead of user args', () => {
+  it('prepends host:port and dest ahead of user args', () => {
+    // #6649: meshtastic's --port is the SERIAL port and is mutually exclusive
+    // with --host, so the VN port must ride on --host as host:port.
     expect(buildCliArgv({ host: '127.0.0.1', port: 4403 }, '!aabbccdd', ['--info'])).toEqual([
-      '--host', '127.0.0.1', '--port', '4403', '--dest', '!aabbccdd', '--info',
+      '--host', '127.0.0.1:4403', '--dest', '!aabbccdd', '--info',
     ]);
+  });
+  it('never emits --port', () => {
+    expect(buildCliArgv({ host: '127.0.0.1', port: 4404 }, '!aabbccdd', [])).not.toContain('--port');
   });
 });
 

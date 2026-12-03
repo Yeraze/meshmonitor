@@ -10,13 +10,16 @@
  * restarts that timer, so repeated saves must not touch unchanged ones) -> one
  * full re-read -> per-key results; a readback that differs is a key error.
  *
- * Secrets: the guest password is read internally for the diff and readback but
- * never leaves this module (`guestPasswordSet` only); the admin password has no
+ * Secrets: the guest and read-only (1.19+, #6682) passwords are read internally
+ * for the diff and readback but never leave this module (`guestPasswordSet` /
+ * `roPasswordSet` only); the admin password has no
  * read and is judged by the firmware's reply alone. No result or error text
  * carries either value.
  */
 import {
   REPEATER_SETTINGS,
+  getRepeaterGates,
+  repeaterSettingGateOpen,
   formatGet,
   formatSet,
   parseCliReply,
@@ -42,8 +45,14 @@ export type RepeaterSettingsValues = Partial<Record<RepeaterSettingKey, Repeater
 export interface RepeaterSettingsRead {
   /** Readable, non-secret values. Keys the firmware would not answer are absent. */
   values: RepeaterSettingsValues;
-  /** True when a guest password is set (the password itself is never returned). */
-  guestPasswordSet: boolean;
+  /**
+   * Present when `guest.password` was read: true when one is set (the password itself is never
+   * returned). Absent when this run did not read it, e.g. a remote save that did not touch it, so
+   * callers keep the state they had instead of reading "not set".
+   */
+  guestPasswordSet?: boolean;
+  /** Present when `ro.password` was read (firmware 1.19+): true when one is set. Never the password. */
+  roPasswordSet?: boolean;
   /** Per-key read failures (unsupported, no reply, unparseable). */
   errors: Partial<Record<RepeaterSettingKey, string>>;
   /** Remote only: the key whose read failed and stopped the run (the rest are in `errors` as not read). */
@@ -88,8 +97,18 @@ export interface RepeaterWriteResult {
   drifted: RepeaterSettingKey[];
 }
 
-/** Default read set: the P9 local keys (name / tx / radio belong to other local sections). */
-const LOCAL_DEFAULT = REPEATER_SETTINGS.filter((d) => d.getVerb !== null && d.localDefault !== false);
+/** Default read set: the P9 local keys (name / tx / radio belong to other local sections), gated keys only when open. */
+function localDefaults(gates: RepeaterGates): RepeaterSettingDef[] {
+  return REPEATER_SETTINGS.filter(
+    (d) => d.getVerb !== null && d.localDefault !== false && repeaterSettingGateOpen(d, gates),
+  );
+}
+
+/** Secret keys the firmware reads back: compared in-process, reported only as "is set". */
+type ReadableSecretKey = 'guestPassword' | 'roPassword';
+function isReadableSecret(key: RepeaterSettingKey): key is ReadableSecretKey {
+  return key === 'guestPassword' || key === 'roPassword';
+}
 
 function parseValue(def: RepeaterSettingDef, raw: string): RepeaterSettingValue | null {
   const v = raw.trim();
@@ -109,14 +128,14 @@ function parseValue(def: RepeaterSettingDef, raw: string): RepeaterSettingValue 
 }
 
 interface InternalRead extends RepeaterSettingsRead {
-  /** Guest password as the device reported it. Never exported from this module. */
-  guestPlain: string | null;
+  /** Guest / read-only passwords as the device reported them (null: not read). Never exported from this module. */
+  plain: Record<ReadableSecretKey, string | null>;
 }
 
 async function readKeys(t: RepeaterCliTransport, defs: readonly RepeaterSettingDef[]): Promise<InternalRead> {
   const values: RepeaterSettingsValues = {};
   const errors: RepeaterSettingsRead['errors'] = {};
-  let guestPlain: string | null = null;
+  const plain: InternalRead['plain'] = { guestPassword: null, roPassword: null };
   let stoppedAt: RepeaterSettingKey | undefined;
   for (const def of defs) {
     if (def.getVerb === null) continue;
@@ -144,31 +163,35 @@ async function readKeys(t: RepeaterCliTransport, defs: readonly RepeaterSettingD
       if (reply.kind === 'empty' && t.mode === 'remote') stoppedAt = def.key;
       continue;
     }
-    if (def.key === 'guestPassword') {
-      guestPlain = reply.value ?? '';
+    if (isReadableSecret(def.key)) {
+      plain[def.key] = reply.value ?? '';
       continue;
     }
     const parsed = parseValue(def, reply.value ?? '');
     if (parsed === null) errors[def.key] = 'unparseable reply';
     else values[def.key] = parsed;
   }
-  const out: InternalRead = { values, errors, guestPasswordSet: (guestPlain ?? '').length > 0, guestPlain };
+  const out: InternalRead = { values, errors, plain };
+  if (plain.guestPassword !== null) out.guestPasswordSet = plain.guestPassword.length > 0;
+  if (plain.roPassword !== null) out.roPasswordSet = plain.roPassword.length > 0;
   if (stoppedAt) out.stoppedAt = stoppedAt;
   return out;
 }
 
-function defsFor(t: RepeaterCliTransport, opts?: ReadRepeaterOptions): RepeaterSettingDef[] {
+function defsFor(t: RepeaterCliTransport, gates: RepeaterGates, opts?: ReadRepeaterOptions): RepeaterSettingDef[] {
   if (opts?.keys) {
     const want = new Set<RepeaterSettingKey>(opts.keys);
-    return REPEATER_SETTINGS.filter((d) => want.has(d.key));
+    return REPEATER_SETTINGS.filter((d) => want.has(d.key) && repeaterSettingGateOpen(d, gates));
   }
   return t.mode === 'remote'
-    ? settingsFor({ mode: 'remote', deviceType: opts?.deviceType })
-    : [...LOCAL_DEFAULT];
+    ? settingsFor({ mode: 'remote', deviceType: opts?.deviceType, gates })
+    : localDefaults(gates);
 }
 
 function publicRead(r: InternalRead): RepeaterSettingsRead {
-  const out: RepeaterSettingsRead = { values: r.values, errors: r.errors, guestPasswordSet: r.guestPasswordSet };
+  const out: RepeaterSettingsRead = { values: r.values, errors: r.errors };
+  if (r.guestPasswordSet !== undefined) out.guestPasswordSet = r.guestPasswordSet;
+  if (r.roPasswordSet !== undefined) out.roPasswordSet = r.roPasswordSet;
   if (r.stoppedAt) out.stoppedAt = r.stoppedAt;
   return out;
 }
@@ -176,19 +199,21 @@ function publicRead(r: InternalRead): RepeaterSettingsRead {
 /**
  * Read settings. Default: the P9 local set (local) or every key the device type
  * offers remotely. `keys` limits it (P10 reads per group). A remote run stops at
- * the first transport error or empty reply; `gates` is accepted for symmetry.
+ * the first transport error or empty reply. A key behind a closed firmware gate
+ * is never read (no `gates`: unknown firmware, so every gate is closed).
  */
 export async function readRepeaterSettings(
   t: RepeaterCliTransport,
-  _gates?: RepeaterGates,
+  gates?: RepeaterGates,
   opts?: ReadRepeaterOptions,
 ): Promise<RepeaterSettingsRead> {
-  return publicRead(await readKeys(t, defsFor(t, opts)));
+  return publicRead(await readKeys(t, defsFor(t, gates ?? getRepeaterGates(null), opts)));
 }
 
 /** A reply text safe to surface: never longer than one line, secrets already masked by parseCliReply. */
 function safeText(text: string, def: RepeaterSettingDef): string {
-  if (def.secret) return 'rejected by the device';
+  // 1.19 refuses a password equal to another tier's; that reply holds no secret.
+  if (def.secret) return /^Error, must differ from [a-z ]+passwords?$/i.test(text) ? text : 'rejected by the device';
   return text.slice(0, 160);
 }
 
@@ -212,18 +237,18 @@ export async function writeRepeaterSettings(
       validationFailed: true,
       validationErrors: validation.errors,
       results,
-      read: { values: { ...current }, errors: {}, guestPasswordSet: false },
+      read: { values: { ...current }, errors: {} },
       drifted: [],
     };
   }
 
   const results: RepeaterWriteResult['results'] = {};
   const sent: RepeaterSettingKey[] = [];
-  // Local: the guest password compare uses a pre-read so an unchanged value is not re-sent.
-  // Remote: no pre-read (each read is a round trip over the air); a supplied guest password is always sent.
+  // Local: the guest / read-only password compare uses a pre-read so an unchanged value is not re-sent.
+  // Remote: no pre-read (each read is a round trip over the air); a supplied password is always sent.
   const before =
-    !remote && 'guestPassword' in validation.values
-      ? await readKeys(t, LOCAL_DEFAULT)
+    !remote && ('guestPassword' in validation.values || 'roPassword' in validation.values)
+      ? await readKeys(t, localDefaults(gates))
       : null;
   let stopped = false;
 
@@ -235,8 +260,9 @@ export async function writeRepeaterSettings(
     }
     const value = validation.values[def.key] as RepeaterSettingValue;
     let isChange: boolean;
-    if (def.key === 'guestPassword') {
-      isChange = before?.guestPlain === null || before?.guestPlain !== value;
+    if (isReadableSecret(def.key)) {
+      const was = before ? before.plain[def.key] : null;
+      isChange = was === null || was !== value;
     } else if (def.secret) {
       isChange = true; // no read: a supplied admin password is always a change
     } else {
@@ -279,7 +305,7 @@ export async function writeRepeaterSettings(
   // was cached at 1-59 (the firmware zeroes it on the first save of any setting). A run that stopped on a
   // dead link reads nothing more: those keys stay unverified.
   let readDefs: RepeaterSettingDef[];
-  if (readback === 'all') readDefs = [...LOCAL_DEFAULT];
+  if (readback === 'all') readDefs = localDefaults(gates);
   else {
     const want = new Set<RepeaterSettingKey>(sent);
     const cached = current.advertInterval;
@@ -297,8 +323,8 @@ export async function writeRepeaterSettings(
     const expected = validation.values[key] as RepeaterSettingValue;
     if (key === 'adminPassword') continue; // no read; the reply was the proof
     if (stopped) continue;
-    if (key === 'guestPassword') {
-      if (after.guestPlain !== expected) {
+    if (isReadableSecret(key)) {
+      if (after.plain[key] !== expected) {
         results[key] = { ok: false, changed: true, code: 'READBACK_MISMATCH', error: 'the device did not keep the new value' };
       }
       continue;

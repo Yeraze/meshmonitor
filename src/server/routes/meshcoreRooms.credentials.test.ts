@@ -228,3 +228,136 @@ describe('GET /rooms/sync-config — failure state', () => {
     expect(config).toMatchObject({ enabled: false, failureCount: 1, lastError: 'rejected' });
   });
 });
+
+describe('room login after the scheduler switched auto-sync off (#6673)', () => {
+  let harness: RouteTestHarness;
+  let store: ReturnType<typeof makeStore>;
+  let outcome: 'ok' | 'rejected' | 'no_reply';
+
+  const base = (sourceId: string) => `/sources/${sourceId}/meshcore`;
+
+  beforeEach(async () => {
+    harness = await createRouteTestApp({
+      mount: (app) => app.use('/sources/:id/meshcore', meshcoreRoutes),
+    });
+    outcome = 'ok';
+    managers.set(harness.sourceA, {
+      sourceId: harness.sourceA,
+      sourceType: 'meshcore',
+      isReceiveOnly: () => false,
+      canTransmit: () => true,
+      isConnected: () => true,
+      loginToRoomWithOutcome: async () => outcome,
+    });
+    store = makeStore();
+    setMeshCoreCredentialStoreForTesting(store as unknown as MeshCoreCredentialStore);
+    await databaseService.meshcore.upsertNode({ publicKey: VALID_PK, advType: 3 }, harness.sourceA);
+    await databaseService.meshcore.setRoomSyncConfig(harness.sourceA, VALID_PK, {
+      roomSyncEnabled: true,
+      roomSyncIntervalMinutes: 60,
+    });
+  });
+
+  afterEach(async () => {
+    managers.clear();
+    setMeshCoreCredentialStoreForTesting(null);
+    vi.restoreAllMocks();
+    await harness.cleanup();
+  });
+
+  /** What the scheduler leaves behind when a room refuses its login. */
+  const schedulerRefused = () =>
+    databaseService.meshcore.recordRoomSyncFailure(harness.sourceA, VALID_PK, 'rejected', { disable: true });
+
+  it('switches auto-sync back on after a refused blank re-join, when no password is saved', async () => {
+    await schedulerRefused();
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent
+      .post(`${base(harness.sourceA)}/rooms/login`)
+      .send({ publicKey: VALID_PK, password: 'hello' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, syncReenabled: true });
+    const config = await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK);
+    expect(config).toMatchObject({ enabled: true, failureCount: 0, lastError: null });
+  });
+
+  it('switches auto-sync back on after three unanswered syncs', async () => {
+    await databaseService.meshcore.recordRoomSyncFailure(harness.sourceA, VALID_PK, 'no_reply');
+    await databaseService.meshcore.recordRoomSyncFailure(harness.sourceA, VALID_PK, 'no_reply');
+    await databaseService.meshcore.recordRoomSyncFailure(harness.sourceA, VALID_PK, 'no_reply');
+    await databaseService.meshcore.setRoomSyncConfig(harness.sourceA, VALID_PK, { roomSyncEnabled: false });
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.post(`${base(harness.sourceA)}/rooms/login`).send({ publicKey: VALID_PK, password: '' });
+
+    expect(res.body).toMatchObject({ success: true, syncReenabled: true });
+    expect((await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK))?.enabled).toBe(true);
+  });
+
+  it('switches it back on when the new password is remembered', async () => {
+    store.rooms.set(`${harness.sourceA}|${VALID_PK}`, 'old-password');
+    await schedulerRefused();
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent
+      .post(`${base(harness.sourceA)}/rooms/login`)
+      .send({ publicKey: VALID_PK, password: 'new-password', rememberPassword: true });
+
+    expect(res.body).toMatchObject({ success: true, persisted: true, syncReenabled: true });
+    expect((await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK))?.enabled).toBe(true);
+  });
+
+  it('leaves it off while a different saved password is still on file', async () => {
+    // The scheduler would only send the refused password again.
+    store.rooms.set(`${harness.sourceA}|${VALID_PK}`, 'old-password');
+    await schedulerRefused();
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent
+      .post(`${base(harness.sourceA)}/rooms/login`)
+      .send({ publicKey: VALID_PK, password: 'new-password' });
+
+    expect(res.body).toMatchObject({ success: true, syncReenabled: false });
+    const config = await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK);
+    expect(config).toMatchObject({ enabled: false, failureCount: 0 });
+  });
+
+  it('never switches on a room the user turned off', async () => {
+    await databaseService.meshcore.setRoomSyncConfig(harness.sourceA, VALID_PK, { roomSyncEnabled: false });
+    // A miss recorded before the user turned it off stays for the UI.
+    await databaseService.meshcore.recordRoomSyncFailure(harness.sourceA, VALID_PK, 'no_reply');
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.post(`${base(harness.sourceA)}/rooms/login`).send({ publicKey: VALID_PK, password: '' });
+
+    expect(res.body).toMatchObject({ success: true, syncReenabled: false });
+    expect((await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK))?.enabled).toBe(false);
+  });
+
+  it('leaves it off when the login is refused', async () => {
+    await schedulerRefused();
+    outcome = 'rejected';
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent
+      .post(`${base(harness.sourceA)}/rooms/login`)
+      .send({ publicKey: VALID_PK, password: 'autofilled-junk' });
+
+    expect(res.status).toBe(401);
+    const config = await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK);
+    expect(config).toMatchObject({ enabled: false, failureCount: 1, lastError: 'rejected' });
+  });
+
+  it('switches it back on after a successful login with the saved password', async () => {
+    store.rooms.set(`${harness.sourceA}|${VALID_PK}`, 'saved-password');
+    await schedulerRefused();
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.post(`${base(harness.sourceA)}/rooms/login-with-saved`).send({ publicKey: VALID_PK });
+
+    expect(res.body).toMatchObject({ success: true, usedStored: true, syncReenabled: true });
+    expect((await databaseService.meshcore.getRoomSyncConfig(harness.sourceA, VALID_PK))?.enabled).toBe(true);
+  });
+});

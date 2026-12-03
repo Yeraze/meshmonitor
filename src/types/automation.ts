@@ -710,6 +710,36 @@ export function analyzeEmptySends(graph: Pick<AutomationGraph, 'nodes'>): string
   return out;
 }
 
+/** The channels one action.aiSummarize step reads (follow-up to #6650). */
+export interface SummarizeReadSelection {
+  nodeId: string;
+  sourceIds: string[];
+  /** Channel names as stored; matched to slots per source at run time. */
+  channels: Array<{ name: string; protocol: string }>;
+}
+
+/**
+ * Every action.aiSummarize step in `graph`, with the sources and channel names
+ * it reads, parsed the same way actionExecutor does. Automations run as the
+ * system, so the save and run-now routes check the SAVING user may read each
+ * channel. A step with no source or no channel reads nothing (the executor
+ * fails it), so it is left out.
+ */
+export function summarizeReadSelections(graph: Pick<AutomationGraph, 'nodes'>): SummarizeReadSelection[] {
+  const out: SummarizeReadSelection[] = [];
+  for (const n of graph.nodes ?? []) {
+    if (n.type !== 'action.aiSummarize') continue;
+    const p = (n.params ?? {}) as Record<string, unknown>;
+    const sourceIds = Array.isArray(p.sourceIds) ? [...new Set((p.sourceIds as unknown[]).map(String).filter(Boolean))] : [];
+    const channels = Array.isArray(p.channels)
+      ? (p.channels as Array<Record<string, unknown>>).map((c) => ({ name: String(c?.name ?? ''), protocol: String(c?.protocol ?? '') }))
+      : [];
+    if (sourceIds.length === 0 || channels.length === 0) continue;
+    out.push({ nodeId: n.id, sourceIds, channels });
+  }
+  return out;
+}
+
 /**
  * Every source an action.setSourceForwardingEnabled block in `graph` targets
  * (#5537), deduped. Automations are global and run as the system, so the save
@@ -724,6 +754,88 @@ export function forwardingToggleSourceIds(graph: Pick<AutomationGraph, 'nodes'>)
     if (typeof sid === 'string' && sid.trim()) ids.add(sid.trim());
   }
   return [...ids];
+}
+
+/** The per-source grant one mesh-acting action needs (#6650). */
+export interface ActionSourceGrant {
+  nodeId: string;
+  type: string;
+  resource: 'messages' | 'nodes' | 'configuration' | 'remote_admin' | 'traceroute' | 'connection' | 'waypoints';
+  /**
+   * The sources the action acts on, or 'trigger' when it names none and so
+   * acts on the source of whatever event fired the rule (any source).
+   */
+  sourceIds: string[] | 'trigger';
+}
+
+/**
+ * Every action in `graph` that acts on a specific source with a per-source
+ * power (#6650): action.sendMessage (`messages` write), action.nodeManage
+ * (`nodes` write) and action.deviceReboot (`configuration` write, or
+ * `remote_admin` write when it names a remote target), action.tapback
+ * (`messages` write), action.requestData (`traceroute` write for traceroute /
+ * neighbors, `connection` write for a MeshCore advert, else `messages` write),
+ * action.tracePathSchedule (`traceroute` write) and action.broadcastWaypoint
+ * (`waypoints` write). Each matches the manual route for the same send.
+ * Automations are global and run as the system, so the save and run-now
+ * routes check the SAVING user holds the grant on each source. Source
+ * resolution mirrors actionExecutor: `sourceIds` wins, then `sourceId`, else
+ * the trigger's source.
+ */
+export function actionSourceGrants(graph: Pick<AutomationGraph, 'nodes'>): ActionSourceGrant[] {
+  const out: ActionSourceGrant[] = [];
+  // A schedule fire carries no source (the engine builds its context with
+  // sourceId null), so a step that names no source reaches none and the
+  // executor fails it. Nothing to check for those steps.
+  const sourceless = (graph.nodes ?? []).some((n) => n.type === 'trigger.schedule');
+  for (const n of graph.nodes ?? []) {
+    const p = (n.params ?? {}) as Record<string, unknown>;
+    let resource: ActionSourceGrant['resource'];
+    let multi = false;
+    if (n.type === 'action.sendMessage' || n.type === 'action.tapback') {
+      resource = 'messages';
+      multi = true;
+    } else if (n.type === 'action.requestData') {
+      // Same default as actionExecutor: an absent op is a telemetry request.
+      const op = String(p.op ?? 'telemetry');
+      resource = op === 'traceroute' || op === 'neighbors' ? 'traceroute'
+        : op === 'advert' ? 'connection'
+        : 'messages';
+      multi = true;
+    } else if (n.type === 'action.tracePathSchedule') {
+      resource = 'traceroute';
+      multi = true;
+    } else if (n.type === 'action.broadcastWaypoint') {
+      // The executor reads only `sourceId`, interpolated with {{ var.* }}; a
+      // templated id can resolve to any source at run time.
+      if (isTemplated(p.sourceId)) {
+        out.push({ nodeId: n.id, type: n.type, resource: 'waypoints', sourceIds: 'trigger' });
+        continue;
+      }
+      resource = 'waypoints';
+    } else if (n.type === 'action.nodeManage') {
+      resource = 'nodes';
+    } else if (n.type === 'action.deviceReboot') {
+      // Same parse as actionExecutor: a positive number is a remote-admin reboot.
+      const t = p.targetNodeNum != null && p.targetNodeNum !== '' ? Number(p.targetNodeNum) : NaN;
+      resource = Number.isFinite(t) && t > 0 ? 'remote_admin' : 'configuration';
+      multi = true;
+    } else {
+      continue;
+    }
+    let sourceIds: string[] | 'trigger';
+    if (multi && Array.isArray(p.sourceIds) && p.sourceIds.length > 0) {
+      sourceIds = [...new Set((p.sourceIds as unknown[]).map(String))];
+    } else if (typeof p.sourceId === 'string' && p.sourceId.length > 0) {
+      sourceIds = [p.sourceId];
+    } else if (sourceless) {
+      continue;
+    } else {
+      sourceIds = 'trigger';
+    }
+    out.push({ nodeId: n.id, type: n.type, resource, sourceIds });
+  }
+  return out;
 }
 
 // ─── Validation ──────────────────────────────────────────────────────────────

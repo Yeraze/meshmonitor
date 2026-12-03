@@ -11,7 +11,7 @@
 
 import { isValidHopEmojiSetting, HOP_EMOJI_SETTING_MAX_LENGTH } from '../../utils/hopEmoji.js';
 import { Router, Request, Response } from 'express';
-import { optionalAuth, requirePermission, requireAdmin } from '../auth/authMiddleware.js';
+import { optionalAuth, requirePermission, requireAdmin, hasPermission } from '../auth/authMiddleware.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { compileUserRegex } from '../../utils/safeRegex.js';
@@ -30,7 +30,7 @@ import {
   parseWalkaboutSnrBandsText,
   validateWalkaboutSnrBands,
 } from '../../utils/walkabout.js';
-import { VALID_SETTINGS_KEYS, GLOBAL_ONLY_SETTINGS_KEYS, ADMIN_ONLY_SETTINGS_KEYS, stripSecretSettings, isSecretSettingKey, isValidSecurityDeadNodeDays, SECURITY_DEAD_NODE_DAYS_RANGE } from '../constants/settings.js';
+import { VALID_SETTINGS_KEYS, GLOBAL_ONLY_SETTINGS_KEYS, ADMIN_ONLY_SETTINGS_KEYS, VIEWER_PER_SOURCE_SETTINGS_KEYS, stripSecretSettings, isSecretSettingKey, isValidSecurityDeadNodeDays, SECURITY_DEAD_NODE_DAYS_RANGE } from '../constants/settings.js';
 import { TRANSLATION_PROVIDER_URL_SETTING_KEYS } from '../../types/translationProviders.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { assertSafeUrl, SsrfBlockedError } from '../utils/ssrfGuard.js';
@@ -366,6 +366,12 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
         cleaned[k] = v;
       }
       const sourceSettings = await databaseService.settings.getSourceSettings(sourceId);
+      // #6647: the source's own rows hold automation config (trigger URLs,
+      // script args, auto-ack/welcome text). Without settings:read on this
+      // source, merge only the display keys every viewer of it needs.
+      const user = req.user;
+      const canReadSourceSettings = isAdmin
+        || (user ? await hasPermission(user, 'settings', 'read', sourceId) : false);
       // A global-only key always reads its global value (#5558). The POST
       // already drops these from sourced saves, but a stale source copy
       // (written before a key joined GLOBAL_ONLY_SETTINGS_KEYS) would
@@ -374,6 +380,7 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
       const sourceOverrides: Record<string, string> = {};
       for (const [k, v] of Object.entries(sourceSettings)) {
         if (GLOBAL_ONLY_SETTINGS_KEYS.has(k)) continue;
+        if (!canReadSourceSettings && !VIEWER_PER_SOURCE_SETTINGS_KEYS.has(k)) continue;
         // defineProperty, not assignment — a stored `__proto__` row must not
         // reach the prototype setter (see SettingsRepository.getSourceSettings).
         Object.defineProperty(sourceOverrides, k, {
@@ -1833,6 +1840,19 @@ router.post('/test-apprise', requirePermission('settings', 'write'), async (req:
 // `settings:write` on some source may write. It also clears per-source rows,
 // and those only for the sources the caller holds `settings:write` on (every
 // source for an admin). It used to delete every source's rows for anyone.
+//
+// #6647: a non-admin resets only what a non-admin save could write. Global
+// rows must be in VALID_SETTINGS_KEYS and not secret, admin-only or
+// global-only (so VAPID keys, public-instance mode, backup schedule and
+// migration markers survive); per-source rows keep their secret and
+// admin-only keys.
+const VALID_SETTINGS_KEY_SET = new Set<string>(VALID_SETTINGS_KEYS);
+function nonAdminMayReset(bareKey: string, isSourceRow: boolean): boolean {
+  if (isSecretSettingKey(bareKey) || ADMIN_ONLY_SETTINGS_KEYS.has(bareKey)) return false;
+  if (isSourceRow) return true;
+  return VALID_SETTINGS_KEY_SET.has(bareKey) && !GLOBAL_ONLY_SETTINGS_KEYS.has(bareKey);
+}
+
 router.delete('/', requirePermission('settings', 'write'), async (req: Request, res: Response) => {
   try {
     const currentSettings = await databaseService.settings.getAllSettings();
@@ -1842,7 +1862,7 @@ router.delete('/', requirePermission('settings', 'write'), async (req: Request, 
       await databaseService.settings.deleteAllSettings();
       void meshwarsForwarder.refreshConfig();
     } else {
-      await databaseService.settings.deleteGlobalAndSourceSettings(writable);
+      await databaseService.settings.deleteGlobalAndSourceSettings(writable, nonAdminMayReset);
     }
     callbacks.setTracerouteInterval?.(0);
     // #6382: the reset removed the anti-spam settings, so the filter goes off.

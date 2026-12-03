@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bridgeTemplate } from './bridge';
+import { bridgeTemplate, BRIDGE_GUARD_MT, BRIDGE_GUARD_MC } from './bridge';
 import { validateAutomationGraph, type AutomationGraph } from '../../../types/automation';
 import type { BuiltAutomation } from './types';
 import { UI_ICON_DEFINITIONS } from '../../icons';
@@ -117,12 +117,17 @@ describe('bridgeTemplate', () => {
     }
   });
 
-  it('carries BOTH loop-guard notContains checks ("MT@" and "MC@") in BOTH directions', () => {
+  it('carries BOTH loop-guard notRegex checks ("MT@" and "MC@") in BOTH directions', () => {
     for (const a of buildPair(FULL_PARAMS)) {
       const strings = findByType(a.config, 'condition.string').map((n) => n.params);
-      expect(strings.some((p: any) => p.op === 'notContains' && p.field === 'text' && p.value === 'MT@')).toBe(true);
-      expect(strings.some((p: any) => p.op === 'notContains' && p.field === 'text' && p.value === 'MC@')).toBe(true);
+      expect(strings.some((p: any) => p.op === 'notRegex' && p.field === 'text' && p.value === BRIDGE_GUARD_MT)).toBe(true);
+      expect(strings.some((p: any) => p.op === 'notRegex' && p.field === 'text' && p.value === BRIDGE_GUARD_MC)).toBe(true);
     }
+  });
+
+  it('loop-guard patterns are exactly the strings migration 256 writes', () => {
+    expect(BRIDGE_GUARD_MT).toBe('(?i)(^|[^\\[])MT@');
+    expect(BRIDGE_GUARD_MC).toBe('(?i)(^|[^\\[])MC@');
   });
 
   it('send text always carries the cross-protocol tag + sender tokens', () => {

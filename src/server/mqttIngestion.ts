@@ -822,6 +822,7 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
         const voltage = deviceMetrics.voltage;
         const channelUtilization = deviceMetrics.channelUtilization ?? deviceMetrics.channel_utilization;
         const airUtilTx = deviceMetrics.airUtilTx ?? deviceMetrics.air_util_tx;
+        const uptimeSeconds = deviceMetrics.uptimeSeconds ?? deviceMetrics.uptime_seconds;
         if (typeof batteryLevel === 'number' && Number.isFinite(batteryLevel)) {
           node.batteryLevel = batteryLevel;
         }
@@ -833,6 +834,10 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
         }
         if (typeof airUtilTx === 'number' && Number.isFinite(airUtilTx)) {
           node.airUtilTx = airUtilTx;
+        }
+        // #6675: kept on the row so it outlives the telemetry purge.
+        if (typeof uptimeSeconds === 'number' && Number.isFinite(uptimeSeconds)) {
+          node.uptimeSeconds = uptimeSeconds;
         }
       }
       void databaseService.upsertNodeAsync(node, sourceId).catch(err => logger.error('MQTT upsertNode failed:', err));

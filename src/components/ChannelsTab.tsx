@@ -817,6 +817,7 @@ export default function ChannelsTab({
               <MarkAllReadButton
                 className="btn btn-secondary"
                 onMarkAll={() => markMessagesAsRead(undefined, selectedChannel)}
+                onMarked={scrollToBottom}
                 title={t('channels.mark_all_read_title')}
                 label={t('channels.mark_all_read_button')}
                 style={{ padding: '0.4rem 0.75rem', fontSize: '0.9rem', whiteSpace: 'nowrap' }}

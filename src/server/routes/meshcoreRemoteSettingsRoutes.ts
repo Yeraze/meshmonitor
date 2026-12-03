@@ -37,9 +37,10 @@ import {
   RemoteTransportAbortedError,
 } from '../services/meshcoreRemoteRepeaterTransport.js';
 import {
+  REPEATER_SETTINGS,
   getRepeaterGates,
   getRepeaterSettingDef,
-  settingsFor,
+  repeaterSettingGateOpen,
   validateRepeaterPatch,
   type RepeaterDeviceType,
   type RepeaterGates,
@@ -240,9 +241,23 @@ async function firmwareFor(target: Target, run: RunContext | null): Promise<{ ve
   return { ver, gates: getRepeaterGates(ver) };
 }
 
-function readKeysFor(deviceType: RepeaterDeviceType, groups: readonly RepeaterSettingGroup[]): RepeaterSettingKey[] {
-  return settingsFor({ mode: 'remote', deviceType, groups })
-    .filter((d) => d.getVerb !== null)
+/**
+ * Readable remote keys for these groups. `gates` null = firmware not known yet:
+ * gated keys are included (for the budget count) and the service drops them
+ * once `ver` has answered, so a closed gate still sends nothing.
+ */
+function readKeysFor(
+  deviceType: RepeaterDeviceType,
+  groups: readonly RepeaterSettingGroup[],
+  gates: RepeaterGates | null,
+): RepeaterSettingKey[] {
+  return REPEATER_SETTINGS
+    .filter((d) =>
+      d.deviceTypes.includes(deviceType) &&
+      d.remote !== 'none' &&
+      groups.includes(d.group) &&
+      d.getVerb !== null &&
+      (gates === null || repeaterSettingGateOpen(d, gates)))
     .map((d) => d.key);
 }
 
@@ -287,7 +302,8 @@ const gates = [
  *
  * Reads only the requested groups' keys (plus `ver` once per target). Each key
  * is one DM out and one DM reply. Response `data`: `{ values, guestPasswordSet,
- * errors, firmware, deviceType, gates, sent, stoppedAt? }`.
+ * roPasswordSet?, errors, firmware, deviceType, gates, sent, stoppedAt? }`.
+ * `ro.password` (#6682) is read only when `ver` says 1.19.0 or newer.
  */
 router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, res: Response) => {
   const groups = parseGroups(req.body);
@@ -298,8 +314,9 @@ router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, re
   try {
     target = resolveTarget(req, res);
     if (!target) return;
-    const keys = readKeysFor(target.deviceType, groups);
-    const planned = keys.length + (firmwareCache.has(target.cacheKey) ? 0 : 1);
+    const known = firmwareCache.has(target.cacheKey);
+    const keys = readKeysFor(target.deviceType, groups, known ? (await firmwareFor(target, null)).gates : null);
+    const planned = keys.length + (known ? 0 : 1);
     const refused = await preflight(res, target, planned);
     if (refused) return refused;
     inFlight.add(target.cacheKey);
@@ -319,7 +336,8 @@ router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, re
       });
       return ok(res, {
         values: read.values,
-        guestPasswordSet: read.guestPasswordSet,
+        guestPasswordSet: read.guestPasswordSet ?? false,
+        ...(read.roPasswordSet !== undefined ? { roPasswordSet: read.roPasswordSet } : {}),
         errors: read.errors,
         firmware: ver,
         deviceType: target.deviceType,
@@ -342,8 +360,9 @@ router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, re
  * Validated against the remote schema for the target's device type first
  * (400 VALIDATION with `field`). Then each key is `set` once, and only the
  * sent keys are read back. Response `data`: `{ ok, results, values,
- * guestPasswordSet, drifted, sent }`; a key the run never reached is
- * `{ ok: false, code: 'NOT_SENT' }`.
+ * guestPasswordSet?, roPasswordSet?, drifted, sent }`; a password flag is present
+ * only when this save read that password back (else the client keeps its value);
+ * a key the run never reached is `{ ok: false, code: 'NOT_SENT' }`.
  */
 router.patch('/admin/settings/:publicKey', ...gates, async (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown> | undefined;
@@ -398,7 +417,9 @@ router.patch('/admin/settings/:publicKey', ...gates, async (req: Request, res: R
         ok: result.ok,
         results: result.results,
         values: result.read.values,
-        guestPasswordSet: result.read.guestPasswordSet,
+        // Omitted when the save did not read the guest password: the client keeps what it had.
+        ...(result.read.guestPasswordSet !== undefined ? { guestPasswordSet: result.read.guestPasswordSet } : {}),
+        ...(result.read.roPasswordSet !== undefined ? { roPasswordSet: result.read.roPasswordSet } : {}),
         drifted: result.drifted,
         sent: run.sent(),
       });

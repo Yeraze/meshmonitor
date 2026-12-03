@@ -1,4 +1,7 @@
 import * as webpush from 'web-push';
+import https from 'node:https';
+import { isIP } from 'node:net';
+import { assertSafeUrl, createCheckedLookup, SsrfBlockedError } from '../utils/ssrfGuard.js';
 import { getEnvironmentConfig } from '../config/environment.js';
 import { logger } from '../../utils/logger.js';
 import databaseService from '../../services/database.js';
@@ -12,6 +15,49 @@ import { notificationDedup, dedupTag, joinSourceNames, type DedupClaim, type Not
 
 // Re-export DbPushSubscription for backward compatibility
 export type { DbPushSubscription } from '../../db/types.js';
+
+/**
+ * Push endpoints come from the browser, so a caller can send any URL (#6646
+ * N46). Real push services (FCM, Mozilla, Apple, WNS) are public HTTPS hosts,
+ * so the endpoint must be https and must resolve to a public address.
+ */
+const PUSH_ENDPOINT_SSRF_OPTS = { protocols: ['https:'], strict: true };
+
+/** Throws SsrfBlockedError unless `endpoint` is an https URL on a public host. */
+export async function assertSafePushEndpoint(endpoint: unknown): Promise<void> {
+  if (typeof endpoint !== 'string') {
+    throw new SsrfBlockedError('Push endpoint must be a string', 'invalid_url');
+  }
+  await assertSafeUrl(endpoint, PUSH_ENDPOINT_SSRF_OPTS);
+}
+
+/**
+ * Send-time check without a DNS round trip: protocol, plus the address when
+ * the host is an IP literal (Node skips the agent's `lookup` for those).
+ * Host names are checked at connect time by `pushAgent`.
+ */
+async function assertPushEndpointSendable(endpoint: string): Promise<void> {
+  let host: string;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:') throw new SsrfBlockedError('Push endpoint must be https', 'bad_protocol');
+    host = url.hostname.replace(/^\[|\]$/g, '');
+  } catch (err) {
+    if (err instanceof SsrfBlockedError) throw err;
+    throw new SsrfBlockedError('Invalid push endpoint', 'invalid_url');
+  }
+  if (isIP(host)) await assertSafeUrl(endpoint, PUSH_ENDPOINT_SSRF_OPTS);
+}
+
+/**
+ * web-push opens its own sockets, so the send path pins the connection with
+ * the same checked DNS lookup safeFetch uses: a stored endpoint whose host
+ * later resolves somewhere private is refused at connect time.
+ */
+const pushAgent = new https.Agent({
+  keepAlive: true,
+  lookup: createCheckedLookup({ strict: true }),
+});
 
 export interface PushNotificationPayload {
   title: string;
@@ -243,6 +289,7 @@ class PushNotificationService {
       if (!sourceId) {
         throw new Error('sourceId is required for saveSubscription');
       }
+      await assertSafePushEndpoint(subscription.endpoint);
 
       if (!databaseService.notificationsRepo) {
         throw new Error('Notifications repository not initialized');
@@ -316,6 +363,7 @@ class PushNotificationService {
     if (!keys || !keys.p256dh || !keys.auth) {
       throw new Error('Invalid subscription: missing keys');
     }
+    await assertSafePushEndpoint(subscription.endpoint);
 
     const rows = await repo.getSubscriptionsByEndpoint(oldEndpoint);
     let renewed = 0;
@@ -403,6 +451,16 @@ class PushNotificationService {
     }
 
     try {
+      await assertPushEndpointSendable(subscription.endpoint);
+    } catch {
+      // A row saved before endpoints were checked (#6646 N46): it can never
+      // be a real push service, so drop it.
+      logger.warn(`⚠️ Push endpoint refused by SSRF guard, removing subscription ${subscription.id}`);
+      await this.removeSubscription(subscription.endpoint).catch(() => undefined);
+      return false;
+    }
+
+    try {
       const pushSubscription = {
         endpoint: subscription.endpoint,
         keys: {
@@ -428,7 +486,8 @@ class PushNotificationService {
         pushSubscription,
         JSON.stringify(fitWebPushPayload(wirePayload)),
         {
-          TTL: ttl
+          TTL: ttl,
+          agent: pushAgent,
         }
       );
 

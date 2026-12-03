@@ -18,10 +18,28 @@ export interface AutomatedTextPlan {
 const ELLIPSIS = '...';
 
 /**
+ * The MT↔MC Bridge template's origin tag, `{{ trigger.protocolShort }}@{{
+ * trigger.fromName }}: ` (protocolShort is MT, MC or RET; a node name is at
+ * most ~40 bytes). Lazy, so it stops at the first ": " after the name.
+ */
+const BRIDGE_TAG_RE = /^(?:MT|MC|RET)@[^\n]{1,48}?: /;
+
+/** The bridge-style origin tag `text` starts with, or undefined (#6666). */
+export function leadingBridgeTag(text: string): string | undefined {
+  return BRIDGE_TAG_RE.exec(text)?.[0];
+}
+
+/**
  * Fit one automated text to `maxBytes`: split into up to SPLIT_MAX_PARTS
  * marked parts when `split` is on, otherwise truncate to one part. A cut text
  * ends in "..." on both protocols (#6330), so the reader can see the tail is
  * missing. Pure; no IO.
+ *
+ * A text that starts with a bridge-style origin tag ("MT@name: ") repeats that
+ * tag on every part (#6666). The bridge's loop guard blocks "MT@" / "MC@"
+ * (except inside a mention, "@[MT@x]"); an untagged part 2 passed the reverse
+ * rule's guard and was relayed back. Doing it here, not in the template, also covers bridge rules saved
+ * before this fix.
  */
 export function planAutomatedTextParts(
   text: string,
@@ -31,6 +49,7 @@ export function planAutomatedTextParts(
   const { parts, truncated } = splitUtf8Message(text, {
     maxBytes,
     maxParts: opts.split ? SPLIT_MAX_PARTS : 1,
+    repeatPrefix: leadingBridgeTag(text),
   });
   if (truncated && parts.length > 0) {
     const last = parts.length - 1;

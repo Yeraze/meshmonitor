@@ -401,6 +401,33 @@ export const VALIDATION = {
 export const DANGER_COMMAND_PATTERN = /\b(reboot|erase|clkreboot|factory|poweroff|shutdown)\b(?!\.)|\bset\s+prv\.key\b|\bstart\s+ota\b/i;
 
 /**
+ * CLI verbs that only a site admin may run (#6649). The power-off,
+ * factory-reset and private-key import/export routes are admin-only, so
+ * neither the `configuration:write` local console (/cli) nor the
+ * `remote_admin:write` remote console (/admin/cli) may reach the same actions,
+ * with or without `confirm`. `reboot` / `clkreboot` stay open to writers (the
+ * `/config/reboot` route is `configuration:write` too); they still need
+ * `confirm` through DANGER_COMMAND_PATTERN.
+ *   - `erase` wipes the device filesystem (same effect class as factory reset).
+ *   - `get prv.key` prints the private key (export is admin-only).
+ *   - `start ota` opens an unauthenticated update mode (see above).
+ */
+export const ADMIN_ONLY_CLI_PATTERN = /\b(erase|factory|poweroff|shutdown)\b(?!\.)|\b(?:get|set)\s+prv\.key\b|\bstart\s+ota\b/i;
+
+/**
+ * True when `command` holds a control character (CR, LF, NUL, …). The serial
+ * CLI is line-based, so an embedded newline sends several commands in one
+ * request, and every per-verb check here only sees the first (#6649).
+ */
+export function hasCliControlChars(command: string): boolean {
+  for (let i = 0; i < command.length; i++) {
+    const code = command.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/**
  * Resolve the effective CLI reply-timeout (ms) for a MeshCore console command
  * (issue #4027).
  *

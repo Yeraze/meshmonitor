@@ -14,6 +14,7 @@ import { EventEmitter } from 'events';
 import { logger } from '../utils/logger.js';
 import { redactCliCommand, extractCliSecret, isSecretReadCommand } from './utils/meshcoreCliRedact.js';
 import { isRepeaterReplyTerminator, parseCliReply, getRepeaterGates, type RepeaterGates } from '../utils/meshcoreRepeaterSettings.js';
+import { meshcoreLoginRole, type MeshCoreLoginRole } from '../utils/meshcoreLoginRole.js';
 import { meshcoreTraceIngestService, type TraceIngestOptions } from './services/meshcoreTraceIngestService.js';
 import { decodeTracePacket, traceDataEventFromPacket, formatMeshCoreTraceRoute, formatMeshCorePathDiscovery, type TraceDataEvent } from '../utils/meshcoreTrace.js';
 import {
@@ -1978,6 +1979,15 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * bubble that ends `delivered` on any ACK or `failed` only after all attempts
    * are exhausted.
    */
+  /**
+   * DM path-attempt log (#6634): ack CRC → the attempt row it settles. Set when
+   * an attempt is armed, settled by `send_confirmed` (delivered) or the ack
+   * timeout (timeout). `insert` is the pending row's write, awaited before the
+   * row is settled so a fast ack cannot race it.
+   */
+  private dmPathAttemptsByCrc = new Map<number, { messageId: string; attempt: number; armedAt: number; insert: Promise<void> }>();
+  private dmPathAttemptsLastPrune = 0;
+
   private pendingDmRetries: Map<
     number,
     {
@@ -2999,8 +3009,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         logger.debug(`[MeshCore:${this.sourceId}] Dropped radio copy of own raw send on channel ${data.channel_idx}`);
         return;
       }
-      const prefixMatch = rawText.match(/^([^:\n]{1,32}):\s*(.*)$/s);
-      const fromName = prefixMatch ? prefixMatch[1].trim() : undefined;
+      // An MCOimg group datagram (#6680) names its sender in the envelope, not
+      // as a "Name: " prefix; its text is the bare im3:/im4: picture.
+      const isDatagram = data.datagram === true;
+      const prefixMatch = isDatagram ? null : rawText.match(/^([^:\n]{1,32}):\s*(.*)$/s);
+      const fromName = isDatagram
+        ? (sanitizeMeshCoreName(typeof data.sender_name === 'string' ? data.sender_name : null) ?? undefined)
+        : prefixMatch ? prefixMatch[1].trim() : undefined;
       const body = prefixMatch ? prefixMatch[2] : rawText;
       // Ignore / Block (#5408): a channel packet names its sender only in the
       // text, so node entries match on that (spoofable) name.
@@ -3063,10 +3078,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         route,
         verdict,
         mc1Hash: mc1HashForChannelWire(rawText, chWireSec),
-        logLine: `[MeshCore] Channel ${channelIdx} message (${data.text.length} chars)`,
+        logLine: `[MeshCore] Channel ${channelIdx} ${isDatagram ? 'picture datagram' : 'message'} (${data.text.length} chars)`,
+        // A picture datagram never triggers an auto-ack, auto-responder or
+        // forward: receiving one must not put anything on the air (#6680).
+        ...(isDatagram ? { autoReplies: false } : {}),
       };
       const parseBody = rawText.includes(':') ? mc1ChannelBody(rawText) : rawText;
-      if (isReactionText(parseBody)) {
+      if (!isDatagram && isReactionText(parseBody)) {
         void this.ingestPossibleReaction(message, { ...chOpts, parseBody, reactorKey: null });
       } else {
         this.deliverReceivedMessage(message, chOpts);
@@ -3316,6 +3334,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // An Auto Ping (#5953) ping? Its RTT is the trip time. Our pings arm no
       // retry, so the bookkeeping below only marks the bubble delivered.
       this.autoPing.handleSendConfirmed(data.ack_code, data.round_trip_ms);
+      if (typeof data.ack_code === 'number') this.settleDmPathAttempt(data.ack_code, 'delivered');
       // Ack arrived in time — cancel the auto-retry timer (#3977) so a
       // stale-path resend doesn't fire after the fact.
       const retryPending = this.pendingDmRetries.get(data.ack_code);
@@ -6982,6 +7001,63 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       senderTimestamp,
       attempt,
     });
+    this.recordDmPathAttempt(ackCrc, messageId, toPublicKey, attempt);
+  }
+
+  /** Path-attempt log retention (#6634), same window as the trace logs. */
+  private static readonly DM_PATH_ATTEMPT_RETENTION_MS = 90 * 24 * 60 * 60_000;
+
+  /**
+   * Log the route this DM attempt used (#6634): the contact's cached out path
+   * at send time, or a flood when it has none. The #3977 flood retry resets
+   * the path before it resends, so that attempt reads back as a flood here.
+   * Never throws; the log is best-effort and must not affect delivery.
+   */
+  private recordDmPathAttempt(ackCrc: number, messageId: string, toPublicKey: string, attempt: number): void {
+    const now = Date.now();
+    // Auto Ping drops its pending entry without a timeout, so an unacked ping
+    // never settles; drop map entries older than any ack could be.
+    for (const [crc, e] of this.dmPathAttemptsByCrc) {
+      if (now - e.armedAt > 10 * 60_000) this.dmPathAttemptsByCrc.delete(crc);
+    }
+    const contact = this.contacts.get(toPublicKey) ?? this.contacts.get(toPublicKey.toLowerCase());
+    let pathHex: string | null = null;
+    let hashBytes: number | null = null;
+    if (contact && contact.pathLen != null && contact.pathLen >= 0) {
+      pathHex = contact.pathLen === 0 ? '' : (contact.outPath ?? null);
+      if (pathHex) {
+        const hops = parsePathHops(pathHex);
+        hashBytes = hops.length > 0 ? pathHashBytesOf(hops) : null;
+        if (hashBytes == null) pathHex = null;
+      }
+    }
+    let insert: Promise<void>;
+    try {
+      insert = databaseService.meshcoreDmPathAttempts
+        .insertPending({ sourceId: this.sourceId, messageId, contactPublicKey: toPublicKey, attempt, pathHex, hashBytes, sentAt: now })
+        .catch((err) => logger.debug(`[MeshCore:${this.sourceId}] DM path attempt log write failed:`, err));
+      if (now - this.dmPathAttemptsLastPrune > 24 * 60 * 60_000) {
+        this.dmPathAttemptsLastPrune = now;
+        void databaseService.meshcoreDmPathAttempts
+          .deleteOlderThan(this.sourceId, now - MeshCoreManager.DM_PATH_ATTEMPT_RETENTION_MS)
+          .catch(() => { /* best-effort */ });
+      }
+    } catch (err) {
+      // Database not ready (startup, tests): skip the log, never the send.
+      logger.debug(`[MeshCore:${this.sourceId}] DM path attempt log unavailable:`, err);
+      return;
+    }
+    this.dmPathAttemptsByCrc.set(ackCrc, { messageId, attempt, armedAt: now, insert });
+  }
+
+  /** Settle the logged attempt for `ackCrc` (#6634). Never throws. */
+  private settleDmPathAttempt(ackCrc: number, outcome: 'delivered' | 'timeout'): void {
+    const entry = this.dmPathAttemptsByCrc.get(ackCrc);
+    if (!entry) return;
+    this.dmPathAttemptsByCrc.delete(ackCrc);
+    void entry.insert
+      .then(() => databaseService.meshcoreDmPathAttempts.resolve(this.sourceId, entry.messageId, entry.attempt, outcome, Date.now()))
+      .catch((err) => logger.debug(`[MeshCore:${this.sourceId}] DM path attempt settle failed:`, err));
   }
 
   /**
@@ -7012,6 +7088,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     const pending = this.pendingDmRetries.get(ackCrc);
     if (!pending) return; // already acked (or manager torn down) — nothing to do
     this.pendingDmRetries.delete(ackCrc);
+    this.settleDmPathAttempt(ackCrc, 'timeout');
 
     if (!this.connected) {
       this.failDmDelivery(pending.messageId, ackCrc);
@@ -10834,15 +10911,14 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // relay; on older firmware they are undefined and callers fall back to
         // the legacy guest/no-version behaviour.
         const d = response.data ?? {};
-        return {
-          result: {
-            isAdmin: typeof d.is_admin === 'number' ? d.is_admin !== 0 : undefined,
-            firmwareVerLevel: typeof d.firmware_ver_level === 'number' ? d.firmware_ver_level : undefined,
-            serverTimestamp: typeof d.server_timestamp === 'number' ? d.server_timestamp : undefined,
-            aclPermissions: typeof d.acl_permissions === 'number' ? d.acl_permissions : undefined,
-          },
-          outcome: 'ok',
+        const result: MeshCoreLoginResult = {
+          isAdmin: typeof d.is_admin === 'number' ? d.is_admin !== 0 : undefined,
+          firmwareVerLevel: typeof d.firmware_ver_level === 'number' ? d.firmware_ver_level : undefined,
+          serverTimestamp: typeof d.server_timestamp === 'number' ? d.server_timestamp : undefined,
+          aclPermissions: typeof d.acl_permissions === 'number' ? d.acl_permissions : undefined,
         };
+        this.noteLoginRole(publicKey, result);
+        return { result, outcome: 'ok' };
       }
       if (response.error === MESHCORE_LOGIN_CANCELLED) {
         logger.debug(`[MeshCore:${this.sourceId}] Login to ${publicKey.substring(0, 8)}… cancelled`);
@@ -11147,6 +11223,31 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   // A row only counts while the connected companion still has the key it was
   // recorded with. A different radio on the source is a different ACL entry.
 
+  /**
+   * The role each node granted on our last successful login to it (#6682),
+   * from the LoginSuccess ACL byte. In memory: a restart forgets it, and then
+   * nothing is refused on our side (the node still drops non-admin CLI). Keyed
+   * by the lower-cased 64-hex key; one entry per node logged in to.
+   */
+  private loginRoles = new Map<string, MeshCoreLoginRole>();
+
+  private noteLoginRole(publicKey: string, result: MeshCoreLoginResult): void {
+    const key = publicKey.toLowerCase();
+    const role = meshcoreLoginRole(result);
+    if (role) this.loginRoles.set(key, role);
+    else this.loginRoles.delete(key);
+  }
+
+  /** The role `publicKey` granted on our last login to it, or null when unknown. */
+  getLoginRole(publicKey: string): MeshCoreLoginRole | null {
+    return this.loginRoles.get(publicKey.toLowerCase()) ?? null;
+  }
+
+  /** Forget the granted role (Log out). Sends nothing. */
+  forgetLoginRole(publicKey: string): void {
+    this.loginRoles.delete(publicKey.toLowerCase());
+  }
+
   /** Our companion's own 64-hex key, lower-cased, or null when unknown. */
   private getSelfPublicKey(): string | null {
     if (this.deviceType !== MeshCoreDeviceType.COMPANION || !this.connected) return null;
@@ -11198,7 +11299,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     result: MeshCoreLoginResult | null,
     opts: { guest?: boolean } = {},
   ): Promise<void> {
-    const isGuest = result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true);
+    // The ACL role byte is the authority when the reply carries it (#6682): a
+    // read-only (ro.password) or read-write login is no admin session either.
+    const role = meshcoreLoginRole(result);
+    const isGuest = role !== null
+      ? role !== 'admin'
+      : result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true);
     if (isGuest) {
       await this.clearAdminSession(publicKey);
       return;
@@ -11910,6 +12016,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     const trimmed = command.trim();
     if (trimmed.length === 0) {
       throw new Error('Command must be non-empty');
+    }
+    // One serial line per call (#6649): an embedded CR/LF would run several
+    // commands, and the receive-only check below sees only the first verb.
+    if (/[\r\n]/.test(trimmed)) {
+      throw new Error('Command must be a single line');
     }
     if (this.receiveOnly && isTransmittingLocalCliVerb(trimmed)) {
       throw new TxDisabledError(MESHCORE_RECEIVE_ONLY_MESSAGE);

@@ -1278,7 +1278,7 @@ export class AutomationEngineService {
    * that sent it, but that same guard silently made the MT↔MC bridge template
    * (`bridge.ts`) blind to messages the operator typed on their OWN connected
    * node — those never crossed to the other protocol at all. The bridge
-   * already has its own independent loop guard (the `notContains 'MT@'/'MC@'`
+   * already has its own independent loop guard (the `notRegex` MT@/MC@
    * tag conditions), so it sets `includeSelf: true` on its trigger to skip
    * this guard rather than needing it disabled globally.
    */

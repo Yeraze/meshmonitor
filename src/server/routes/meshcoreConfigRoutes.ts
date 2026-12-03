@@ -398,12 +398,13 @@ router.post(
  * GET /api/sources/:id/meshcore/config/private-key
  *
  * Export the device's Ed25519 private key for backup. Returns the hex
- * string. SECURITY-SENSITIVE — gated on configuration:write.
+ * string. SECURITY-SENSITIVE — admin only, like the import below (#6649):
+ * whoever holds the key can impersonate the node.
  */
 router.get(
   '/config/private-key',
   requireAuth(),
-  requirePermission('configuration', 'write', { sourceIdFrom: 'params.id' }),
+  requireAdmin(),
   async (req: Request, res: Response) => {
     try {
       const hex = await managerFor(req, res).exportPrivateKey();
@@ -785,8 +786,9 @@ function repeaterFirmware(manager: ReturnType<typeof managerFor>): { ver: string
  *
  * Structured Repeater settings, read over the local serial CLI (no RF). The
  * guest password is reported only as `guestPasswordSet`; the admin password is
- * never returned. Response `data`: `{ values, guestPasswordSet, errors,
- * capabilities: { powerOff, keyExport, keyImport }, firmware }`.
+ * never returned; the read-only password (firmware 1.19+, #6682) only as
+ * `roPasswordSet`. Response `data`: `{ values, guestPasswordSet, roPasswordSet?,
+ * errors, capabilities: { powerOff, keyExport, keyImport, roPassword }, firmware }`.
  */
 router.get(
   '/config/repeater-settings',
@@ -801,9 +803,10 @@ router.get(
       const read = await readRepeaterSettings(localRepeaterTransport(manager), gates);
       return ok(res, {
         values: read.values,
-        guestPasswordSet: read.guestPasswordSet,
+        guestPasswordSet: read.guestPasswordSet ?? false,
+        ...(read.roPasswordSet !== undefined ? { roPasswordSet: read.roPasswordSet } : {}),
         errors: read.errors,
-        capabilities: { powerOff: gates.powerOff, keyExport: gates.keyExport, keyImport: gates.keyImport },
+        capabilities: { powerOff: gates.powerOff, keyExport: gates.keyExport, keyImport: gates.keyImport, roPassword: gates.roPassword },
         firmware: ver,
       });
     } catch (error) {
@@ -818,10 +821,10 @@ router.get(
  *
  * Partial update. Body fields are the setting keys (lat, lon, advertInterval,
  * floodAdvertInterval, floodMax, repeat, af, rxDelay, txDelay, directTxDelay,
- * adminPassword, guestPassword, allowReadOnly). Validated first (400
+ * adminPassword, guestPassword, roPassword (1.19+), allowReadOnly). Validated first (400
  * VALIDATION with `field`), then only changed keys are `set` and everything
  * is read back. Local serial CLI: no RF. One request = one limiter hit.
- * Response `data`: `{ ok, results, values, guestPasswordSet, drifted }`;
+ * Response `data`: `{ ok, results, values, guestPasswordSet?, roPasswordSet?, drifted }`;
  * `results[key] = { ok, changed, value?, error?, code? }`.
  */
 router.patch(
@@ -870,7 +873,9 @@ router.patch(
           ok: result.ok,
           results: result.results,
           values: result.read.values,
-          guestPasswordSet: result.read.guestPasswordSet,
+          // Omitted when the save did not read the guest password: the client keeps what it had.
+          ...(result.read.guestPasswordSet !== undefined ? { guestPasswordSet: result.read.guestPasswordSet } : {}),
+          ...(result.read.roPasswordSet !== undefined ? { roPasswordSet: result.read.roPasswordSet } : {}),
           drifted: result.drifted,
         });
       } finally {

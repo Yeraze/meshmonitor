@@ -12,6 +12,7 @@ vi.mock('../services/automation/automationEngineSingleton.js', () => ({
 }));
 
 import automationRouter from './automationRoutes.js';
+import databaseService from '../../services/database.js';
 
 function graph(text: string) {
   return {
@@ -40,6 +41,11 @@ describe('automation save routes: empty-send warning (#5697)', () => {
 
   const writer = async () => {
     await harness.grant(harness.limited.id, 'automations', 'write');
+    // A send with no target source acts on whichever source triggered it, so
+    // saving one needs messages write on every source (#6650).
+    for (const s of await databaseService.sources.getAllSources()) {
+      await harness.grant(harness.limited.id, 'messages', 'write', s.id);
+    }
     return harness.loginAs(harness.limited);
   };
 

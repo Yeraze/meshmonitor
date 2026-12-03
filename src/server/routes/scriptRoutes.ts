@@ -22,6 +22,7 @@ import databaseService from '../../services/database.js';
 import { computeScriptUsage, type SourceTriggers } from '../utils/scriptUsage.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { extendRequestTimeout } from '../middleware/requestTimeout.js';
+import { listPermittedSourceIds } from '../utils/sourceScopedAccess.js';
 
 // These routes can legitimately run past the 30s default socket timeout;
 // extend it per-route so the caller gets the real result instead of a
@@ -306,11 +307,16 @@ const safeParseArray = (json: string | undefined): unknown => {
 // with the automations that use each one, so orphaned/unused scripts are
 // obvious. Requires settings:read since it reads every source's automation
 // configuration.
-router.get('/scripts/inventory', requirePermission('settings', 'read'), async (_req: Request, res: Response) => {
+router.get('/scripts/inventory', requirePermission('settings', 'read'), async (req: Request, res: Response) => {
   try {
     const scripts = collectScripts();
 
-    const sources = await databaseService.sources.getAllSources();
+    // Only the sources whose settings the caller may read: the gate above
+    // passes on a grant for ANY one source, and the trigger config is per
+    // source (#6646 N23).
+    const permitted = await listPermittedSourceIds(req.user, 'settings', 'read');
+    const sources = (await databaseService.sources.getAllSources())
+      .filter(s => permitted === 'all' || permitted.includes(s.id));
     const sourceIds = sources.map(s => s.id);
 
     // One prefix-scoped query per key across all sources — a fixed 5 round
@@ -823,8 +829,13 @@ router.post('/scripts/test', extendRequestTimeout(SCRIPT_TEST_TIMEOUT_MS), requi
   }
 });
 
-// HTTP trigger test endpoint - allows testing HTTP triggers safely through backend proxy
-router.post('/http/test', requirePermission('settings', 'read'), async (req: Request, res: Response) => {
+// HTTP trigger test endpoint - allows testing HTTP triggers safely through backend proxy.
+//
+// Needs settings:write (#6646 N23), the permission that saving an HTTP trigger
+// needs: the route fetches a LAN-reachable URL and echoes part of the body, so
+// a read-only grant must not reach it. A user who can save the trigger can
+// already make the server fetch its URL, so this adds no new reach for them.
+router.post('/http/test', requirePermission('settings', 'write'), async (req: Request, res: Response) => {
   try {
     const { url } = req.body;
 

@@ -166,14 +166,14 @@ describe('MeshCore CLI history (#5892)', () => {
       await harness.grant(harness.limited.id, 'configuration', 'write', harness.sourceA);
       const agent = await harness.loginAs(harness.limited);
       expect((await agent.post(`/sources/${harness.sourceA}/meshcore/cli`).send({ command: 'set guest.password gpw' })).status).toBe(200);
-      expect((await agent.post(`/sources/${harness.sourceA}/meshcore/cli`).send({ command: 'erase' })).status).toBe(400);
+      expect((await agent.post(`/sources/${harness.sourceA}/meshcore/cli`).send({ command: 'reboot' })).status).toBe(400);
       a().sendLocalCliCommand.mockRejectedValueOnce(new Error('Serial port not open'));
       expect((await agent.post(`/sources/${harness.sourceA}/meshcore/cli`).send({ command: 'ver' })).status).toBe(400);
 
       const rows = await waitForRows(harness.sourceA, 3);
       const byCmd = Object.fromEntries(rows.map(r => [r.command, r]));
       expect(byCmd['set guest.password ********']).toMatchObject({ targetKind: 'local', targetPublicKey: null, targetName: 'Base Companion', outcome: 'ok', reply: 'OK' });
-      expect(byCmd.erase).toMatchObject({ outcome: 'blocked' });
+      expect(byCmd.reboot).toMatchObject({ outcome: 'blocked' });
       expect(byCmd.ver).toMatchObject({ outcome: 'failed', error: 'Serial port not open' });
       expect(JSON.stringify(rows)).not.toContain('gpw');
     });

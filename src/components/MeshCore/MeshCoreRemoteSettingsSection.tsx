@@ -40,6 +40,8 @@ export const MeshCoreRemoteSettingsSection: React.FC<MeshCoreRemoteSettingsSecti
   const { t } = useTranslation();
   const [values, setValues] = useState<RepeaterSettingsValues>({});
   const [guestPasswordSet, setGuestPasswordSet] = useState(false);
+  // Undefined until a read of the access group on firmware 1.19+ (#6682).
+  const [roPasswordSet, setRoPasswordSet] = useState<boolean | undefined>(undefined);
   const [firmware, setFirmware] = useState<string | null>(null);
   const [loadedGroups, setLoadedGroups] = useState<Set<RemoteSettingsGroup>>(() => new Set());
   const [readingGroup, setReadingGroup] = useState<RemoteSettingsGroup | null>(null);
@@ -74,7 +76,10 @@ export const MeshCoreRemoteSettingsSection: React.FC<MeshCoreRemoteSettingsSecti
       }
       const data = result.data;
       setValues((v) => ({ ...v, ...data.values }));
-      if (group === 'access') setGuestPasswordSet(data.guestPasswordSet);
+      if (group === 'access') {
+        setGuestPasswordSet(data.guestPasswordSet);
+        setRoPasswordSet(data.roPasswordSet);
+      }
       if (data.firmware) setFirmware(data.firmware);
       setLoadedGroups((g) => new Set(g).add(group));
       if (data.stoppedAt) {
@@ -97,6 +102,7 @@ export const MeshCoreRemoteSettingsSection: React.FC<MeshCoreRemoteSettingsSecti
     }
     if (result.data.values) setValues((v) => ({ ...v, ...result.data.values }));
     if (typeof result.data.guestPasswordSet === 'boolean') setGuestPasswordSet(result.data.guestPasswordSet);
+    if (typeof result.data.roPasswordSet === 'boolean') setRoPasswordSet(result.data.roPasswordSet);
     return result.data;
   }, [actions, publicKey, describe]);
 
@@ -118,6 +124,7 @@ export const MeshCoreRemoteSettingsSection: React.FC<MeshCoreRemoteSettingsSecti
           deviceType={deviceType}
           values={values}
           guestPasswordSet={guestPasswordSet}
+          roPasswordSet={roPasswordSet}
           firmwareVersion={firmware}
           radio={radio}
           canWrite={!disabled}

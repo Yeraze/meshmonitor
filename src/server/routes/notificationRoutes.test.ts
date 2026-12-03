@@ -177,6 +177,19 @@ describe('notificationRoutes - push', () => {
     expect(mockPush.saveSubscription).toHaveBeenCalled();
   });
 
+  it('POST /push/subscribe answers 400 when the endpoint fails the SSRF check (#6646 N46)', async () => {
+    const { SsrfBlockedError } = await import('../utils/ssrfGuard.js');
+    (databaseService.sources.getSource as any).mockResolvedValue({ id: 's1' });
+    mockPush.saveSubscription.mockRejectedValue(new SsrfBlockedError('Loopback target blocked', 'loopback'));
+
+    const res = await request(app)
+      .post('/push/subscribe')
+      .send({ sourceId: 's1', subscription: { endpoint: 'https://127.0.0.1:3001/x', keys: { a: 1 } } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_PUSH_ENDPOINT');
+  });
+
   it('POST /push/unsubscribe rejects missing endpoint', async () => {
     const res = await request(app).post('/push/unsubscribe').send({ sourceId: 's1' });
     expect(res.status).toBe(400);

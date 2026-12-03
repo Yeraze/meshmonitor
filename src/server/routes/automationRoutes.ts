@@ -21,6 +21,10 @@ import {
   COLLAPSE_MODES,
   NUMERIC_OPS,
   forwardingToggleSourceIds,
+  actionSourceGrants,
+  type ActionSourceGrant,
+  summarizeReadSelections,
+  type SummarizeReadSelection,
   isStepOutputName,
 } from '../../types/automation.js';
 import { isForwardingEnabled } from '../services/forwardingStateService.js';
@@ -29,11 +33,14 @@ import { ok, fail } from '../utils/apiResponse.js';
 import { simulateAutomation, type SimEventInput } from '../services/automation/automationSimulator.js';
 import { createMeshNodeDataProvider } from '../services/automation/meshNodeData.js';
 import { unifyChannels, sourceProtocol } from '../services/automation/channelUnify.js';
+import { isMqttSourceType } from '../../db/repositories/sources.js';
 import { estimateHomeFromNodeHistory } from '../services/automation/leftHomeFromHistory.js';
 
 import { validateCron, cronMinGapMs } from '../utils/cronScheduler.js';
 import { readScheduleWindow, scheduleMinIntervalMs, SCHEDULE_MIN_INTERVAL_MS, SCHEDULE_MIN_INTERVAL_MINUTES } from '../../types/scheduleWindow.js';
-import { auditMeshcoreEvent } from './meshcoreRouteShared.js';
+import { auditMeshcoreEvent, canAccessMeshcoreChannel } from './meshcoreRouteShared.js';
+import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
+import type { User } from '../../types/auth.js';
 
 const router = Router();
 
@@ -138,6 +145,144 @@ async function checkForwardingTogglePermission(req: Request, res: Response, conf
     'You need Automation write permission on every source this automation turns forwarding on or off',
     { sourceIds: denied });
   return false;
+}
+
+/**
+ * The per-source gate for actions that act on a source (#6650): sendMessage,
+ * tapback, requestData, tracePathSchedule, broadcastWaypoint, nodeManage and
+ * deviceReboot, each needing the grant its manual route takes (see
+ * actionSourceGrants for the mapping).
+ * Automations run as the system, so the saving / running user must hold the
+ * grant on every source the action can reach. An action that names no source
+ * acts on the triggering event's source, which can be any source, so it needs
+ * the grant on every configured source (a schedule fire has no source, so
+ * such a step reaches none; see actionSourceGrants). Admins pass. Sends a 403
+ * and returns false when any grant is missing.
+ */
+async function checkActionSourcePermissions(req: Request, res: Response, configJson: string): Promise<boolean> {
+  let grants: ActionSourceGrant[];
+  try { grants = actionSourceGrants(JSON.parse(configJson)); } catch { grants = []; }
+  if (grants.length === 0) return true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6650 matches the sibling handlers' (req as any).user; typed AuthenticatedRequest cleanup is out of scope
+  const user = (req as any).user as { id: number; isAdmin?: boolean } | undefined;
+  if (user?.isAdmin) return true;
+  let allSourceIds: string[] | null = null;
+  const checked = new Map<string, boolean>();
+  const denied: Array<{ nodeId: string; resource: string; sourceId: string }> = [];
+  for (const g of grants) {
+    let ids: string[];
+    if (g.sourceIds === 'trigger') {
+      allSourceIds ??= (await databaseService.sources.getAllSources()).map((s) => s.id);
+      ids = allSourceIds;
+    } else {
+      ids = g.sourceIds;
+    }
+    for (const sid of ids) {
+      const key = `${g.resource}\u0000${sid}`;
+      let allowed = checked.get(key);
+      if (allowed === undefined) {
+        allowed = user ? await databaseService.checkPermissionAsync(user.id, g.resource, 'write', sid) : false;
+        checked.set(key, allowed);
+      }
+      if (!allowed) denied.push({ nodeId: g.nodeId, resource: g.resource, sourceId: sid });
+    }
+  }
+  if (denied.length === 0) return true;
+  fail(res, 403, 'ACTION_SOURCE_FORBIDDEN',
+    'You need the matching write permission on every source this automation acts on. ' +
+    'A step with no target source acts on whichever source triggered it, so it needs the permission on every source.',
+    { denied });
+  return false;
+}
+
+/**
+ * The read gate for action.aiSummarize (follow-up to #6650). The step reads
+ * channel messages and hands the text to later steps (Notify, Send a message),
+ * so the saving / running user must be able to read every channel it can
+ * summarize, by the rule the message views use: Meshtastic-family sources
+ * need `channel_0:read` plus `channel_N:read` (resolveMessageReadAccess);
+ * MeshCore needs `channel_N:read` or `messages:read` (canAccessMeshcoreChannel).
+ *
+ * Channels are picked by name and matched to slots at run time. A name that
+ * matches slots on a source now needs read on each of them (disabled slots
+ * included, since enabling one makes it match). A name that matches nothing,
+ * or a source that does not exist, could match any slot later, so it needs
+ * read on every slot: 0-7, plus `messages:read` on MeshCore, whose slots run
+ * past 7. The step reads channel slots only, never DMs or Channel Database
+ * (virtual) channels. Reticulum has no channels. Admins pass. Sends a 403 and
+ * returns false when any read is missing.
+ */
+async function checkSummarizeReadPermissions(req: Request, res: Response, configJson: string): Promise<boolean> {
+  let selections: SummarizeReadSelection[];
+  try { selections = summarizeReadSelections(JSON.parse(configJson)); } catch { selections = []; }
+  if (selections.length === 0) return true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches the sibling handlers' (req as any).user; typed AuthenticatedRequest cleanup is out of scope
+  const user = (req as any).user as User | undefined;
+  if (user?.isAdmin) return true;
+  const denied: Array<{ nodeId: string; sourceId: string; channel: number | 'any' }> = [];
+  const perSource = new Map<string, { proto: string | null; channels: Array<{ id: number; name: string }>; canRead: (slot: number) => Promise<boolean> }>();
+  const loadSource = async (sid: string) => {
+    const cached = perSource.get(sid);
+    if (cached) return cached;
+    const src = await databaseService.sources.getSource(sid);
+    // Same rule as actionExecutor: an MQTT source carries Meshtastic channels,
+    // so a `meshtastic` selection reads it and needs its channel read.
+    const proto = src ? (isMqttSourceType(src.type) ? 'meshtastic' : sourceProtocol(src.type)) : null;
+    const channels = src ? (await databaseService.channels.getAllChannels(sid)).map((c) => ({ id: Number(c.id), name: String(c.name ?? '') })) : [];
+    let canRead: (slot: number) => Promise<boolean>;
+    if (!user) {
+      canRead = async () => false;
+    } else if (proto === 'meshcore') {
+      canRead = (slot) => canAccessMeshcoreChannel(user.id, slot, 'read', sid);
+    } else {
+      const access = await resolveMessageReadAccess(user, sid);
+      canRead = async (slot) => access.canReadChannel(slot);
+    }
+    const entry = { proto, channels, canRead };
+    perSource.set(sid, entry);
+    return entry;
+  };
+  for (const sel of selections) {
+    for (const sid of sel.sourceIds) {
+      const src = await loadSource(sid);
+      if (src.proto === 'reticulum') continue; // no channels, so the step reads nothing here
+      const slots = new Set<number>();
+      let unresolved = false;
+      for (const ch of sel.channels) {
+        // Same skip as actionExecutor: a selection tagged for another protocol never matches.
+        if (ch.protocol && src.proto && ch.protocol !== src.proto) continue;
+        const matches = src.channels.filter((c) => c.name.toLowerCase() === ch.name.toLowerCase());
+        if (matches.length === 0) unresolved = true;
+        for (const m of matches) slots.add(m.id);
+      }
+      if (unresolved) {
+        for (let n = 0; n <= 7; n++) slots.add(n);
+        // Higher MeshCore slots are covered only by messages:read (channelResourceFor).
+        if (src.proto === 'meshcore') slots.add(8);
+      }
+      let missing = false;
+      for (const slot of [...slots].sort((a, b) => a - b)) {
+        if (!(await src.canRead(slot))) {
+          missing = true;
+          if (!unresolved) denied.push({ nodeId: sel.nodeId, sourceId: sid, channel: slot });
+        }
+      }
+      if (unresolved && missing) denied.push({ nodeId: sel.nodeId, sourceId: sid, channel: 'any' });
+    }
+  }
+  if (denied.length === 0) return true;
+  fail(res, 403, 'SUMMARIZE_CHANNEL_FORBIDDEN',
+    'You need read permission on every channel this automation summarizes. ' +
+    'A channel name that does not exist on a source yet could match any channel there, so it needs read on every channel of that source.',
+    { denied });
+  return false;
+}
+
+/** Every per-source gate a save, enable or run-now applies (#6071, #6650). */
+async function checkSourceGates(req: Request, res: Response, configJson: string): Promise<boolean> {
+  if (!(await checkForwardingTogglePermission(req, res, configJson))) return false;
+  if (!(await checkActionSourcePermissions(req, res, configJson))) return false;
+  return checkSummarizeReadPermissions(req, res, configJson);
 }
 
 // ─── catalog (for the builder) ───────────────────────────────────────────────
@@ -366,7 +511,23 @@ router.get('/:id', canRead, async (req: Request, res: Response) => {
 router.get('/:id/runs', canRead, async (req: Request, res: Response) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
-    res.json(await databaseService.automations.listRuns(req.params.id, limit));
+    const runs = await databaseService.automations.listRuns(req.params.id, limit);
+    // #6650 (N37): a run's trigger event and state carry the event's fields,
+    // message text included. Automations are global, but a run fired by one
+    // source's event is that source's data: a non-admin sees those fields only
+    // with `messages` read on the source.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6650 matches the sibling handlers' (req as any).user
+    const user = (req as any).user as { id: number; isAdmin?: boolean } | undefined;
+    if (user?.isAdmin) return res.json(runs);
+    const readable = new Map<string, boolean>();
+    for (const r of runs) {
+      if (r.sourceId && !readable.has(r.sourceId)) {
+        readable.set(r.sourceId, user ? await databaseService.checkPermissionAsync(user.id, 'messages', 'read', r.sourceId) : false);
+      }
+    }
+    res.json(runs.map((r) => (r.sourceId && !readable.get(r.sourceId)
+      ? { ...r, triggerEvent: null, state: null, redacted: true }
+      : r)));
   } catch (error) {
     logger.error('Error fetching automation runs:', error);
     res.status(500).json({ error: 'Failed to fetch runs' });
@@ -390,7 +551,7 @@ router.post('/', canWrite, async (req: Request, res: Response) => {
     if (!name) return res.status(400).json({ error: 'name is required' });
     const v = validateConfig(config);
     if (!v.ok) return res.status(400).json({ error: 'invalid automation config', details: v.errors });
-    if (!(await checkForwardingTogglePermission(req, res, v.json))) return;
+    if (!(await checkSourceGates(req, res, v.json))) return;
     const created = await databaseService.automations.createAutomation({
       name, description, enabled: !!enabled, config: v.json,
       createdByUserId: (req as any).user?.id ?? null,
@@ -415,7 +576,7 @@ router.post('/:id/duplicate', canWrite, async (req: Request, res: Response) => {
       return fail(res, 400, 'INVALID_NAME', 'name must be 200 characters or fewer');
     }
     const name = rawName.length > 0 ? rawName : `${source.name} (copy)`;
-    if (!(await checkForwardingTogglePermission(req, res, source.config))) return;
+    if (!(await checkSourceGates(req, res, source.config))) return;
     // A copy is a new rule, so it must meet the schedule minimum (#5515) even
     // when the original predates it.
     let sourceGraph: Parameters<typeof scheduleCronErrors>[0];
@@ -450,7 +611,7 @@ router.post('/import', canWrite, async (req: Request, res: Response) => {
     if (!name) return res.status(400).json({ error: 'name is required' });
     const v = validateConfig(config);
     if (!v.ok) return res.status(400).json({ error: 'invalid automation config', details: v.errors });
-    if (!(await checkForwardingTogglePermission(req, res, v.json))) return;
+    if (!(await checkSourceGates(req, res, v.json))) return;
     // Imported automations land DISABLED for review.
     const created = await databaseService.automations.createAutomation({
       name, description, enabled: false, config: v.json,
@@ -476,7 +637,7 @@ router.put('/:id', canWrite, async (req: Request, res: Response) => {
     if (config !== undefined) {
       const v = validateConfig(config);
       if (!v.ok) return res.status(400).json({ error: 'invalid automation config', details: v.errors });
-      if (!(await checkForwardingTogglePermission(req, res, v.json))) return;
+      if (!(await checkSourceGates(req, res, v.json))) return;
       patch.config = v.json;
       warnings = v.warnings;
       prevConfig = (await databaseService.automations.getAutomation(req.params.id))?.config;
@@ -487,7 +648,7 @@ router.put('/:id', canWrite, async (req: Request, res: Response) => {
       // gated; when the row is absent the gate is skipped and the update below
       // 404s.)
       const existing = await databaseService.automations.getAutomation(req.params.id);
-      if (existing && !(await checkForwardingTogglePermission(req, res, existing.config))) return;
+      if (existing && !(await checkSourceGates(req, res, existing.config))) return;
     }
     const updated = await databaseService.automations.updateAutomation(req.params.id, patch);
     if (!updated) return res.status(404).json({ error: 'automation not found' });
@@ -511,7 +672,7 @@ router.post('/:id/enable', canWrite, async (req: Request, res: Response) => {
     // save-time check. Mirrors the run-now handler's stored-config check; when
     // the row is absent the gate is skipped and setEnabled is a harmless no-op.
     const auto = await databaseService.automations.getAutomation(req.params.id);
-    if (auto && !(await checkForwardingTogglePermission(req, res, auto.config))) return;
+    if (auto && !(await checkSourceGates(req, res, auto.config))) return;
     await databaseService.automations.setEnabled(req.params.id, true);
     await reloadAutomations();
     res.json({ success: true });
@@ -641,7 +802,7 @@ router.post('/:id/run-now', canWrite, async (req: Request, res: Response) => {
     // stored-config check. When the row is absent the gate is skipped and the
     // engine reports `not_found` below.
     const auto = await databaseService.automations.getAutomation(req.params.id);
-    if (auto && !(await checkForwardingTogglePermission(req, res, auto.config))) return;
+    if (auto && !(await checkSourceGates(req, res, auto.config))) return;
     const result = await engine.runNow(req.params.id);
     if (result.reason === 'not_found') return fail(res, 404, 'AUTOMATION_NOT_FOUND', 'automation not found');
     if (result.reason === 'invalid') return fail(res, 400, 'INVALID_AUTOMATION', 'automation config is invalid');

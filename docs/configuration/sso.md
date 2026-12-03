@@ -137,7 +137,9 @@ If you front Keycloak/Authentik with a reverse proxy such as **oauth2-proxy**,
 you can instead use proxy auth (`PROXY_AUTH_ENABLED=true` with
 `PROXY_AUTH_ADMIN_GROUPS` / `PROXY_AUTH_NORMAL_USER_GROUPS` /
 `PROXY_AUTH_JWT_GROUPS_CLAIM`), which re-evaluates group membership on **every
-request**. See the reverse-proxy documentation.
+request**. Set `PROXY_AUTH_PROVIDER` to the proxy you run (`oauth2-proxy`,
+`cloudflare` or `generic`) so MeshMonitor trusts only that proxy's headers.
+See the reverse-proxy documentation.
 :::
 
 ## Provider-Specific Setup
@@ -277,6 +279,34 @@ When a user logs in via OIDC for the first time:
 - A new user account is automatically created
 - The user is marked as using OIDC authentication
 - The OIDC subject (`sub` claim) is stored for future logins
+
+MeshMonitor matches returning users on the `sub` claim only. The username comes
+from `preferred_username` (or the email) but is just a label: if a local or
+other OIDC account already has that name, the new account gets a `-oidc` suffix
+(for example `alice-oidc`). It does **not** take over the existing account.
+
+#### Linking an existing local account
+
+A first OIDC login takes over (links) an existing local account only when:
+
+- the ID token's `email` matches that account's email,
+- the IdP marks the email as verified (`email_verified: true`),
+- exactly one account has that email, and
+- the account is **not** an admin.
+
+The linked account switches to OIDC and its local password is cleared. A local
+admin is never linked automatically, because on many IdPs users can set their
+own username or (unverified) email, and linking on those would hand the admin
+account to whoever picked the matching value. To move an admin to SSO, sign in
+once with OIDC (you get a separate account), grant it admin from the local
+admin account, then remove or disable the local one.
+
+::: info Changed in 4.18 (#6652)
+Earlier versions also linked a local account whose username matched
+`preferred_username`. That path is gone. A user who relied on it gets a new
+`<name>-oidc` account on their next first SSO login; an admin can delete the
+old local account or set the IdP to send a verified email.
+:::
 
 ### Admin Privileges
 

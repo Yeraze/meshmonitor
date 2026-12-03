@@ -11,11 +11,16 @@
  * LOOP SAFETY is the whole point of this file. Without a guard, a message
  * relayed MT→MC would come straight back through the MC→MT rule (same text,
  * same channel pairing) and bounce forever. Both directions therefore carry
- * the SAME two `condition.string notContains` guards against the OTHER
- * direction's own tag: the MT→MC rule refuses to forward anything already
- * carrying "MT@" (its own tag — an echo/loop) OR "MC@" (a message that just
- * came FROM the MC→MT rule and would otherwise bounce straight back). See
+ * the SAME two `condition.string notRegex` guards: the MT→MC rule refuses to
+ * forward anything carrying "MT@" (its own tag — an echo/loop) OR "MC@" (a
+ * message that just came FROM the MC→MT rule and would otherwise bounce
+ * straight back). The one exception is a tag right after "[" — a MeshCore
+ * mention such as `@[MT@alice]`, which a relay never starts with (#6667). See
  * `bridge.loopSafety.test.ts` for the round-trip proof.
+ *
+ * With "Split long messages" on, the shared splitter repeats the leading tag on
+ * every part (`planAutomatedTextParts`, #6666), so parts 2..N hit the same
+ * guard. That lives in the splitter, not here, so it also covers saved rules.
  *
  * Built via `compile()` (`../compile.ts`) exactly like `autoAck.ts` — no
  * hand-rolled node/edge assembly — which is what keeps each installed
@@ -45,6 +50,17 @@ function normalizeRateLimitMax(v: unknown): number | undefined {
 }
 
 const DEFAULT_RATE_LIMIT_MAX_ACTIONS = 20;
+
+/**
+ * Loop guards (#6667): block text holding "MT@" / "MC@" anywhere EXCEPT right
+ * after "[". Every relay starts with its tag, so `^` still blocks each echo,
+ * and a MeshCore sender prefix ("Name: MT@…") is blocked by the space. Only a
+ * MeshCore mention, `@[MT@alice]` / `@[MC@bob]`, passes. Case-insensitive,
+ * like the old `notContains` guards. Migration 256 rewrites saved stock rules
+ * to these exact strings.
+ */
+export const BRIDGE_GUARD_MT = '(?i)(^|[^\\[])MT@';
+export const BRIDGE_GUARD_MC = '(?i)(^|[^\\[])MC@';
 
 const PARAMS: ParamSpec[] = [
   {
@@ -98,7 +114,7 @@ function buildDirectionForm(spec: DirectionSpec): WorkflowForm {
     // Opt out of the engine's #3914 self-origin guard (automationEngineService.ts
     // includesSelfOrigin()) — otherwise a message the operator types directly on
     // the bridged node never reaches this trigger at all. Safe here because the
-    // `notContains 'MT@'/'MC@'` conditions below are this bridge's own loop guard (#4694).
+    // `notRegex` MT@/MC@ conditions below are this bridge's own loop guard (#4694).
     includeSelf: true,
   };
   if (spec.triggerChannel) triggerParams.channels = [spec.triggerChannel];
@@ -109,13 +125,11 @@ function buildDirectionForm(spec: DirectionSpec): WorkflowForm {
   conditions.push({ type: 'condition.numeric', params: { field: 'isDM', op: '==', value: '0' } });
   // Loop guard (see file header): never relay something that already carries
   // either side's tag — that's either our own echo or the other direction's
-  // relay bouncing straight back. `notContains` — NOT a regex negative
-  // lookahead: the evaluator compiles condition.string regexes with RE2
-  // (src/utils/safeRegex.ts), which throws on lookaround, and the trigger
-  // pre-filter swallows that throw as a silent non-match, so a lookahead-based
-  // guard would make this rule never fire at all.
-  conditions.push({ type: 'condition.string', params: { field: 'text', op: 'notContains', value: 'MT@' } });
-  conditions.push({ type: 'condition.string', params: { field: 'text', op: 'notContains', value: 'MC@' } });
+  // relay bouncing straight back. No lookaround: the evaluator compiles with
+  // RE2 (src/utils/safeRegex.ts), which rejects it, and `notRegex` fails
+  // closed on a bad pattern, so a lookahead guard would block every message.
+  conditions.push({ type: 'condition.string', params: { field: 'text', op: 'notRegex', value: BRIDGE_GUARD_MT } });
+  conditions.push({ type: 'condition.string', params: { field: 'text', op: 'notRegex', value: BRIDGE_GUARD_MC } });
 
   // `replyContext` (triggerContext.ts) marks a Meshtastic tapback/reply with a
   // "↩️ reacted:"/"↩️ reply:" prefix — MeshCore has no reply-id field to relay

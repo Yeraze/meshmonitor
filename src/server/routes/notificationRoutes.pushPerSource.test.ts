@@ -27,6 +27,12 @@ vi.mock('../meshtasticManager.js', () => ({
   fallbackManager: { getLocalNodeInfo: vi.fn().mockReturnValue(null) },
 }));
 
+// POST /subscribe and /renew resolve the push host (#6646 SSRF check); answer
+// with a public address so the test does not depend on real DNS.
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn().mockResolvedValue([{ address: '142.250.80.10', family: 4 }]),
+}));
+
 const ENDPOINT = 'https://push.example.com/send/browser-5493';
 const MESH = '__mesh__';
 

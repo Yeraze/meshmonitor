@@ -68,6 +68,8 @@ export interface MeshCoreMapControlsProps {
   retentionDays: number;
   setRetentionDays: (v: number) => void;
   saveRetentionDays: (days: number) => void;
+  /** Admin-only: the retention sweep trims every source's trails. */
+  canEditRetention: boolean;
 
   hidePositionlessAdverts: boolean;
   setHidePositionlessAdverts: (v: boolean) => void;
@@ -232,6 +234,7 @@ export const MeshCoreMapControls: React.FC<MeshCoreMapControlsProps> = (p) => {
               onChange={(e) => p.setPositionHistoryHours(parseInt(e.target.value, 10))}
               aria-label="Position history length (hours)"
             />
+            {p.canEditRetention && (<>
             <span style={{ fontSize: '0.85em', marginTop: '4px' }}>Keep history (days)</span>
             <NumberInput
               min={1}
@@ -248,6 +251,7 @@ export const MeshCoreMapControls: React.FC<MeshCoreMapControlsProps> = (p) => {
               aria-label="Position history retention (days)"
               style={{ width: '4rem' }}
             />
+            </>)}
           </div>
         )}
         <label

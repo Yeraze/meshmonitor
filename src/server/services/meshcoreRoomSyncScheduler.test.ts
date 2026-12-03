@@ -15,7 +15,9 @@ import {
   isStartupRejoinEligible,
   STARTUP_REJOIN_QUIET_MS,
   isResyncOwed,
+  isRoomSyncAutoDisabled,
 } from './meshcoreRoomSyncScheduler.js';
+import { logger } from '../../utils/logger.js';
 import type { MeshCoreManager, MeshCoreLoginOutcome } from '../meshcoreManager.js';
 import type { SourceManagerRegistry } from '../sourceManagerRegistry.js';
 import type { MeshCoreCredentialStore } from './meshcoreCredentialStore.js';
@@ -35,6 +37,20 @@ function makeNode(over: Partial<{
     ...over,
   };
 }
+
+describe('isRoomSyncAutoDisabled (#6673)', () => {
+  it('is true for a room the scheduler switched off', () => {
+    expect(isRoomSyncAutoDisabled({ enabled: false, failureCount: 1, lastError: 'rejected' })).toBe(true);
+    expect(isRoomSyncAutoDisabled({ enabled: false, failureCount: 3, lastError: 'no_reply' })).toBe(true);
+  });
+
+  it('is false for an enabled room or one the user turned off', () => {
+    expect(isRoomSyncAutoDisabled({ enabled: true, failureCount: 1, lastError: 'rejected' })).toBe(false);
+    expect(isRoomSyncAutoDisabled({ enabled: false, failureCount: 0, lastError: null })).toBe(false);
+    // Turned off after one miss, below the threshold.
+    expect(isRoomSyncAutoDisabled({ enabled: false, failureCount: 1, lastError: 'no_reply' })).toBe(false);
+  });
+});
 
 describe('isRoomSyncEligible', () => {
   it('rejects disabled nodes', () => {
@@ -434,6 +450,26 @@ describe('MeshCoreRoomSyncScheduler — blank-password re-join (#6408)', () => {
     await (makeScheduler(manager) as any).tickOneManager('src-a', manager);
 
     expect(calls).toEqual([]);
+  });
+
+  it('reports a never-joined room at info level once per connection, not every tick (#6673)', async () => {
+    // The skip used to log at debug only, so a room that was never going to
+    // sync looked, at the default log level, exactly like a working one.
+    const manager = makeFakeManager({});
+    trackPasswords(manager);
+    mockDb([{ publicKey: 'pk-a', lastRoomSyncAt: null, lastRoomLoginOkAt: null }]);
+    const info = vi.spyOn(logger, 'info');
+    const skipLines = () => info.mock.calls.filter(c => String(c[0]).includes('never joined from this source'));
+
+    const scheduler = makeScheduler(manager);
+    await (scheduler as any).tickOneManager('src-a', manager);
+    await (scheduler as any).tickOneManager('src-a', manager);
+    expect(skipLines()).toHaveLength(1);
+
+    // A reconnect reports it again.
+    (scheduler as any).skipReported.delete('src-a');
+    await (scheduler as any).tickOneManager('src-a', manager);
+    expect(skipLines()).toHaveLength(2);
   });
 
   it('a never-joined room without a password does not block a joined room behind it', async () => {

@@ -85,6 +85,12 @@ const VOLTAGE_SOURCES: ReadonlyArray<[type: string, toMv: number]> = [
   ['voltage', 1000],
 ];
 
+/** Stored types the estimate is read from (#6674): voltage series, plus `batteryLevel`, which turns it off. */
+export const ESTIMATED_BATTERY_INPUT_TYPES: readonly string[] = [
+  'batteryLevel',
+  ...VOLTAGE_SOURCES.map(([type]) => type),
+];
+
 /**
  * Estimated-percent rows for a node's telemetry history, one per voltage row
  * of the best available voltage series. Empty when the node reports its own
