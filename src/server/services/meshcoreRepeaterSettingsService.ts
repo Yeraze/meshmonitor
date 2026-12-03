@@ -45,8 +45,12 @@ export type RepeaterSettingsValues = Partial<Record<RepeaterSettingKey, Repeater
 export interface RepeaterSettingsRead {
   /** Readable, non-secret values. Keys the firmware would not answer are absent. */
   values: RepeaterSettingsValues;
-  /** True when a guest password is set (the password itself is never returned). */
-  guestPasswordSet: boolean;
+  /**
+   * Present when `guest.password` was read: true when one is set (the password itself is never
+   * returned). Absent when this run did not read it, e.g. a remote save that did not touch it, so
+   * callers keep the state they had instead of reading "not set".
+   */
+  guestPasswordSet?: boolean;
   /** Present when `ro.password` was read (firmware 1.19+): true when one is set. Never the password. */
   roPasswordSet?: boolean;
   /** Per-key read failures (unsupported, no reply, unparseable). */
@@ -167,7 +171,8 @@ async function readKeys(t: RepeaterCliTransport, defs: readonly RepeaterSettingD
     if (parsed === null) errors[def.key] = 'unparseable reply';
     else values[def.key] = parsed;
   }
-  const out: InternalRead = { values, errors, guestPasswordSet: (plain.guestPassword ?? '').length > 0, plain };
+  const out: InternalRead = { values, errors, plain };
+  if (plain.guestPassword !== null) out.guestPasswordSet = plain.guestPassword.length > 0;
   if (plain.roPassword !== null) out.roPasswordSet = plain.roPassword.length > 0;
   if (stoppedAt) out.stoppedAt = stoppedAt;
   return out;
@@ -184,7 +189,8 @@ function defsFor(t: RepeaterCliTransport, gates: RepeaterGates, opts?: ReadRepea
 }
 
 function publicRead(r: InternalRead): RepeaterSettingsRead {
-  const out: RepeaterSettingsRead = { values: r.values, errors: r.errors, guestPasswordSet: r.guestPasswordSet };
+  const out: RepeaterSettingsRead = { values: r.values, errors: r.errors };
+  if (r.guestPasswordSet !== undefined) out.guestPasswordSet = r.guestPasswordSet;
   if (r.roPasswordSet !== undefined) out.roPasswordSet = r.roPasswordSet;
   if (r.stoppedAt) out.stoppedAt = r.stoppedAt;
   return out;
@@ -231,7 +237,7 @@ export async function writeRepeaterSettings(
       validationFailed: true,
       validationErrors: validation.errors,
       results,
-      read: { values: { ...current }, errors: {}, guestPasswordSet: false },
+      read: { values: { ...current }, errors: {} },
       drifted: [],
     };
   }

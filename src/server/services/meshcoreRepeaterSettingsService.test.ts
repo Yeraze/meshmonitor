@@ -224,6 +224,13 @@ describe('remote settings (P10)', () => {
     expect(JSON.stringify(r)).not.toContain('"g"');
     expect(r.read.guestPasswordSet).toBe(true);
   });
+  it('a save that reads no password back reports no password flag (not "unset")', async () => {
+    const { t, sent } = remoteDevice();
+    const r = await writeRepeaterSettings(t, gates, {}, { txPower: 20 });
+    expect(sent).not.toContain('get guest.password');
+    expect(r.read).not.toHaveProperty('guestPasswordSet');
+    expect(r.read).not.toHaveProperty('roPasswordSet');
+  });
   it('re-reads advertInterval when it was cached at 1-59 and reports the drift', async () => {
     const { t, sent, store } = remoteDevice();
     store['advert.interval'] = '0'; // firmware zeroed it
