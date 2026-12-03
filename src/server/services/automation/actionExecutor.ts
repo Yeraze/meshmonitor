@@ -23,6 +23,15 @@ import { type EngineEvalContext, type AirtimeGateVerdict, interpolateAsync, reso
 import { logger } from '../../../utils/logger.js';
 import { isTxDisabledError } from '../../errors/txDisabledError.js';
 import { hopCountEmoji } from '../../../utils/hopEmoji.js';
+import { REPLY_CONTEXT_REPLY } from '../../../utils/replyContext.js';
+import {
+  bridgeRelayDirection,
+  lookupRelayedFromMeshCore,
+  lookupRelayedFromMeshtastic,
+  recordRelayedFromMeshCore,
+  recordRelayedFromMeshtastic,
+  resolveBridgedMention,
+} from './bridgeReplyMap.js';
 import { tokenizeArgvTemplate } from '../../utils/argvTokenizer.js';
 import { type MeshCoreAdvertMode, LEGACY_MESHCORE_ADVERT_MODE, resolveMeshCoreAdvertMode } from '../../../types/meshcoreAdvert.js';
 import { parseTracePathEntry, type TracePathEntry } from '../../../types/tracePathSchedule.js';
@@ -739,8 +748,48 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
       const channelSel = Array.isArray(p.channels)
         ? (p.channels as Array<Record<string, unknown>>).map((c) => ({ name: String(c?.name ?? ''), protocol: String(c?.protocol ?? '') }))
         : [];
-
       const results: unknown[] = [];
+
+      // MT↔MC Bridge reply threading (#6667). A relay is spotted by its
+      // rendered "MT@"/"MC@" tag, so saved Bridge rules pick this up unedited.
+      // Only a channel send to the OTHER protocol is touched, and only its
+      // text/replyId — never the number of sends.
+      const tf = ctx.trigger.fields;
+      const bridgeDir = ctx.trigger.triggerType === 'trigger.message' ? bridgeRelayDirection(tf, text) : null;
+      const bridgeRender = (patch: Record<string, unknown>) => interpolateAsync(String(p.text ?? ''), {
+        ...ctx, trigger: { ...ctx.trigger, fields: { ...tf, ...patch } },
+      });
+      const bridgeSend = async (sid: string | null, targetMeshCore: boolean, channel: number): Promise<{ text: string; replyId: number | undefined }> => {
+        // MT→MC: a Meshtastic reply to a packet the bridge relayed from
+        // MeshCore mentions that MeshCore sender instead of "↩️ reply: ".
+        if (bridgeDir === 'mt-to-mc' && targetMeshCore && tf.replyContext === REPLY_CONTEXT_REPLY && typeof tf.replyId === 'number') {
+          const name = lookupRelayedFromMeshCore(ctx.trigger.sourceId, tf.replyId, Date.now());
+          if (name) return { text: await bridgeRender({ replyContext: `@[${name}] ` }), replyId };
+        }
+        // MC→MT: MeshCore text that mentions a relayed Meshtastic sender
+        // threads onto their last relayed packet, minus the mention token.
+        if (bridgeDir === 'mc-to-mt' && !targetMeshCore && replyId === undefined && typeof tf.text === 'string' && tf.isTapback !== true) {
+          const now = Date.now();
+          const hit = resolveBridgedMention(tf.text, (name) => lookupRelayedFromMeshtastic(sid, channel, name, now));
+          if (hit) return { text: await bridgeRender({ text: hit.stripped }), replyId: hit.value };
+        }
+        return { text, replyId };
+      };
+      // Remember what this relay sent so a later reply can find it. Skipped in
+      // the simulator, and for a send that was skipped or failed.
+      let bridgeRelayedToMeshCore = false;
+      const bridgeRecord = (sid: string | null, targetMeshCore: boolean, before: number) => {
+        if (!bridgeDir || ctx.dryRun || results.length <= before) return;
+        const r = results[results.length - 1];
+        if (r == null || r === false || (typeof r === 'object' && (r as { skipped?: unknown }).skipped === true)) return;
+        if (bridgeDir === 'mt-to-mc' && targetMeshCore) bridgeRelayedToMeshCore = true;
+        // Only a direct Meshtastic send returns its packet id; a split or
+        // queued send does not, so a reply to it keeps today's prefix.
+        if (bridgeDir === 'mc-to-mt' && !targetMeshCore && typeof r === 'number' && typeof tf.fromName === 'string') {
+          recordRelayedFromMeshCore(sid, r, tf.fromName, Date.now());
+        }
+      };
+
       for (const sid of sourceIds) {
         const proto = (await ctx.data.getSourceProtocol?.(sid)) ?? null;
         const meshcore = proto === 'meshcore';
@@ -786,7 +835,14 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
           // unknown), so the chosen scope governs a DM's propagation just as it does
           // a channel broadcast — dropping it forced DMs onto the source default.
           // 'inherit' still leaves scopeArg empty, so DMs default as before.
-          await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text, channel: fallbackChannel, destination, replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text });
+          if (destination != null || !bridgeDir) {
+            await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text, channel: fallbackChannel, destination, replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text });
+            continue;
+          }
+          const b = await bridgeSend(sid, meshcore, fallbackChannel);
+          const before = results.length;
+          await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text: b.text, channel: fallbackChannel, destination, replyId: b.replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text: b.text });
+          bridgeRecord(sid, meshcore, before);
           continue;
         }
         const srcChannels = (await ctx.data.getChannels?.(sid)) ?? [];
@@ -794,8 +850,21 @@ export async function executeAction(node: AutomationNode, ctx: EngineEvalContext
           if (sel.protocol && proto && sel.protocol !== proto) continue; // wrong-protocol channel
           const match = srcChannels.find((c) => c.name.toLowerCase() === sel.name.toLowerCase() && c.role !== 0);
           if (!match) continue; // channel not present on this source
-          await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text, channel: match.id, destination, replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text });
+          if (!bridgeDir) {
+            await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text, channel: match.id, destination, replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text });
+            continue;
+          }
+          const b = await bridgeSend(sid, meshcore, match.id);
+          const before = results.length;
+          await pushOrSkipMesh(results, ctx, sid, () => deps.sendMessage({ sourceId: sid, text: b.text, channel: match.id, destination, replyId: b.replyId, ...scopeArg, ...splitArgWithName, ...attemptsArg, ...hopLimitArg }), { text: b.text });
+          bridgeRecord(sid, meshcore, before);
         }
+      }
+
+      // MT→MC relay that reached MeshCore: remember this sender's packet so a
+      // MeshCore `@[name]` reply can thread onto it.
+      if (bridgeRelayedToMeshCore && typeof tf.fromName === 'string' && typeof tf.packetId === 'number' && typeof tf.channel === 'number') {
+        recordRelayedFromMeshtastic(ctx.trigger.sourceId, tf.channel, tf.fromName, tf.packetId, Date.now());
       }
 
       // `results` only stays empty when every target source produced neither a DM

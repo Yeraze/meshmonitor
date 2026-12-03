@@ -149,6 +149,25 @@ of near-identical automations:
 same two `notContains` guards, and the `Send a message` action targets the **Meshtastic**
 source/channel instead.
 
+### Replies across the bridge {#bridge-replies}
+
+MeshMonitor threads replies across the bridge on its own. Any relay whose text starts with the
+`MT@` / `MC@` tag gets this, including bridges you set up before it existed. It sends no extra
+packets: only the relayed text and reply link change.
+
+- **MeshCore → Meshtastic.** To answer a Meshtastic user, mention them by the name after `MT@`,
+  in MeshCore's mention form: `@[Bob] sounds good`. The relay goes out as a Meshtastic reply to
+  Bob's last relayed message, without the `@[Bob]` token. Leave out the `MT@` part: the bridge's
+  loop guard drops any MeshCore message that contains `MT@`. A message with no mention, or a
+  mention of a name the bridge has not relayed, goes out as before.
+- **Meshtastic → MeshCore.** When a Meshtastic user replies to a message the bridge relayed from
+  MeshCore, the MeshCore side gets `MT@Carol: @[Alice] yes` (a mention of the original MeshCore
+  sender) instead of `MT@Carol: ↩️ reply: yes`. Tapbacks, and replies to anything else, keep the
+  `↩️` prefix.
+
+MeshMonitor keeps these links in memory for 2 hours (at most 200 per Meshtastic source or channel)
+and forgets them on restart. After that, replies fall back to the plain behaviour above.
+
 ### Flood safety {#flood-safety}
 
 ::: warning Read this before you enable a bridge
