@@ -46,7 +46,8 @@ export const toImage = (f: Fixture): V3Image => ({
 export const backgroundOf = (profile: number): number => (isDynamicProfile(profile) ? DynamicGlobalIndices[profile][0] : 0);
 
 // High-level encodes are slow; each one gets its own limit instead of a raised global one.
-export const HIGH_TIMEOUT_MS = 120_000;
+// ~21 s locally, but over 120 s in the release pipeline's Node 22 coverage run.
+export const HIGH_TIMEOUT_MS = 300_000;
 export const timeoutFor = (level: string | undefined): number => (level === 'high' ? HIGH_TIMEOUT_MS : 30_000);
 
 export function publicApiSuite(label: string, fixtures: Fixture[]) {
