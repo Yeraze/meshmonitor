@@ -48,6 +48,11 @@ export interface UseMcoImageComposeOptions {
   enabled: boolean;
   debounceMs?: number;
   highTimeoutMs?: number;
+  /**
+   * Bytes a picture text costs on the wire (#6680). Default: its length.
+   * MeshCore channel data counts the group-data payload instead.
+   */
+  measure?: (text: string) => number;
   /** Test seams. */
   poolFactory?: () => McoEncodePool;
   planFactory?: (cfg: AutoFitConfig) => AutoFitPlan;
@@ -112,6 +117,7 @@ export function useMcoImageCompose(opts: UseMcoImageComposeOptions): McoImageCom
     highTimeoutMs = HIGH_TIMEOUT_MS,
     poolFactory,
     planFactory = planAutoFit,
+    measure,
   } = opts;
   const { size, profile, dither } = opts.manual;
   const [state, setState] = useState<McoImageComposeState>(EMPTY_STATE);
@@ -170,8 +176,11 @@ export function useMcoImageCompose(opts: UseMcoImageComposeOptions): McoImageCom
         }
       };
       return pool.run(gen, job).then(
-        (result) => {
+        (raw) => {
           done();
+          const result = measure
+            ? { ...raw, im3Bytes: measure(raw.im3Text), im4Bytes: measure(raw.im4Text) }
+            : raw;
           return { ok: true as const, result, timedOut };
         },
         (err: unknown) => {
@@ -264,7 +273,7 @@ export function useMcoImageCompose(opts: UseMcoImageComposeOptions): McoImageCom
       if (genRef.current === gen) genRef.current = gen + 1;
       pool.cancelGeneration(gen);
     };
-  }, [enabled, source, limit, mode, size, profile, dither, debounceMs, highTimeoutMs]);
+  }, [enabled, source, limit, mode, size, profile, dither, debounceMs, highTimeoutMs, measure]);
 
   return state;
 }

@@ -184,3 +184,14 @@
     padding: 0 1rem 1rem;
   }
 }
+
+/* Upload tab body (#6680). The draw tab sits beside it, both kept mounted. */
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tabPanel[hidden] {
+  display: none;
+}

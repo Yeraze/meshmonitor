@@ -1,0 +1,102 @@
+.paint {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.group {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.tool,
+.toolActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.3rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.toolActive {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.tool:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tool:focus-visible,
+.toolActive:focus-visible,
+.swatch:focus-visible,
+.swatchActive:focus-visible,
+.grid:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.swatch,
+.swatchActive {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.swatchActive {
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+}
+
+/* The grid shows its cell lines through a 1px gap over the border colour. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 1px;
+  width: min(100%, 20rem);
+  aspect-ratio: 1;
+  padding: 1px;
+  background: var(--color-border);
+  border: 1px solid var(--color-border-strong);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.cell,
+.cellCursor {
+  min-width: 0;
+  min-height: 0;
+}
+
+.grid:focus-visible .cellCursor {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}

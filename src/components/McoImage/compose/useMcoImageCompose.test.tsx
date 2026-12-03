@@ -87,6 +87,20 @@ describe('useMcoImageCompose', () => {
     expect(result.current.im3).toMatchObject({ status: 'ready', text: 'im3:normal80' });
   });
 
+  it('measure: counts results by the given wire size, not the text length (#6680)', async () => {
+    const { pool, runs } = fakePool();
+    // Text says 180 bytes; as channel data the same picture costs 150.
+    const measure = (t: string) => (t.endsWith('180') ? 150 : 999);
+    const { result } = renderHook(() =>
+      useMcoImageCompose({ source: src, limit: 165, mode: 'manual', manual, enabled: true, poolFactory: () => pool, measure }),
+    );
+    await act(async () => { vi.advanceTimersByTime(250); });
+    runs[0].resolve(res('normal', 180, 180));
+    await flush();
+    expect(result.current.im3).toMatchObject({ text: 'im3:normal180', bytes: 150, fits: true });
+    expect(result.current.im4).toMatchObject({ bytes: 150, fits: true });
+  });
+
   it('manual: marks an over-limit result as nofit', async () => {
     const { pool, runs } = fakePool();
     const { result } = renderHook(() =>

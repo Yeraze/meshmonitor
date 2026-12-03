@@ -18,19 +18,25 @@ vi.mock('react-i18next', async () => {
 vi.mock('./McoImage/compose/McoImageComposeDialog', async () => {
   const React = await import('react');
   return {
-    default: (p: { limit: number; draftNotEmpty: boolean; onChoose(t: string): void; onClose(): void }) =>
+    default: (p: { limit: number; draftNotEmpty: boolean; onChoose(t: string): void; onClose(): void; channelDataSenderName?: string }) =>
       React.createElement(
         'div',
-        { role: 'dialog', 'data-limit': String(p.limit), 'data-draft': String(p.draftNotEmpty) },
+        {
+          role: 'dialog',
+          'data-limit': String(p.limit),
+          'data-draft': String(p.draftNotEmpty),
+          'data-channel-data': String(p.channelDataSenderName ?? ''),
+        },
         React.createElement('button', { onClick: () => p.onChoose(PAYLOAD) }, 'choose-image'),
       ),
   };
 });
 
 import MessageComposeInput from './MessageComposeInput';
+import { base91Encode } from '../utils/mcoImage/base91';
 import { ComposeDraftContext, createComposeDraftStore } from '../contexts/composeDraftStore';
 
-function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: string } = {}) {
+function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: string; imageChannelDataSenderName?: string; maxBytes?: number } = {}) {
   const store = createComposeDraftStore(props.draft ?? '');
   const onSend = vi.fn();
   const Host = () => {
@@ -47,6 +53,9 @@ function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: str
         onSend={onSend}
         sendAriaLabel="Send"
         imageByteLimit={props.imageByteLimit}
+        imageChannelDataSenderName={props.imageChannelDataSenderName}
+        maxBytes={props.maxBytes}
+        blockSendOverLimit
       />
     );
   };
@@ -114,5 +123,43 @@ describe('MessageComposeInput insert image', () => {
     setup({ imageByteLimit: 200, disabled: true });
     expect((screen.getByRole('button', { name: 'Insert' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Insert' }).getAttribute('title')).toBe('TX off');
+  });
+
+  it('tells the dialog when a picture leaves as MeshCore channel data (#6680)', async () => {
+    setup({ imageByteLimit: 126, imageChannelDataSenderName: 'Bob' });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Insert image/ }));
+    expect((await screen.findByRole('dialog')).getAttribute('data-channel-data')).toBe('Bob');
+  });
+
+  it('keeps the text hint by default, as on Meshtastic (#6680)', async () => {
+    setup({ imageByteLimit: 200 });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Insert image/ }));
+    expect((await screen.findByRole('dialog')).getAttribute('data-channel-data')).toBe('');
+  });
+
+  describe('byte counter for a picture draft (#6680)', () => {
+    // 145-byte body: 183 chars of text, 150 bytes of group data under "Bob".
+    const body = Uint8Array.from({ length: 145 }, (_, i) => (i * 37 + 11) & 0xff);
+    const PIC = `im4:${base91Encode(body)}`;
+    const sendButton = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+
+    it('counts a picture as group data against 165 on a channel-data conversation', () => {
+      const { container } = setup({ maxBytes: 155, imageChannelDataSenderName: 'Bob', draft: PIC });
+      expect(container.textContent).toContain('150/165');
+      expect(sendButton().disabled).toBe(false);
+    });
+
+    it('counts the same picture as text against the text limit elsewhere', () => {
+      const { container } = setup({ maxBytes: 155, draft: PIC });
+      expect(container.textContent).toContain(`${PIC.length}/155`);
+      expect(sendButton().disabled).toBe(true);
+    });
+
+    it('counts ordinary text as text on a channel-data conversation', () => {
+      const { container } = setup({ maxBytes: 155, imageChannelDataSenderName: 'Bob', draft: 'hello' });
+      expect(container.textContent).toContain('5/155');
+    });
   });
 });

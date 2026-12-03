@@ -27,6 +27,7 @@ vi.mock('./useMcoImageCompose.js', () => ({
 vi.mock('../McoImage', () => ({ default: ({ payload }: { payload: string }) => <div data-testid="preview">{payload}</div> }));
 
 import McoImageComposeDialog from './McoImageComposeDialog';
+import { mcoChannelDatagramLength } from '../../../utils/mcoImage/channelDatagram.js';
 import { McoImageFileError } from './decodeImageFile.js';
 
 const view = (over: Partial<EncodingView>): EncodingView => ({
@@ -134,5 +135,82 @@ describe('McoImageComposeDialog', () => {
     expect(mocks.lastOpts.manual.dither).toBe(true);
     fireEvent.change(screen.getByLabelText(/Size/), { target: { value: '0' } });
     expect(mocks.lastOpts.manual.size).toBe(8);
+  });
+
+  describe('Draw tab (#6680)', () => {
+    const drawCell = (index: number) => {
+      const cell = screen.getByTestId('pixel-paint-grid').querySelector(`[data-cell="${index}"]`) as HTMLElement;
+      fireEvent.pointerDown(cell, { button: 0, pointerType: 'mouse' });
+      fireEvent.pointerUp(cell, { pointerType: 'mouse' });
+    };
+
+    it('feeds the drawing to the shared encoder as a fixed 16 x 16 master8 manual encode', () => {
+      renderDialog();
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      expect(screen.getByRole('tab', { name: 'Draw' }).getAttribute('aria-selected')).toBe('true');
+      // Blank: nothing to encode, no panels, no Auto/Manual switch.
+      expect(mocks.lastOpts.source).toBeNull();
+      expect(screen.queryByTestId('mco-panel-im3')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Manual' })).toBeNull();
+      drawCell(17);
+      expect(mocks.lastOpts.mode).toBe('manual');
+      expect(mocks.lastOpts.manual).toEqual({ size: 16, profile: 2, dither: false });
+      expect(mocks.lastOpts.source?.width).toBe(16);
+      expect(mocks.lastOpts.limit).toBe(151);
+      expect(screen.getByTestId('mco-panel-im3')).toBeTruthy();
+    });
+
+    it('shows the live byte count against the limit and Use sends the drawing text', () => {
+      mocks.state = {
+        im3: view({ text: 'im3:drawn', bytes: 40, w: 16, h: 16 }),
+        im4: view({ text: 'im4:drawn', bytes: 37, w: 16, h: 16 }),
+        highTimedOut: false,
+      };
+      const { onChoose } = renderDialog();
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      drawCell(0);
+      const p4 = screen.getByTestId('mco-panel-im4');
+      expect(within(p4).getByText('37 / 151 bytes')).toBeTruthy();
+      fireEvent.click(within(p4).getByRole('button', { name: 'Use IM4' }));
+      expect(onChoose).toHaveBeenCalledWith('im4:drawn');
+    });
+
+    it('keeps the drawing and the upload when switching tabs', async () => {
+      mocks.decode.mockResolvedValue(source);
+      renderDialog();
+      await pickFile();
+      await screen.findByTestId('mco-panel-im3');
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      drawCell(3);
+      fireEvent.click(screen.getByRole('tab', { name: 'Upload' }));
+      expect(mocks.lastOpts.source).toBe(source);
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      expect(mocks.lastOpts.source?.width).toBe(16);
+    });
+
+    it('on a channel-data conversation counts the group-data payload against 165 bytes', () => {
+      mocks.state = {
+        im3: view({ text: 'im3:drawn', bytes: 150, w: 16, h: 16 }),
+        im4: view({ text: 'im4:drawn', bytes: 140, w: 16, h: 16 }),
+        highTimedOut: false,
+      };
+      renderDialog({ channelDataSenderName: 'Bob' });
+      expect(screen.getByText(/one picture packet \(channel data\)/)).toBeTruthy();
+      expect(screen.queryByText(/Sent as one ordinary text message/)).toBeNull();
+      expect(screen.getByText('Limit as channel data: 165 bytes, your node name included')).toBeTruthy();
+      expect(mocks.lastOpts.limit).toBe(165);
+      // The measure the encoder results go through is the real envelope size.
+      const pic = 'im4:' + 'A'.repeat(40);
+      expect(mocks.lastOpts.measure?.(pic)).toBe(mcoChannelDatagramLength(pic, 'Bob'));
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      drawCell(0);
+      expect(within(screen.getByTestId('mco-panel-im3')).getByText('150 / 165 bytes')).toBeTruthy();
+    });
+
+    it('keeps the text budget and no measure elsewhere', () => {
+      renderDialog();
+      expect(mocks.lastOpts.limit).toBe(151);
+      expect(mocks.lastOpts.measure).toBeUndefined();
+    });
   });
 });

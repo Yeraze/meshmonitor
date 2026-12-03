@@ -82,4 +82,11 @@ export interface McoImageComposeDialogProps {
   draftNotEmpty: boolean;
   onChoose(text: string): void;
   onClose(): void;
+  /**
+   * Set when a picture here leaves as MeshCore group data
+   * (CMD_SEND_CHANNEL_DATA): the node name that goes in the envelope. The
+   * dialog then counts the group-data payload against 165 bytes instead of
+   * the text against `limit` (#6680).
+   */
+  channelDataSenderName?: string;
 }
