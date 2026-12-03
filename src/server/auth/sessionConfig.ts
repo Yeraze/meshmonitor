@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { logger } from '../../utils/logger.js';
 import { getEnvironmentConfig } from '../config/environment.js';
 import { DrizzleSessionStore } from './sessionStore.js';
-import { parseMySQLUrl } from '../../db/drivers/mysql.js';
+import { parseMySQLUrl, mysqlConnectionSecurityOptions } from '../../db/drivers/mysql.js';
 
 // createRequire allows loading CJS modules (connect-pg-simple, express-mysql-session) from ESM
 const require = createRequire(import.meta.url);
@@ -98,6 +98,7 @@ function createMySQLStore(databaseUrl: string, databasePath: string): session.St
     return createSqliteStore(databasePath);
   }
   logger.info('🔐 Session store: MySQL/MariaDB (express-mysql-session)');
+  const { ssl } = mysqlConnectionSecurityOptions(databaseUrl);
   return new MySQLStore({
     host: parsed.host,
     port: parsed.port,
@@ -107,6 +108,9 @@ function createMySQLStore(databaseUrl: string, databasePath: string): session.St
     clearExpired: true,
     checkExpirationInterval: 900000, // 15 minutes
     createDatabaseTable: true,
+    // express-mysql-session bundles its own older mysql2, which still fetches the
+    // RSA key itself; only the TLS choice needs passing through.
+    ...(ssl ? { ssl } : {}),
   });
 }
 
