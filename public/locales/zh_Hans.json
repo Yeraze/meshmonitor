@@ -7573,5 +7573,6 @@
     "mco_image.paint.color_yellow": "黄色",
     "mco_image.paint.color_green": "绿色",
     "mco_image.paint.color_blue": "蓝色",
-    "mco_image.paint.color_purple": "紫色"
+    "mco_image.paint.color_purple": "紫色",
+    "mco_image.compose.limit_channel_data": "频道数据上限：{{limit}} 字节，包含节点名称"
 }

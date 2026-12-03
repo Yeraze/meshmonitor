@@ -8,6 +8,7 @@ import { targetDims } from '../../../utils/mcoImage/compose/resize.js';
 import type { McoImageComposeDialogProps, RgbaImage } from '../../../utils/mcoImage/compose/types.js';
 import { PaletteProfile, type PaletteProfileId } from '../../../utils/mcoImage/v3/constants.js';
 import { PIXEL_PAINT_PROFILE, PIXEL_PAINT_SIDE } from '../../../utils/mcoImage/compose/pixelPaint.js';
+import { mcoImageBudget, mcoImageLimit, measureMcoMessage } from '../../../utils/mcoImage/imageBudget.js';
 import { decodeImageFile, McoImageFileError } from './decodeImageFile.js';
 import { PixelPaint } from './PixelPaint';
 import {
@@ -151,10 +152,10 @@ function EncodingPanel({ format, view, limit, onUse, paletteName }: PanelProps):
 }
 
 function ComposeBody({
-  limit,
+  limit: textLimit,
   draftNotEmpty,
   onChoose,
-  sendsAsChannelData,
+  channelDataSenderName,
 }: Omit<McoImageComposeDialogProps, 'open' | 'onClose'>): React.ReactElement {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -170,6 +171,15 @@ function ComposeBody({
 
   const drawTab = tab === 'draw';
   const activeSource = drawTab ? drawing : source;
+  // MeshCore channel data counts the real group-data payload against 165
+  // bytes, as MeshCore One does; every other conversation counts the text.
+  const sendsAsChannelData = typeof channelDataSenderName === 'string';
+  const budget = useMemo(() => mcoImageBudget(textLimit, channelDataSenderName), [textLimit, channelDataSenderName]);
+  const limit = mcoImageLimit(budget);
+  const measure = useMemo(
+    () => (sendsAsChannelData ? (text: string) => measureMcoMessage(text, budget).bytes : undefined),
+    [sendsAsChannelData, budget],
+  );
   // One encoder for both tabs: a drawing is a manual encode at 16 x 16.
   const state = useMcoImageCompose({
     source: activeSource,
@@ -177,6 +187,7 @@ function ComposeBody({
     mode: drawTab ? 'manual' : mode,
     manual: drawTab ? DRAW_SETTINGS : manual,
     enabled: true,
+    measure,
   });
   const ladder = useMemo(() => ladderFor(source ? Math.max(source.width, source.height) : MAX_LADDER_SIZE), [source]);
   const sizeIndex = Math.max(0, ladder.findIndex((s) => s >= manual.size) === -1 ? ladder.length - 1 : ladder.findIndex((s) => s >= manual.size));
@@ -349,7 +360,12 @@ function ComposeBody({
       </div>
 
       <p className={styles.limit}>
-        {t('mco_image.compose.limit', { defaultValue: 'Limit for this conversation: {{limit}} bytes', limit })}
+        {sendsAsChannelData
+          ? t('mco_image.compose.limit_channel_data', {
+            defaultValue: 'Limit as channel data: {{limit}} bytes, your node name included',
+            limit,
+          })
+          : t('mco_image.compose.limit', { defaultValue: 'Limit for this conversation: {{limit}} bytes', limit })}
       </p>
 
       {activeSource ? (
@@ -393,7 +409,7 @@ export function McoImageComposeDialog({
   draftNotEmpty,
   onChoose,
   onClose,
-  sendsAsChannelData,
+  channelDataSenderName,
 }: McoImageComposeDialogProps): React.ReactElement | null {
   const { t } = useTranslation();
   if (!open) return null;
@@ -408,7 +424,7 @@ export function McoImageComposeDialog({
         limit={limit}
         draftNotEmpty={draftNotEmpty}
         onChoose={onChoose}
-        sendsAsChannelData={sendsAsChannelData}
+        channelDataSenderName={channelDataSenderName}
       />
     </Modal>
   );

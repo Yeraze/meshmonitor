@@ -27,6 +27,7 @@ vi.mock('./useMcoImageCompose.js', () => ({
 vi.mock('../McoImage', () => ({ default: ({ payload }: { payload: string }) => <div data-testid="preview">{payload}</div> }));
 
 import McoImageComposeDialog from './McoImageComposeDialog';
+import { mcoChannelDatagramLength } from '../../../utils/mcoImage/channelDatagram.js';
 import { McoImageFileError } from './decodeImageFile.js';
 
 const view = (over: Partial<EncodingView>): EncodingView => ({
@@ -187,10 +188,29 @@ describe('McoImageComposeDialog', () => {
       expect(mocks.lastOpts.source?.width).toBe(16);
     });
 
-    it('says the picture goes out as channel data when the conversation does that', () => {
-      renderDialog({ sendsAsChannelData: true });
+    it('on a channel-data conversation counts the group-data payload against 165 bytes', () => {
+      mocks.state = {
+        im3: view({ text: 'im3:drawn', bytes: 150, w: 16, h: 16 }),
+        im4: view({ text: 'im4:drawn', bytes: 140, w: 16, h: 16 }),
+        highTimedOut: false,
+      };
+      renderDialog({ channelDataSenderName: 'Bob' });
       expect(screen.getByText(/one picture packet \(channel data\)/)).toBeTruthy();
       expect(screen.queryByText(/Sent as one ordinary text message/)).toBeNull();
+      expect(screen.getByText('Limit as channel data: 165 bytes, your node name included')).toBeTruthy();
+      expect(mocks.lastOpts.limit).toBe(165);
+      // The measure the encoder results go through is the real envelope size.
+      const pic = 'im4:' + 'A'.repeat(40);
+      expect(mocks.lastOpts.measure?.(pic)).toBe(mcoChannelDatagramLength(pic, 'Bob'));
+      fireEvent.click(screen.getByRole('tab', { name: 'Draw' }));
+      drawCell(0);
+      expect(within(screen.getByTestId('mco-panel-im3')).getByText('150 / 165 bytes')).toBeTruthy();
+    });
+
+    it('keeps the text budget and no measure elsewhere', () => {
+      renderDialog();
+      expect(mocks.lastOpts.limit).toBe(151);
+      expect(mocks.lastOpts.measure).toBeUndefined();
     });
   });
 });

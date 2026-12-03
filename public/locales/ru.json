@@ -7629,5 +7629,6 @@
     "mco_image.paint.color_yellow": "Жёлтый",
     "mco_image.paint.color_green": "Зелёный",
     "mco_image.paint.color_blue": "Синий",
-    "mco_image.paint.color_purple": "Фиолетовый"
+    "mco_image.paint.color_purple": "Фиолетовый",
+    "mco_image.compose.limit_channel_data": "Лимит для данных канала: {{limit}} байт, включая имя узла"
 }

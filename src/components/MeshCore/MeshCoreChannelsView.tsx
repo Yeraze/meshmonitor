@@ -45,11 +45,8 @@ import {
 } from './meshcoreChannelOrder';
 import { formatRelativeTime } from '../../utils/datetime';
 import styles from './MeshCoreChannelsView.module.css';
-import {
-  MESHCORE_CHANNEL_DATA_MIN_FW_VER,
-  meshcoreChannelMaxBytes,
-  meshcoreChannelTextCap,
-} from '../../utils/meshcoreMessageLimits';
+import { meshcoreChannelMaxBytes, meshcoreChannelTextCap } from '../../utils/meshcoreMessageLimits';
+import { meshcoreChannelDataAvailable } from '../../utils/mcoImage/imageBudget';
 import { SenderNamePicker } from './SenderNamePicker';
 import { useUsableSenderNames } from './hooks/useUsableSenderNames';
 import { meshcoreReceiptTimeMs } from '../../utils/meshcoreMessageTime';
@@ -1207,8 +1204,14 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
             : meshcoreChannelMaxBytes(status?.localNode?.name)}
           // A sender-name override goes out raw as text; otherwise a picture
           // goes out as group data on a companion with CMD_SEND_CHANNEL_DATA (#6680).
-          imageSendsAsChannelData={
-            !pickedSenderName && (status?.localNode?.firmwareVer ?? 0) >= MESHCORE_CHANNEL_DATA_MIN_FW_VER
+          imageChannelDataSenderName={
+            meshcoreChannelDataAvailable({
+              isChannel: true,
+              senderNameOverride: !!pickedSenderName,
+              firmwareVer: status?.localNode?.firmwareVer,
+            })
+              ? (status?.localNode?.name ?? '')
+              : undefined
           }
         />
         </>)}

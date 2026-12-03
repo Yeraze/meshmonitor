@@ -9318,6 +9318,7 @@
   "mco_image.compose.dimensions": "{{width}}×{{height}} · {{palette}}",
   "mco_image.compose.hint_channel_data": "Sent on this channel as one picture packet (channel data), so apps that cannot show pictures skip it. Adding text turns it back into text.",
   "mco_image.compose.source": "Picture source",
+  "mco_image.compose.limit_channel_data": "Limit as channel data: {{limit}} bytes, your node name included",
   "mco_image.compose.tab_upload": "Upload",
   "mco_image.compose.tab_draw": "Draw",
   "mco_image.paint.tools": "Tools",

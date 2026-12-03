@@ -69,6 +69,7 @@ MeshCore One's Pixel Paint, and MCO Advanced with binary sending on, send a chan
 MeshMonitor sends this way too. When a channel message is one picture and the companion radio runs MeshCore 1.15.0 or newer (companion code 11, the first with `CMD_SEND_CHANNEL_DATA`), the picture goes out as channel data under your node name, as MeshCore One does. Otherwise it goes out as text.
 
 - It costs one packet, the same as the text form, on the same channel and region.
+- The limit is the radio's: 165 bytes of channel data, counting your node name and the picture bytes, as in MeshCore One. That is more room than channel text has, so the image dialog and the message box count a picture this way on such a channel. If the radio turns out not to support channel data and the picture is too long for text, MeshMonitor refuses the send rather than cut it short.
 - Direct messages, rooms, and messages sent under another sender name always go as text.
 - Only clients that read MCOimg channel data show it, such as MeshMonitor and MeshCore One. Other apps show nothing instead of a block of characters.
 - The packet has no send time, so MeshMonitor cannot match the repeat it hears from a repeater. The message shows no "heard by" list, and Resend and Auto Resend are not offered for it.
@@ -99,7 +100,7 @@ Every message box has a **+** button. Choose **Insert image** to open the image 
 
 Good to know:
 
-- **Limits.** Meshtastic allows 200 bytes per message. MeshCore depends on the conversation: a direct message or room has a fixed limit, and a channel message gets less, because your node name counts too. The dialog uses the limit of the conversation you opened it from.
+- **Limits.** Meshtastic allows 200 bytes per message. MeshCore depends on the conversation: a direct message or room has a fixed limit, and a channel message gets less, because your node name counts too. The dialog uses the limit of the conversation you opened it from. On a MeshCore channel that sends pictures as channel data, the limit is 165 bytes of channel data instead (see above).
 - **Nothing is uploaded.** MeshMonitor reads and shrinks the picture in your browser. It scales the picture down to 512 pixels, fills transparent areas with white, and maps each pixel to the nearest palette colour.
 - **One message.** An image is one ordinary message. MeshMonitor never splits it, so it costs the same airtime as typed text of that length.
 - **It replaces your draft.** An image must be the whole message, so **Use** replaces what you typed. The dialog says so. On MeshCore, this also drops the reply link. If you type after you insert, the message turns back into plain text.

@@ -7557,5 +7557,6 @@
     "mco_image.paint.color_yellow": "Jaune",
     "mco_image.paint.color_green": "Vert",
     "mco_image.paint.color_blue": "Bleu",
-    "mco_image.paint.color_purple": "Violet"
+    "mco_image.paint.color_purple": "Violet",
+    "mco_image.compose.limit_channel_data": "Limite en données de canal : {{limit}} octets, nom du nœud compris"
 }

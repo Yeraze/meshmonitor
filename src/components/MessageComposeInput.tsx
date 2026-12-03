@@ -10,6 +10,7 @@ import type { ComposeInsertMenuItem } from './composeInsertMenuTypes';
 import { insertIntoTextarea } from '../utils/insertAtCaret';
 import { UiIcon } from './icons';
 import { getUtf8ByteLength, formatByteCount } from '../utils/text';
+import { mcoImageBudget, measureMcoMessage } from '../utils/mcoImage/imageBudget';
 import { applyHomoglyphOptimization } from '../utils/homoglyph';
 import type { MentionCandidate } from '../utils/mentions';
 import styles from './MessageComposeInput.module.css';
@@ -59,8 +60,12 @@ interface MessageComposeInputProps {
    * image text (an image must be the whole message). Unset: no entry (#6586).
    */
   imageByteLimit?: number;
-  /** A picture here leaves as MeshCore group data, not text: changes the dialog hint (#6680). */
-  imageSendsAsChannelData?: boolean;
+  /**
+   * Set when a picture here leaves as MeshCore group data: the node name in
+   * its envelope. A one-picture draft is then counted as group data against
+   * 165 bytes, here and in the image dialog (#6680).
+   */
+  imageChannelDataSenderName?: string;
 }
 
 /**
@@ -90,7 +95,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   allowNewlines = true,
   insertMenuItems,
   imageByteLimit,
-  imageSendsAsChannelData,
+  imageChannelDataSenderName,
 }) => {
   const { t } = useTranslation();
   const overLimitHintId = useId();
@@ -127,15 +132,27 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   });
 
   // Memoize byte count to avoid redundant homoglyph optimization on each render
-  const byteLen = useMemo(() => {
+  const textByteLen = useMemo(() => {
     const message = homoglyphEnabled ? applyHomoglyphOptimization(draft) : draft;
     return getUtf8ByteLength(message);
   }, [draft, homoglyphEnabled]);
-  const byteCountDisplay = useMemo(
-    () => (maxBytes === undefined ? formatByteCount(byteLen) : formatByteCount(byteLen, maxBytes)),
-    [byteLen, maxBytes]
+  // A draft that is one picture bound for MeshCore channel data counts the
+  // group-data payload against 165 bytes, like the image dialog (#6680).
+  const pictureMeasure = useMemo(
+    () =>
+      imageChannelDataSenderName !== undefined && maxBytes !== undefined
+        ? measureMcoMessage(draft, mcoImageBudget(maxBytes, imageChannelDataSenderName))
+        : null,
+    [draft, maxBytes, imageChannelDataSenderName],
   );
-  const overLimit = blockSendOverLimit && maxBytes !== undefined && byteLen > maxBytes;
+  const asData = pictureMeasure?.channelData === true;
+  const byteLen = asData ? (pictureMeasure as { bytes: number }).bytes : textByteLen;
+  const countLimit = asData ? (pictureMeasure as { limit: number }).limit : maxBytes;
+  const byteCountDisplay = useMemo(
+    () => (countLimit === undefined ? formatByteCount(byteLen) : formatByteCount(byteLen, countLimit)),
+    [byteLen, countLimit]
+  );
+  const overLimit = blockSendOverLimit && countLimit !== undefined && byteLen > countLimit;
   const inputDisabled = disabled || sending;
   const menuItems = useMemo<readonly ComposeInsertMenuItem[]>(() => {
     const base = insertMenuItems ?? [];
@@ -158,7 +175,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   // Say why Send is off while the draft is over the limit, not just a red
   // counter (#4173 review L24).
   const overLimitHint = overLimit
-    ? t('messages.over_limit_hint', 'Too long to send: remove {{count}} bytes', { count: byteLen - (maxBytes ?? 0) })
+    ? t('messages.over_limit_hint', 'Too long to send: remove {{count}} bytes', { count: byteLen - (countLimit ?? 0) })
     : undefined;
   const title = disabled ? disabledTitle : overLimitHint;
 
@@ -258,7 +275,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
             draftNotEmpty={store.get().trim() !== ''}
             onChoose={chooseImage}
             onClose={closeImage}
-            sendsAsChannelData={imageSendsAsChannelData}
+            channelDataSenderName={imageChannelDataSenderName}
           />
         </Suspense>
       )}

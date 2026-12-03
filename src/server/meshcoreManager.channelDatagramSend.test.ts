@@ -7,10 +7,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MeshCoreManager, MeshCoreDeviceType, MeshCoreMessage } from './meshcoreManager.js';
 import databaseService from '../services/database.js';
 import { decodeMcoChannelDatagram, MCO_ADVANCED_DATA_TYPE } from '../utils/mcoImage/channelDatagram.js';
+import { base91Encode } from '../utils/mcoImage/base91.js';
 
 const SELF_KEY = 'aa'.repeat(32);
 const SELF_NAME = 'Base';
 const IM3 = 'im3:2nTxb8bL@u#f!+~Xv(}LpQrfRJ+tBMPKr*JTvu0t6EbJbeD"%qhto7o)L(:>=5Mf%u}"[7EE%MACq%H"EA';
+
+// 145-byte body: about 183 chars as text (over the channel cap), 155 bytes as group data.
+const BIG_PIC = `im4:${base91Encode(Uint8Array.from({ length: 145 }, (_, i) => (i * 37 + 11) & 0xff))}`;
 
 function makeManager(firmwareVer: number | undefined, deviceQueryVer?: number) {
   const m = new MeshCoreManager('test-source');
@@ -100,6 +104,27 @@ describe('MeshCoreManager channel picture as group data (#6680)', () => {
     const { manager, bridge } = makeManager(14);
     await (manager as any).performScopedSend('hello', undefined, 0);
     expect(sendCalls(bridge).map(c => c[0])).toEqual(['send_message']);
+  });
+
+  it('sends a picture too long for channel text as group data on code 11', async () => {
+    const { manager, bridge } = makeManager(11);
+    const res = await (manager as any).performScopedSend(BIG_PIC, undefined, 0);
+    expect(res.ok).toBe(true);
+    expect(sendCalls(bridge).map(c => c[0])).toEqual(['send_channel_data']);
+  });
+
+  it('refuses, rather than sends cut-off text, a datagram-only picture on an old radio', async () => {
+    const { manager, bridge, emitted } = makeManager(10);
+    const res = await (manager as any).performScopedSend(BIG_PIC, undefined, 0);
+    expect(res.ok).toBe(false);
+    expect(sendCalls(bridge)).toHaveLength(0);
+    expect(emitted).toHaveLength(0);
+  });
+
+  it('reports supportsChannelData from the shared predicate', async () => {
+    expect(await makeManager(11).manager.supportsChannelData()).toBe(true);
+    expect(await makeManager(10).manager.supportsChannelData()).toBe(false);
+    expect(await makeManager(undefined, 12).manager.supportsChannelData()).toBe(true);
   });
 
   it('reports a failed datagram send as not sent and stores nothing', async () => {

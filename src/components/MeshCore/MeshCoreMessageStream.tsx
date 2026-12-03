@@ -37,6 +37,7 @@ import { directSendLabel } from './meshcoreSendLabel';
 import { parseSpip } from '../../utils/spip';
 import { SpipImage } from '../Spip/SpipImage';
 import { detectMcoImage } from '../../utils/mcoImage/detect';
+import { mcoImageBudget, measureMcoMessage } from '../../utils/mcoImage/imageBudget';
 import { isImageMessageText } from '../../utils/imageMessage';
 import { McoImage } from '../McoImage/McoImage';
 import { meshcoreDisplayTimeMs, meshcoreMessageClockOffsetMs } from '../../utils/meshcoreMessageTime';
@@ -100,8 +101,12 @@ interface MeshCoreMessageStreamProps {
   scrollToBottomSignal?: number;
   /** Maximum UTF-8 byte length for a message. Send is blocked when exceeded. */
   maxBytes?: number;
-  /** A picture sent here leaves as group data, not text (#6680): dialog hint only. */
-  imageSendsAsChannelData?: boolean;
+  /**
+   * Set when a picture sent here leaves as MeshCore group data: the node name
+   * in its envelope. A one-picture draft is held to 165 bytes of group data
+   * instead of `maxBytes` of text (#6680).
+   */
+  imageChannelDataSenderName?: string;
   /**
    * Text to pre-fill the compose box with once (Security tab notification,
    * #6281). Seeded when it first arrives; the user reads it and sends it.
@@ -267,7 +272,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
   conversationKey,
   scrollToBottomSignal,
   maxBytes = MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
-  imageSendsAsChannelData,
+  imageChannelDataSenderName,
   initialDraft,
   onInitialDraftConsumed,
   onLoadOlder,
@@ -764,7 +769,11 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
 
   const handleSend = async () => {
     const draft = draftStore.get();
-    if (!draft.trim() || sending || getUtf8ByteLength(draft) > maxBytes) return;
+    if (!draft.trim() || sending) return;
+    if (imageChannelDataSenderName !== undefined) {
+      const m = measureMcoMessage(draft, mcoImageBudget(maxBytes, imageChannelDataSenderName));
+      if (m.bytes > m.limit) return;
+    } else if (getUtf8ByteLength(draft) > maxBytes) return;
     setSending(true);
     refocusRef.current = true;
     const ok = await onSend(draft);
@@ -1243,7 +1252,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
           homoglyphEnabled={false}
           maxBytes={maxBytes}
           imageByteLimit={maxBytes}
-          imageSendsAsChannelData={imageSendsAsChannelData}
+          imageChannelDataSenderName={imageChannelDataSenderName}
           blockSendOverLimit
           sending={sending}
           allowNewlines={false}

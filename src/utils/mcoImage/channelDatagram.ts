@@ -128,6 +128,24 @@ function writeVaruint(value: number): number[] {
  * same text (the caller then sends the picture as ordinary channel text).
  */
 export function encodeMcoChannelDatagram(text: string, senderName: string): Uint8Array | null {
+  const out = buildEnvelope(text, senderName);
+  if (!out || out.length > MESHCORE_MAX_GROUP_DATA_LENGTH) return null;
+  // Base91 has more than one spelling for some byte strings; only send what
+  // a receiver turns back into exactly this text.
+  if (decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)?.text !== text.trim()) return null;
+  return out;
+}
+
+/**
+ * Size in bytes of the group-data payload this picture text would need, with
+ * no cap, or null when the text is not one picture. This is the number MeshCore
+ * One counts against the 165-byte budget (PixelPaintTransport `.channelData`).
+ */
+export function mcoChannelDatagramLength(text: string, senderName: string): number | null {
+  return buildEnvelope(text, senderName)?.length ?? null;
+}
+
+function buildEnvelope(text: string, senderName: string): Uint8Array | null {
   const candidate = detectMcoImage(text);
   if (!candidate) return null;
   const trimmed = text.trim();
@@ -152,10 +170,6 @@ export function encodeMcoChannelDatagram(text: string, senderName: string): Uint
   out.set(head, 0);
   out.set(name, head.length);
   out.set(app, head.length + name.length);
-  if (out.length > MESHCORE_MAX_GROUP_DATA_LENGTH) return null;
-  // Base91 has more than one spelling for some byte strings; only send what
-  // a receiver turns back into exactly this text.
-  if (decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)?.text !== trimmed) return null;
   return out;
 }
 
