@@ -269,6 +269,15 @@ describe('meshcore remote settings routes (#6256)', () => {
       expect(JSON.stringify(logs)).toContain('[changed]');
     });
 
+    it('a save that does not touch a password omits its set flag, so the client keeps it', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.patch(patchUrl(harness.sourceA)).send({ floodMax: 4 });
+      expect(res.status).toBe(200);
+      expect(sentCommands()).not.toContain('get guest.password');
+      expect(res.body.data).not.toHaveProperty('guestPasswordSet');
+      expect(res.body.data).not.toHaveProperty('roPasswordSet');
+    });
+
     it('stops at the first timeout and marks the rest NOT_SENT, with no retry', async () => {
       sendCliMock.mockImplementation((pk: string, cmd: string) =>
         cmd.startsWith('set flood.max') ? Promise.reject(new Error('CLI command timed out')) : defaultReply(pk, cmd));
