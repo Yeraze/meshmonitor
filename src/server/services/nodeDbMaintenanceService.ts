@@ -98,7 +98,9 @@ export function mapDbNodeToDeviceInfo(
       voltage: node.voltage,
       channelUtilization: node.channelUtilization,
       airUtilTx: node.airUtilTx,
-      uptimeSeconds,
+      // #6675: the newest telemetry sample, else the row's copy, which
+      // outlives the 7-day telemetry purge.
+      uptimeSeconds: uptimeSeconds ?? node.uptimeSeconds ?? undefined,
       noiseFloor
     },
     lastHeard: node.lastHeard,

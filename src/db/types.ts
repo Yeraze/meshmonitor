@@ -63,6 +63,8 @@ export interface DbNode {
   voltage?: number | null;
   channelUtilization?: number | null;
   airUtilTx?: number | null;
+  /** #6675: latest device-metrics uptime, seconds. Outlives the telemetry purge. */
+  uptimeSeconds?: number | null;
   lastHeard?: number | null;
   /** #5390: earliest reception on this source, Unix SECONDS (like lastHeard). Set once. */
   firstHeard?: number | null;

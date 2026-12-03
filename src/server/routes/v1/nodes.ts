@@ -38,7 +38,8 @@ async function enrichNodesWithUptime(
   );
   return nodes.map(node => ({
     ...node,
-    uptimeSeconds: uptimeMap.get(node.nodeId)
+    // #6675: the row keeps the latest uptime past the telemetry purge.
+    uptimeSeconds: uptimeMap.get(node.nodeId) ?? node.uptimeSeconds ?? undefined,
   }));
 }
 

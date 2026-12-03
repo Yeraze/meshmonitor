@@ -37,7 +37,7 @@ import {
   listPermittedSourceIds,
 } from '../utils/sourceScopedAccess.js';
 import { isMeshCoreManager, isMeshCoreMqttManager, getPrimaryMeshtasticManager, meshCoreDisplayLocalKey } from '../sourceManagerTypes.js';
-import { loadNodeViewAccess, enhanceNodeForClient, checkNodeChannelAccess, resolveNodePositionScope, attachUptimeToNodes } from '../utils/nodeEnhancer.js';
+import { loadNodeViewAccess, enhanceNodeForClient, checkNodeChannelAccess, resolveNodePositionScope } from '../utils/nodeEnhancer.js';
 import { applyMeshCorePositionOverrides, loadMeshCorePositionOverrides } from '../utils/meshcorePositionOverride.js';
 import { createSignFlipResolver, applySignFlipCorrection, rowSourceId } from '../services/signFlipCorrection.js';
 import { pivotPositionHistory } from '../utils/positionHistoryPivot.js';
@@ -108,8 +108,6 @@ router.get('/nodes', optionalAuth(), async (req, res) => {
     // see have had theirs removed before the merge, so what is left is theirs
     // to see.
     let canViewPrivate: boolean;
-    // The sources the uptime below is read from.
-    let uptimeSources: string | readonly string[] | undefined;
     if (access.isAdmin || nodesSourceId) {
       // One source, or an admin's unified view: one query, as before.
       const allNodes = await mgr.getAllNodesAsync(nodesSourceId);
@@ -117,18 +115,15 @@ router.get('/nodes', optionalAuth(), async (req, res) => {
         ? allNodes
         : allNodes.filter((node) => access.canViewNode(nodesSourceId, (node as { channel?: number }).channel, node.nodeNum));
       canViewPrivate = access.canViewPrivate(nodesSourceId);
-      uptimeSources = nodesSourceId;
     } else {
       // No source named: only rows from sources the caller holds a channel
       // grant on, each checked on its own source, merged after the check. A
       // grant on source A used to show source B's rows here.
-      const seen = new Set<string>();
       filteredNodes = await loadVisibleNodesAcrossSources(
         access.sources === 'all' ? ALL_SOURCES : access.sources,
         (row) => {
           const rowSource = rowSourceId(row);
           if (!rowSource || !access.canViewNode(rowSource, row.channel, row.nodeNum)) return null;
-          seen.add(rowSource);
           if (row.positionOverrideIsPrivate && !access.canViewPrivate(rowSource)) {
             return {
               ...row,
@@ -142,7 +137,6 @@ router.get('/nodes', optionalAuth(), async (req, res) => {
         },
       );
       canViewPrivate = true;
-      uptimeSources = [...seen];
     }
 
     // #5363: display-only sign-flip correction. Only for a single-source list:
@@ -153,12 +147,13 @@ router.get('/nodes', optionalAuth(), async (req, res) => {
     const enhancedNodes = (await Promise.all(filteredNodes.map(node => enhanceNodeForClient(node, viewer, estimatedPositions, canViewPrivate, assets))))
       .map(node => applySignFlipCorrection(node, nodesSignFlipCtx));
 
-    // Enrich each node with its latest uptime from telemetry (#4814). Uptime is
-    // not a node column — it lives only in device-metrics telemetry — so the node
-    // list needs it attached here to support the "Sort: Uptime" option. One
-    // grouped query for all nodes, mirroring the v1 /nodes route.
-    const uptimeMap = await databaseService.telemetry.getLatestTelemetryValueForAllNodes('uptimeSeconds', uptimeSources);
-    attachUptimeToNodes(enhancedNodes, uptimeMap);
+    // Top-level uptime for the "Sort: Uptime" option (#4814). The node loader
+    // already put the latest uptime (telemetry, else the row's copy, #6675) on
+    // deviceMetrics, so no second query.
+    for (const node of enhancedNodes) {
+      const uptime = node.deviceMetrics?.uptimeSeconds;
+      if (uptime != null) node.uptimeSeconds = uptime;
+    }
 
     // Append MeshCore contacts/localNodes so the aggregate dashboard map can
     // render them alongside Meshtastic nodes. MeshCore stores lastSeen in ms;

@@ -20,6 +20,7 @@ vi.mock('../services/database.js', () => ({
   default: {
     telemetry: { insertTelemetry: mockInsertTelemetry },
     nodes: { upsertNode: mockUpsertNode, getAllNodes: vi.fn().mockResolvedValue([]) },
+    upsertNodeAsync: mockUpsertNode,
   },
 }));
 
@@ -96,6 +97,14 @@ describe('MeshtasticManager - canonical telemetry normalization (#3506)', () => 
     expect(storedValue('channelUtilization')).toBeCloseTo(12.5, 2);
     expect(storedValue('airUtilTx')).toBeCloseTo(3.2, 2);
     expect(storedValue('uptimeSeconds')).toBe(86400);
+  });
+
+  it('keeps the latest uptime on the node row, like battery (#6675)', async () => {
+    await manager.processTelemetryMessageProtobuf(meshPacket, {
+      deviceMetrics: { batteryLevel: 80, uptimeSeconds: 3600 },
+    });
+    const row = mockUpsertNode.mock.calls.at(-1)?.[0];
+    expect(row).toEqual(expect.objectContaining({ batteryLevel: 80, uptimeSeconds: 3600 }));
   });
 
   it('stores power channels through the shared path', async () => {
