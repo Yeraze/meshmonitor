@@ -24,7 +24,7 @@
  *
  * The frame carries no timestamp; the caller uses receive time.
  */
-import { base91Encode } from './base91.js';
+import { base91Decode, base91Encode } from './base91.js';
 import { detectMcoImage, MCO_IM3_PREFIX, MCO_IM4_PREFIX } from './detect.js';
 import { SUBTYPE_VERSION as SUBTYPE_VERSION_V3 } from './v3/constants.js';
 import { SUBTYPE_VERSION_V4 } from './v4/constants.js';
@@ -43,6 +43,7 @@ export interface McoChannelDatagram {
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
+const utf8Encoder = new TextEncoder();
 
 /**
  * Decode an MCOimg group datagram. Returns null for any other data_type,
@@ -89,4 +90,101 @@ export function decodeMcoChannelDatagram(
   // Same gate a channel-text picture passes before the renderer sees it.
   if (!detectMcoImage(text)) return null;
   return { senderName, text };
+}
+
+/**
+ * Largest group-data payload the radio sends: `MAX_GROUP_DATA_LENGTH =
+ * MAX_PACKET_PAYLOAD - CIPHER_BLOCK_SIZE - 3` (meshcore-dev/MeshCore
+ * src/MeshCore.h; docs/companion_protocol.md "Send Channel Data Datagram").
+ * 166-167 pass the companion's frame check, then fail on the radio, so the
+ * sender keeps to 165.
+ */
+export const MESHCORE_MAX_GROUP_DATA_LENGTH = 165;
+export { MESHCORE_CHANNEL_DATA_MIN_FW_VER } from '../meshcoreMessageLimits.js';
+/** CMD_SEND_CHANNEL_DATA (companion_radio MyMesh.cpp). */
+export const MESHCORE_CMD_SEND_CHANNEL_DATA = 62;
+/** Path length byte that asks the radio to flood (OUT_PATH_UNKNOWN). */
+export const MESHCORE_FLOOD_PATH_LEN = 0xff;
+
+function writeVaruint(value: number): number[] {
+  const out: number[] = [];
+  let v = value;
+  do {
+    let b = v & 0x7f;
+    v = Math.floor(v / 128);
+    if (v > 0) b |= 0x80;
+    out.push(b);
+  } while (v > 0);
+  return out;
+}
+
+/**
+ * Inverse of {@link decodeMcoChannelDatagram}: the MCO Advanced envelope for a
+ * whole `im3:` / `im4:` picture text.
+ *   'im3:' + Base91(0x13 | body) -> name envelope | 0x13 | body
+ *   'im4:' + Base91(body)        -> name envelope | 0x14 | body
+ * Returns null when the text is not one picture, the result would pass
+ * {@link MESHCORE_MAX_GROUP_DATA_LENGTH}, or it would not decode back to the
+ * same text (the caller then sends the picture as ordinary channel text).
+ */
+export function encodeMcoChannelDatagram(text: string, senderName: string): Uint8Array | null {
+  const out = buildEnvelope(text, senderName);
+  if (!out || out.length > MESHCORE_MAX_GROUP_DATA_LENGTH) return null;
+  // Base91 has more than one spelling for some byte strings; only send what
+  // a receiver turns back into exactly this text.
+  if (decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)?.text !== text.trim()) return null;
+  return out;
+}
+
+/**
+ * Size in bytes of the group-data payload this picture text would need, with
+ * no cap, or null when the text is not one picture. This is the number MeshCore
+ * One counts against the 165-byte budget (PixelPaintTransport `.channelData`).
+ */
+export function mcoChannelDatagramLength(text: string, senderName: string): number | null {
+  return buildEnvelope(text, senderName)?.length ?? null;
+}
+
+function buildEnvelope(text: string, senderName: string): Uint8Array | null {
+  const candidate = detectMcoImage(text);
+  if (!candidate) return null;
+  const trimmed = text.trim();
+  let payload: Uint8Array;
+  try {
+    payload = base91Decode(trimmed.slice(4));
+  } catch {
+    return null;
+  }
+  let app: Uint8Array;
+  if (candidate.format === 'im3') {
+    if (payload.length < 2 || payload[0] !== SUBTYPE_VERSION_V3) return null;
+    app = payload;
+  } else {
+    app = new Uint8Array(payload.length + 1);
+    app[0] = SUBTYPE_VERSION_V4;
+    app.set(payload, 1);
+  }
+  const name = utf8Encoder.encode(senderName);
+  const head = writeVaruint(name.length);
+  const out = new Uint8Array(head.length + name.length + app.length);
+  out.set(head, 0);
+  out.set(name, head.length);
+  out.set(app, head.length + name.length);
+  return out;
+}
+
+/**
+ * The full CMD_SEND_CHANNEL_DATA frame for a flood send:
+ *   [62][channel_idx][0xFF][data_type u16 LE][payload]
+ * (docs/companion_protocol.md "Send Channel Data Datagram").
+ */
+export function buildSendChannelDataFrame(channelIdx: number, dataType: number, payload: Uint8Array): Uint8Array {
+  const frame = new Uint8Array(5 + payload.length);
+  frame[0] = MESHCORE_CMD_SEND_CHANNEL_DATA;
+  frame[1] = channelIdx & 0xff;
+  frame[2] = MESHCORE_FLOOD_PATH_LEN;
+  frame[3] = dataType & 0xff;
+  frame[4] = (dataType >> 8) & 0xff;
+  frame.set(payload, 5);
+  return frame;
 }

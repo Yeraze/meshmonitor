@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 import { Connection, Constants } from '@liamcottle/meshcore.js';
 import { base91Decode } from './base91.js';
 import { decodeMcoImageText } from './decode.js';
-import { decodeMcoChannelDatagram, MCO_ADVANCED_DATA_TYPE } from './channelDatagram.js';
+import {
+  buildSendChannelDataFrame,
+  decodeMcoChannelDatagram,
+  encodeMcoChannelDatagram,
+  MCO_ADVANCED_DATA_TYPE,
+  MESHCORE_MAX_GROUP_DATA_LENGTH,
+} from './channelDatagram.js';
 
 const IM3_SAMPLE = 'im3:2nTxb8bL@u#f!+~Xv(}LpQrfRJ+tBMPKr*JTvu0t6EbJbeD"%qhto7o)L(:>=5Mf%u}"[7EE%MACq%H"EA';
 
@@ -97,5 +103,56 @@ describe('decodeMcoChannelDatagram (#6680)', () => {
     expect(Constants.ResponseCodes.ChannelDataRecv).toBe(27);
     expect(got).toMatchObject({ snr: -5.5, channelIdx: 2, pathLen: 0x41, dataType: 0x0120 });
     expect(decodeMcoChannelDatagram(got.dataType, got.data)).toEqual({ senderName: 'Alice', text: IM4_SAMPLE });
+  });
+});
+
+describe('encodeMcoChannelDatagram (#6680 send)', () => {
+  it('builds the v4 (0x14) envelope for an im4: text and decodes back to it', () => {
+    const out = encodeMcoChannelDatagram(IM4_SAMPLE, 'Alice');
+    expect(out).not.toBeNull();
+    expect(Array.from(out!)).toEqual(Array.from(envelope('Alice', 0x14, base91Decode(IM4_SAMPLE.slice(4)))));
+    expect(decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)).toEqual({ senderName: 'Alice', text: IM4_SAMPLE });
+  });
+
+  it('keeps the 0x13 byte of an im3: payload as the subtype byte', () => {
+    const out = encodeMcoChannelDatagram(IM3_SAMPLE, 'Bob');
+    const payload = base91Decode(IM3_SAMPLE.slice(4));
+    expect(Array.from(out!)).toEqual(Array.from(envelope('Bob', 0x13, payload.subarray(1))));
+    expect(decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)?.text).toBe(IM3_SAMPLE);
+  });
+
+  it('allows an empty sender name and trims surrounding space', () => {
+    const out = encodeMcoChannelDatagram(`  ${IM3_SAMPLE}\n`, '');
+    expect(out![0]).toBe(0);
+    expect(decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)).toEqual({ senderName: '', text: IM3_SAMPLE });
+  });
+
+  it('writes a two-byte varuint for a 128-byte name', () => {
+    const name = 'n'.repeat(128);
+    // A tiny v4 body so the 128-byte name still fits in 165 bytes.
+    const tiny = im4Entries.find(e => e.result === 'ok' && base91Decode(e.text.slice(4)).length <= 30)!.text;
+    const out = encodeMcoChannelDatagram(tiny, name);
+    expect(out).not.toBeNull();
+    expect([out![0], out![1]]).toEqual([0x80, 0x01]);
+    expect(decodeMcoChannelDatagram(MCO_ADVANCED_DATA_TYPE, out)).toEqual({ senderName: name, text: tiny });
+  });
+
+  it('returns null for plain text, a picture with extra words, or one over 165 bytes', () => {
+    expect(encodeMcoChannelDatagram('hello world', 'A')).toBeNull();
+    expect(encodeMcoChannelDatagram(`${IM3_SAMPLE} hi`, 'A')).toBeNull();
+    expect(encodeMcoChannelDatagram(IM3_SAMPLE, 'x'.repeat(MESHCORE_MAX_GROUP_DATA_LENGTH))).toBeNull();
+  });
+
+  it('builds the CMD_SEND_CHANNEL_DATA flood frame [62][ch][0xFF][type LE][payload]', async () => {
+    const frame = buildSendChannelDataFrame(3, MCO_ADVANCED_DATA_TYPE, Uint8Array.from([1, 2, 3]));
+    expect(Array.from(frame)).toEqual([62, 3, 0xff, 0x20, 0x01, 1, 2, 3]);
+    // Same bytes as meshcore.js's own builder.
+    const conn: any = new (Connection as any)();
+    let written: Uint8Array | null = null;
+    conn.sendToRadioFrame = async (b: Uint8Array) => {
+      written = b;
+    };
+    await conn.sendCommandSendChannelData(3, 0xff, new Uint8Array(0), MCO_ADVANCED_DATA_TYPE, Uint8Array.from([1, 2, 3]));
+    expect(Array.from(written as unknown as Uint8Array)).toEqual(Array.from(frame));
   });
 });

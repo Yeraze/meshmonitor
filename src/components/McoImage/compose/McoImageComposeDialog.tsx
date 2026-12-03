@@ -7,7 +7,10 @@ import { COMPOSE_PROFILES, SIZE_LADDER } from '../../../utils/mcoImage/compose/p
 import { targetDims } from '../../../utils/mcoImage/compose/resize.js';
 import type { McoImageComposeDialogProps, RgbaImage } from '../../../utils/mcoImage/compose/types.js';
 import { PaletteProfile, type PaletteProfileId } from '../../../utils/mcoImage/v3/constants.js';
+import { PIXEL_PAINT_PROFILE, PIXEL_PAINT_SIDE } from '../../../utils/mcoImage/compose/pixelPaint.js';
+import { mcoImageBudget, mcoImageLimit, measureMcoMessage } from '../../../utils/mcoImage/imageBudget.js';
 import { decodeImageFile, McoImageFileError } from './decodeImageFile.js';
+import { PixelPaint } from './PixelPaint';
 import {
   useMcoImageCompose,
   type ComposeMode,
@@ -19,6 +22,10 @@ import styles from './McoImageComposeDialog.module.css';
 const MAX_UPSCALE = 4;
 const MAX_LADDER_SIZE = 128;
 const DEFAULT_MANUAL: ManualSettings = { size: 32, profile: PaletteProfile.master8, dither: false };
+/** A drawing encodes at its own size and palette, never resized or dithered (#6680). */
+const DRAW_SETTINGS: ManualSettings = { size: PIXEL_PAINT_SIDE, profile: PIXEL_PAINT_PROFILE, dither: false };
+
+type ComposeTab = 'upload' | 'draw';
 
 const PALETTE_KEY: Record<number, string> = {
   [PaletteProfile.mono]: 'palette_mono',
@@ -144,17 +151,44 @@ function EncodingPanel({ format, view, limit, onUse, paletteName }: PanelProps):
   );
 }
 
-function ComposeBody({ limit, draftNotEmpty, onChoose }: Omit<McoImageComposeDialogProps, 'open' | 'onClose'>): React.ReactElement {
+function ComposeBody({
+  limit: textLimit,
+  draftNotEmpty,
+  onChoose,
+  channelDataSenderName,
+}: Omit<McoImageComposeDialogProps, 'open' | 'onClose'>): React.ReactElement {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileHintId = useId();
+  const tabsId = useId();
+  const [tab, setTab] = useState<ComposeTab>('upload');
+  const [drawing, setDrawing] = useState<RgbaImage | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [source, setSource] = useState<RgbaImage | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [mode, setMode] = useState<ComposeMode>('auto');
   const [manual, setManual] = useState<ManualSettings>(DEFAULT_MANUAL);
 
-  const state = useMcoImageCompose({ source, limit, mode, manual, enabled: true });
+  const drawTab = tab === 'draw';
+  const activeSource = drawTab ? drawing : source;
+  // MeshCore channel data counts the real group-data payload against 165
+  // bytes, as MeshCore One does; every other conversation counts the text.
+  const sendsAsChannelData = typeof channelDataSenderName === 'string';
+  const budget = useMemo(() => mcoImageBudget(textLimit, channelDataSenderName), [textLimit, channelDataSenderName]);
+  const limit = mcoImageLimit(budget);
+  const measure = useMemo(
+    () => (sendsAsChannelData ? (text: string) => measureMcoMessage(text, budget).bytes : undefined),
+    [sendsAsChannelData, budget],
+  );
+  // One encoder for both tabs: a drawing is a manual encode at 16 x 16.
+  const state = useMcoImageCompose({
+    source: activeSource,
+    limit,
+    mode: drawTab ? 'manual' : mode,
+    manual: drawTab ? DRAW_SETTINGS : manual,
+    enabled: true,
+    measure,
+  });
   const ladder = useMemo(() => ladderFor(source ? Math.max(source.width, source.height) : MAX_LADDER_SIZE), [source]);
   const sizeIndex = Math.max(0, ladder.findIndex((s) => s >= manual.size) === -1 ? ladder.length - 1 : ladder.findIndex((s) => s >= manual.size));
   const dims = source ? targetDims(source.width, source.height, ladder[sizeIndex]) : null;
@@ -203,6 +237,43 @@ function ComposeBody({ limit, draftNotEmpty, onChoose }: Omit<McoImageComposeDia
 
   return (
     <div className={styles.body}>
+      <div className={styles.modeRow} role="tablist" aria-label={t('mco_image.compose.source', { defaultValue: 'Picture source' })}>
+        <button
+          type="button"
+          role="tab"
+          id={`${tabsId}-upload`}
+          aria-controls={`${tabsId}-upload-panel`}
+          aria-selected={!drawTab}
+          className={drawTab ? styles.seg : styles.segActive}
+          onClick={() => setTab('upload')}
+        >
+          <UiIcon name="upload" size={14} /> {t('mco_image.compose.tab_upload', { defaultValue: 'Upload' })}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id={`${tabsId}-draw`}
+          aria-controls={`${tabsId}-draw-panel`}
+          aria-selected={drawTab}
+          className={drawTab ? styles.segActive : styles.seg}
+          onClick={() => setTab('draw')}
+        >
+          <UiIcon name="paintBrush" size={14} /> {t('mco_image.compose.tab_draw', { defaultValue: 'Draw' })}
+        </button>
+      </div>
+
+      {/* Both panels stay mounted, so switching tabs keeps the drawing and the file. */}
+      <div id={`${tabsId}-draw-panel`} role="tabpanel" aria-labelledby={`${tabsId}-draw`} hidden={!drawTab}>
+        <PixelPaint onChange={setDrawing} />
+      </div>
+
+      <div
+        id={`${tabsId}-upload-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-upload`}
+        hidden={drawTab}
+        className={styles.tabPanel}
+      >
       <div className={styles.fileRow}>
         <input
           ref={fileInputRef}
@@ -227,10 +298,6 @@ function ComposeBody({ limit, draftNotEmpty, onChoose }: Omit<McoImageComposeDia
           {fileError}
         </p>
       ) : null}
-
-      <p className={styles.limit}>
-        {t('mco_image.compose.limit', { defaultValue: 'Limit for this conversation: {{limit}} bytes', limit })}
-      </p>
 
       <div className={styles.modeRow} role="group" aria-label={t('mco_image.compose.title', { defaultValue: 'Insert image' })}>
         <button
@@ -290,8 +357,18 @@ function ComposeBody({ limit, draftNotEmpty, onChoose }: Omit<McoImageComposeDia
           </label>
         </div>
       ) : null}
+      </div>
 
-      {source ? (
+      <p className={styles.limit}>
+        {sendsAsChannelData
+          ? t('mco_image.compose.limit_channel_data', {
+            defaultValue: 'Limit as channel data: {{limit}} bytes, your node name included',
+            limit,
+          })
+          : t('mco_image.compose.limit', { defaultValue: 'Limit for this conversation: {{limit}} bytes', limit })}
+      </p>
+
+      {activeSource ? (
         <>
           <div className={styles.panels}>
             <EncodingPanel format="IM3" view={state.im3} limit={limit} onUse={onChoose} paletteName={paletteName} />
@@ -308,9 +385,14 @@ function ComposeBody({ limit, draftNotEmpty, onChoose }: Omit<McoImageComposeDia
       ) : null}
 
       <p className={styles.hint}>
-        {t('mco_image.compose.hint_one_message', {
-          defaultValue: 'Sent as one ordinary text message. Adding text turns it back into text.',
-        })}
+        {sendsAsChannelData
+          ? t('mco_image.compose.hint_channel_data', {
+            defaultValue:
+              'Sent on this channel as one picture packet (channel data), so apps that cannot show pictures skip it. Adding text turns it back into text.',
+          })
+          : t('mco_image.compose.hint_one_message', {
+            defaultValue: 'Sent as one ordinary text message. Adding text turns it back into text.',
+          })}
       </p>
       {draftNotEmpty ? (
         <p className={styles.hint}>
@@ -327,6 +409,7 @@ export function McoImageComposeDialog({
   draftNotEmpty,
   onChoose,
   onClose,
+  channelDataSenderName,
 }: McoImageComposeDialogProps): React.ReactElement | null {
   const { t } = useTranslation();
   if (!open) return null;
@@ -337,7 +420,12 @@ export function McoImageComposeDialog({
       title={t('mco_image.compose.title', { defaultValue: 'Insert image' })}
       maxWidth="720px"
     >
-      <ComposeBody limit={limit} draftNotEmpty={draftNotEmpty} onChoose={onChoose} />
+      <ComposeBody
+        limit={limit}
+        draftNotEmpty={draftNotEmpty}
+        onChoose={onChoose}
+        channelDataSenderName={channelDataSenderName}
+      />
     </Modal>
   );
 }

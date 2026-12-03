@@ -45,6 +45,14 @@ export function meshcoreMessageByteCap(dest: { isDm: boolean; nodeName?: string 
 }
 
 /**
+ * First companion protocol code (DeviceInfo `fw ver`) with
+ * CMD_SEND_CHANNEL_DATA (62): the command landed after 1.14.1 (code 10) and
+ * first shipped in 1.15.0, which bumped the code to 11 (meshcore-dev/MeshCore
+ * d2fdd6fad4). MeshCore One gates its picture datagram on the same code (#6680).
+ */
+export const MESHCORE_CHANNEL_DATA_MIN_FW_VER = 11;
+
+/**
  * Largest `"<name>: <text>"` body (bytes) a raw `CMD_SEND_RAW_PACKET` frame can
  * carry. The radio frame limit is 176 bytes (`MAX_FRAME_SIZE`); the raw frame is
  * `cmd + priority + header + [4 transport codes] + path_len + 3 + 16*ceil((5+L)/16)`,

@@ -1993,6 +1993,32 @@ describe('MeshCoreNativeBackend', () => {
     expect(resp.success).toBe(false);
     expect(conn.rawFrames).toHaveLength(0);
   });
+
+  // ---- MCOimg picture as group data (#6680) ----
+
+  it('send_channel_data sends the raw flood frame [62][ch][0xFF][type LE][payload]', async () => {
+    const backend = new MeshCoreNativeBackend('src-1', { connectionType: 'serial', serialPort: '/dev/ttyUSB0' });
+    await backend.connect();
+    const conn = lastInstanceRef.current as MockConnection;
+    conn.rawFrames.length = 0;
+
+    const resp = await backend.sendCommand('send_channel_data', { channel_idx: 4, data_type: 0x0120, payload_hex: '05416c69636514aabb' });
+    expect(resp.success).toBe(true);
+    expect(conn.rawFrames).toHaveLength(1);
+    expect(Array.from(conn.rawFrames[0])).toEqual([62, 4, 0xff, 0x20, 0x01, 0x05, 0x41, 0x6c, 0x69, 0x63, 0x65, 0x14, 0xaa, 0xbb]);
+  });
+
+  it('send_channel_data refuses a bad payload or one over 165 bytes without sending', async () => {
+    const backend = new MeshCoreNativeBackend('src-1', { connectionType: 'serial', serialPort: '/dev/ttyUSB0' });
+    await backend.connect();
+    const conn = lastInstanceRef.current as MockConnection;
+    conn.rawFrames.length = 0;
+
+    expect((await backend.sendCommand('send_channel_data', { channel_idx: 0, data_type: 0x0120, payload_hex: 'zz' })).success).toBe(false);
+    expect((await backend.sendCommand('send_channel_data', { channel_idx: 0, data_type: 0, payload_hex: '00' })).success).toBe(false);
+    expect((await backend.sendCommand('send_channel_data', { channel_idx: 0, data_type: 0x0120, payload_hex: '00'.repeat(166) })).success).toBe(false);
+    expect(conn.rawFrames).toHaveLength(0);
+  });
 });
 
 /** Firmware new enough (companion protocol v12) for the transient unscoped command. */

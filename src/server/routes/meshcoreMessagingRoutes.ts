@@ -34,6 +34,8 @@ import { decideSenderName } from '../utils/meshcoreSenderNameRequest.js';
 import { readSenderNamePolicy } from '../utils/meshcoreSenderNamePolicy.js';
 import { MIN_RAW_PACKET_FW_VER } from '../meshcoreNativeBackend.js';
 import { isMeshCoreReactionError, MESHCORE_REACTION_ERROR_STATUS } from '../errors/meshcoreReactionError.js';
+import { isMcoImageCandidate } from '../../utils/mcoImage/detect.js';
+import { mcoImageBudget, measureMcoMessage } from '../../utils/mcoImage/imageBudget.js';
 
 // Room-server login retries over RF can legitimately run past the 30s
 // default socket timeout; extend it so the caller gets the real result
@@ -521,7 +523,37 @@ router.post('/messages/send', messageLimiter, requireAuth(), requirePermission('
     // the raw cap below (#6341 P4). A name that turns out to mean "no override"
     // is held to the node-name cap after the decision.
     const nameGivesOwnCap = !isDm && typeof senderName === 'string';
-    const msgMaxBytes = nameGivesOwnCap ? meshcoreMessageByteCap({ isDm: true }) : localCap;
+    let msgMaxBytes = nameGivesOwnCap ? meshcoreMessageByteCap({ isDm: true }) : localCap;
+
+    // One MCOimg picture on a channel (#6680): when it goes as group data it is
+    // held to the 165-byte datagram budget, not the text cap, using the same
+    // helper as the composer. A picture that fits only as group data on a radio
+    // without CMD_SEND_CHANNEL_DATA is refused, never sent as cut-off text.
+    const channelPicture = !isDm && !nameGivesOwnCap
+      && channelIdx !== undefined && channelIdx !== null
+      && typeof text === 'string' && isMcoImageCandidate(text);
+    if (channelPicture) {
+      const mgr = managerFor(req, res);
+      const localName = mgr.getLocalNode()?.name ?? '';
+      const asData = measureMcoMessage(text, mcoImageBudget(localCap, localName));
+      const textBytes = Buffer.byteLength(text, 'utf8');
+      if (await mgr.supportsChannelData()) {
+        if (asData.bytes > asData.limit) {
+          return fail(res, 400, 'PICTURE_TOO_LARGE', `Picture is ${asData.bytes} bytes as channel data (max ${asData.limit})`);
+        }
+        // isValidMessage below still checks the text itself; the picture text
+        // cap (512) bounds it.
+        msgMaxBytes = Math.max(localCap, textBytes);
+      } else if (textBytes > localCap && asData.bytes <= asData.limit) {
+        return fail(
+          res,
+          400,
+          'CHANNEL_DATA_UNSUPPORTED',
+          `This picture fits only as channel data, which this radio cannot send (needs MeshCore 1.15 or newer). ` +
+            `As text the limit is ${localCap} bytes.`,
+        );
+      }
+    }
 
     // Validate message text using the context-appropriate byte limit.
     const textValidation = isValidMessage(text, msgMaxBytes);

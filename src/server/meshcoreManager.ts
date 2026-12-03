@@ -34,6 +34,10 @@ import { compileUserRegex } from '../utils/safeRegex.js';
 import { dataEventEmitter } from './services/dataEventEmitter.js';
 import { meshCoreTriggerChanges } from './utils/nodeDiscovery.js';
 import { compileAutoAckRegex } from './utils/autoAckRegex.js';
+import { encodeMcoChannelDatagram, MCO_ADVANCED_DATA_TYPE } from '../utils/mcoImage/channelDatagram.js';
+import { isMcoImageCandidate } from '../utils/mcoImage/detect.js';
+import { meshcoreChannelDataAvailable } from '../utils/mcoImage/imageBudget.js';
+import { meshcoreChannelMaxBytes } from '../utils/meshcoreMessageLimits.js';
 import { compileResponderTriggerRe2, matchCompiledResponderTrigger } from './utils/autoResponderMatcher.js';
 import { resolveResponderSyntax, substituteResponderParams, type CompiledResponderTrigger, type ResponderSyntax } from '../utils/responderTrigger.js';
 import { resolveAutoAckPreSendDelaySeconds, clampPreSendDelaySeconds } from './autoAckDelay.js';
@@ -6642,14 +6646,39 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // value. A retry ignores all of this and reuses the original (#5202).
       const senderTimestamp = retry?.senderTimestamp ?? Math.floor(Date.now() / 1000);
 
-      const response = await this.sendBridgeCommand('send_message', {
-        text,
-        to: toPublicKey || null,
-        channel_idx: isChannelSend ? channelIdx : undefined,
-        // Explicit attempt/timestamp (#5202) — see the `retry` param doc above.
-        attempt,
-        sender_timestamp: senderTimestamp,
-      });
+      // A channel message that is one MCOimg picture goes out as group data
+      // when the companion has CMD_SEND_CHANNEL_DATA (#6680), as MeshCore One
+      // does, so apps that cannot draw it never show the raw text. Same
+      // channel, same scope (the radio floods it scoped), one packet. Older
+      // radios, DMs, reactions and retries keep the text path.
+      const datagram = isChannelSend && !reaction && !retry && !isAutoRetry
+        ? await this.channelPictureDatagram(text)
+        : null;
+      // A picture that fits only as group data must not fall back to channel
+      // text: the radio would cut it short (#6680). The send route checks
+      // this first; this catches a radio that changed in between.
+      if (
+        isChannelSend && !datagram && isMcoImageCandidate(text)
+        && Buffer.byteLength(text, 'utf8') > meshcoreChannelMaxBytes(this.localNode?.name)
+      ) {
+        logger.warn(`[MeshCore:${this.sourceId}] Picture fits only as channel data, which this radio cannot send; not sent`);
+        return { ok: false };
+      }
+
+      const response = datagram
+        ? await this.sendBridgeCommand('send_channel_data', {
+          channel_idx: channelIdx,
+          data_type: MCO_ADVANCED_DATA_TYPE,
+          payload_hex: Buffer.from(datagram).toString('hex'),
+        })
+        : await this.sendBridgeCommand('send_message', {
+          text,
+          to: toPublicKey || null,
+          channel_idx: isChannelSend ? channelIdx : undefined,
+          // Explicit attempt/timestamp (#5202) — see the `retry` param doc above.
+          attempt,
+          sender_timestamp: senderTimestamp,
+        });
 
       if (response.success) {
         const ackCrc: number | null = response.data?.expectedAckCrc ?? null;
@@ -6695,7 +6724,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           // Kept on channel sends for a user resend (#5512) and, since #5759,
           // on DMs too: it is the MC1 reaction hash input. Only a channel
           // send is resendable (`withResendInfo` and the resend guard).
-          senderTimestamp,
+          // A picture datagram has no wire timestamp, so it has none here:
+          // that keeps it out of resend and MC1 reactions (#6680).
+          senderTimestamp: datagram ? undefined : senderTimestamp,
         };
         // An auto-retry resend (#3977) must NOT create a second message row or
         // re-emit a `message` event — that would produce a duplicate bubble in
@@ -6720,9 +6751,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           this.emit('message', { ...sentMessage, text }); // raw wire copy: Virtual Node only
           dataEventEmitter.emitMeshCoreMessage(sentMessage, this.sourceId);
         } else if (!isAutoRetry) {
-          const mc1Hash = isChannelSend
-            ? mc1HashForOwnChannelText(text, senderTimestamp)
-            : mc1HashForDm(text, senderTimestamp);
+          const mc1Hash = datagram
+            ? null
+            : isChannelSend
+              ? mc1HashForOwnChannelText(text, senderTimestamp)
+              : mc1HashForDm(text, senderTimestamp);
           const storedSent = this.addMessage(sentMessage, { mc1Hash });
           void this.afterMessageStored(sentMessage, mc1Hash, storedSent);
           this.emit('message', sentMessage);
@@ -6755,7 +6788,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // Register this send for self-echo correlation: a nearby repeater that
         // re-floods our packet is heard back as an inbound OTA packet within
         // HEARD_WINDOW_MS, naming the relaying repeaters in its path.
-        if (isChannelSend) {
+        if (datagram) {
+          // A picture datagram (#6680) echoes as GRP_DATA, which the GRP_TXT
+          // matcher cannot read, so no heard-by is tracked. With no echo to
+          // wait for, neither retry (#3979) nor Auto Resend (#6240) is armed:
+          // either would fire on every picture.
+        } else if (isChannelSend) {
           // Channel send (#3700): matched by decrypting the GRP_TXT echo.
           this.registerPendingChannelSend(existingMessageId ?? msgId, channelIdx!, text);
 
@@ -12063,6 +12101,32 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * is DeviceInfo's `fw ver`; v1.16/v1.17 report 13. Reads it once if the
    * telemetry poller has not stamped it yet.
    */
+  /**
+   * The group-data payload for a channel message that is one MCOimg picture
+   * (#6680), or null to send it as text: not a picture, the radio predates
+   * CMD_SEND_CHANNEL_DATA (companion code < 11), or the envelope with our
+   * name would pass 165 bytes. Reads the code once if the poller has not.
+   */
+  private async channelPictureDatagram(text: string): Promise<Uint8Array | null> {
+    if (!isMcoImageCandidate(text) || !this.localNode) return null;
+    if (!(await this.supportsChannelData())) return null;
+    return encodeMcoChannelDatagram(text, this.localNode.name ?? '');
+  }
+
+  /**
+   * True when a channel picture from this source goes as group data
+   * (companion code 11+, #6680). Reads the code once if the poller has not;
+   * the predicate is the one the client uses for its byte budget.
+   */
+  async supportsChannelData(): Promise<boolean> {
+    if (!this.localNode || this.deviceType !== MeshCoreDeviceType.COMPANION) return false;
+    if (this.localNode.firmwareVer === undefined) {
+      const info = await this.deviceQuery();
+      if (info) this.applyDeviceInfo(info);
+    }
+    return meshcoreChannelDataAvailable({ isChannel: true, firmwareVer: this.localNode?.firmwareVer });
+  }
+
   private async companionHasNativeCli(): Promise<boolean> {
     if (!this.localNode) return false;
     if (this.localNode.firmwareVer === undefined) {

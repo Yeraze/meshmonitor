@@ -28,6 +28,7 @@ export const RF_BRIDGE_COMMANDS: ReadonlySet<string> = new Set([
   'get_status',
   'reset_path',
   'send_raw_packet', // #6282: CMD_SEND_RAW_PACKET, a finished packet onto the air
+  'send_channel_data', // #6680: CMD_SEND_CHANNEL_DATA (62), an MCOimg picture as group data
 ]);
 
 /** Local-serial-only commands. Allowed in receive-only mode. */
