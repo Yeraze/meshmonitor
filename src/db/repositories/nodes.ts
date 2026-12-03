@@ -964,6 +964,7 @@ export class NodesRepository extends BaseRepository {
           voltage: nodeData.voltage ?? existingNode.voltage,
           channelUtilization: nodeData.channelUtilization ?? existingNode.channelUtilization,
           airUtilTx: nodeData.airUtilTx ?? existingNode.airUtilTx,
+          uptimeSeconds: nodeData.uptimeSeconds ?? existingNode.uptimeSeconds,
           lastHeard: this.coerceBigintField(nodeData.lastHeard ?? existingNode.lastHeard),
           // #5390: stamp once, never overwrite (Unix seconds, like lastHeard).
           firstHeard: this.coerceBigintField(
@@ -1072,6 +1073,7 @@ export class NodesRepository extends BaseRepository {
         voltage: nodeData.voltage ?? null,
         channelUtilization: nodeData.channelUtilization ?? null,
         airUtilTx: nodeData.airUtilTx ?? null,
+        uptimeSeconds: nodeData.uptimeSeconds ?? null,
         lastHeard: this.coerceBigintField(nodeData.lastHeard),
         snr: nodeData.snr ?? null,
         rssi: nodeData.rssi ?? null,
@@ -1156,6 +1158,7 @@ export class NodesRepository extends BaseRepository {
         voltage: nodeData.voltage ?? null,
         channelUtilization: nodeData.channelUtilization ?? null,
         airUtilTx: nodeData.airUtilTx ?? null,
+        uptimeSeconds: nodeData.uptimeSeconds ?? null,
         lastHeard: this.coerceBigintField(nodeData.lastHeard),
         snr: nodeData.snr ?? null,
         rssi: nodeData.rssi ?? null,
@@ -2371,6 +2374,7 @@ export class NodesRepository extends BaseRepository {
       voltage: node.voltage ?? null,
       channelUtilization: node.channelUtilization ?? null,
       airUtilTx: node.airUtilTx ?? null,
+      uptimeSeconds: node.uptimeSeconds ?? null,
       lastHeard: node.lastHeard ?? null,
       firstHeard: node.firstHeard ?? null,
       snr: node.snr ?? null,
@@ -2436,6 +2440,7 @@ export class NodesRepository extends BaseRepository {
       setIfProvided('voltage', nodeData.voltage);
       setIfProvided('channelUtilization', nodeData.channelUtilization);
       setIfProvided('airUtilTx', nodeData.airUtilTx);
+      setIfProvided('uptimeSeconds', nodeData.uptimeSeconds);
       setIfProvided('lastHeard', nodeData.lastHeard);
       // #5390: stamp once, never overwrite (Unix seconds).
       const syncFirstHeard = resolveFirstHeard(existing.firstHeard, existing.lastHeard, nodeData.lastHeard, 's');
@@ -2499,6 +2504,7 @@ export class NodesRepository extends BaseRepository {
         voltage: nodeData.voltage || null,
         channelUtilization: nodeData.channelUtilization || null,
         airUtilTx: nodeData.airUtilTx || null,
+        uptimeSeconds: nodeData.uptimeSeconds ?? null,
         lastHeard: nodeData.lastHeard || null,
         snr: nodeData.snr || null,
         rssi: nodeData.rssi || null,

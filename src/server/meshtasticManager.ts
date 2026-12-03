@@ -9545,6 +9545,8 @@ class MeshtasticManager implements ISourceManager {
         nodeData.voltage = deviceMetrics.voltage;
         nodeData.channelUtilization = deviceMetrics.channelUtilization;
         nodeData.airUtilTx = deviceMetrics.airUtilTx;
+        // #6675: kept on the row so it outlives the telemetry purge.
+        nodeData.uptimeSeconds = deviceMetrics.uptimeSeconds;
 
         // Airtime cutoff: cache the local node's Channel Utilization so the
         // automation gate can consult it cheaply (no per-fire DB read).
@@ -11303,6 +11305,8 @@ class MeshtasticManager implements ISourceManager {
           airUtilTx: deviceMetrics.airUtilTx,
           uptimeSeconds: deviceMetrics.uptimeSeconds
         };
+        // #6675: the node row keeps the latest uptime past the telemetry purge.
+        if (deviceMetrics.uptimeSeconds != null) nodeData.uptimeSeconds = deviceMetrics.uptimeSeconds;
       }
 
       // If this is the local node, always update localNodeInfo with names from NodeInfo.

@@ -192,6 +192,7 @@ import { migration as coverageImportsMigration, runMigration249Postgres, runMigr
 import { migration as walkaboutSessionImportIdMigration, runMigration250Postgres, runMigration250Mysql } from '../server/migrations/250_add_walkabout_session_import_id.js';
 import { migration as walkaboutSessionPositionSourceMigration, runMigration253Postgres, runMigration253Mysql } from '../server/migrations/253_add_walkabout_session_position_source.js';
 import { migration as meshcoreDmPathAttemptsMigration, runMigration254Postgres, runMigration254Mysql } from '../server/migrations/254_add_meshcore_dm_path_attempts.js';
+import { migration as nodesUptimeSecondsMigration, runMigration255Postgres, runMigration255Mysql } from '../server/migrations/255_add_nodes_uptime_seconds.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -4077,4 +4078,18 @@ registry.register({
   sqlite: (db) => meshcoreDmPathAttemptsMigration.up(db),
   postgres: (client) => runMigration254Postgres(client),
   mysql: (pool) => runMigration254Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 255: nodes.uptimeSeconds, the latest device uptime kept on the
+// row so it outlives the telemetry purge (#6675). Backfilled from telemetry.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 255,
+  name: 'add_nodes_uptime_seconds',
+  settingsKey: 'migration_255_add_nodes_uptime_seconds',
+  sqlite: (db) => nodesUptimeSecondsMigration.up(db),
+  postgres: (client) => runMigration255Postgres(client),
+  mysql: (pool) => runMigration255Mysql(pool),
 });

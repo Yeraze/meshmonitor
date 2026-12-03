@@ -46,6 +46,9 @@ export const nodesSqlite = sqliteTable('nodes', {
   voltage: real('voltage'),
   channelUtilization: real('channelUtilization'),
   airUtilTx: real('airUtilTx'),
+  // #6675: latest device-metrics uptime (seconds). Kept on the row so it
+  // outlives the 7-day telemetry purge, like batteryLevel.
+  uptimeSeconds: integer('uptimeSeconds'),
   lastHeard: integer('lastHeard'),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.
@@ -180,6 +183,7 @@ export const nodesPostgres = pgTable('nodes', {
   voltage: pgReal('voltage'),
   channelUtilization: pgReal('channelUtilization'),
   airUtilTx: pgReal('airUtilTx'),
+  uptimeSeconds: pgBigint('uptimeSeconds', { mode: 'number' }), // #6675
   lastHeard: pgBigint('lastHeard', { mode: 'number' }),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.
@@ -306,6 +310,7 @@ export const nodesMysql = mysqlTable('nodes', {
   voltage: myDouble('voltage'),
   channelUtilization: myDouble('channelUtilization'),
   airUtilTx: myDouble('airUtilTx'),
+  uptimeSeconds: myBigint('uptimeSeconds', { mode: 'number' }), // #6675
   lastHeard: myBigint('lastHeard', { mode: 'number' }),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.
