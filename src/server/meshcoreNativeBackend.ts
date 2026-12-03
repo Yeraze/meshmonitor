@@ -47,7 +47,11 @@ import {
   MESHCORE_ERR_CODE_TABLE_FULL,
 } from './meshcoreDeviceContactErrors.js';
 import { parseCayenneLpp } from './utils/meshcoreCayenneLpp.js';
-import { decodeMcoChannelDatagram } from '../utils/mcoImage/channelDatagram.js';
+import {
+  buildSendChannelDataFrame,
+  decodeMcoChannelDatagram,
+  MESHCORE_MAX_GROUP_DATA_LENGTH,
+} from '../utils/mcoImage/channelDatagram.js';
 
 /**
  * Error message thrown when a remote answers a login attempt with an explicit
@@ -2619,6 +2623,45 @@ export class MeshCoreNativeBackend extends EventEmitter {
         const transportKey = createHash('sha256').update(name, 'utf8').digest().subarray(0, 16);
         await c.setFloodScope(Uint8Array.from(transportKey));
         return { ok: true, scope: region };
+      }
+
+      case 'send_channel_data': {
+        // CMD_SEND_CHANNEL_DATA (62), flood only (#6680): the MCOimg picture
+        // send. Built by hand like the other raw commands here, then await
+        // the same Ok/Err the library wrappers do. The manager checks the
+        // companion code (>= 11) before it picks this path.
+        const channelIdx = Number(params.channel_idx);
+        if (!Number.isInteger(channelIdx) || channelIdx < 0 || channelIdx > 255) {
+          throw new Error(`Invalid channel index: ${params.channel_idx}`);
+        }
+        const dataType = Number(params.data_type);
+        if (!Number.isInteger(dataType) || dataType <= 0 || dataType > 0xffff) {
+          throw new Error(`Invalid data_type: ${params.data_type}`);
+        }
+        const payloadHex = typeof params.payload_hex === 'string' ? params.payload_hex : '';
+        if (!/^(?:[0-9a-f]{2})+$/i.test(payloadHex)) {
+          throw new Error('send_channel_data needs a hex payload');
+        }
+        const payload = Uint8Array.from(Buffer.from(payloadHex, 'hex'));
+        if (payload.length > MESHCORE_MAX_GROUP_DATA_LENGTH) {
+          throw new Error(`Channel data payload is ${payload.length} bytes (max ${MESHCORE_MAX_GROUP_DATA_LENGTH})`);
+        }
+        await new Promise<void>((resolve, reject) => {
+          const onOk = () => {
+            c.off(K.ResponseCodes.Ok, onOk);
+            c.off(K.ResponseCodes.Err, onErr);
+            resolve();
+          };
+          const onErr = () => {
+            c.off(K.ResponseCodes.Ok, onOk);
+            c.off(K.ResponseCodes.Err, onErr);
+            reject(new Error('Device rejected channel data send'));
+          };
+          c.once(K.ResponseCodes.Ok, onOk);
+          c.once(K.ResponseCodes.Err, onErr);
+          c.sendToRadioFrame(buildSendChannelDataFrame(channelIdx, dataType, payload));
+        });
+        return { sent: true };
       }
 
       case 'set_path_hash_mode': {

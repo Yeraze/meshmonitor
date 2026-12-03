@@ -18,10 +18,15 @@ vi.mock('react-i18next', async () => {
 vi.mock('./McoImage/compose/McoImageComposeDialog', async () => {
   const React = await import('react');
   return {
-    default: (p: { limit: number; draftNotEmpty: boolean; onChoose(t: string): void; onClose(): void }) =>
+    default: (p: { limit: number; draftNotEmpty: boolean; onChoose(t: string): void; onClose(): void; sendsAsChannelData?: boolean }) =>
       React.createElement(
         'div',
-        { role: 'dialog', 'data-limit': String(p.limit), 'data-draft': String(p.draftNotEmpty) },
+        {
+          role: 'dialog',
+          'data-limit': String(p.limit),
+          'data-draft': String(p.draftNotEmpty),
+          'data-channel-data': String(p.sendsAsChannelData === true),
+        },
         React.createElement('button', { onClick: () => p.onChoose(PAYLOAD) }, 'choose-image'),
       ),
   };
@@ -30,7 +35,7 @@ vi.mock('./McoImage/compose/McoImageComposeDialog', async () => {
 import MessageComposeInput from './MessageComposeInput';
 import { ComposeDraftContext, createComposeDraftStore } from '../contexts/composeDraftStore';
 
-function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: string } = {}) {
+function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: string; imageSendsAsChannelData?: boolean } = {}) {
   const store = createComposeDraftStore(props.draft ?? '');
   const onSend = vi.fn();
   const Host = () => {
@@ -47,6 +52,7 @@ function setup(props: { imageByteLimit?: number; disabled?: boolean; draft?: str
         onSend={onSend}
         sendAriaLabel="Send"
         imageByteLimit={props.imageByteLimit}
+        imageSendsAsChannelData={props.imageSendsAsChannelData}
       />
     );
   };
@@ -114,5 +120,19 @@ describe('MessageComposeInput insert image', () => {
     setup({ imageByteLimit: 200, disabled: true });
     expect((screen.getByRole('button', { name: 'Insert' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Insert' }).getAttribute('title')).toBe('TX off');
+  });
+
+  it('tells the dialog when a picture leaves as MeshCore channel data (#6680)', async () => {
+    setup({ imageByteLimit: 126, imageSendsAsChannelData: true });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Insert image/ }));
+    expect((await screen.findByRole('dialog')).getAttribute('data-channel-data')).toBe('true');
+  });
+
+  it('keeps the text hint by default, as on Meshtastic (#6680)', async () => {
+    setup({ imageByteLimit: 200 });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Insert image/ }));
+    expect((await screen.findByRole('dialog')).getAttribute('data-channel-data')).toBe('false');
   });
 });

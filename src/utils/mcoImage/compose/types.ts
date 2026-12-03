@@ -82,4 +82,9 @@ export interface McoImageComposeDialogProps {
   draftNotEmpty: boolean;
   onChoose(text: string): void;
   onClose(): void;
+  /**
+   * The picture leaves as MeshCore group data (CMD_SEND_CHANNEL_DATA), not
+   * channel text: only changes the hint (#6680).
+   */
+  sendsAsChannelData?: boolean;
 }

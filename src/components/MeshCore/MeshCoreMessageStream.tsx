@@ -100,6 +100,8 @@ interface MeshCoreMessageStreamProps {
   scrollToBottomSignal?: number;
   /** Maximum UTF-8 byte length for a message. Send is blocked when exceeded. */
   maxBytes?: number;
+  /** A picture sent here leaves as group data, not text (#6680): dialog hint only. */
+  imageSendsAsChannelData?: boolean;
   /**
    * Text to pre-fill the compose box with once (Security tab notification,
    * #6281). Seeded when it first arrives; the user reads it and sends it.
@@ -265,6 +267,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
   conversationKey,
   scrollToBottomSignal,
   maxBytes = MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
+  imageSendsAsChannelData,
   initialDraft,
   onInitialDraftConsumed,
   onLoadOlder,
@@ -1240,6 +1243,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
           homoglyphEnabled={false}
           maxBytes={maxBytes}
           imageByteLimit={maxBytes}
+          imageSendsAsChannelData={imageSendsAsChannelData}
           blockSendOverLimit
           sending={sending}
           allowNewlines={false}

@@ -65,7 +65,13 @@ MeshCore One's Pixel Paint, and MCO Advanced with binary sending on, send a chan
 - The packet carries no send time, so MeshMonitor stamps it with the time it arrived.
 - A picture received this way never triggers Auto-Acknowledge, Auto-Responder or Forwarding.
 - Other kinds of channel data are ignored.
-- MeshMonitor does not send pictures as channel data. Pictures you send go out as text.
+
+MeshMonitor sends this way too. When a channel message is one picture and the companion radio runs MeshCore 1.15.0 or newer (companion code 11, the first with `CMD_SEND_CHANNEL_DATA`), the picture goes out as channel data under your node name, as MeshCore One does. Otherwise it goes out as text.
+
+- It costs one packet, the same as the text form, on the same channel and region.
+- Direct messages, rooms, and messages sent under another sender name always go as text.
+- Only clients that read MCOimg channel data show it, such as MeshMonitor and MeshCore One. Other apps show nothing instead of a block of characters.
+- The packet has no send time, so MeshMonitor cannot match the repeat it hears from a repeater. The message shows no "heard by" list, and Resend and Auto Resend are not offered for it.
 
 ---
 
@@ -77,7 +83,7 @@ A public instance hides message text from anonymous viewers before MeshMonitor d
 
 ## Sending an image
 
-Every message box has a **+** button. Choose **Insert image** to open the image dialog.
+Every message box has a **+** button. Choose **Insert image** to open the image dialog. It has two tabs: **Upload** for a photo, **Draw** for Pixel Paint.
 
 ![The Insert image dialog showing IM3 and IM4 previews of a photo, each with its byte count and a Fits mark](/images/features/mco-images-compose.png)
 
@@ -99,6 +105,18 @@ Good to know:
 - **It replaces your draft.** An image must be the whole message, so **Use** replaces what you typed. The dialog says so. On MeshCore, this also drops the reply link. If you type after you insert, the message turns back into plain text.
 - **Dithering.** Dither spreads the colour error across nearby pixels, which can look smoother. It adds 30 to 160 percent more bytes, so Auto never uses it and it is off by default.
 - **Speed.** Auto first searches with the fast encoder. **Use** works as soon as a fitting result exists. In the background, a slower encoder tries to shrink the winner for up to 20 seconds, and MeshMonitor keeps whichever text is shorter. Phones are slower than desktops, so the extra step may find less there.
+
+### Pixel Paint
+
+The **Draw** tab is a 16 x 16 grid with 8 colours: white, gray, black, red, yellow, green, blue and purple. These match MeshCore One's Pixel Paint, so a drawing looks the same in both apps.
+
+- **Brush** paints the cells you drag over. **Eraser** paints white. **Fill** colours the whole area of one colour you tap.
+- **Undo** takes back the last stroke, fill or clear. **Clear** empties the grid.
+- With the keyboard: focus the grid, move with the arrow keys and press Space to paint.
+- The IM3 and IM4 previews below the grid update as you draw, with the byte count against the conversation's limit. **Use** works as for a photo.
+- Switching tabs keeps both the drawing and the photo.
+
+Pixel Paint works in every message box, on Meshtastic and MeshCore alike. On a MeshCore channel the picture may go out as channel data (see above); everywhere else it is text.
 
 ---
 

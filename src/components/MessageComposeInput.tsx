@@ -59,6 +59,8 @@ interface MessageComposeInputProps {
    * image text (an image must be the whole message). Unset: no entry (#6586).
    */
   imageByteLimit?: number;
+  /** A picture here leaves as MeshCore group data, not text: changes the dialog hint (#6680). */
+  imageSendsAsChannelData?: boolean;
 }
 
 /**
@@ -88,6 +90,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   allowNewlines = true,
   insertMenuItems,
   imageByteLimit,
+  imageSendsAsChannelData,
 }) => {
   const { t } = useTranslation();
   const overLimitHintId = useId();
@@ -255,6 +258,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
             draftNotEmpty={store.get().trim() !== ''}
             onChoose={chooseImage}
             onClose={closeImage}
+            sendsAsChannelData={imageSendsAsChannelData}
           />
         </Suspense>
       )}
