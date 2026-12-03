@@ -3008,8 +3008,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         logger.debug(`[MeshCore:${this.sourceId}] Dropped radio copy of own raw send on channel ${data.channel_idx}`);
         return;
       }
-      const prefixMatch = rawText.match(/^([^:\n]{1,32}):\s*(.*)$/s);
-      const fromName = prefixMatch ? prefixMatch[1].trim() : undefined;
+      // An MCOimg group datagram (#6680) names its sender in the envelope, not
+      // as a "Name: " prefix; its text is the bare im3:/im4: picture.
+      const isDatagram = data.datagram === true;
+      const prefixMatch = isDatagram ? null : rawText.match(/^([^:\n]{1,32}):\s*(.*)$/s);
+      const fromName = isDatagram
+        ? (sanitizeMeshCoreName(typeof data.sender_name === 'string' ? data.sender_name : null) ?? undefined)
+        : prefixMatch ? prefixMatch[1].trim() : undefined;
       const body = prefixMatch ? prefixMatch[2] : rawText;
       // Ignore / Block (#5408): a channel packet names its sender only in the
       // text, so node entries match on that (spoofable) name.
@@ -3072,10 +3077,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         route,
         verdict,
         mc1Hash: mc1HashForChannelWire(rawText, chWireSec),
-        logLine: `[MeshCore] Channel ${channelIdx} message (${data.text.length} chars)`,
+        logLine: `[MeshCore] Channel ${channelIdx} ${isDatagram ? 'picture datagram' : 'message'} (${data.text.length} chars)`,
+        // A picture datagram never triggers an auto-ack, auto-responder or
+        // forward: receiving one must not put anything on the air (#6680).
+        ...(isDatagram ? { autoReplies: false } : {}),
       };
       const parseBody = rawText.includes(':') ? mc1ChannelBody(rawText) : rawText;
-      if (isReactionText(parseBody)) {
+      if (!isDatagram && isReactionText(parseBody)) {
         void this.ingestPossibleReaction(message, { ...chOpts, parseBody, reactorKey: null });
       } else {
         this.deliverReceivedMessage(message, chOpts);
