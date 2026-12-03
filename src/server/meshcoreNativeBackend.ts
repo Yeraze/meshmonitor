@@ -47,6 +47,7 @@ import {
   MESHCORE_ERR_CODE_TABLE_FULL,
 } from './meshcoreDeviceContactErrors.js';
 import { parseCayenneLpp } from './utils/meshcoreCayenneLpp.js';
+import { decodeMcoChannelDatagram } from '../utils/mcoImage/channelDatagram.js';
 
 /**
  * Error message thrown when a remote answers a login attempt with an explicit
@@ -231,6 +232,8 @@ interface ConsumedRxPath {
 }
 
 const CONTACT_MSG_RECV_CODE = 7;
+/** RESP_CODE_CHANNEL_DATA_RECV (firmware MyMesh.cpp); fallback when Constants lacks it (#6680). */
+const CHANNEL_DATA_RECV_CODE = 27;
 
 /** TXT_TYPE_CLI_COMMAND (fw 1.18.0, #5867): a CLI line for another companion.
  *  meshcore.js's TxtTypes stops at SignedPlain (2). */
@@ -1147,6 +1150,30 @@ export class MeshCoreNativeBackend extends EventEmitter {
         raw_hex: consumedPath?.rawHex,
         // MeshCore packet hash of the verified frame (#5357).
         packet_hash: consumedPath?.packetHash,
+      });
+    });
+
+    // ChannelDataRecv (0x1B) → channel_message, for MCOimg pictures only (#6680).
+    // MeshCore One sends a channel drawing as group data, not text. The frame
+    // carries its own SNR and path_len but no timestamp and no "Name: " text;
+    // the name rides inside the MCO Advanced envelope. Other datagrams have no
+    // consumer yet and are dropped here.
+    this.connection.on(ResponseCodes.ChannelDataRecv ?? CHANNEL_DATA_RECV_CODE, (msg: any) => {
+      const decoded = decodeMcoChannelDatagram(msg?.dataType, msg?.data);
+      if (!decoded) {
+        logger.debug(
+          `[MeshCoreNative:${this.sourceId}] Ignored channel datagram (data_type=0x${Number(msg?.dataType ?? 0).toString(16).padStart(4, '0')}, ${msg?.dataLen ?? 0} bytes) on channel ${msg?.channelIdx}`,
+        );
+        return;
+      }
+      this.emitBridgeEvent('channel_message', {
+        channel_idx: msg.channelIdx,
+        text: decoded.text,
+        // Explicit name: the manager must not parse a "Name: " prefix here.
+        sender_name: decoded.senderName,
+        datagram: true,
+        path_len: typeof msg.pathLen === 'number' ? msg.pathLen : undefined,
+        snr: typeof msg.snr === 'number' ? msg.snr : undefined,
       });
     });
 

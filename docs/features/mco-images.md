@@ -58,6 +58,17 @@ A bridge can add a sender tag to the message body, such as `MC@Alice: im3:...`. 
 
 ---
 
+## Pictures sent as channel data (MeshCore)
+
+MeshCore One's Pixel Paint, and MCO Advanced with binary sending on, send a channel picture as channel data instead of text, so clients that can't draw it never see a block of characters. MeshMonitor receives these on a MeshCore companion source and shows them in the channel like any other image, with the sender's name from the packet.
+
+- The packet carries no send time, so MeshMonitor stamps it with the time it arrived.
+- A picture received this way never triggers Auto-Acknowledge, Auto-Responder or Forwarding.
+- Other kinds of channel data are ignored.
+- MeshMonitor does not send pictures as channel data. Pictures you send go out as text.
+
+---
+
 ## Public instances
 
 A public instance hides message text from anonymous viewers before MeshMonitor decodes anything, so hidden messages never turn into images.
