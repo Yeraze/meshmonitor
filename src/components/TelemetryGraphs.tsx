@@ -471,7 +471,6 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
           >
             <UiIcon name="downloadData" size={15} />
           </button>
-          {type !== ESTIMATED_BATTERY_TELEMETRY_TYPE && (<>
           <button
             className={`favorite-btn ${favorites.has(type) ? 'favorited' : ''}`}
             onClick={createToggleFavorite(type)}
@@ -479,6 +478,8 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
           >
             <UiIcon name={favorites.has(type) ? 'favorite' : 'favoriteOff'} size={15} />
           </button>
+          {/* The estimate (#6674) has no stored rows, so there is nothing to purge or clean. */}
+          {type !== ESTIMATED_BATTERY_TELEMETRY_TYPE && (<>
           <button
             className="graph-menu-btn"
             onClick={e => handleMenuClick(e, type)}

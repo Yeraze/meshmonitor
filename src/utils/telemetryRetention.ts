@@ -52,13 +52,16 @@ export const FAVORITE_STORAGE_DAYS_DEFAULT = 7;
  * String literals, not imports, so this module stays dependency-free (see the
  * file header — it must be unit-testable without a database or React tree).
  * `telemetryRetention.test.ts` pins these literals to the real exported
- * constants in `src/utils/transportSeries.ts` and `src/components/PacketRateGraphs.tsx`.
+ * constants in `src/utils/transportSeries.ts`, `src/components/PacketRateGraphs.tsx`
+ * and `src/utils/batteryChemistry.ts`.
  */
 const FAVORITE_COMPONENT_TYPES: Record<string, readonly string[]> = {
   transportNodesHeard: ['systemNodesHeardRf', 'systemNodesHeardUdp', 'systemNodesHeardMqtt'],
   transportPacketsRx: ['systemPacketsRxRf', 'systemPacketsRxUdp', 'systemPacketsRxMqtt'],
   packetRateRx: ['numPacketsRx', 'numPacketsRxBad', 'numRxDupe'],
   packetRateTx: ['numPacketsTx', 'numTxDropped', 'numTxRelay', 'numTxRelayCanceled'],
+  // #6674: the estimate is computed from these voltage rows at display time.
+  battery_estimated: ['mc_battery_mv', 'mc_status_battery_volts', 'voltage'],
 };
 
 /** A pseudo favorite type expands to its component types; anything else is just itself. */

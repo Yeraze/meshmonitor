@@ -11,6 +11,7 @@ import {
   TRANSPORT_SERIES_TYPES,
 } from './transportSeries';
 import { PACKET_RATE_RX_TYPE, PACKET_RATE_TX_TYPE } from './packetRateTypes';
+import { ESTIMATED_BATTERY_INPUT_TYPES, ESTIMATED_BATTERY_TELEMETRY_TYPE } from './batteryChemistry';
 
 const NOW = 1_700_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -227,6 +228,23 @@ describe('buildFavoriteRetentions — pseudo favorite expansion (#5101 P3 D7)', 
     );
     const types = retentions.map((r) => r.telemetryType).sort();
     expect(types).toEqual(['numPacketsTx', 'numTxDropped', 'numTxRelay', 'numTxRelayCanceled'].sort());
+  });
+
+  it('expands a battery_estimated favorite into the voltage rows it is derived from (#6674)', () => {
+    const retentions = buildFavoriteRetentions(
+      {
+        'source:src-a:telemetryFavorites': favJson('!aabbccdd', ESTIMATED_BATTERY_TELEMETRY_TYPE),
+        'source:src-a:favoriteTelemetryStorageDays': '30',
+      },
+      NOW,
+      7
+    );
+    const types = retentions.map((r) => r.telemetryType).sort();
+    // Every voltage input of the estimator, and nothing else.
+    expect(types).toEqual(ESTIMATED_BATTERY_INPUT_TYPES.filter((t) => t !== 'batteryLevel').slice().sort());
+    for (const r of retentions) {
+      expect(r.cutoffTimestamp).toBe(NOW - 30 * DAY);
+    }
   });
 
   it('expands a legacy global pseudo-favorite the same way as a per-source one', () => {

@@ -136,6 +136,39 @@ describe('GET /api/unified/telemetry/series and the Latest snapshot', () => {
     expect(list.some((s) => s.type === 'batteryLevel')).toBe(false);
   });
 
+  it('a battery_estimated favorite is derived from voltage rows, with the node chemistry (#6674)', async () => {
+    const MC_PEER = 'c'.repeat(64);
+    await harness.db.meshcore.upsertNode({ publicKey: MC_PEER, name: 'Peer' }, MC_SOURCE);
+    await insert(MC_PEER, 0, 'mc_status_battery_volts', 3.3, 60_000, MC_SOURCE);
+    await setFavorites(harness.sourceA, [
+      { nodeId: hex(PRIVATE_NODE), telemetryType: 'battery_estimated' },
+      // Reports its own batteryLevel: no estimate.
+      { nodeId: hex(NODE), telemetryType: 'battery_estimated' },
+    ]);
+    await setFavorites(MC_SOURCE, [{ nodeId: MC_PEER, telemetryType: 'battery_estimated' }]);
+    await harness.db.batteryChemistryOverrides.setAsync(MC_PEER, 'lifepo4');
+    try {
+      const list = await series(harness.admin);
+      expect(keys(list)).toEqual([
+        `${hex(PRIVATE_NODE)}:battery_estimated:${harness.sourceA}`,
+        `${MC_PEER}:battery_estimated:${MC_SOURCE}`,
+      ].sort());
+      const mt = list.find((s) => s.subjectKey === hex(PRIVATE_NODE))!;
+      expect(mt.favoriteType).toBe('battery_estimated');
+      expect(mt.category).toBe('power');
+      expect(mt.lines[0].favorited).toBe(true);
+      expect(mt.lines[0].unit).toBe('%');
+      // 4.1 V on the default (NMC) curve.
+      expect(mt.lines[0].points.map((p) => p.value)).toEqual([94]);
+      // 3.3 V on the LiFePO4 curve.
+      const mc = list.find((s) => s.subjectKey === MC_PEER)!;
+      expect(mc.lines[0].points.map((p) => p.value)).toEqual([60]);
+    } finally {
+      await harness.db.batteryChemistryOverrides.clearAsync(MC_PEER);
+      await harness.db.meshcore.deleteNode(MC_PEER, MC_SOURCE);
+    }
+  });
+
   it('the window drops older points', async () => {
     const list = await series(harness.admin, '?hours=0.5');
     const temp = list.find((s) => s.subjectKey === hex(NODE) && s.type === 'temperature')!;
