@@ -36,11 +36,12 @@ When a Repeater source is connected, **Configuration** reads its settings throug
 | Airtime factor (af) | 0–9 | caps transmit duty at 1/(1+af); below 1 means more than 50% duty |
 | RX delay, TX delay, direct TX delay | 0–20, 0–2, 0–2 | timing only; same packet count |
 | Admin / guest password | 1–15 bytes / 0–15 bytes | none |
+| Read-only password (firmware 1.19 or later) | 0–15 bytes; blank turns it off | none |
 | Allow read-only | on / off | none |
 
 The warning beside each interval shows the cost with this repeater's own radio settings. One advert is about 125 bytes, roughly 0.5–1.2 s on air depending on the preset. With flood adverts off, nodes beyond direct range only learn about the repeater when they hear it directly.
 
-Passwords are write-only. MeshMonitor never reads the admin password and never shows the guest password; leave a field blank to keep it. After you change the admin password, saved remote-admin logins for this repeater stop working. The **Clock** section syncs the repeater's clock to the server; the firmware cannot move its clock backwards.
+Passwords are write-only. MeshMonitor never reads the admin password and never shows the guest or read-only password; leave a field blank to keep it. The read-only password appears only when the repeater reports firmware 1.19.0 or later, and the repeater refuses one that matches its admin or guest password. After you change the admin password, saved remote-admin logins for this repeater stop working. The **Clock** section syncs the repeater's clock to the server; the firmware cannot move its clock backwards.
 
 The danger zone on a Repeater offers reboot, **power off** (firmware 1.15 or later; the board stays off until someone power-cycles it), and private-key backup and restore (export from firmware 1.8, restore from 1.9). Power off and restore are for admins only and ask you to type the device name. A restore writes the key, then reboots; peers see a new node, and MeshMonitor records the expected key change in the audit log instead of raising a key-change alert. Companions get the same power off (firmware 14 or later) and the same admin-only restore.
 
@@ -88,13 +89,20 @@ MeshCore's remote-admin protocol is **CLI text sent as an encrypted DM** — the
 
 For any Repeater (advType=2) or Room Server (advType=3) contact in your MeshCore source, the contact-detail panel surfaces a **Remote administration** section. The user with `remote_admin:write` on that source can:
 
-- **Log in** with the node's admin password (or blank for guest access). Optionally tick "Remember this password" — see *Credential store* below.
+- **Log in** with one of the node's passwords. Optionally tick "Remember this password" — see *Credential store* below. A repeater has three tiers:
+  - **Admin password**: full control, including CLI commands and settings.
+  - **Read-only password** (firmware 1.19 or later, when the node has one set): status, telemetry and neighbours, but no commands or changes.
+  - **Guest password, or blank**: guest access.
 - **Send arbitrary CLI commands** (e.g. `ver`, `stats`, `neighbors`, `set radio …`) and see the reply inline in the transcript.
 - **Click quick-action buttons** that pre-fill the input for the most-common commands. `Reboot` is flagged danger — see *Danger commands* below.
 - **Read live stats** in a structured panel (battery, queue, packet counts, air time, last SNR / RSSI) auto-refreshed every 30 s while logged in.
 - **Manage the ACL** via a `setperm` form: paste a 64-char hex pubkey, pick **Remove / Guest / ReadWrite / Admin**, click Apply. The built command (`setperm <pubkey> <level>`) lands in the same transcript as free-typed commands.
 
 The login console renders for Repeater / Room Server advTypes. Companion contacts on firmware 1.18.0 and later use a login-free console instead (see [Companion remote CLI](#companion-remote-cli)). Replies are single-packet (≈130 – 180 byte MTU) and there is no chunking — long output is truncated at the firmware level.
+
+#### Read-only and guest logins
+
+The node tells MeshCore which role it granted. A node runs CLI text only from an admin and drops anything else without a reply, so after a read-only or guest login the console says so, turns the command input off, and hides **Settings**, **Firmware update** and the ACL form. The stats panel still works. **Log in as admin** opens the password prompt. The server refuses a CLI command for that node too (`REMOTE_SESSION_NOT_ADMIN`), so nothing goes on the air that could only time out. Nodes on firmware before 1.16 do not report a role; for them the console behaves as before.
 
 #### Login timing and retries
 
@@ -106,7 +114,7 @@ Every login screen (remote console, contact details, direct messages and rooms) 
 
 #### Resuming a session
 
-A repeater keeps you logged in until its client table fills up; there is no idle timeout, and an admin login even survives a reboot of the repeater. So MeshMonitor remembers each successful **admin** login, per source and per node, in its database. The record survives a MeshMonitor restart or upgrade. A guest login (blank password) is not remembered, because a repeater ignores commands from a guest; it also replaces any admin login remembered before it.
+A repeater keeps you logged in until its client table fills up; there is no idle timeout, and an admin login even survives a reboot of the repeater. So MeshMonitor remembers each successful **admin** login, per source and per node, in its database. The record survives a MeshMonitor restart or upgrade. A guest or read-only login is not remembered, because a repeater ignores commands from either; it also replaces any admin login remembered before it.
 
 ![Remote console with a remembered login](/images/features/5785-admin-session-resume.png)
 

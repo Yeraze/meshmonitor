@@ -120,7 +120,7 @@ describe('formatSet', () => {
   });
   it('schema has one entry per key with secret flags', () => {
     expect(new Set(REPEATER_SETTINGS.map((d) => d.key)).size).toBe(REPEATER_SETTINGS.length);
-    expect(REPEATER_SETTINGS.filter((d) => d.secret).map((d) => d.key)).toEqual(['adminPassword', 'guestPassword']);
+    expect(REPEATER_SETTINGS.filter((d) => d.secret).map((d) => d.key)).toEqual(['adminPassword', 'guestPassword', 'roPassword']);
     expect(REPEATER_SETTINGS.find((d) => d.key === 'adminPassword')?.localOnly).toBe(true);
   });
 });

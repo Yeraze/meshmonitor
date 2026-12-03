@@ -146,7 +146,7 @@ describe('MeshCoreRemoteConsole guest password hint (#6407)', () => {
   it('repeaters keep the blank-for-guest wording and get no "hello" button', async () => {
     render(<MeshCoreRemoteConsole publicKey={PK} contactName="Repeater" actions={noSaved() as any} isRepeater />);
     await openLogin();
-    expect(screen.getByText(/Leave blank for guest access/)).toBeInTheDocument();
+    expect(screen.getByText(/Guest password, or blank: guest access/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use "hello"' })).not.toBeInTheDocument();
   });
 });

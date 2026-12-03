@@ -43,6 +43,7 @@ import { remapChannelCustomOrder } from '../meshcoreChannelOrder';
 import { emitChannelsReordered, remapChannelKey, slotMoveMap } from '../meshcoreChannelReorderEvents';
 import { useMessageSound, meshcoreSoundArgs } from '../../../hooks/useMessageSound';
 import { emitFiltersChanged, subscribeFiltersChanged } from '../meshcoreFilterEvents';
+import { parseMeshcoreLoginRole, type MeshCoreLoginRole } from '../../../utils/meshcoreLoginRole';
 
 /** A Repeater's readable settings (#6255 P9). Secrets are never in here. */
 export interface RepeaterSettingsValues {
@@ -77,6 +78,8 @@ export interface RepeaterCapabilities {
 export interface RepeaterSettingsSnapshot {
   values: RepeaterSettingsValues;
   guestPasswordSet: boolean;
+  /** Present when the firmware (1.19+) has `ro.password`: true when one is set (#6682). */
+  roPasswordSet?: boolean;
   capabilities: RepeaterCapabilities;
   firmware?: { version?: string | null; gates?: unknown };
 }
@@ -84,6 +87,7 @@ export interface RepeaterSettingsSnapshot {
 export type RepeaterSettingsPatch = Partial<RepeaterSettingsValues> & {
   adminPassword?: string;
   guestPassword?: string;
+  roPassword?: string;
 };
 
 export interface RepeaterKeyResult {
@@ -102,6 +106,7 @@ export interface RepeaterSaveResponse {
   results: Record<string, RepeaterKeyResult>;
   values?: RepeaterSettingsValues;
   guestPasswordSet?: boolean;
+  roPasswordSet?: boolean;
   read?: boolean;
   drifted?: boolean;
   /** Remote only: radio commands this request sent. */
@@ -114,6 +119,7 @@ export type RemoteSettingsGroup = 'identity' | 'adverts' | 'access';
 export interface RemoteSettingsReadData {
   values: RepeaterSettingsValues;
   guestPasswordSet: boolean;
+  roPasswordSet?: boolean;
   errors: Record<string, string>;
   firmware: string | null;
   deviceType: 'repeater' | 'room';
@@ -624,7 +630,7 @@ export interface MeshCoreActions {
     password: string,
     rememberPassword?: boolean,
     opts?: MeshCoreLoginCallOptions,
-  ) => Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number }>;
+  ) => Promise<{ success: boolean; persisted?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number; role?: MeshCoreLoginRole | null }>;
   /** Send a CLI command to a remote node and await its single-packet reply.
    *  Resolves the reply text + elapsedMs on success; `error` carries the
    *  human message for any failure (timeouts, send rejections). */
@@ -657,7 +663,7 @@ export interface MeshCoreActions {
   loginRemoteWithSaved: (
     publicKey: string,
     opts?: MeshCoreLoginCallOptions,
-  ) => Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number }>;
+  ) => Promise<{ success: boolean; usedStored?: boolean; error?: string; code?: string; reason?: string; cancelled?: boolean; attempts?: number; role?: MeshCoreLoginRole | null }>;
   /** Progress of a login started with `opts.requestId` (#5400). Null when
    *  unknown (not started yet, expired, or not ours). No radio traffic. */
   getLoginProgress: (requestId: string) => Promise<MeshCoreLoginProgressSnapshot | null>;
@@ -1735,6 +1741,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
         reason: data.reason,
         cancelled: data.code === 'LOGIN_CANCELLED',
         attempts: data.attempts,
+        role: parseMeshcoreLoginRole(data.role),
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Network error' };
@@ -1822,6 +1829,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
         reason: data.reason,
         cancelled: data.code === 'LOGIN_CANCELLED',
         attempts: data.attempts,
+        role: parseMeshcoreLoginRole(data.role),
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Network error' };
