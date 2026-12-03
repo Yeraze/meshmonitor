@@ -336,7 +336,7 @@ router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, re
       });
       return ok(res, {
         values: read.values,
-        guestPasswordSet: read.guestPasswordSet,
+        guestPasswordSet: read.guestPasswordSet ?? false,
         ...(read.roPasswordSet !== undefined ? { roPasswordSet: read.roPasswordSet } : {}),
         errors: read.errors,
         firmware: ver,
@@ -360,8 +360,9 @@ router.post('/admin/settings/:publicKey/read', ...gates, async (req: Request, re
  * Validated against the remote schema for the target's device type first
  * (400 VALIDATION with `field`). Then each key is `set` once, and only the
  * sent keys are read back. Response `data`: `{ ok, results, values,
- * guestPasswordSet, drifted, sent }`; a key the run never reached is
- * `{ ok: false, code: 'NOT_SENT' }`.
+ * guestPasswordSet?, roPasswordSet?, drifted, sent }`; a password flag is present
+ * only when this save read that password back (else the client keeps its value);
+ * a key the run never reached is `{ ok: false, code: 'NOT_SENT' }`.
  */
 router.patch('/admin/settings/:publicKey', ...gates, async (req: Request, res: Response) => {
   const body = req.body as Record<string, unknown> | undefined;
@@ -416,7 +417,8 @@ router.patch('/admin/settings/:publicKey', ...gates, async (req: Request, res: R
         ok: result.ok,
         results: result.results,
         values: result.read.values,
-        guestPasswordSet: result.read.guestPasswordSet,
+        // Omitted when the save did not read the guest password: the client keeps what it had.
+        ...(result.read.guestPasswordSet !== undefined ? { guestPasswordSet: result.read.guestPasswordSet } : {}),
         ...(result.read.roPasswordSet !== undefined ? { roPasswordSet: result.read.roPasswordSet } : {}),
         drifted: result.drifted,
         sent: run.sent(),

@@ -803,7 +803,7 @@ router.get(
       const read = await readRepeaterSettings(localRepeaterTransport(manager), gates);
       return ok(res, {
         values: read.values,
-        guestPasswordSet: read.guestPasswordSet,
+        guestPasswordSet: read.guestPasswordSet ?? false,
         ...(read.roPasswordSet !== undefined ? { roPasswordSet: read.roPasswordSet } : {}),
         errors: read.errors,
         capabilities: { powerOff: gates.powerOff, keyExport: gates.keyExport, keyImport: gates.keyImport, roPassword: gates.roPassword },
@@ -824,7 +824,7 @@ router.get(
  * adminPassword, guestPassword, roPassword (1.19+), allowReadOnly). Validated first (400
  * VALIDATION with `field`), then only changed keys are `set` and everything
  * is read back. Local serial CLI: no RF. One request = one limiter hit.
- * Response `data`: `{ ok, results, values, guestPasswordSet, drifted }`;
+ * Response `data`: `{ ok, results, values, guestPasswordSet?, roPasswordSet?, drifted }`;
  * `results[key] = { ok, changed, value?, error?, code? }`.
  */
 router.patch(
@@ -873,7 +873,8 @@ router.patch(
           ok: result.ok,
           results: result.results,
           values: result.read.values,
-          guestPasswordSet: result.read.guestPasswordSet,
+          // Omitted when the save did not read the guest password: the client keeps what it had.
+          ...(result.read.guestPasswordSet !== undefined ? { guestPasswordSet: result.read.guestPasswordSet } : {}),
           ...(result.read.roPasswordSet !== undefined ? { roPasswordSet: result.read.roPasswordSet } : {}),
           drifted: result.drifted,
         });
