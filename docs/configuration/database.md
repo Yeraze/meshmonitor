@@ -147,7 +147,16 @@ volumes:
 
 The health check pings `127.0.0.1` on purpose. On first start MySQL runs a setup server with networking off, so a TCP ping only passes once the real server is up.
 
-MeshMonitor reads only host, port, user, password and database name from a MySQL URL. Anything after `?` is ignored, so it cannot connect over TLS. If your MySQL server requires TLS, use PostgreSQL or a local MySQL instead.
+A MySQL URL accepts two optional settings after `?`:
+
+| Setting | Values | Default |
+|---------|--------|---------|
+| `ssl` | `true` connects over TLS and checks the server certificate. `skip-verify` uses TLS without checking it, for a self-signed certificate. | off |
+| `allowPublicKeyRetrieval` | `false` refuses to fetch the server's RSA key over a connection without TLS. | `true` |
+
+For example: `mysql://meshmonitor:secret@mysql:3306/meshmonitor?ssl=true`.
+
+MySQL 8 signs users in with `caching_sha2_password`. Without TLS, the first sign-in needs the server's RSA key, so MeshMonitor fetches it, as it always has. Someone on the network between MeshMonitor and MySQL could swap that key and learn the password. When the two run on the same host or a private Docker network, this risk is small. Otherwise, use `ssl=true` and set `allowPublicKeyRetrieval=false`.
 
 ## Move existing data
 

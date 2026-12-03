@@ -33,6 +33,7 @@ import { getScriptSecretStore } from './scriptSecretStore.js';
 import { markRestoreCheckStarted, markRestoreCheckFinished, markRestoredThisBoot } from './restoreBootState.js';
 import { Pool } from 'pg';
 import mysql from 'mysql2/promise';
+import { mysqlConnectionSecurityOptions } from '../../db/drivers/mysql.js';
 
 /**
  * PostgreSQL and MySQL cap a statement at 65,535 bind parameters. Rows go in
@@ -755,6 +756,7 @@ class SystemRestoreService {
       password: parsed.password,
       database: parsed.database,
       connectionLimit: 1,
+      ...mysqlConnectionSecurityOptions(connectionString),
     });
 
     const connection = await pool.getConnection();
