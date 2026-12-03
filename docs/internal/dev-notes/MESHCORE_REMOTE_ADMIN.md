@@ -200,9 +200,10 @@ reporter restarts on every upgrade). Repository:
 `MeshCoreManager` (`getAdminSession` / `recordAdminSession` /
 `clearAdminSession` / `retryAfterStaleSession`).
 
-**Admin only.** `recordAdminSession` stores nothing for a guest login: the
-LoginSuccess frame says `isAdmin: false`, or, when the frame does not say, the
-`/admin/login` password was empty. A guest login also CLEARS any stored row,
+**Admin only.** `recordAdminSession` stores nothing for a non-admin login: the
+ACL byte's role is not admin (#6682), or, with no ACL byte, the frame says
+`isAdmin: false`, or, when the frame says neither, the `/admin/login` password
+was empty. A guest login also CLEARS any stored row,
 because the repeater's ACL entry for us is now the guest one, and CLI from a
 guest is dropped (`onPeerDataRecv` above).
 
@@ -239,6 +240,52 @@ guest is dropped (`onPeerDataRecv` above).
   the authority, and Log out never touched it), and a restore onto another
   radio leaves rows inert through the key check. The worst a stale restored
   row can cost is the one-retry fallback above.
+
+### Granted role and the read-only password (#6682)
+
+MeshCore 1.19.0 (meshcore-dev/MeshCore#4014, merge 7df3b98) adds `ro.password`
+to repeaters and sensors. `handleLoginReq` checks it after the admin password
+and before the guest password; a match grants `PERM_ACL_READ_ONLY`. Guest and
+read-only logins are "shared" logins: never written to flash, and they do not
+change a saved ACL entry, so a key that is already admin stays admin whichever
+password it sends.
+
+**Byte layout.** The remote's reply is
+`[ts:4][RESP_SERVER_LOGIN_OK][0][is_admin][acl_permissions][rand:4][fw_ver_level]`.
+The companion relays it as push 0x85
+(`examples/companion_radio/MyMesh.cpp` `onContactResponse`):
+`[0x85][is_admin][pubkey_prefix:6][server_ts:u32le][acl_permissions][fw_ver_level]`
+(14 bytes; pre-1.16 firmware sends only the first 8). Our meshcore.js fork
+parses the trailing fields as `aclPermissions` / `firmwareVerLevel`, and
+`runLoginExchange` relays them, so no raw-frame read is needed. The low two
+bits of `acl_permissions` are the role (`helpers/ClientACL.h`): 0 guest,
+1 read-only, 2 read-write, 3 admin. A room server's `is_admin` byte can be 2
+for a zero-permission client, so the ACL byte is the authority, not `is_admin`.
+`src/utils/meshcoreLoginRole.ts` does the mapping; no ACL byte means "unknown".
+
+**What we do with it.**
+
+- `MeshCoreManager.loginToNodeWithOutcome` notes the role per target
+  (`getLoginRole`, in memory; a restart forgets it). Log out forgets it.
+- `/admin/login` and `/admin/login-with-saved` return `role` when known.
+- `/admin/cli` answers 403 `REMOTE_SESSION_NOT_ADMIN` (and a `blocked` history
+  row) when the last login to that node was not admin. The node would drop the
+  command with no reply (`onPeerDataRecv` runs CLI only for `isAdmin()`), so
+  this saves a send that can only time out. Unknown role: no refusal.
+- Remote structured settings already need a remembered admin session, which a
+  non-admin login never creates.
+- The console (`MeshCoreRemoteConsole`) disables the CLI, hides Settings,
+  Firmware update and the ACL form, keeps the stats panel, and offers
+  **Log in as admin** while the role is guest / read-only / read-write.
+
+**Structured setting.** `roPassword` (`get/set ro.password`, secret,
+write-only, Repeater only) sits behind the `roPassword` gate
+(`RepeaterGates`, >= 1.19.0). Unlike the range gates, it stays CLOSED while the
+version is unknown: a closed gate means the key is not offered, not read, and a
+patch holding it fails validation, so an older node never costs a command over
+the air. The service reports only `roPasswordSet`. The firmware refuses a value
+equal to the admin or guest password ("Error, must differ from ..."); that
+reply holds no secret and is passed through.
 
 ### Scheduled clock pushes (#4916)
 
@@ -803,7 +850,7 @@ helper `awaitManualMeshTxSlot` in `meshcoreRouteShared.ts` waits, then sends on 
   `RepeaterSettingsForm`. The schema in `utils/meshcoreRepeaterSettings.ts` is the single source for verbs, ranges, units,
   version gates and secret flags; `parseCliReply` accepts replies with or without the local `  -> ` prefix.
 - Reply terminators now also end on `??:`, `unknown config`, `ERR`/`(ERR:`, `password now:` and a bare `-> ok|error`.
-- Secret commands (`password`, `set/get guest.password`, `get/set prv.key`) are detected by the manager; their RX echo and
+- Secret commands (`password`, `set/get guest.password`, `set/get ro.password`, `get/set prv.key`) are detected by the manager; their RX echo and
   reply lines log as `[redacted]`.
 - The danger guard (`meshcoreRouteShared.ts` + `CliConsoleBody.tsx`) now includes `set prv.key`.
 

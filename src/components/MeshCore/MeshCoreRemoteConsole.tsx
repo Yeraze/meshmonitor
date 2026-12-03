@@ -16,6 +16,10 @@
  *    airtime) whether a login to this node is remembered. If so, "Resume
  *    session" enables the console with ZERO radio traffic. "Log out" forgets
  *    the remembered session. Still never logs in on its own.
+ *  - Granted role (#6682): the login reply says whether the node made us an
+ *    admin. A guest or read-only login (firmware 1.19 `ro.password`) cannot
+ *    run CLI commands, so the console, settings, firmware update and ACL
+ *    sections are hidden or disabled with a note instead of timing out.
  *
  * Wire model: see meshcoreCredentialStore + POST /admin/login-with-saved
  * for the security invariant that the saved plaintext password never
@@ -39,6 +43,7 @@ import { PasswordField } from '../shared/config/PasswordField';
 import { MeshCoreRemoteSettingsSection } from './MeshCoreRemoteSettingsSection';
 import { MeshCoreRoomGuestHint } from './MeshCoreRoomGuestHint';
 import type { LoraParams } from '../../utils/loraAirtime';
+import { isMeshcoreNonAdminRole, type MeshCoreLoginRole } from '../../utils/meshcoreLoginRole';
 
 /**
  * Quick-action catalog for remote Repeater / Room Server contacts.
@@ -137,6 +142,9 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
   // running on it (resumed, not freshly logged in).
   const [session, setSession] = useState<MeshCoreRemoteAdminSession | null>(null);
   const [resumed, setResumed] = useState(false);
+  // The role the node granted on our last login here, null when unknown
+  // (legacy firmware, or a resumed session, which is admin-only) (#6682).
+  const [role, setRole] = useState<MeshCoreLoginRole | null>(null);
   // Live "attempt n of 3" progress + cancel for the login in flight (#5400).
   const { progress: loginProgressState, run: runLogin, cancel: cancelLoginAttempt } = useMeshCoreLoginProgress(actions);
 
@@ -160,6 +168,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     setLoginError(null);
     setSession(null);
     setResumed(false);
+    setRole(null);
     // #4943: another node's `start ota` reply must not show on this one.
     setOtaResult(null);
   }, [publicKey]);
@@ -211,6 +220,33 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     [contactName, t],
   );
 
+  // What a non-admin login can and cannot do here (#6682). The node runs CLI
+  // text only from an admin and drops the rest with no reply.
+  const roleNoteText = useCallback(
+    (r: Exclude<MeshCoreLoginRole, 'admin'>) => {
+      if (r === 'read_only') {
+        return t(
+          'meshcore.remoteConsole.role_note_read_only',
+          '{{name}} logged you in read-only. Status, telemetry and neighbours work, but the node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
+          { name: contactName },
+        );
+      }
+      if (r === 'read_write') {
+        return t(
+          'meshcore.remoteConsole.role_note_read_write',
+          '{{name}} logged you in without admin rights. The node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
+          { name: contactName },
+        );
+      }
+      return t(
+        'meshcore.remoteConsole.role_note_guest',
+        '{{name}} logged you in as a guest. Status works, but the node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
+        { name: contactName },
+      );
+    },
+    [contactName, t],
+  );
+
   const handleLoginCancelled = useCallback(() => {
     setShowLogin(false);
     setLoginPassword('');
@@ -252,6 +288,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     }
     setLoggedIn(true);
     setResumed(false);
+    setRole(result.role ?? null);
     setShowLogin(false);
     setLoginPassword('');
     void refreshSession();
@@ -260,8 +297,9 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         ? t('meshcore.remoteConsole.login_success_persisted', 'Logged in — password saved on this server')
         : t('meshcore.remoteConsole.login_success', 'Logged in'),
     );
+    if (isMeshcoreNonAdminRole(result.role)) bodyRef.current?.appendInfo(roleNoteText(result.role));
     void refreshCapability();
-  }, [actions, handleLoginCancelled, loginFailureText, loginPassword, publicKey, runLogin, refreshCapability, refreshSession, rememberPassword, t]);
+  }, [actions, handleLoginCancelled, loginFailureText, loginPassword, publicKey, roleNoteText, runLogin, refreshCapability, refreshSession, rememberPassword, t]);
 
   // On-demand login using the saved password (one click, no re-typing). This
   // is the only place the saved credential is used from the console, and only
@@ -280,9 +318,11 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     if (result.success) {
       setLoggedIn(true);
       setResumed(false);
+      setRole(result.role ?? null);
       bodyRef.current?.appendInfo(
         t('meshcore.remoteConsole.login_success_saved', 'Logged in with saved password'),
       );
+      if (isMeshcoreNonAdminRole(result.role)) bodyRef.current?.appendInfo(roleNoteText(result.role));
       void refreshCapability();
       void refreshSession();
       return;
@@ -293,7 +333,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     // A refused password also drops the remembered session server-side.
     if (result.reason === 'rejected') void refreshSession();
     setLoginError(loginFailureText(result));
-  }, [actions, handleLoginCancelled, loginFailureText, publicKey, refreshCapability, refreshSession, runLogin, t]);
+  }, [actions, handleLoginCancelled, loginFailureText, publicKey, refreshCapability, refreshSession, roleNoteText, runLogin, t]);
 
   // Resume the remembered session (#5785): no packet is sent. The node keeps
   // us in its ACL until it is evicted or wiped; if it has dropped us, the
@@ -301,6 +341,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
   const handleResume = useCallback(() => {
     setLoggedIn(true);
     setResumed(true);
+    setRole(null);
     setLoginError(null);
     bodyRef.current?.appendInfo(
       t('meshcore.remoteConsole.session_resumed', 'Resumed the saved session. Nothing was sent to the node.'),
@@ -314,6 +355,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     if (ok) {
       setLoggedIn(false);
       setResumed(false);
+      setRole(null);
     }
     bodyRef.current?.appendInfo(
       ok
@@ -346,6 +388,19 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     !isRotatedForThisContact;
 
   const canResume = !loggedIn && session?.active === true;
+  // Logged in, but the node granted less than admin: no CLI, no writes.
+  const nonAdmin = loggedIn && isMeshcoreNonAdminRole(role);
+  const roleChipText = role === 'read_only'
+    ? t('meshcore.remoteConsole.session_active_read_only', 'Session active (read-only)')
+    : role === 'guest'
+      ? t('meshcore.remoteConsole.session_active_guest', 'Session active (guest)')
+      : role === 'read_write'
+        ? t('meshcore.remoteConsole.session_active_not_admin', 'Session active (not admin)')
+        : t('meshcore.remoteConsole.session_active', 'Session active');
+  const nonAdminPlaceholder = t(
+    'meshcore.remoteConsole.cli_needs_admin',
+    'CLI commands need an admin login. Log in again with the admin password.',
+  );
   const sessionWhen = session?.loggedInAt ? new Date(session.loggedInAt).toLocaleString() : null;
 
   const loginAgainButton = (
@@ -387,7 +442,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         <div className="mrc-status">
           {loggedIn ? (
             <span className="mrc-status-chip mrc-status-ok">
-              {t('meshcore.remoteConsole.session_active', 'Session active')}
+              {roleChipText}
             </span>
           ) : canResume ? (
             <span className="mrc-status-chip mrc-status-saved">
@@ -442,6 +497,23 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
             {/* On a resumed session the node may have dropped us: offer a
                 fresh login without logging out first. */}
             {resumed && loginAgainButton}
+            {/* A non-admin login (#6682): offer the admin login. Opens the
+                password prompt even with a saved password, which may be the
+                very one that granted less. */}
+            {nonAdmin && (
+              <button
+                type="button"
+                className="mrc-btn-primary"
+                onClick={() => {
+                  setLoginError(null);
+                  setShowLogin(true);
+                }}
+                disabled={loginBusy || blocked}
+                title={blockedTitle}
+              >
+                {t('meshcore.remoteConsole.login_as_admin', 'Log in as admin')}
+              </button>
+            )}
             <button type="button" className="mrc-btn-secondary" onClick={() => void handleLogout()}>
               <UiIcon name="power" size={14} /> {t('meshcore.remoteConsole.logout_button', 'Log out')}
             </button>
@@ -516,6 +588,12 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         <div className="mrc-banner mrc-banner-warn" role="alert">{loginError}</div>
       )}
 
+      {loggedIn && isMeshcoreNonAdminRole(role) && (
+        <div className="mrc-banner mrc-banner-info" role="status">
+          {roleNoteText(role)}
+        </div>
+      )}
+
       {loggedIn && (
         <MeshCoreRemoteStatsPanel
           publicKey={publicKey}
@@ -524,7 +602,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         />
       )}
 
-      {loggedIn && actions.readRemoteSettings && actions.saveRemoteSettings && (
+      {loggedIn && !nonAdmin && actions.readRemoteSettings && actions.saveRemoteSettings && (
         <MeshCoreRemoteSettingsSection
           publicKey={publicKey}
           deviceType={isRepeater ? 'repeater' : 'room'}
@@ -535,7 +613,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         />
       )}
 
-      {loggedIn && (
+      {loggedIn && !nonAdmin && (
         <MeshCoreFirmwareUpdateSection
           sourceId={sourceId ?? null}
           deviceType={isRepeater ? 'repeater' : 'room'}
@@ -552,9 +630,9 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         targetName={contactName}
         history={sourceId ? { sourceId, target: publicKey } : undefined}
         runCommand={runCommand}
-        actionCatalog={loggedIn ? actionCatalog : []}
-        disabled={!loggedIn || blocked}
-        disabledPlaceholder={blockedTitle}
+        actionCatalog={loggedIn && !nonAdmin ? actionCatalog : []}
+        disabled={!loggedIn || blocked || nonAdmin}
+        disabledPlaceholder={blockedTitle ?? (nonAdmin ? nonAdminPlaceholder : undefined)}
         timeoutHint={
           resumed
             ? t('meshcore.remoteConsole.resumed_timeout_hint', 'No reply. If the node rebooted or dropped the session, log in again.')
@@ -562,7 +640,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
         }
       />
 
-      {loggedIn && <MeshCoreAclManager bodyRef={bodyRef} disabled={receiveOnly} />}
+      {loggedIn && !nonAdmin && <MeshCoreAclManager bodyRef={bodyRef} disabled={receiveOnly} />}
 
       {showLogin && (
         <div
@@ -591,8 +669,8 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
             {isRepeater ? (
               <p className="mrc-modal-hint">
                 {t(
-                  'meshcore.remoteConsole.password_hint',
-                  'Leave blank for guest access. Admin commands require the node’s configured admin password.',
+                  'meshcore.remoteConsole.password_hint_tiers',
+                  'Admin password: full control. Read-only password (firmware 1.19 and newer, when the node has one): status and telemetry, no commands or changes. Guest password, or blank: guest access.',
                 )}
               </p>
             ) : (
