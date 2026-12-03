@@ -6,6 +6,7 @@
  */
 
 import session from 'express-session';
+import mysql from 'mysql2/promise';
 import { createRequire } from 'node:module';
 import { logger } from '../../utils/logger.js';
 import { getEnvironmentConfig } from '../config/environment.js';
@@ -98,20 +99,24 @@ function createMySQLStore(databaseUrl: string, databasePath: string): session.St
     return createSqliteStore(databasePath);
   }
   logger.info('🔐 Session store: MySQL/MariaDB (express-mysql-session)');
-  const { ssl } = mysqlConnectionSecurityOptions(databaseUrl);
-  return new MySQLStore({
+  // Hand the store our own pool: package.json overrides it onto our mysql2
+  // (>= 3.25), and its own pool builder drops every option outside a fixed list,
+  // including `ssl` and `allowPublicKeyRetrieval`. Without those, its first
+  // connection to MySQL 8 fails, it never creates its `sessions` table, and the
+  // baseline migration's differently-shaped `sessions` table breaks every login.
+  const pool = mysql.createPool({
     host: parsed.host,
     port: parsed.port,
     user: parsed.user,
     password: parsed.password,
     database: parsed.database,
+    ...mysqlConnectionSecurityOptions(databaseUrl),
+  });
+  return new MySQLStore({
     clearExpired: true,
     checkExpirationInterval: 900000, // 15 minutes
     createDatabaseTable: true,
-    // express-mysql-session bundles its own older mysql2, which still fetches the
-    // RSA key itself; only the TLS choice needs passing through.
-    ...(ssl ? { ssl } : {}),
-  });
+  }, pool);
 }
 
 /**
