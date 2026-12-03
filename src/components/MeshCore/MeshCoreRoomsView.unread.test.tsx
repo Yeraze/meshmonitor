@@ -5,7 +5,7 @@
  * time, cleared on open, suppressed when muted, mark-all-read, and a post of our
  * own never leaves the room unread.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('react-i18next', async () => {
@@ -113,6 +113,35 @@ describe('MeshCoreRoomsView unread (#6261)', () => {
       expect(m[ROOM_B]).toBe(8000);
     });
     expect(container.querySelectorAll('.meshcore-dm-unread-dot')).toHaveLength(0);
+  });
+
+  describe('mark-all-read scroll (#6644)', () => {
+    const original = Element.prototype.scrollTo;
+    let scrollSpy: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      scrollSpy = vi.fn();
+      Element.prototype.scrollTo = scrollSpy as unknown as typeof Element.prototype.scrollTo;
+    });
+    afterEach(() => {
+      Element.prototype.scrollTo = original;
+    });
+
+    it('scrolls the open room to its newest post', async () => {
+      const { container } = renderView(makeActions([stat(ROOM_A, 9000), stat(ROOM_B, 8000)]));
+      fireEvent.click(await screen.findByText('Alpha Room'));
+      await waitFor(() => expect(container.querySelector('.meshcore-message-list')).not.toBeNull());
+      expect(scrollSpy).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByText('Mark all as Read'));
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(1));
+      expect(scrollSpy.mock.instances[0]).toBe(container.querySelector('.meshcore-message-list'));
+    });
+
+    it('does nothing to scroll when no room is open', async () => {
+      const { container } = renderView(makeActions([stat(ROOM_A, 9000), stat(ROOM_B, 8000)]));
+      fireEvent.click(await screen.findByText('Mark all as Read'));
+      await waitFor(() => expect(container.querySelectorAll('.meshcore-dm-unread-dot')).toHaveLength(0));
+      expect(scrollSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('marks the room read after our own post succeeds', async () => {

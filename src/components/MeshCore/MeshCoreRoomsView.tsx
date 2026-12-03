@@ -12,7 +12,7 @@
  *   - Sync-since tracking (newest post timestamp)
  *   - Auto-sync configuration (periodic re-login interval)
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MeshCoreMessage, MeshCoreActions, ConnectionStatus, RoomSyncFailureReason } from './hooks/useMeshCore';
 import { MeshCoreContact } from '../../utils/meshcoreHelpers';
@@ -150,6 +150,8 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
   const [roomHasMore, setRoomHasMore] = useState(false);
   const [roomLoadingOlder, setRoomLoadingOlder] = useState(false);
   const [serverRoomStats, setServerRoomStats] = useState<Array<{ roomPublicKey: string; count: number; latest: number }>>([]);
+  // "Mark all as read" scrolls the open conversation to its newest message (#6644).
+  const [scrollToNewestSignal, bumpScrollToNewest] = useReducer((n: number) => n + 1, 0);
   const roomHistoryRef = useRef<MeshCoreMessage[]>([]);
   const activeRoomRef = useRef<string | null>(null);
   useEffect(() => { roomHistoryRef.current = roomHistory; }, [roomHistory]);
@@ -735,6 +737,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
           {unreadRoomEntries.length > 0 && (
             <MarkAllReadButton
               onMarkAll={() => markManyRead(sourceId, unreadRoomEntries)}
+              onMarked={bumpScrollToNewest}
               label={t('channels.mark_all_read_button', 'Mark all as Read')}
               title={t('meshcore.rooms.mark_all_read', 'Mark every room as read')}
               unreadCount={unreadRoomEntries.length}
@@ -1012,6 +1015,7 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
               maxBytes={MESHCORE_MAX_MESSAGE_BYTES_DM}
               onNodeNameClick={onNodeNameClick}
               conversationKey={`room-${selectedRoom}`}
+              scrollToBottomSignal={scrollToNewestSignal}
               unreadAnchorMs={entryRoomLastRead}
               onLoadOlder={loadOlderRoomHistory}
               hasMoreOlder={roomHistoryReady && roomHasMore}

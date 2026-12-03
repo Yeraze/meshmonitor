@@ -7,6 +7,9 @@ import styles from './MarkAllReadButton.module.css';
 
 export interface MarkAllReadButtonProps {
   onMarkAll: () => void | Promise<void>;
+  /** Runs once `onMarkAll` has settled without error (#6644). Views pass a
+   *  scroll-to-newest here; skipped when the user cancels the confirm. */
+  onMarked?: () => void;
   label: string;
   title?: string;
   unreadCount?: number;
@@ -21,6 +24,7 @@ export interface MarkAllReadButtonProps {
 
 export const MarkAllReadButton: React.FC<MarkAllReadButtonProps> = ({
   onMarkAll,
+  onMarked,
   label,
   title,
   unreadCount,
@@ -35,7 +39,7 @@ export const MarkAllReadButton: React.FC<MarkAllReadButtonProps> = ({
       const text = (confirmMessage ?? 'Mark {count} items as read?').replace('{count}', String(unreadCount));
       if (!window.confirm(text)) return;
     }
-    void onMarkAll();
+    void Promise.resolve(onMarkAll()).then(() => onMarked?.());
   };
   return (
     <button type="button" className={className ?? styles.markAllRead} style={style} title={title} disabled={disabled} onClick={handleClick}>
