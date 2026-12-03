@@ -55,6 +55,7 @@ export async function createMySQLDriver(options: MySQLDriverOptions): Promise<{
     connectTimeout: connectionTimeoutMs,
     waitForConnections: true,
     queueLimit: 0,
+    ...mysqlConnectionSecurityOptions(connectionString),
   });
 
   // Test the connection
@@ -120,4 +121,36 @@ export function parseMySQLUrl(url: string): {
   } catch {
     return null;
   }
+}
+
+/**
+ * Connection security options read from DATABASE_URL query parameters, for every
+ * mysql2 pool we create.
+ *
+ * - `allowPublicKeyRetrieval` (default `true`): mysql2 >= 3.25 refuses to fetch
+ *   the server's RSA key over a non-TLS connection, which breaks stock MySQL 8
+ *   (`caching_sha2_password`) without TLS. Earlier mysql2 always fetched it, so
+ *   `true` keeps existing deployments working. The risk: someone on the network
+ *   path between MeshMonitor and the database could swap the key and recover the
+ *   password. Set `?allowPublicKeyRetrieval=false` (and use TLS) to refuse.
+ * - `ssl`: `true` connects over TLS and verifies the server certificate;
+ *   `skip-verify` uses TLS without verification (self-signed certificates).
+ */
+export function mysqlConnectionSecurityOptions(url: string): {
+  allowPublicKeyRetrieval: boolean;
+  ssl?: { rejectUnauthorized: boolean };
+} {
+  let params: URLSearchParams;
+  try {
+    params = new URL(url.replace(/^(mysql|mariadb):\/\//, 'http://')).searchParams;
+  } catch {
+    return { allowPublicKeyRetrieval: true };
+  }
+  const retrieval = params.get('allowPublicKeyRetrieval');
+  const ssl = params.get('ssl')?.toLowerCase();
+  return {
+    allowPublicKeyRetrieval: retrieval === null ? true : retrieval.toLowerCase() !== 'false',
+    ...(ssl === 'true' || ssl === '1' ? { ssl: { rejectUnauthorized: true } } : {}),
+    ...(ssl === 'skip-verify' ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
 }

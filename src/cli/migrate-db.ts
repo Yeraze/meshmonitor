@@ -25,6 +25,7 @@ import { drizzle as drizzleMysql } from 'drizzle-orm/mysql2';
 import * as schema from '../db/schema/index.js';
 import { TABLE_ORDER, SOURCE_SCOPED_TABLES, SKIP_TABLES } from './migrationTables.js';
 import { resetPostgresSequences } from '../server/migrations/postgresSequences.js';
+import { mysqlConnectionSecurityOptions } from '../db/drivers/mysql.js';
 
 // Column name mappings from SQLite (snake_case) to PostgreSQL (camelCase)
 // Only needed for tables where SQLite uses different naming conventions
@@ -392,6 +393,7 @@ async function connectMySQL(url: string): Promise<{ db: any; pool: mysql.Pool }>
     password: parsed.password,
     database: parsed.database,
     connectionLimit: 10,
+    ...mysqlConnectionSecurityOptions(url),
   });
 
   // Test connection
