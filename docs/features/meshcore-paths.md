@@ -85,6 +85,20 @@ Discovery is direct-range only (zero-hop) — it surfaces devices you can hear w
 
 Being **discoverable** in the other direction is opt-in. Companion firmware does not answer discovery requests on its own, so other nodes find your source in the same sweep only when you tick **Respond to discovery requests** under **Answer discovery requests** in the source's MeshCore **Settings**. It is off by default, needs `configuration:write`, and its replies are zero-hop and rate-limited.
 
+## Suggested DM paths
+
+Open a contact on a **Companion** source and click **Suggest Path**. MeshMonitor builds a map of repeater links from path data it already has and proposes a short, reliable route to that contact. It sends nothing on the mesh to do this.
+
+![Suggested path card](/images/features/6634-suggested-path.png)
+
+- **Where the links come from:** relay chains in received messages and in your own radio's packet log, neighbour lists, trace results, and each contact's learned out path. Links older than 30 days are ignored, and newer ones count for less as they age (half weight every 7 days).
+- **Learning from your DMs:** every DM records the route it took and whether it was acknowledged. Delivered DMs raise the score of each link on their path; timed-out ones lower it.
+- **Route search:** the shortest path by score, at most 16 hops, through repeaters and room servers only. A weak link (average SNR below 0 dB) costs more.
+- **The card** lists each hop, the estimated reliability, the current path's score for comparison, and how much evidence backs the suggestion. It warns when a hop token matches more than one repeater.
+- **Apply** sets the suggested route as the contact's out path. **Edit…** opens the path editor pre-filled with it, so you can change a hop first. Nothing changes until you choose one.
+
+Suggest Path needs `nodes:write` on the source, the same as editing a path by hand. It works only on Companion sources, since only a Companion can set an out path.
+
 ## Auto-Pathfinding
 
 The **Automations** view (in the MeshCore page sidebar) provides scheduled path discovery and neighbor collection:
