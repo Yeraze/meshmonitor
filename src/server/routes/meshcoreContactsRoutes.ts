@@ -38,6 +38,11 @@ import meshcorePositionHistoryService from '../services/meshcorePositionHistoryS
 import { isBogusPosition } from '../../utils/nullIsland.js';
 import { managerFor, requestUserId, awaitManualMeshTxSlot, respondManualSlotFailure, manualTxOwnerKey, isValidPublicKey, auditMeshcoreEvent, parseHexPathChain, requireMeshcoreTx, failIfTxDisabled, maskContactPositionsForViewOnMap } from './meshcoreRouteShared.js';
 import { ok, fail } from '../utils/apiResponse.js';
+import {
+  DEFAULT_VOLTAGE_DELTA, DEFAULT_TEMPERATURE_DELTA, MIN_VOLTAGE_DELTA, MAX_VOLTAGE_DELTA,
+  MIN_TEMPERATURE_DELTA, MAX_TEMPERATURE_DELTA, MAX_SUBSCRIPTIONS_PER_SOURCE, SUBSCRIBABLE_ADV_TYPES,
+} from '../../utils/meshcoreTelemetrySubscription.js';
+import { getMeshCoreTelemetrySubscriptionService, isSubscriptionActive } from '../services/meshcoreTelemetrySubscriptionService.js';
 import type { ManualSlotOutcome } from './meshcoreRouteShared.js';
 import { isValidLoginRequestId } from '../services/meshcoreLoginProgress.js';
 import { newNodeAlertGate } from '../services/newNodeAlertGate.js';
@@ -1556,6 +1561,141 @@ router.post(
       if (failIfTxDisabled(res, error)) return;
       logger.error('[API] Error querying node telemetry:', error);
       fail(res, 500, 'INTERNAL_ERROR', 'Telemetry query failed');
+    }
+  },
+);
+
+/** Response body for the telemetry-subscription routes (#6695). */
+async function telemetrySubscriptionView(sourceId: string, publicKey: string) {
+  const repo = databaseService.meshcoreTelemetrySubscriptions;
+  const [row, enabledRows] = await Promise.all([repo.get(sourceId, publicKey), repo.listEnabled(sourceId)]);
+  return {
+    publicKey,
+    sourceId,
+    enabled: row?.enabled ?? false,
+    voltageDelta: row?.voltageDelta ?? DEFAULT_VOLTAGE_DELTA,
+    temperatureDelta: row?.temperatureDelta ?? DEFAULT_TEMPERATURE_DELTA,
+    active: row ? isSubscriptionActive(row, Date.now()) : false,
+    expiresAt: row?.expiresAt ?? null,
+    scope: row?.scope ?? null,
+    lastSuccessAt: row?.lastSuccessAt ?? null,
+    lastPushAt: row?.lastPushAt ?? null,
+    missCount: row?.missCount ?? 0,
+    cooldownUntil: row?.cooldownUntil ?? null,
+    lastError: row?.lastError ?? null,
+    enabledCount: enabledRows.length,
+    maxPerSource: MAX_SUBSCRIPTIONS_PER_SOURCE,
+  };
+}
+
+/**
+ * GET /api/sources/:id/meshcore/nodes/:publicKey/telemetry-subscription
+ *
+ * MeshCore v1.19 telemetry-push subscription settings and state (#6695).
+ */
+router.get(
+  '/nodes/:publicKey/telemetry-subscription',
+  optionalAuth(),
+  requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    try {
+      const sourceId = (req.params as { id: string }).id;
+      const { publicKey } = req.params;
+      if (!isValidPublicKey(publicKey)) {
+        return fail(res, 400, 'INVALID_PUBLIC_KEY', 'Invalid public key format (expected 64-character hex string)');
+      }
+      ok(res, await telemetrySubscriptionView(sourceId, publicKey.toLowerCase()));
+    } catch (error) {
+      logger.error('[API] Error reading telemetry-subscription:', error);
+      fail(res, 500, 'INTERNAL_ERROR', 'Failed to read telemetry subscription');
+    }
+  },
+);
+
+/**
+ * PATCH /api/sources/:id/meshcore/nodes/:publicKey/telemetry-subscription
+ *
+ * Body: { enabled?: boolean, voltageDelta?: number, temperatureDelta?: number }.
+ * Saving only changes the row; the subscription service sends the subscribe
+ * on its next tick, through the 60 s mesh-TX floor. Turning it off sends one
+ * best-effort unsubscribe.
+ */
+router.patch(
+  '/nodes/:publicKey/telemetry-subscription',
+  requireAuth(),
+  requirePermission('configuration', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    try {
+      const sourceId = (req.params as { id: string }).id;
+      const { publicKey: rawKey } = req.params;
+      if (!isValidPublicKey(rawKey)) {
+        return fail(res, 400, 'INVALID_PUBLIC_KEY', 'Invalid public key format (expected 64-character hex string)');
+      }
+      const publicKey = rawKey.toLowerCase();
+      const { enabled, voltageDelta, temperatureDelta } = req.body ?? {};
+      if (enabled !== undefined && typeof enabled !== 'boolean') {
+        return fail(res, 400, 'INVALID_INPUT', 'enabled must be a boolean');
+      }
+      const checkDelta = (v: unknown, min: number, max: number, name: string): number | undefined | string => {
+        if (v === undefined) return undefined;
+        const n = Number(v);
+        if (typeof v !== 'number' || !Number.isFinite(n) || n < min || n > max) {
+          return `${name} must be a number between ${min} and ${max}`;
+        }
+        return n;
+      };
+      const vd = checkDelta(voltageDelta, MIN_VOLTAGE_DELTA, MAX_VOLTAGE_DELTA, 'voltageDelta');
+      const td = checkDelta(temperatureDelta, MIN_TEMPERATURE_DELTA, MAX_TEMPERATURE_DELTA, 'temperatureDelta');
+      if (typeof vd === 'string') return fail(res, 400, 'INVALID_INPUT', vd);
+      if (typeof td === 'string') return fail(res, 400, 'INVALID_INPUT', td);
+      if (enabled === undefined && vd === undefined && td === undefined) {
+        return fail(res, 400, 'INVALID_INPUT', 'No fields to update');
+      }
+
+      const repo = databaseService.meshcoreTelemetrySubscriptions;
+      const manager = managerFor(req, res);
+      const existing = await repo.get(sourceId, publicKey);
+      const now = Date.now();
+
+      if (enabled === true && !existing?.enabled) {
+        const advType = manager.getContact(publicKey)?.advType;
+        if (typeof advType === 'number' && !SUBSCRIBABLE_ADV_TYPES.includes(advType)) {
+          return fail(res, 400, 'NOT_SUBSCRIBABLE', 'Only repeaters and sensors support telemetry subscriptions');
+        }
+        const count = (await repo.listEnabled(sourceId)).length;
+        if (count >= MAX_SUBSCRIPTIONS_PER_SOURCE) {
+          return fail(res, 409, 'SUBSCRIPTION_LIMIT', `At most ${MAX_SUBSCRIPTIONS_PER_SOURCE} telemetry subscriptions per source`);
+        }
+      }
+
+      const defaults = { voltageDelta: DEFAULT_VOLTAGE_DELTA, temperatureDelta: DEFAULT_TEMPERATURE_DELTA };
+      const deltasChanged =
+        (vd !== undefined && vd !== (existing?.voltageDelta ?? defaults.voltageDelta))
+        || (td !== undefined && td !== (existing?.temperatureDelta ?? defaults.temperatureDelta));
+      await repo.put(sourceId, publicKey, {
+        ...(vd !== undefined ? { voltageDelta: vd } : {}),
+        ...(td !== undefined ? { temperatureDelta: td } : {}),
+        // A live subscription re-subscribes once with the new deltas.
+        ...(deltasChanged ? { deltasChangedAt: now } : {}),
+        // A fresh enable starts with a clean retry state.
+        ...(enabled === true && !existing?.enabled
+          ? { enabled: true, missCount: 0, cooldownUntil: null, lastError: null }
+          : {}),
+      }, defaults, now);
+
+      if (enabled === false && existing?.enabled) {
+        const service = getMeshCoreTelemetrySubscriptionService();
+        if (service) {
+          await service.disable(manager, sourceId, publicKey);
+        } else {
+          await repo.update(sourceId, publicKey, { enabled: false, pushTag: null, expiresAt: null, scope: null });
+        }
+      }
+
+      ok(res, await telemetrySubscriptionView(sourceId, publicKey));
+    } catch (error) {
+      logger.error('[API] Error updating telemetry-subscription:', error);
+      fail(res, 500, 'INTERNAL_ERROR', 'Failed to update telemetry subscription');
     }
   },
 );

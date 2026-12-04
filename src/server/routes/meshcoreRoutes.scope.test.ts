@@ -553,6 +553,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'POST /nodes/:publicKey/telemetry/poll': 'read-signed-in',
     'POST /nodes/:publicKey/telemetry/query': 'read-signed-in',
     'PATCH /nodes/:publicKey/telemetry-config': 'write',
+'GET /nodes/:publicKey/telemetry-subscription': 'read',
+'PATCH /nodes/:publicKey/telemetry-subscription': 'write',
     'GET /nodes/:publicKey/neighbours-config': 'read',
     'POST /nodes/:publicKey/neighbours/poll': 'read-signed-in',
     'POST /nodes/:publicKey/neighbours/fetch': 'read-signed-in',

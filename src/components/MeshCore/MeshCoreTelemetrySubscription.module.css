@@ -1,0 +1,21 @@
+/* MeshCoreTelemetrySubscription (#6695). CSS module — keep out of the global sheets. */
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.deltaInput {
+  width: 6rem;
+}
+
+.warning {
+  margin: 0.5rem 0 0;
+  color: var(--color-warning);
+}
+
+.error {
+  margin: 0.5rem 0 0;
+  color: var(--color-error);
+}
