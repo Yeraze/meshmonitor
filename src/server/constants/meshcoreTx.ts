@@ -29,6 +29,7 @@ export const RF_BRIDGE_COMMANDS: ReadonlySet<string> = new Set([
   'reset_path',
   'send_raw_packet', // #6282: CMD_SEND_RAW_PACKET, a finished packet onto the air
   'send_channel_data', // #6680: CMD_SEND_CHANNEL_DATA (62), an MCOimg picture as group data
+  'telemetry_subscribe', 'telemetry_unsubscribe', // #6695: REQ_TYPE_SUBSCRIBE / UNSUBSCRIBE binary requests
 ]);
 
 /** Local-serial-only commands. Allowed in receive-only mode. */
@@ -56,6 +57,7 @@ export const SERIAL_ONLY_BRIDGE_COMMANDS: ReadonlySet<string> = new Set([
   'get_default_flood_scope', // #6282: CMD_GET_DEFAULT_FLOOD_SCOPE (64), local read, no RF TX
   'set_contact_remote_cli', // #5867: contact flag 0x10 read-modify-write, no RF TX
   'reset_contact_sync', // #6579: remove + re-add one contact (resets sync_since), no RF TX
+  'set_telemetry_push_tags', // #6695: in-process push-tag set, nothing reaches the radio
 ]);
 
 export function isRfBridgeCommand(cmd: string): boolean {

@@ -2030,6 +2030,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore trace runs for deleted source ${req.params.id}:`, traceRunsError);
     }
 
+    // #6695: the source's MeshCore telemetry subscriptions.
+    try {
+      await databaseService.meshcoreTelemetrySubscriptions.deleteBySourceId(req.params.id);
+    } catch (subsError) {
+      logger.warn(`Failed to purge MeshCore telemetry subscriptions for deleted source ${req.params.id}:`, subsError);
+    }
+
     // #6634: the source's MeshCore DM path-attempt log (path suggester learning).
     try {
       await databaseService.meshcoreDmPathAttempts.deleteBySourceId(req.params.id);

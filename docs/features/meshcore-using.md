@@ -132,6 +132,26 @@ Pick the chemistry in the **Battery chemistry** card of the detail panel:
 
 The percent is computed when shown, so changing the chemistry also changes the history chart. The curves are not linear: Li-ion and LiFePO4 hold a near-flat voltage through most of their charge. The setting belongs to the node, not the source, so it applies on every source that hears the node. Changing it needs **Settings: write**. Meshtastic nodes that report voltage but no battery level get the same estimate and the same card in their Node Details.
 
+### Telemetry subscription {#telemetry-subscription}
+
+Repeaters and sensors on MeshCore **1.19 or newer** can push their telemetry to you instead of waiting for a poll. The **Telemetry Subscription** card shows in the detail panel of a repeater or sensor once you are signed in.
+
+- Tick **Subscribe**. Within a minute or two MeshMonitor logs in with the node's saved password and asks the node to push.
+- The node checks its sensors every 60 seconds. It sends a push only when battery voltage or temperature moved more than the minimum you set. The defaults are **0.1 V** and **1 °C**; the lowest allowed are **0.05 V** and **0.5 °C**. Smaller minimums mean more pushes, up to one a minute from each node.
+- A push holds every reading the node has, not only the two it watches. Pushes land in the same charts, Solar Monitoring, battery estimate and automations as polled telemetry.
+- The node drops the subscription after an hour, so MeshMonitor renews it 10 minutes early. Each renewal is one request and one reply on the mesh.
+- The card shows **Active until** the expiry, and the region (scope) the node will flood pushes in when it has no direct path to you.
+
+Requirements and limits:
+
+- The node needs a saved **read-only** or **admin** password (see [Remote Admin](/features/meshcore-remote-admin)). A guest login cannot subscribe.
+- Only a Companion source can subscribe, and not while [receive-only](/features/meshcore-receive-only) is on.
+- Each source can hold at most **10** subscriptions.
+- Subscribes and renewals share the 60-second mesh-TX spacing with scheduled polls. When one fails, MeshMonitor follows the same retry and cooldown settings as telemetry polls.
+- Unticking sends one unsubscribe when the radio is free. If it can't, the node stops on its own when the hour runs out. Disconnecting a source sends nothing; the subscription lapses the same way.
+- Pushes carry sensor readings only. The repeater status counters (uptime, packet counts, RSSI) still need **Telemetry Retrieval** polling, which you can keep at a long interval.
+- Changing a minimum re-subscribes once with the new values.
+
 ### Contact location override {#contact-location-override}
 
 Click **Override location** in the contact's details to pin the contact to a position you choose. The map, the node list and the other maps then use that position in place of the one in its adverts. It needs **Nodes: write** on the source.

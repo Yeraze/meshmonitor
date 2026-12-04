@@ -488,6 +488,15 @@ export class MeshCoreNativeBackend extends EventEmitter {
   /** Tags of traces this backend sent, so a TraceData push can be told apart
    *  from one the radio merely overheard (#5722). tag → expiry ms. */
   private readonly ownTraceTags = new Map<number, number>();
+
+  /**
+   * Push tags of our live telemetry subscriptions (#6695), synced by the
+   * subscription service. A subscribed node's push reaches us as an untagged
+   * PUSH_CODE_BINARY_RESPONSE (0x8C) whose tag field is this push tag. Pushes
+   * with a known tag become `telemetry_push` events, and the tag-less 0x8C
+   * waits (request_regions / request_owner) skip them.
+   */
+  private readonly telemetryPushTags = new Set<number>();
   /**
    * Recent LogRxData-derived TXT_MSG/GRP_TXT packet metadata, oldest-first. The
    * firmware emits LogRxData immediately before dispatching the txt-msg-specific
@@ -914,6 +923,27 @@ export class MeshCoreNativeBackend extends EventEmitter {
           this.emitBridgeEvent('trace_data', traceDataEventFromPush(trace, this.ownTraceTags.has(trace.tag >>> 0)));
         } catch (err) {
           logger.debug(`[MeshCoreNative:${this.sourceId}] trace_data push ignored: ${(err as Error).message}`);
+        }
+      });
+    }
+
+    // Telemetry subscription pushes (#6695): receive-only, nothing is sent.
+    // meshcore.js's own sendBinaryRequest matches replies by tag, so a push
+    // never resolves one of those.
+    if (typeof PushCodes?.BinaryResponse === 'number') {
+      this.connection.on(PushCodes.BinaryResponse, (r: { tag?: number; responseData?: Uint8Array }) => {
+        const tag = typeof r?.tag === 'number' ? r.tag >>> 0 : -1;
+        if (!this.telemetryPushTags.has(tag)) return;
+        try {
+          const data: Uint8Array = r.responseData ?? new Uint8Array();
+          const timestamp = data.length >= 4 ? Buffer.from(data).readUInt32LE(0) : 0;
+          this.emitBridgeEvent('telemetry_push', {
+            tag,
+            timestamp,
+            records: parseCayenneLpp(data.subarray(4)),
+          });
+        } catch (err) {
+          logger.debug(`[MeshCoreNative:${this.sourceId}] telemetry push ignored: ${(err as Error).message}`);
         }
       });
     }
@@ -2030,6 +2060,8 @@ export class MeshCoreNativeBackend extends EventEmitter {
           const onResp = (r: any) => {
             // Wait for the Sent ack before accepting any BinaryResponse.
             if (!sentReceived) return;
+            // A telemetry subscription push is never our reply (#6695).
+            if (this.telemetryPushTags.has(Number(r?.tag) >>> 0)) return;
             // No tag check: CMD_SEND_ANON_REQ (57) uses sendToRadioFrame, and
             // the Sent ack's expectedAckCrc does NOT match the BinaryResponse's
             // tag (ANON_REQ uses a different tagging scheme than SendBinaryReq
@@ -2116,6 +2148,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
           };
           const onResp = (r: any) => {
             if (!sentReceived) return;
+            if (this.telemetryPushTags.has(Number(r?.tag) >>> 0)) return; // #6695
             cleanup();
             resolve((r?.responseData ?? new Uint8Array()) as Uint8Array);
           };
@@ -3307,6 +3340,44 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // verbatim in a TelemetryResponse(0x8B) push so the connecting app can
         // decode it itself, without us round-tripping through `records` (#3904).
         return { records, raw: Array.from(responseData) };
+      }
+
+      case 'set_telemetry_push_tags': {
+        // Local only, nothing is sent (#6695).
+        this.telemetryPushTags.clear();
+        for (const t of (params.tags as unknown[]) ?? []) {
+          const n = Number(t);
+          if (Number.isInteger(n) && n > 0) this.telemetryPushTags.add(n >>> 0);
+        }
+        return { ok: true, count: this.telemetryPushTags.size };
+      }
+
+      case 'telemetry_subscribe': {
+        // REQ_TYPE_SUBSCRIBE (0x08) over SendBinaryReq (#6695). `request` is
+        // the full body built by buildSubscribeRequest(); the reply is
+        // expiry_secs u16 LE + 2 reserved + scope name.
+        const publicKey = await this.resolvePublicKey(params.public_key as string);
+        if (!publicKey) throw new Error('Subscribe target not found');
+        const request = (params.request as unknown[]).map((b) => Number(b) & 0xff);
+        const pushTag = Number(params.push_tag) >>> 0;
+        // Register the tag first: the node's first push can follow its reply
+        // within one 60 s sensor cycle.
+        if (pushTag) this.telemetryPushTags.add(pushTag);
+        const responseData: Uint8Array = await this.runExclusiveRadioOp(
+          () => c.sendBinaryRequest(publicKey, request),
+          'telemetry_subscribe',
+        );
+        return { reply: Array.from(responseData) };
+      }
+
+      case 'telemetry_unsubscribe': {
+        const publicKey = await this.resolvePublicKey(params.public_key as string);
+        if (!publicKey) throw new Error('Unsubscribe target not found');
+        await this.runExclusiveRadioOp(
+          () => c.sendBinaryRequest(publicKey, [0x09]),
+          'telemetry_unsubscribe',
+        );
+        return { ok: true };
       }
 
       case 'get_channels': {

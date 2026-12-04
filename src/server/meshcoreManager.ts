@@ -2773,6 +2773,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     this.pendingDiscoveryTriggers.clear();
     this.recentAdvertHashes.clear();
     this.guestLoggedInNodes.clear();
+    this.syncedPushTags = null; // #6695: a new connection starts with no push tags
     this.roomLoggedInNodes.clear();
 
     this.emit('disconnected');
@@ -3523,6 +3524,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           `(type=${data.adv_type}, snr=${data.snr}, ${isNew ? 'new' : 'known'})`,
         );
       }
+    } else if (event_type === 'telemetry_push') {
+      // #6695: a subscribed node pushed telemetry. Receive-only: sends nothing.
+      void import('./services/meshcoreTelemetrySubscriptionService.js')
+        .then(({ getMeshCoreTelemetrySubscriptionService }) =>
+          getMeshCoreTelemetrySubscriptionService()?.handlePush(this, data))
+        .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] telemetry push handling failed: ${err.message}`));
     } else if (event_type === 'trace_data') {
       // #5722: a completed TRACE this radio heard (a reply to one we sent, or
       // one it overheard). Store the per-hop SNRs. Receive-only: sends nothing.
@@ -11378,6 +11385,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * the saved password. Returns true when the caller should retry its request
    * once; false when it should give up. Never loops.
    */
+  /** Public form of {@link retryAfterStaleSession} for the subscription service (#6695). */
+  async retryLoginAfterStaleSession(publicKey: string): Promise<boolean> {
+    return this.retryAfterStaleSession(publicKey);
+  }
+
   private async retryAfterStaleSession(publicKey: string): Promise<boolean> {
     logger.info(
       `[MeshCore:${this.sourceId}] No reply on a resumed session with ${publicKey.substring(0, 8)}…; ` +
@@ -12956,6 +12968,68 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     }
   }
 
+  // ============ Telemetry subscriptions (MeshCore v1.19, #6695) ============
+  //
+  // Callers own the 60 s mesh-TX floor (the subscription service claims a slot
+  // before calling); these methods only send.
+
+  /**
+   * Send REQ_TYPE_SUBSCRIBE. `request` is the body from buildSubscribeRequest().
+   * Returns the raw reply bytes (after the tag), or null on timeout / error.
+   */
+  async subscribeTelemetry(publicKey: string, pushTag: number, request: number[]): Promise<number[] | null> {
+    if (this.deviceType !== MeshCoreDeviceType.COMPANION || !this.connected || !publicKey) return null;
+    this.requireTransmit();
+    try {
+      // Floods carry the default scope (#3667); the node uses the request's
+      // scope for any flooded push.
+      const response = await this.sendWithDefaultScope(() =>
+        this.sendBridgeCommand('telemetry_subscribe', { public_key: publicKey, push_tag: pushTag, request }, 45_000),
+      );
+      this.recordMeshTx();
+      if (!response.success) {
+        logger.warn(`[MeshCore:${this.sourceId}] telemetry subscribe (${publicKey.substring(0, 16)}…) failed: ${response.error}`);
+        return null;
+      }
+      const reply = response.data?.reply;
+      return Array.isArray(reply) ? (reply as number[]) : null;
+    } catch (error) {
+      if (error instanceof TxDisabledError) throw error;
+      logger.warn(`[MeshCore:${this.sourceId}] telemetry subscribe (${publicKey.substring(0, 16)}…) threw:`, error);
+      return null;
+    }
+  }
+
+  /** Send REQ_TYPE_UNSUBSCRIBE. Best effort; true when the node replied. */
+  async unsubscribeTelemetry(publicKey: string): Promise<boolean> {
+    if (this.deviceType !== MeshCoreDeviceType.COMPANION || !this.connected || !publicKey) return false;
+    this.requireTransmit();
+    try {
+      const response = await this.sendWithDefaultScope(() =>
+        this.sendBridgeCommand('telemetry_unsubscribe', { public_key: publicKey }, 45_000),
+      );
+      this.recordMeshTx();
+      return response.success;
+    } catch (error) {
+      if (error instanceof TxDisabledError) throw error;
+      logger.debug(`[MeshCore:${this.sourceId}] telemetry unsubscribe (${publicKey.substring(0, 16)}…) threw:`, error);
+      return false;
+    }
+  }
+
+  /** Tell the backend which push tags are ours. Local only; skipped when unchanged. */
+  private syncedPushTags: string | null = null;
+  async syncTelemetryPushTags(tags: number[]): Promise<void> {
+    if (!this.connected) {
+      this.syncedPushTags = null;
+      return;
+    }
+    const key = [...tags].sort((a, b) => a - b).join(',');
+    if (key === this.syncedPushTags) return;
+    const response = await this.sendBridgeCommand('set_telemetry_push_tags', { tags }, 5_000);
+    if (response.success) this.syncedPushTags = key;
+  }
+
   /**
    * Like {@link requestRemoteTelemetry} but returns the RAW Cayenne-LPP bytes
    * from the remote's response instead of decoded records (issue #3904). The
@@ -14149,6 +14223,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // cache is intentionally preserved; the next connect() will refresh
     // them.
     this.guestLoggedInNodes.clear();
+    this.syncedPushTags = null; // #6695: a new connection starts with no push tags
     // Keep `connectionState = 'reconnecting'`; do not clear the local node /
     // contacts cache — the next connect() will refresh them.
   }
