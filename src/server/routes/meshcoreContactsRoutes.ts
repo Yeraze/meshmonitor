@@ -1595,7 +1595,7 @@ async function telemetrySubscriptionView(sourceId: string, publicKey: string) {
  */
 router.get(
   '/nodes/:publicKey/telemetry-subscription',
-  requireAuth(),
+  optionalAuth(),
   requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {
