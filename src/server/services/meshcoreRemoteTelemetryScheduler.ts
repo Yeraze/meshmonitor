@@ -538,7 +538,7 @@ export class MeshCoreRemoteTelemetryScheduler {
    * 90s / 5 / 30m. Read with the PER-SOURCE key via `getSettingForSource`
    * (#5080) — the bare key would hand a job a null and silently use defaults.
    */
-  private async resolveRetryConfig(sourceId: string): Promise<TelemetryRetryConfig> {
+  async resolveRetryConfig(sourceId: string): Promise<TelemetryRetryConfig> {
     const settings = this.database.settings;
     if (!settings) return DEFAULT_RETRY_CONFIG;
     try {
@@ -699,46 +699,88 @@ export class MeshCoreRemoteTelemetryScheduler {
           sources.push(`lpp:${lppRows.length}`);
         }
 
-        // Persist GPS position (Cayenne-LPP type 136) to meshcore_nodes so that
-        // Contact Details always reflects the latest GNSS fix from a telemetry poll,
-        // not just the position carried in the last advert. Mirror of the batteryMv
-        // persistence above. Issue: https://github.com/Yeraze/meshmonitor/issues/3861
-        const gpsRecord = records.find(
-          (r) =>
-            r.type === LPP_GPS_TYPE &&
-            typeof r.value === 'object' &&
-            r.value !== null &&
-            !Array.isArray(r.value),
-        );
-        if (gpsRecord) {
-          const gpsVal = gpsRecord.value as Record<string, number>;
-          const lat = typeof gpsVal.latitude === 'number' ? gpsVal.latitude : null;
-          const lon = typeof gpsVal.longitude === 'number' ? gpsVal.longitude : null;
-          if (lat !== null && lon !== null && !isBogusPosition(lat, lon)) {
-            try {
-              await this.database.meshcore.upsertNode(
-                {
-                  publicKey: target.publicKey,
-                  latitude: lat,
-                  longitude: lon,
-                  // Tag as telemetry-sourced (#3908) so this GNSS fix takes
-                  // precedence over the static contact/advert position on
-                  // subsequent writes, instead of being clobbered by it.
-                  positionSource: 'telemetry',
-                },
-                manager.sourceId,
-              );
-            } catch (err) {
-              logger.warn(
-                `[MeshCoreRemoteTelem:${manager.sourceId}] Failed to persist GPS position for ${keyShort}…:`,
-                err,
-              );
-            }
-          }
-        }
+        await this.persistLppPosition(manager, target, records);
       }
     }
 
+    return this.writeRows(manager, target, rows, sources, ts, gotResponse, opts);
+  }
+
+  /**
+   * Store LPP records a subscribed node pushed (#6695): same rows, GNSS fix,
+   * lastHeard stamp and automation events as a polled LPP reply.
+   */
+  async ingestPushedLpp(
+    manager: MeshCoreManager,
+    target: Pick<DbMeshCoreNode, 'publicKey'> & { advType?: number | null; name?: string | null },
+    records: MeshCoreTelemetryRecord[],
+    ts: number = this.nowFn(),
+  ): Promise<{ written: number; sources: string[] }> {
+    const nodeNum = nodeNumFromPubkey(target.publicKey);
+    const rows: DbTelemetry[] = [];
+    for (const rec of records) rows.push(...recordToTelemetryRows(rec, target.publicKey, nodeNum, ts));
+    await this.persistLppPosition(manager, target, records);
+    return this.writeRows(manager, target, rows, rows.length > 0 ? [`push:${rows.length}`] : [], ts, true, {
+      includeStatus: false,
+      includeLpp: true,
+    });
+  }
+
+  private async persistLppPosition(
+    manager: MeshCoreManager,
+    target: Pick<DbMeshCoreNode, 'publicKey'>,
+    records: MeshCoreTelemetryRecord[],
+  ): Promise<void> {
+    const keyShort = target.publicKey.substring(0, 16);
+    // Persist GPS position (Cayenne-LPP type 136) to meshcore_nodes so that
+    // Contact Details always reflects the latest GNSS fix from a telemetry poll,
+    // not just the position carried in the last advert. Mirror of the batteryMv
+    // persistence above. Issue: https://github.com/Yeraze/meshmonitor/issues/3861
+    const gpsRecord = records.find(
+      (r) =>
+        r.type === LPP_GPS_TYPE &&
+        typeof r.value === 'object' &&
+        r.value !== null &&
+        !Array.isArray(r.value),
+    );
+    if (gpsRecord) {
+      const gpsVal = gpsRecord.value as Record<string, number>;
+      const lat = typeof gpsVal.latitude === 'number' ? gpsVal.latitude : null;
+      const lon = typeof gpsVal.longitude === 'number' ? gpsVal.longitude : null;
+      if (lat !== null && lon !== null && !isBogusPosition(lat, lon)) {
+        try {
+          await this.database.meshcore.upsertNode(
+            {
+              publicKey: target.publicKey,
+              latitude: lat,
+              longitude: lon,
+              // Tag as telemetry-sourced (#3908) so this GNSS fix takes
+              // precedence over the static contact/advert position on
+              // subsequent writes, instead of being clobbered by it.
+              positionSource: 'telemetry',
+            },
+            manager.sourceId,
+          );
+        } catch (err) {
+          logger.warn(
+            `[MeshCoreRemoteTelem:${manager.sourceId}] Failed to persist GPS position for ${keyShort}…:`,
+            err,
+          );
+        }
+      }
+    }
+  }
+
+  private async writeRows(
+    manager: MeshCoreManager,
+    target: Pick<DbMeshCoreNode, 'publicKey'> & { advType?: number | null; name?: string | null },
+    rows: DbTelemetry[],
+    sources: string[],
+    ts: number,
+    gotResponse: boolean,
+    opts: { includeStatus: boolean; includeLpp: boolean },
+  ): Promise<{ written: number; sources: string[] }> {
+    const keyShort = target.publicKey.substring(0, 16);
     if (gotResponse) {
       try {
         // Routed through markHeard so every "we received something" site in

@@ -657,6 +657,22 @@ setTimeout(async () => {
   }
 }, 8000); // After local poller so we never race the first per-manager TX.
 
+// MeshCore v1.19 telemetry subscriptions (#6695): renews push subscriptions
+// through the same 60 s mesh-TX floor and stores the pushes as telemetry.
+const meshcoreTelemetrySubscriptionService = new MeshCoreTelemetrySubscriptionService({
+  registry: sourceManagerRegistry,
+  database: databaseService,
+});
+setMeshCoreTelemetrySubscriptionService(meshcoreTelemetrySubscriptionService);
+setTimeout(async () => {
+  try {
+    await databaseService.waitForReady();
+    meshcoreTelemetrySubscriptionService.start();
+  } catch (error) {
+    logger.error('Failed to start MeshCore telemetry subscription service:', error);
+  }
+}, 9000);
+
 // MeshCore Room Sync Scheduler — periodically re-logins to room servers
 // with saved credentials to trigger post push-sync.
 const meshcoreRoomSyncScheduler = new MeshCoreRoomSyncScheduler({
@@ -753,6 +769,10 @@ import {
   MeshCoreRemoteTelemetryScheduler,
   setMeshCoreRemoteTelemetryScheduler,
 } from './services/meshcoreRemoteTelemetryScheduler.js';
+import {
+  MeshCoreTelemetrySubscriptionService,
+  setMeshCoreTelemetrySubscriptionService,
+} from './services/meshcoreTelemetrySubscriptionService.js';
 import {
   MeshCoreRoomSyncScheduler,
   setMeshCoreRoomSyncScheduler,

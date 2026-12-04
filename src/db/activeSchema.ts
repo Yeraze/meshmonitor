@@ -140,6 +140,9 @@ import {
   meshcoreTraceRunsSqlite, meshcoreTraceRunsPostgres, meshcoreTraceRunsMysql,
 } from './schema/meshcoreTraceRuns.js';
 import {
+  meshcoreTelemetrySubscriptionsSqlite, meshcoreTelemetrySubscriptionsPostgres, meshcoreTelemetrySubscriptionsMysql,
+} from './schema/meshcoreTelemetrySubscriptions.js';
+import {
   meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
 } from './schema/meshcoreDmPathAttempts.js';
 import {
@@ -405,6 +408,8 @@ export interface ActiveSchema {
   meshcoreHopSnr: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6276 same per-backend union as every sibling table in this interface
   meshcoreTraceRuns: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6695 same untyped table map as every sibling entry
+  meshcoreTelemetrySubscriptions: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
   meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
@@ -618,6 +623,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersSqlite,
     meshcoreHopSnr: meshcoreHopSnrSqlite,
     meshcoreTraceRuns: meshcoreTraceRunsSqlite,
+    meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsSqlite,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
@@ -724,6 +730,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersPostgres,
     meshcoreHopSnr: meshcoreHopSnrPostgres,
     meshcoreTraceRuns: meshcoreTraceRunsPostgres,
+    meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsPostgres,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
@@ -830,6 +837,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     mapMarkers: mapMarkersMysql,
     meshcoreHopSnr: meshcoreHopSnrMysql,
     meshcoreTraceRuns: meshcoreTraceRunsMysql,
+    meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsMysql,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,

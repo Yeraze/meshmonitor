@@ -13,6 +13,8 @@ import { meshcoreRoleIconName, meshcoreRoleLabelKey, meshcoreRoleLabel, isMeshCo
 import { MeshCoreMessageStream } from './MeshCoreMessageStream';
 import { MeshCoreContactDetailPanel } from './MeshCoreContactDetailPanel';
 import { MeshCoreNodeTelemetryConfig } from './MeshCoreNodeTelemetryConfig';
+import { MeshCoreTelemetrySubscription } from './MeshCoreTelemetrySubscription';
+import { SUBSCRIBABLE_ADV_TYPES } from '../../utils/meshcoreTelemetrySubscription';
 import { MeshCoreNodeNeighboursConfig } from './MeshCoreNodeNeighboursConfig';
 import { MeshCoreNodeTimeSyncConfig } from './MeshCoreNodeTimeSyncConfig';
 import TelemetryGraphs from '../TelemetryGraphs';
@@ -962,6 +964,15 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                     nodeLabel={contactsByKey.get(selected)?.advName || contactsByKey.get(selected)?.name || undefined}
                     receiveOnly={receiveOnly}
                   />
+                  {authStatus?.authenticated === true
+                    && SUBSCRIBABLE_ADV_TYPES.includes(contactsByKey.get(selected)?.advType ?? -1) && (
+                    <MeshCoreTelemetrySubscription
+                      baseUrl={baseUrl}
+                      sourceId={sourceId}
+                      publicKey={selected}
+                      receiveOnly={receiveOnly}
+                    />
+                  )}
                   <MeshCoreNodeNeighboursConfig
                     baseUrl={baseUrl}
                     sourceId={sourceId}

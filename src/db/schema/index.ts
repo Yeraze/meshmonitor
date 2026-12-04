@@ -55,6 +55,7 @@ export * from './pkiExchangeState.js';
 export * from './mapMarkers.js';
 export * from './meshcoreHopSnr.js';
 export * from './meshcoreTraceRuns.js';
+export * from './meshcoreTelemetrySubscriptions.js';
 export * from './meshcoreDmPathAttempts.js';
 // Node rename history (#5862)
 export * from './nodeNameHistory.js';

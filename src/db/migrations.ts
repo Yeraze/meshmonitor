@@ -194,6 +194,7 @@ import { migration as walkaboutSessionPositionSourceMigration, runMigration253Po
 import { migration as meshcoreDmPathAttemptsMigration, runMigration254Postgres, runMigration254Mysql } from '../server/migrations/254_add_meshcore_dm_path_attempts.js';
 import { migration as nodesUptimeSecondsMigration, runMigration255Postgres, runMigration255Mysql } from '../server/migrations/255_add_nodes_uptime_seconds.js';
 import { migration as bridgeGuardMentionsMigration, runMigration256Postgres, runMigration256Mysql } from '../server/migrations/256_bridge_guard_allow_mentions.js';
+import { migration as meshcoreTelemetrySubscriptionsMigration, runMigration257Postgres, runMigration257Mysql } from '../server/migrations/257_add_meshcore_telemetry_subscriptions.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -4108,4 +4109,17 @@ registry.register({
   sqlite: (db) => bridgeGuardMentionsMigration.up(db),
   postgres: (client) => runMigration256Postgres(client),
   mysql: (pool) => runMigration256Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 257: per-source MeshCore v1.19 telemetry subscriptions (#6695).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 257,
+  name: 'add_meshcore_telemetry_subscriptions',
+  settingsKey: 'migration_257_add_meshcore_telemetry_subscriptions',
+  sqlite: (db) => meshcoreTelemetrySubscriptionsMigration.up(db),
+  postgres: (client) => runMigration257Postgres(client),
+  mysql: (pool) => runMigration257Mysql(pool),
 });
