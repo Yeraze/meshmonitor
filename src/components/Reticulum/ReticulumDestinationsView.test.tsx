@@ -243,3 +243,140 @@ describe('ReticulumDestinationsView', () => {
     expect(box).toHaveAttribute('data-overflow-start');
   });
 });
+
+describe('ReticulumDestinationsView type filter (#6709)', () => {
+  const lxmfA = makeRow({ destinationHash: '1'.repeat(32), displayName: 'Lima', appName: 'lxmf', aspects: 'delivery', lastSeen: NOW - 1 * HOUR_MS });
+  const lxmfFav = makeRow({ destinationHash: '2'.repeat(32), displayName: 'Mike', appName: 'lxmf', aspects: 'delivery', lastSeen: NOW - 5 * HOUR_MS, isFavorite: true });
+  const prop = makeRow({ destinationHash: '3'.repeat(32), displayName: 'Papa', appName: 'lxmf', aspects: 'propagation', lastSeen: NOW - 2 * HOUR_MS });
+  const nomad = makeRow({ destinationHash: '4'.repeat(32), displayName: 'November', appName: 'nomadnetwork', aspects: 'node', lastSeen: NOW - 3 * HOUR_MS });
+  const all = [lxmfA, lxmfFav, prop, nomad];
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  function openMenu() {
+    fireEvent.click(screen.getByRole('button', { name: /All types|Type:/ }));
+  }
+
+  function pick(label: string) {
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`^${label.replace('.', '\\.')}`) }));
+  }
+
+  it('offers only the types present, with counts', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    const group = screen.getByRole('group', { name: 'Filter by type' });
+    expect(group.textContent).toContain('lxmf.delivery2');
+    expect(group.textContent).toContain('lxmf.propagation1');
+    expect(group.textContent).toContain('nomadnetwork.node1');
+  });
+
+  it('filters to one type, keeping favorites first', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    pick('lxmf.delivery');
+    expect(listedNames()).toEqual(['Mike', 'Lima']);
+    expect(screen.getByRole('button', { name: /Type: lxmf\.delivery/ })).toBeInTheDocument();
+  });
+
+  it('filters to several types', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    pick('lxmf.propagation');
+    pick('nomadnetwork.node');
+    expect(listedNames()).toEqual(['Papa', 'November']);
+    expect(screen.getByRole('button', { name: /Type: 2 selected/ })).toBeInTheDocument();
+  });
+
+  it('combines the type filter with search', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    pick('lxmf.delivery');
+    fireEvent.change(screen.getByPlaceholderText('Search destinations…'), { target: { value: 'lima' } });
+    expect(listedNames()).toEqual(['Lima']);
+  });
+
+  it('shows the no-match empty state with a Clear filters action', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    pick('nomadnetwork.node');
+    fireEvent.change(screen.getByPlaceholderText('Search destinations…'), { target: { value: 'lima' } });
+    expect(screen.getByText('No destinations match the current filters')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(listedNames()).toEqual(['Mike', 'Lima', 'Papa', 'November']);
+  });
+
+  it('restores the saved selection per source and drops types no longer present', () => {
+    window.localStorage.setItem(
+      'reticulum.destinations.typeFilter.src-a',
+      JSON.stringify(['nomadnetwork.node', 'gone.type']),
+    );
+    render(<ReticulumDestinationsView sourceId="src-a" destinations={all} onToggleFavorite={vi.fn()} />);
+    expect(listedNames()).toEqual(['November']);
+    expect(screen.getByRole('button', { name: /Type: nomadnetwork\.node/ })).toBeInTheDocument();
+  });
+
+  it('keeps the saved selection visible while the list is still loading', () => {
+    window.localStorage.setItem('reticulum.destinations.typeFilter.src-a', JSON.stringify(['lxmf.delivery']));
+    const { rerender } = render(
+      <ReticulumDestinationsView sourceId="src-a" destinations={[]} loading onToggleFavorite={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: /Type: lxmf\.delivery/ })).toBeInTheDocument();
+    expect(screen.getByText('Loading destinations…')).toBeInTheDocument();
+    rerender(<ReticulumDestinationsView sourceId="src-a" destinations={all} onToggleFavorite={vi.fn()} />);
+    expect(listedNames()).toEqual(['Mike', 'Lima']);
+  });
+
+  it('closes the type menu on an outside pointer press (touch too) but not an inside one', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    fireEvent.pointerDown(screen.getByRole('group', { name: 'Filter by type' }));
+    expect(screen.getByRole('group', { name: 'Filter by type' })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('group', { name: 'Filter by type' })).toBeNull();
+  });
+
+  it('closes the type menu on Escape', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Filter by type' })).toBeNull();
+  });
+
+  it('remembers a new selection for the source', () => {
+    render(<ReticulumDestinationsView sourceId="src-a" destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    pick('lxmf.propagation');
+    expect(JSON.parse(window.localStorage.getItem('reticulum.destinations.typeFilter.src-a') ?? '[]'))
+      .toEqual(['lxmf.propagation']);
+  });
+});
+
+describe('ReticulumDestinationsView start conversation (#6710)', () => {
+  const lxmf = makeRow({ destinationHash: '1'.repeat(32), displayName: 'Lima', appName: 'lxmf', aspects: 'delivery' });
+  const nomad = makeRow({ destinationHash: '4'.repeat(32), displayName: 'November', appName: 'nomadnetwork', aspects: 'node', lastSeen: NOW - 3 * HOUR_MS });
+
+  it('hides the message action when no handler is given (viewer cannot send)', () => {
+    render(<ReticulumDestinationsView destinations={[lxmf]} onToggleFavorite={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+  });
+
+  it('shows the message button only on lxmf.delivery rows and calls the handler', () => {
+    const onStart = vi.fn();
+    render(<ReticulumDestinationsView destinations={[lxmf, nomad]} onToggleFavorite={vi.fn()} onStartConversation={onStart} />);
+    const buttons = screen.getAllByRole('button', { name: 'Send message' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onStart).toHaveBeenCalledWith(lxmf.destinationHash);
+  });
+
+  it('opens the conversation on double-click of an lxmf.delivery row only', () => {
+    const onStart = vi.fn();
+    render(<ReticulumDestinationsView destinations={[lxmf, nomad]} onToggleFavorite={vi.fn()} onStartConversation={onStart} />);
+    fireEvent.doubleClick(screen.getByText('November'));
+    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.doubleClick(screen.getByText('Lima'));
+    expect(onStart).toHaveBeenCalledWith(lxmf.destinationHash);
+  });
+});

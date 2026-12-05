@@ -36,6 +36,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../../services/api';
 import { useWebSocketContext } from '../../../contexts/WebSocketContext';
 import { compareReticulumMessages } from '../messageOrder';
+import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../reticulumDestinationTypes';
 import type {
   ReticulumStatus,
   ReticulumDestinationRow,
@@ -74,6 +75,13 @@ export interface SendReticulumMessageInput {
   fields?: Record<string, unknown>;
   method?: 'opportunistic' | 'direct' | 'propagated' | 'paper';
   replyToHash?: string;
+}
+
+export interface ReticulumSendFailure {
+  peerHash: string;
+  code: string | null;
+  /** Seconds until the send bucket refills; set on a 429 `RATE_LIMITED`. */
+  retryAfterSeconds?: number;
 }
 
 export interface UseReticulumState {
@@ -119,6 +127,12 @@ export interface UseReticulumState {
    *  to `messages`/`conversations` when it belongs to the active peer) or
    *  `null` on failure (`error` is set). */
   sendMessage: (input: SendReticulumMessageInput) => Promise<ReticulumMessageRow | null>;
+  /** The last failed send (#6710): which peer and the server's `code`.
+   *  `RETICULUM_DESTINATION_UNKNOWN` means the bridge has no path/identity
+   *  for that hash yet — that case does NOT set `error`, the DM view shows
+   *  its own "waiting for path" banner. Cleared by a successful send to the
+   *  same peer. */
+  sendFailure: ReticulumSendFailure | null;
 
   /** This source's own LXMF identity — `{destinationHash, displayName}`,
    *  both `null` until the first successful fetch or when disconnected. */
@@ -248,6 +262,7 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
   const [messages, setMessages] = useState<ReticulumMessageRow[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [sendFailure, setSendFailure] = useState<ReticulumSendFailure | null>(null);
   // Mirrors activePeerHash for use inside socket callbacks without
   // re-subscribing the socket effect on every conversation switch.
   const activePeerHashRef = useRef<string | null>(null);
@@ -397,8 +412,20 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
         setConversations(prev => upsertConversation(prev, row, peer));
       }
       setError(null);
+      setSendFailure(prev => (prev && prev.peerHash === input.to ? null : prev));
       return row ?? null;
     } catch (err) {
+      // ApiError carries the server's machine `code`; read it duck-typed so
+      // a plain Error (network failure, test double) reads as null.
+      const rawCode = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
+      const code = typeof rawCode === 'string' ? rawCode : null;
+      const rawRetry = err && typeof err === 'object' ? (err as { retryAfterSeconds?: unknown }).retryAfterSeconds : undefined;
+      const retryAfterSeconds = typeof rawRetry === 'number' && Number.isFinite(rawRetry) ? rawRetry : undefined;
+      setSendFailure({ peerHash: input.to, code, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) });
+      if (code === RETICULUM_DESTINATION_UNKNOWN || code === RETICULUM_RATE_LIMITED) {
+        // Expected outcomes the DM view explains in its own banner.
+        return null;
+      }
       console.error('Failed to send Reticulum message:', err);
       setError(err instanceof Error ? err.message : 'Failed to send message');
       return null;
@@ -514,6 +541,7 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
     loadConversation,
     loadMoreMessages,
     sendMessage,
+    sendFailure,
     identity,
     paths,
     probeResult,

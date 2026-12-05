@@ -7630,5 +7630,21 @@
     "mco_image.paint.color_green": "Зелёный",
     "mco_image.paint.color_blue": "Синий",
     "mco_image.paint.color_purple": "Фиолетовый",
-    "mco_image.compose.limit_channel_data": "Лимит для данных канала: {{limit}} байт, включая имя узла"
+    "mco_image.compose.limit_channel_data": "Лимит для данных канала: {{limit}} байт, включая имя узла",
+    "reticulum.destinations.filter_type": "Фильтр по типу",
+    "reticulum.destinations.filter_all_types": "Все типы",
+    "reticulum.destinations.filter_type_one": "Тип: {{type}}",
+    "reticulum.destinations.filter_type_selected": "Тип: выбрано {{count}}",
+    "reticulum.destinations.filter_unknown_type": "Неизвестно",
+    "reticulum.destinations.filter_no_match": "Нет назначений, подходящих под текущие фильтры",
+    "reticulum.destinations.filter_clear": "Сбросить фильтры",
+    "reticulum.destinations.col_message": "Сообщение",
+    "reticulum.destinations.message": "Отправить сообщение",
+    "reticulum.dms.new_conversation": "Новый диалог",
+    "reticulum.dms.picker_placeholder": "Поиск по имени или вставьте хеш назначения",
+    "reticulum.dms.picker_unknown_hash": "Этот источник ещё не слышал это назначение. Отправка будет ждать маршрут.",
+    "reticulum.dms.picker_no_match": "Нет подходящих назначений LXMF. Вставьте 32-символьный шестнадцатеричный хеш, чтобы написать любому узлу.",
+    "reticulum.dms.waiting_for_path": "Назначение неизвестно, ожидание маршрута. Источник запросил маршрут у сети; повторите попытку, когда назначение отправит анонс.",
+    "reticulum.dms.unknown_destination": "Назначение неизвестно: этот источник не получал от него анонсов. Первая отправка запрашивает маршрут у сети и завершится ошибкой, если он не придёт за несколько секунд.",
+    "reticulum.dms.rate_limited": "Отправлено слишком много сообщений. Подождите {{seconds}} с и повторите попытку."
 }

@@ -9,13 +9,22 @@
  * `announceCount / max(1, (lastSeen - firstSeen) / 1000)` announces/second,
  * rescaled to whichever of /hr or /day reads best for a given row.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReticulumDestinationRow } from '../../types/reticulum';
 import { useSettings } from '../../contexts/SettingsContext';
 import { formatTimeOrDate } from '../../utils/datetime';
 import { UiIcon } from '../icons';
 import HorizontalScroll from '../common/HorizontalScroll';
+import {
+  UNKNOWN_DESTINATION_TYPE,
+  buildDestinationTypeOptions,
+  destinationTypeKey,
+  isLxmfDeliveryDestination,
+  loadDestinationTypeFilter,
+  saveDestinationTypeFilter,
+} from './reticulumDestinationTypes';
+import { useDismissOnOutside } from './useDismissOnOutside';
 import styles from './ReticulumDestinationsView.module.css';
 
 export interface ReticulumDestinationsViewProps {
@@ -27,6 +36,12 @@ export interface ReticulumDestinationsViewProps {
    */
   onToggleFavorite: (hash: string, favorite: boolean) => void | Promise<void> | Promise<boolean>;
   loading?: boolean;
+  /** Source id: keys the remembered type filter (#6709). Without it the
+   *  filter still works but is not remembered. */
+  sourceId?: string;
+  /** Opens a DM with an `lxmf.delivery` destination (#6710). Omit it for
+   *  viewers who cannot send on this source: the row action is then hidden. */
+  onStartConversation?: (hash: string) => void;
 }
 
 type SortField = 'name' | 'lastSeen';
@@ -103,6 +118,8 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
   destinations,
   onToggleFavorite,
   loading = false,
+  sourceId,
+  onStartConversation,
 }) => {
   const { t } = useTranslation();
   const { timeFormat, dateFormat } = useSettings();
@@ -110,6 +127,47 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(() => loadDestinationTypeFilter(sourceId));
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const typeMenuRef = useRef<HTMLDivElement>(null);
+
+  // Switching source restores that source's saved selection.
+  useEffect(() => {
+    setSelectedTypes(loadDestinationTypeFilter(sourceId));
+  }, [sourceId]);
+
+  // Close the type menu on an outside press (mouse or touch) or Escape.
+  const closeTypeMenu = useCallback(() => setTypeMenuOpen(false), []);
+  useDismissOnOutside(typeMenuOpen, [typeMenuRef], closeTypeMenu);
+
+  const typeOptions = useMemo(() => buildDestinationTypeOptions(destinations), [destinations]);
+
+  // A saved type no longer on this network is dropped quietly. Until the
+  // list has loaded (still empty), keep the saved selection as-is so the
+  // button shows it; with no rows there is nothing to filter anyway.
+  const activeTypes = useMemo(() => {
+    if (destinations.length === 0) return selectedTypes;
+    const present = new Set(typeOptions.map(o => o.key));
+    return selectedTypes.filter(k => present.has(k));
+  }, [destinations.length, typeOptions, selectedTypes]);
+
+  const updateTypes = useCallback((next: string[]) => {
+    setSelectedTypes(next);
+    saveDestinationTypeFilter(sourceId, next);
+  }, [sourceId]);
+
+  const toggleType = useCallback((key: string) => {
+    updateTypes(activeTypes.includes(key) ? activeTypes.filter(k => k !== key) : [...activeTypes, key]);
+  }, [activeTypes, updateTypes]);
+
+  const typeLabel = useCallback((key: string) => (
+    key === UNKNOWN_DESTINATION_TYPE ? t('reticulum.destinations.filter_unknown_type', 'Unknown') : key
+  ), [t]);
+
+  const clearFilters = useCallback(() => {
+    updateTypes([]);
+    setSearchQuery('');
+  }, [updateTypes]);
 
   const handleCopyHash = useCallback(async (hash: string) => {
     try {
@@ -126,16 +184,30 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
     [destinations, sortField, sortDirection],
   );
 
+  // Pipeline: sort (favorites first), then type filter, then text search.
+  const typeFiltered = useMemo(() => {
+    if (activeTypes.length === 0) return sorted;
+    const wanted = new Set(activeTypes);
+    return sorted.filter(r => wanted.has(destinationTypeKey(r)));
+  }, [sorted, activeTypes]);
+
   const rows = useMemo(() => {
-    if (!searchQuery.trim()) return sorted;
+    if (!searchQuery.trim()) return typeFiltered;
     const q = searchQuery.toLowerCase();
-    return sorted.filter(r => (
+    return typeFiltered.filter(r => (
       (r.displayName || '').toLowerCase().includes(q) ||
       (r.appName || '').toLowerCase().includes(q) ||
       (r.aspects || '').toLowerCase().includes(q) ||
       r.destinationHash.toLowerCase().includes(q)
     ));
-  }, [sorted, searchQuery]);
+  }, [typeFiltered, searchQuery]);
+
+  const filtersActive = activeTypes.length > 0 || searchQuery.trim().length > 0;
+  const typeButtonLabel = activeTypes.length === 0
+    ? t('reticulum.destinations.filter_all_types', 'All types')
+    : activeTypes.length === 1
+      ? t('reticulum.destinations.filter_type_one', 'Type: {{type}}', { type: typeLabel(activeTypes[0]) })
+      : t('reticulum.destinations.filter_type_selected', 'Type: {{count}} selected', { count: activeTypes.length });
 
   return (
     <div className={styles.container}>
@@ -158,6 +230,42 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
             >
               <UiIcon name="close" size={16} />
             </button>
+          )}
+        </div>
+        <div className={styles.typeFilter} ref={typeMenuRef}>
+          <button
+            type="button"
+            className={`${styles.typeFilterBtn}${activeTypes.length > 0 ? ` ${styles.typeFilterBtnActive}` : ''}`}
+            onClick={() => setTypeMenuOpen(o => !o)}
+            aria-haspopup="true"
+            aria-expanded={typeMenuOpen}
+            title={t('reticulum.destinations.filter_type', 'Filter by type')}
+          >
+            <UiIcon name="filter" size={14} />
+            <span className={styles.typeFilterLabel}>{typeButtonLabel}</span>
+          </button>
+          {typeMenuOpen && (
+            <div className={styles.typeMenu} role="group" aria-label={t('reticulum.destinations.filter_type', 'Filter by type')}>
+              <label className={styles.typeOption}>
+                <input
+                  type="checkbox"
+                  checked={activeTypes.length === 0}
+                  onChange={() => updateTypes([])}
+                />
+                <span className={styles.typeOptionName}>{t('reticulum.destinations.filter_all_types', 'All types')}</span>
+              </label>
+              {typeOptions.map(opt => (
+                <label key={opt.key} className={styles.typeOption}>
+                  <input
+                    type="checkbox"
+                    checked={activeTypes.includes(opt.key)}
+                    onChange={() => toggleType(opt.key)}
+                  />
+                  <span className={styles.typeOptionName}>{typeLabel(opt.key)}</span>
+                  <span className={styles.typeOptionCount}>{opt.count}</span>
+                </label>
+              ))}
+            </div>
           )}
         </div>
         <div className={styles.sortControls}>
@@ -190,10 +298,17 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
           box that fades the edge still hiding columns. */}
       {rows.length === 0 ? (
         <div className={styles.emptyState} role="status">
-          {loading
+          {loading && destinations.length === 0
             ? t('reticulum.destinations.loading', 'Loading destinations…')
-            : searchQuery
-              ? t('reticulum.destinations.no_search_results', 'No destinations match your search')
+            : destinations.length > 0 && filtersActive
+              ? (
+                <>
+                  <span>{t('reticulum.destinations.filter_no_match', 'No destinations match the current filters')}</span>
+                  <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+                    {t('reticulum.destinations.filter_clear', 'Clear filters')}
+                  </button>
+                </>
+              )
               : t('reticulum.destinations.empty', 'No destinations seen yet')}
         </div>
       ) : (
@@ -202,6 +317,9 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
             <thead>
               <tr>
                 <th className={styles.favoriteCol} aria-label={t('reticulum.favorite.column', 'Favorite')} />
+                {onStartConversation && (
+                  <th className={styles.messageCol} aria-label={t('reticulum.destinations.col_message', 'Message')} />
+                )}
                 <th>{t('reticulum.destinations.col_hash', 'Hash')}</th>
                 <th>{t('reticulum.destinations.col_name', 'Name')}</th>
                 <th>{t('reticulum.destinations.col_app', 'App')}</th>
@@ -215,8 +333,14 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
               </tr>
             </thead>
             <tbody>
-              {rows.map(row => (
-                <tr key={row.destinationHash} className={row.isFavorite ? styles.favoriteRow : undefined}>
+              {rows.map(row => {
+                const canMessage = !!onStartConversation && isLxmfDeliveryDestination(row);
+                return (
+                <tr
+                  key={row.destinationHash}
+                  className={row.isFavorite ? styles.favoriteRow : undefined}
+                  onDoubleClick={canMessage ? () => onStartConversation(row.destinationHash) : undefined}
+                >
                   <td className={styles.favoriteCol}>
                     <button
                       type="button"
@@ -233,6 +357,21 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
                       <UiIcon name={row.isFavorite ? 'favorite' : 'favoriteOff'} size={16} />
                     </button>
                   </td>
+                  {onStartConversation && (
+                    <td className={styles.messageCol}>
+                      {canMessage && (
+                        <button
+                          type="button"
+                          className={styles.messageBtn}
+                          title={t('reticulum.destinations.message', 'Send message')}
+                          aria-label={t('reticulum.destinations.message', 'Send message')}
+                          onClick={() => onStartConversation(row.destinationHash)}
+                        >
+                          <UiIcon name="messages" size={16} />
+                        </button>
+                      )}
+                    </td>
+                  )}
                   <td>
                     <button
                       type="button"
@@ -257,7 +396,8 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
                   <td>{formatTimeOrDate(new Date(row.lastSeen), timeFormat, dateFormat)}</td>
                   <td>{formatAnnounceRate(row)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </HorizontalScroll>

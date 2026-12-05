@@ -59,11 +59,13 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
   const {
     status, destinations, interfaces, loading, error, refresh, toggleFavorite,
     conversations, conversationsLoading, activePeerHash, messages, messagesLoading, hasMoreMessages,
-    loadConversation, loadMoreMessages, sendMessage, identity,
+    loadConversation, loadMoreMessages, sendMessage, sendFailure, identity,
     paths, probeResult, probingHash, probe, remoteStatus, remoteStatusLoading, queryRemoteStatus,
   } = useReticulum({ sourceId, enabled });
 
-  const { authStatus } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
+  // Same grant the send route checks (messages:write on this source).
+  const canSend = hasPermission('messages', 'write', { sourceId });
   const authenticated = authStatus?.authenticated === true;
   const isAdmin = authStatus?.user?.isAdmin ?? false;
   const showNotifications = authenticated;
@@ -93,6 +95,12 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
     }
     clearPendingNavigation();
   }, [pendingNavigation, sourceId, loadConversation, clearPendingNavigation]);
+
+  // #6710: open a DM with a destination, even one with no messages yet.
+  const startConversation = useCallback((hash: string) => {
+    setView('dms');
+    void loadConversation(hash);
+  }, [loadConversation]);
 
   // A signed-out viewer cannot stay on the hidden tab.
   const activeView: ReticulumView = view === 'notifications' && !showNotifications ? 'destinations' : view;
@@ -167,6 +175,8 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
             destinations={destinations}
             onToggleFavorite={toggleFavorite}
             loading={loading}
+            sourceId={sourceId}
+            onStartConversation={canSend ? startConversation : undefined}
           />
         )}
         {activeView === 'dms' && (
@@ -183,6 +193,8 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
             onSelectConversation={loadConversation}
             onLoadMoreMessages={loadMoreMessages}
             onSend={sendMessage}
+            canStartConversation={canSend}
+            sendFailure={sendFailure}
           />
         )}
         {activeView === 'interfaces' && (
