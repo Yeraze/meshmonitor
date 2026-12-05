@@ -196,6 +196,25 @@ describe('Reticulum routes', () => {
       expect(hashes).not.toContain('b1'.repeat(16));
     });
 
+    it('nulls a stored name decoded from binary announce data (#6732)', async () => {
+      await harness.db.reticulum.upsertDestination(harness.sourceA, {
+        destinationHash: 'a2'.repeat(16),
+        displayName: 'lxmd 1.3.1\u0001\ufffd\ufffd',
+      });
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations`);
+      expect(res.status).toBe(200);
+      const byHash = new Map(
+        res.body.data.map((d: { destinationHash: string; displayName: string | null }) => [d.destinationHash, d.displayName]),
+      );
+      expect(byHash.get('a2'.repeat(16))).toBeNull();
+      expect(byHash.get('a1'.repeat(16))).toBe('Source A dest');
+
+      const single = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations/${'a2'.repeat(16)}`);
+      expect(single.status).toBe(200);
+      expect(single.body.data.displayName).toBeNull();
+    });
+
     it('403s when the user holds no `nodes:read` grant at all', async () => {
       await harness.revokeAll(harness.limited.id);
       const agent = await harness.loginAs(harness.limited);

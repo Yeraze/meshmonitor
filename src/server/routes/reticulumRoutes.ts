@@ -63,6 +63,16 @@ import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import type { ListDestinationsOptions } from '../../db/repositories/reticulum.js';
+import { sanitizeReticulumName } from '../../utils/reticulumName.js';
+
+/**
+ * Rows stored before #6732 can hold a name decoded from binary announce data;
+ * clean it on read so the table and map fall back to the hash instead.
+ */
+function withCleanName<T extends { displayName: string | null }>(row: T): T {
+  const displayName = sanitizeReticulumName(row.displayName);
+  return displayName === row.displayName ? row : { ...row, displayName };
+}
 import { FAILURE_CODE, type LxmfMethod } from '../reticulumProtocol.js';
 
 /** Default lookback window for `GET /interfaces/:name/history` when `since` is omitted. */
@@ -179,7 +189,7 @@ router.get(
     try {
       if (req.query.positioned === 'true') {
         const rows = await databaseService.reticulum.getDestinationsWithPosition(sourceId);
-        return ok(res, rows);
+        return ok(res, rows.map(withCleanName));
       }
 
       const opts: ListDestinationsOptions = {};
@@ -192,7 +202,7 @@ router.get(
         if (Number.isFinite(n) && n > 0) opts.limit = n;
       }
       const rows = await databaseService.reticulum.listDestinations(sourceId, opts);
-      return ok(res, rows);
+      return ok(res, rows.map(withCleanName));
     } catch (err) {
       logger.error(`[Reticulum:${sourceId}] Error listing destinations: ${err instanceof Error ? err.message : String(err)}`);
       return fail(res, 500, 'RETICULUM_DESTINATIONS_LIST_FAILED', 'Failed to list Reticulum destinations');
@@ -214,7 +224,7 @@ router.get(
       if (!row) {
         return fail(res, 404, 'DESTINATION_NOT_FOUND', `No Reticulum destination ${hash} for source ${sourceId}`);
       }
-      return ok(res, row);
+      return ok(res, withCleanName(row));
     } catch (err) {
       logger.error(`[Reticulum:${sourceId}] Error getting destination ${hash}: ${err instanceof Error ? err.message : String(err)}`);
       return fail(res, 500, 'RETICULUM_DESTINATION_GET_FAILED', 'Failed to get Reticulum destination');

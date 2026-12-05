@@ -865,12 +865,16 @@ export class ReticulumManager extends EventEmitter implements ISourceManager {
   /** `announce` -> `reticulum_destinations` upsert (build spec §3.5/§4.4). */
   private async handleAnnounce(msg: AnnounceMessage): Promise<void> {
     const aspects = msg.aspects && msg.aspects.length > 0 ? msg.aspects.join('.') : null;
+    // The name is decoded from peer-supplied bytes; drop anything that is not
+    // readable text (binary app_data from an older bridge, #6732). An explicit
+    // null still overwrites a previously stored bad name.
+    const displayName = msg.displayName === undefined ? undefined : sanitizeReticulumName(msg.displayName);
     const { inserted } = await databaseService.reticulum.upsertDestination(this.sourceId, {
       destinationHash: msg.destinationHash,
       identityHash: msg.identityHash,
       appName: msg.appName,
       aspects,
-      displayName: msg.displayName,
+      displayName,
       appDataB64: msg.appDataB64,
       hops: msg.hops,
       nextHopInterface: msg.nextHopInterface,
@@ -886,7 +890,7 @@ export class ReticulumManager extends EventEmitter implements ISourceManager {
         destinationHash: msg.destinationHash,
         appName: msg.appName ?? null,
         aspects,
-        displayName: msg.displayName ?? null,
+        displayName: displayName ?? null,
         hops: msg.hops ?? null,
       },
       inserted,
