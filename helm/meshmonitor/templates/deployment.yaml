@@ -104,9 +104,22 @@ spec:
         {{- if eq .Values.reticulum.mode "attach" }}
         - name: RNS_CONFIG_DIR
           value: "/rns"
+        {{- else }}
+        # tcp_peer: the standalone instance's RNS state (~/.reticulum) goes
+        # on the data volume too, next to the LXMF identity (issue #6730).
+        - name: HOME
+          value: "/data/reticulum-bridge"
         {{- end }}
-        {{- if eq .Values.reticulum.mode "attach" }}
+        # The LXMF identity is the only copy of the source's LXMF private key;
+        # keep it on the data volume so a new pod keeps the same LXMF address
+        # (issue #6730). The pod's fsGroup makes /data group-writable for the
+        # bridge's own user.
+        - name: LXMF_STORAGE_DIR
+          value: "/data/reticulum-bridge/lxmf-storage"
         volumeMounts:
+        - name: data
+          mountPath: /data
+        {{- if eq .Values.reticulum.mode "attach" }}
         - name: rns-config
           mountPath: /rns
         {{- end }}
