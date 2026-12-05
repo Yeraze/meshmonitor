@@ -141,3 +141,25 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+  # Enable version updates for the Reticulum bridge sidecar's Python deps
+  # (bridge/requirements.txt). rns and lxmf must move together -- lxmf pins a
+  # minimum rns (lxmf 1.3.2 needs rns>=1.6.2), so a lone lxmf bump fails to
+  # resolve. Grouped so they arrive as one PR, gated by the bridge pytest job in
+  # reticulum-bridge.yml (#6711).
+  - package-ecosystem: "pip"
+    directory: "/bridge"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+    rebase-strategy: "auto"
+    reviewers:
+      - "yeraze"
+    labels:
+      - "dependencies"
+      - "python"
+    groups:
+      reticulum:
+        patterns:
+          - "rns"
+          - "lxmf"

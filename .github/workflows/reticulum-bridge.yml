@@ -61,8 +61,8 @@ jobs:
             bridge/requirements.txt
             bridge/requirements-test.txt
 
-      # requirements.txt pins rns==1.4.2 (WP0 spike evidence: matches the
-      # version the design docs were written/verified against, no drift).
+      # requirements.txt pins rns==1.6.2 (#6711). It was first pinned at 1.4.2,
+      # the version the WP0 spike and design docs were verified against.
       # `rnsd` ships as part of the `rns` package -- installing
       # requirements.txt is what puts it on PATH, there is no separate
       # install step for it.

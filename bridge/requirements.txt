@@ -1,18 +1,32 @@
-# Pinned per WP0 spike evidence (docs/internal/dev-notes/RETICULUM_WP0_SPIKE_EVIDENCE.md):
-# rns==1.4.2 matches the version the design docs were written against, no drift found.
-# cryptography (rns's only compiled dependency, via cffi) ships musllinux_1_2 wheels for
-# this version, so `pip install -r requirements.txt` on python:3.12-alpine resolves
-# entirely from prebuilt wheels -- no compiler needed at build time (spike §2).
-rns==1.4.2
+# Originally pinned per WP0 spike evidence (docs/internal/dev-notes/RETICULUM_WP0_SPIKE_EVIDENCE.md)
+# at rns==1.4.2. Bumped to 1.6.2 in #6711 so the bridge tracks the RNS releases
+# people run (Sideband / MeshChat on 1.6.x). Re-verified for 1.6.2:
+#   - `pip install --only-binary=:all: -r requirements.txt` on python:3.12-alpine
+#     resolves entirely from prebuilt wheels (cryptography, rns's only compiled
+#     dependency, ships musllinux_1_2 wheels), so no compiler is needed at build time.
+#   - Every RNS internal the bridge touches (RNS.Transport remote_status_handler /
+#     remote_path_handler / hops_to / request_path / has_path, RNodeInterface
+#     attributes, setters, ifconf keys and KISS constants, TCPClientInterface
+#     SYNCHRONOUS_START, get_interface_stats() keys, Interface.MODE_*, rnprobe
+#     defaults, vendored configobj / umsgpack) was diffed against 1.4.2 by
+#     introspecting both installed packages: only new optional keyword arguments
+#     were added, nothing the bridge uses was renamed or removed.
+#   - Two behaviour changes the bridge handles: shared-instance RPC reads such as
+#     Reticulum.get_interface_stats() now return None instead of raising (see
+#     rns_manager._raise_rpc_failure), and announces now need a proof-of-work
+#     stamp (see "Announce stamps" in README.md).
+rns==1.6.2
 
 # websockets.sync.server (threaded, no asyncio) requires >=13.
 websockets>=13
 
-# Pinned per WP0 spike evidence for Phase 2 (LXMF messaging):
-# docs/internal/dev-notes/RETICULUM_WP0_PHASE2_SPIKE_EVIDENCE.md -- resolves
-# wheels-only on python:3.12-alpine against rns==1.4.2 WITHOUT forcing an rns
-# upgrade (verified via `pip install --only-binary=:all:`).
-lxmf==1.1.1
+# Phase 2 (LXMF messaging), first pinned per
+# docs/internal/dev-notes/RETICULUM_WP0_PHASE2_SPIKE_EVIDENCE.md at 1.1.1.
+# lxmf 1.3.2 requires rns>=1.6.2, so the two move together (#6711). Same
+# introspection check as above: LXMessage states/methods/constructor,
+# LXMRouter methods and FIELD_* ids are unchanged; LXMRouter.__init__ and
+# register_delivery_identity() only gained optional keyword arguments.
+lxmf==1.3.2
 
 # Pinned per Phase 3 WP0 spike evidence (docs/internal/dev-notes/
 # RETICULUM_WP0_PHASE3_SPIKE_EVIDENCE.md §1, build spec R4): Sideband's
