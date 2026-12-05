@@ -95,7 +95,7 @@ INTERFACE_MODE_NAMES = {
 # --------------------------------------------------------------------------
 # Phase 2 (LXMF messaging): numeric-state / method mapping (build spec §3.3
 # "map LXMF numeric states in one place"). Verified against the installed
-# lxmf==1.1.1 source (LXMF/LXMessage.py):
+# lxmf==1.1.1, 1.3.1 and 1.3.2 source (LXMF/LXMessage.py):
 #   GENERATING=0x00 OUTBOUND=0x01 SENDING=0x02 SENT=0x04 DELIVERED=0x08
 #   REJECTED=0xFD CANCELLED=0xFE FAILED=0xFF
 # GENERATING/OUTBOUND (pre-transmission bookkeeping states) fold into the
@@ -277,7 +277,7 @@ class RemoteManagementDeniedError(Exception):
 def _build_rnode_ifconf(device: str, params: dict) -> dict:
     """Pure builder (Phase 3, #3960 WP1) for the ConfigObj dict
     `RNS.Interfaces.RNodeInterface.RNodeInterface.__init__` expects.
-    Verified against the installed rns==1.4.2 source: every value it reads
+    Verified against the installed rns==1.4.2, 1.6.1 and 1.6.2 source: every value it reads
     off the config object goes through `int(c["key"])` / `float(c["key"])`
     (or is a bare string for "port"/"name"), so every value here must be a
     string -- ConfigObj itself doesn't coerce types.
@@ -340,6 +340,20 @@ def _is_rpc_auth_error(exc: Exception) -> bool:
     if type(exc).__name__ == "AuthenticationError":
         return True
     return "digest sent was rejected" in str(exc)
+
+
+def _raise_rpc_failure(reticulum: Any) -> None:
+    """Re-surface the exception behind a failed shared-instance RPC call.
+
+    RNS 1.4 let the multiprocessing error out of `get_interface_stats()`. From
+    1.6 on, that method catches it, logs it, and returns None, which hides an
+    rpc_key mismatch (AuthenticationError) behind a silent success. Opening one
+    RPC connection runs the same authkey handshake and raises the real error,
+    so the caller can still tell RPC_AUTH_FAILED from other failures.
+    `get_rpc_client()` exists in 1.4.2, 1.6.1 and 1.6.2 (#6711)."""
+    conn = reticulum.get_rpc_client()
+    conn.close()
+    raise RuntimeError("shared instance RPC returned no interface stats")
 
 
 def _decode_display_name(
@@ -469,9 +483,9 @@ class _RNSProbeBackend:
     individual RNS.* names one at a time -- R1 (build spec §0): CONTRACT/
     UNIT-ONLY, mocked RNS, no live dual-rnsd network in the default suite.
 
-    API surface verified against the vendored rns==1.4.2 package (`import
+    API surface verified against the vendored rns==1.4.2, 1.6.1 and 1.6.2 package (`import
     RNS` is NOT available in this dev shell -- confirmed instead by
-    `pip install rns==1.4.2` into a throwaway venv and reading the
+    `pip install rns==<version>` into a throwaway venv and reading the
     installed source directly, per build spec §2.C "verify the exact RNS
     remote-management client API against the vendored RNS in the bridge
     image"):
@@ -514,7 +528,7 @@ class _RNSProbeBackend:
 
     APP_NAME = "rnstransport"  # RNS.Transport.APP_NAME -- hardcoded here
     # rather than imported off the (internal) Transport class, since it's
-    # not part of RNS's documented public API; verified stable in rns==1.4.2.
+    # not part of RNS's documented public API; verified stable in rns==1.4.2, 1.6.1 and 1.6.2.
     PROBE_ASPECTS = ("probe",)
     REMOTE_MGMT_ASPECTS = ("remote", "management")
 
@@ -555,7 +569,7 @@ class _RNSProbeBackend:
     def link_request(self, link: "RNS.Link", path: str, data: Any, timeout_s: float) -> "RNS.RequestReceipt | None":
         """`data` MUST be a list matching what RNS.Transport's own
         remote_status_handler/remote_path_handler (Transport.py, verified
-        against the vendored rns==1.4.2 source) expect -- both bail out to
+        against the vendored rns==1.4.2, 1.6.1 and 1.6.2 source) expect -- both bail out to
         `None` (server-side, no response at all) for any non-list `data`:
           - "/status": `[True]` (the bool requests the link-count be
             included alongside interface stats; `[False]`/`[]` omits it).
@@ -850,7 +864,8 @@ class RNSManager:
         # AuthenticationError-guarded channel. Force that call now so RPC_AUTH_FAILED
         # is raised from start() rather than silently from the first stats poll.
         try:
-            reticulum.get_interface_stats()
+            if reticulum.get_interface_stats() is None:
+                _raise_rpc_failure(reticulum)
         except Exception as e:
             if _is_rpc_auth_error(e):
                 raise RNSStartupError(protocol.RPC_AUTH_FAILED, str(e)) from e
@@ -883,7 +898,7 @@ class RNSManager:
                 errors.append(f"{peer.host}:{peer.port}: {e}")
                 continue
 
-            # TCPClientInterface.SYNCHRONOUS_START (True in RNS 1.4.2) makes the
+            # TCPClientInterface.SYNCHRONOUS_START (True in RNS 1.4.2, 1.6.1 and 1.6.2) makes the
             # constructor above block for the initial connect attempt itself, so
             # `.online` already reflects the outcome by the time we get here --
             # `connect()` catches its own exceptions and returns False rather than
@@ -911,7 +926,7 @@ class RNSManager:
         TCPServerInterface (tcp_peer).
 
         RNodeInterface.__init__ does NOT raise on a bad/missing serial
-        port -- verified against the installed rns==1.4.2 source: it logs,
+        port -- verified against the installed rns==1.4.2, 1.6.1 and 1.6.2 source: it logs,
         spawns a background reconnect thread, and leaves `.online == False`.
         So both failure modes -- device path missing entirely, and device
         path present but the open failed for some other reason (wrong
@@ -1148,7 +1163,7 @@ class RNSManager:
         router.handle_outbound(message)
         # handle_outbound() calls message.pack() synchronously before handing
         # off to its background processing thread, so .hash is already set
-        # by the time control returns here (verified against lxmf==1.1.1
+        # by the time control returns here (verified against lxmf==1.1.1, 1.3.1 and 1.3.2
         # source -- LXMRouter.handle_outbound()).
         return _hexlify(message.hash)
 
@@ -1450,7 +1465,7 @@ class RNSManager:
 
         # data payloads match RNS.Transport's own remote_status_handler/
         # remote_path_handler contract exactly (verified against the
-        # vendored rns==1.4.2 source -- both silently return None
+        # vendored rns==1.4.2, 1.6.1 and 1.6.2 source -- both silently return None
         # server-side for non-list/malformed `data`): [True] for /status
         # requests the link count alongside interface stats; ["table"] is
         # /path's "give me the full path table" command.
@@ -1608,6 +1623,11 @@ class RNSManager:
             if _is_rpc_auth_error(e):
                 raise RNSStartupError(protocol.RPC_AUTH_FAILED, str(e)) from e
             raise
+        if raw is None:
+            # RNS >= 1.6 returns None instead of raising when the shared-instance
+            # RPC fails (see _raise_rpc_failure). Raise so the poller counts it
+            # as a failure and exits once rnsd is gone, as it did on 1.4.
+            raise RuntimeError("shared instance RPC failed: get_interface_stats() returned None")
         interfaces = raw.get("interfaces", []) if isinstance(raw, dict) else []
         # WP0 correction #2: filter RNS's own shared-instance plumbing before it ever
         # reaches the wire -- otherwise every attach session shows phantom interfaces.

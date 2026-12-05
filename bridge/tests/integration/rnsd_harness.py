@@ -21,6 +21,17 @@ from typing import Optional
 BRIDGE_ROOT = Path(__file__).resolve().parents[2]  # .../bridge
 PYTHON = sys.executable
 
+# RNS >= 1.6.1 stamps every outgoing announce (proof-of-work, default
+# destination_value 25) and 1.6.2 also enforces destination_cost 23.5 on receipt.
+# A loopback test announce would otherwise sit in the stamp queue past the
+# announcer's exit, or (on 1.6.2) be dropped by rnsd A. Zero both so stamps are
+# instant and always accepted. RNS < 1.6 ignores this section (#6711).
+_STAMPS_SECTION = """
+[stamps]
+  destination_cost = 0
+  destination_value = 0
+"""
+
 _RETICULUM_SECTION = """\
 [reticulum]
   enable_transport = No
@@ -31,7 +42,7 @@ _RETICULUM_SECTION = """\
 
 [logging]
   loglevel = 3
-"""
+""" + _STAMPS_SECTION
 
 _SERVER_INTERFACES_SECTION = """
 [interfaces]
@@ -153,11 +164,23 @@ def write_attach_only_config(configdir: Path, rpc_port: int, rpc_ctrl_port: int)
     (configdir / "config").write_text(body)
 
 
+def write_standalone_config(configdir: Path) -> None:
+    """A standalone (non-shared) config with no interfaces of its own, for a
+    tcp_peer bridge that adds its TCPClientInterface itself. Written up front so
+    RNS does not generate its default config, whose stamp settings would reject
+    the zero-value stamps every other process in these tests emits."""
+    configdir.mkdir(parents=True, exist_ok=True)
+    body = "[reticulum]\n  enable_transport = No\n  share_instance = No\n\n[logging]\n  loglevel = 3\n"
+    body += _STAMPS_SECTION
+    (configdir / "config").write_text(body)
+
+
 def write_announcer_config(configdir: Path, target_port: int) -> None:
     """A standalone (non-shared) config for the announcer subprocess: its own
     TCPClientInterface dialing instance A's TCPServerInterface."""
     configdir.mkdir(parents=True, exist_ok=True)
     body = "[reticulum]\n  enable_transport = No\n  share_instance = No\n\n[logging]\n  loglevel = 3\n"
+    body += _STAMPS_SECTION
     body += _CLIENT_INTERFACES_SECTION.format(target_port=target_port)
     (configdir / "config").write_text(body)
 

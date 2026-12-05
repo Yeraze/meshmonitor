@@ -9,6 +9,7 @@ RNS.Reticulum is always mocked: no real singleton is ever constructed here.
 
 from __future__ import annotations
 
+import multiprocessing
 import threading
 from unittest.mock import patch
 
@@ -113,3 +114,46 @@ def test_dispatcher_keeps_running_after_a_retryable_failure(tmp_path):
     finally:
         stop_event.set()
         dispatcher.join(timeout=5)
+
+
+# #6711: RNS 1.6 catches shared-instance RPC errors inside
+# Reticulum.get_interface_stats() and returns None. The attach auth probe and the
+# stats poller must still treat that as a failure, not a silent success.
+
+
+def test_rpc_key_mismatch_still_reports_rpc_auth_failed_when_rns_returns_none(tmp_path):
+    manager = _attach_manager(str(tmp_path))
+    with patch("RNS.Reticulum") as ctor:
+        ctor.return_value.get_interface_stats.return_value = None
+        ctor.return_value.get_rpc_client.side_effect = multiprocessing.AuthenticationError("digest sent was rejected")
+        with pytest.raises(RNSStartupError) as excinfo:
+            manager.start()
+    assert excinfo.value.code == "RPC_AUTH_FAILED"
+
+
+def test_other_rpc_failure_when_rns_returns_none_is_rns_init_failed(tmp_path):
+    manager = _attach_manager(str(tmp_path))
+    with patch("RNS.Reticulum") as ctor:
+        ctor.return_value.get_interface_stats.return_value = None
+        ctor.return_value.get_rpc_client.side_effect = ConnectionRefusedError(111, "Connection refused")
+        with pytest.raises(RNSStartupError) as excinfo:
+            manager.start()
+    assert excinfo.value.code == "RNS_INIT_FAILED"
+
+
+def test_none_stats_with_a_working_rpc_handshake_is_still_a_failure(tmp_path):
+    manager = _attach_manager(str(tmp_path))
+    with patch("RNS.Reticulum") as ctor:
+        ctor.return_value.get_interface_stats.return_value = None
+        with pytest.raises(RNSStartupError) as excinfo:
+            manager.start()
+    assert excinfo.value.code == "RNS_INIT_FAILED"
+    ctor.return_value.get_rpc_client.return_value.close.assert_called_once()
+
+
+def test_poller_stats_read_raises_when_rns_returns_none(tmp_path):
+    """Lets HealthMonitor count the failure and exit once rnsd is gone."""
+    manager = _attach_manager(str(tmp_path))
+    manager.reticulum = type("FakeReticulum", (), {"get_interface_stats": lambda self: None})()
+    with pytest.raises(RuntimeError, match="returned None"):
+        manager.get_interface_stats()
