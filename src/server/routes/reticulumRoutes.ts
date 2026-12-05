@@ -64,6 +64,7 @@ import { logger } from '../../utils/logger.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import type { ListDestinationsOptions } from '../../db/repositories/reticulum.js';
 import { sanitizeReticulumName } from '../../utils/reticulumName.js';
+import { FAILURE_CODE, type LxmfMethod } from '../reticulumProtocol.js';
 
 /**
  * Rows stored before #6732 can hold a name decoded from binary announce data;
@@ -73,7 +74,6 @@ function withCleanName<T extends { displayName: string | null }>(row: T): T {
   const displayName = sanitizeReticulumName(row.displayName);
   return displayName === row.displayName ? row : { ...row, displayName };
 }
-import { FAILURE_CODE, type LxmfMethod } from '../reticulumProtocol.js';
 
 /** Default lookback window for `GET /interfaces/:name/history` when `since` is omitted. */
 const DEFAULT_HISTORY_WINDOW_MS = 24 * 60 * 60 * 1000;

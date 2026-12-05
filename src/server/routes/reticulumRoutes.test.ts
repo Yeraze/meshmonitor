@@ -522,6 +522,26 @@ describe('Reticulum routes', () => {
       const hashes = res.body.data.map((d: { destinationHash: string }) => d.destinationHash);
       expect(hashes).toEqual(['e2'.repeat(16)]);
     });
+
+    it('nulls a stored binary-decoded name on the positioned path too (#6732)', async () => {
+      await harness.db.reticulum.upsertDestination(harness.sourceA, {
+        destinationHash: 'e3'.repeat(16),
+        displayName: 'BackboneInterface\u0001\ufffd',
+      });
+      await harness.db.reticulum.updateDestinationPosition(harness.sourceA, {
+        destinationHash: 'e3'.repeat(16),
+        latitude: 37.7749,
+        longitude: -122.4194,
+        positionUpdatedAt: Date.now(),
+      });
+
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations?positioned=true`);
+      expect(res.status).toBe(200);
+      const row = res.body.data.find((d: { destinationHash: string }) => d.destinationHash === 'e3'.repeat(16));
+      expect(row).toBeDefined();
+      expect(row.displayName).toBeNull();
+    });
   });
 
   // ── Path table + fleet monitoring: probe / remote status (#3960 Phase 4 WP3) ──
