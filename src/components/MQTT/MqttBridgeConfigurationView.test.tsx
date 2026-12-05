@@ -27,6 +27,7 @@ const { state } = vi.hoisted(() => ({
     canWrite: true,
     savedPresets: { canManage: false, presets: [] } as { canManage: boolean; presets: unknown[] },
     fetch: null as unknown as ReturnType<typeof import('vitest')['vi']['fn']>,
+    overlaps: [] as unknown[] | Error,
     saveBar: null as null | {
       id: string;
       sectionName: string;
@@ -68,6 +69,12 @@ vi.mock('./MqttRootFinder', () => ({
   ),
 }));
 vi.mock('../../hooks/useDashboardData', () => ({ useSourceStatuses: () => new Map() }));
+vi.mock('../../hooks/useMqttOverlapWarnings', () => ({
+  fetchMqttOverlapWarnings: vi.fn(async () => {
+    if (state.overlaps instanceof Error) throw state.overlaps;
+    return state.overlaps;
+  }),
+}));
 vi.mock('../BBoxMapEditor', () => ({ default: () => <div data-testid="bbox-editor" /> }));
 vi.mock('../../hooks/useSaveBar', () => ({
   useSaveBar: (options: unknown) => {
@@ -137,6 +144,7 @@ beforeEach(() => {
   state.canWrite = true;
   state.savedPresets = { canManage: false, presets: [] };
   state.saveBar = null;
+  state.overlaps = [];
   installFetch({ config: STORED_CONFIG });
 });
 
@@ -506,5 +514,46 @@ describe('MQTT root finder on the bridge subscriptions (#6287)', () => {
     state.canWrite = false;
     await renderSection();
     expect(stubButton().disabled).toBe(true);
+  });
+});
+
+describe('MQTT overlap warnings on save (#5794 Phase 3)', () => {
+  const shared = {
+    kind: 'shared_broker',
+    severity: 'warning',
+    sources: [{ id: SOURCE_ID, name: 'Bridge' }, { id: 'other', name: 'Other bridge' }],
+    topic: 'msh/US/#',
+  };
+
+  it('shows no banner before a save', async () => {
+    state.overlaps = [shared];
+    await renderSection();
+    expect(screen.queryByTestId('mqtt-overlap-banner')).not.toBeInTheDocument();
+  });
+
+  it('saves first, then shows the warnings that name this bridge', async () => {
+    state.overlaps = [
+      shared,
+      { kind: 'bridge_loop', severity: 'warning', sources: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }] },
+    ];
+    await renderSection();
+    fireEvent.change(urlField(), { target: { value: 'mqtt://other.example:1883' } });
+    fireEvent.click(saveButton());
+    const banner = await screen.findByTestId('mqtt-overlap-banner');
+    expect(puts()).toHaveLength(1);
+    // Only the warning about this bridge, not the unrelated loop.
+    expect(banner.querySelectorAll('li')).toHaveLength(1);
+    expect(banner.textContent).toContain('Saved. Check these MQTT warnings:');
+  });
+
+  it('a failed check never turns a good save into an error', async () => {
+    state.overlaps = new Error('network down');
+    await renderSection();
+    fireEvent.change(urlField(), { target: { value: 'mqtt://other.example:1883' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByText('Saved');
+    expect(screen.queryByTestId('mqtt-overlap-banner')).not.toBeInTheDocument();
+    expect(screen.queryByText('network down')).not.toBeInTheDocument();
   });
 });

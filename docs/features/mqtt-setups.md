@@ -212,6 +212,29 @@ Roots are ranked by how close they are to you when MeshMonitor knows where you a
 - The place data comes from [Natural Earth](https://www.naturalearthdata.com/) (public domain) and [GeoNames](https://www.geonames.org/) (CC BY 4.0). See [`THIRD_PARTY_DATA.md`](https://github.com/Yeraze/meshmonitor/blob/main/THIRD_PARTY_DATA.md).
 - The form checks the root as you type (no spaces, no `+` or `#`, at most 31 bytes, no trailing `/`, not ending in `/2`). When you change the root to one that fails a check, Save stays off and the server refuses it (#6338). An existing root that you leave unchanged does not block other edits.
 
+## Overlap warnings {#overlap-warnings}
+
+MeshMonitor checks your MQTT sources for setups that can send the same packet twice or forward it in a circle. It only warns. It never blocks a save.
+
+You see the warnings in two places:
+
+- **After you save** an MQTT source, bridge, broker or node source, in the add/edit window or on the bridge's settings page. The save has already gone through; the window stays open so you can read them.
+- **On the dashboard**, as a triangle icon next to the traffic badge on each source a warning names. Hover it to read the warning. An "i" icon means a check could not run.
+
+| Warning | When it shows |
+|---|---|
+| **Same broker, overlapping topics** | Two bridges, or two MeshCore MQTT sources, connect to the same broker (same host and port; case and a default port written out do not matter) and their topics overlap. MQTT wildcards count: `msh/US/#` overlaps `msh/US/FL/#` and `msh/+/FL/#`. A bridge's topics are what it subscribes to plus its parent broker's root, unless it is subscribe-only. |
+| **Node connects straight to a bridged broker** | A node's own MQTT module (Proxy to Client off) connects to the server a bridge uses, on overlapping topics, with Uplink or Downlink Enabled on a channel. The node's traffic reaches the server twice. |
+| **Several downlink paths** | One embedded broker gets downlink from two bridges to different servers on overlapping topics, so a packet both servers carry reaches your radios twice. As a note: two linked nodes with Downlink Enabled share one broker or bridge. MeshMonitor cannot see radio range, so check whether they hear each other. |
+| **Possible forwarding loop** | Traffic one bridge sends can come back to where it started. Most often a bridge's upstream is a MeshMonitor broker (by `localhost`, the listener's own address or this server's host name) whose bridge points back. A loop through other bridges counts only when those bridges have **Relay traffic from other bridges** on. |
+| **Could not check** | MeshMonitor has not loaded a node's MQTT settings from the device, or you may not read its device configuration. This is not a clean result. |
+
+Notes:
+
+- The checks use only the sources you may see. A warning never names a source you cannot read, and an overlap or loop through such a source is not shown. You need **Read sources** to get warnings at all.
+- Warnings name sources and, where it helps, one topic. They never show a host, a login or a password.
+- Two bridges that each reach the other's broker through another host name or a port mapping look like two outside servers, so that loop is not detected.
+
 ## Checklist
 
 Before you turn on downlink anywhere:

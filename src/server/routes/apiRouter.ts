@@ -85,6 +85,7 @@ import nodesRoutes from './nodesRoutes.js';
 import nodeNameHistoryRoutes from './nodeNameHistoryRoutes.js';
 import mqttBrokerPresetRoutes from './mqttBrokerPresetRoutes.js';
 import mqttRootFinderRoutes from './mqttRootFinderRoutes.js';
+import mqttOverlapRoutes from './mqttOverlapRoutes.js';
 import ductingRoutes from './ductingRoutes.js';
 import translationRoutes from './translationRoutes.js';
 
@@ -370,6 +371,8 @@ export function createApiRouter({ geojsonRouter, mapStyleRouter, includeDebugRou
   apiRouter.use('/mqtt-broker-presets', mqttBrokerPresetRoutes);
   // #6287: MQTT root topic finder (subscribe-only sampler, start-and-poll)
   apiRouter.use('/mqtt/root-finder', mqttRootFinderRoutes);
+  // #5794 Phase 3: advisory MQTT overlap / loop warnings over the viewer's sources
+  apiRouter.use('/mqtt/overlaps', mqttOverlapRoutes);
   // #5734: tropospheric ducting forecast from NOAA GFS (gated by ductingOverlayEnabled + map read)
   apiRouter.use('/ducting', ductingRoutes);
 

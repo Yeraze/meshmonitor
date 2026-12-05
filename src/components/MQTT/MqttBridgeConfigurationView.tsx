@@ -32,6 +32,9 @@ import { CollapsibleSection } from '../MeshCore/CollapsibleSection';
 import BBoxMapEditor, { type BBoxValue } from '../BBoxMapEditor';
 import { bboxToFormStrings } from '../../pages/DashboardPage.bboxSeed';
 import { useSourceStatuses } from '../../hooks/useDashboardData';
+import { fetchMqttOverlapWarnings } from '../../hooks/useMqttOverlapWarnings';
+import { warningsForSource, type MqttOverlapWarning } from '../../utils/mqttOverlap';
+import { MqttOverlapBanner } from './MqttOverlapBanner';
 import { formatRelativeTime } from '../../utils/datetime';
 import { UiIcon } from '../icons';
 import { PasswordField } from '../shared/config/PasswordField';
@@ -182,6 +185,7 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [overlapWarnings, setOverlapWarnings] = useState<MqttOverlapWarning[]>([]);
   // Raw loaded config — passed as `base` on save so any config sub-keys this
   // page doesn't render (e.g. node/portnum filters) are preserved, not wiped.
   const baseConfigRef = useRef<Record<string, any> | null>(null);
@@ -262,6 +266,7 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
   const handleSave = useCallback(async () => {
     setSaveError('');
     setSaved(false);
+    setOverlapWarnings([]);
     const result = buildBridgeConfig(form, { editing: true, base: baseConfigRef.current });
     if (result.error) {
       setSaveError(t(result.error.key, result.error.fallback));
@@ -296,6 +301,13 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
       setSavedForm(formFromBridgeConfig(updated?.config));
       setServerFillPreset(null);
       setSaved(true);
+      // #5794 Phase 3: advisory check after the save, never before it. A
+      // failed check shows nothing; the save has already gone through.
+      try {
+        setOverlapWarnings(warningsForSource(await fetchMqttOverlapWarnings(), sourceId));
+      } catch {
+        setOverlapWarnings([]);
+      }
     } catch (err) {
       logger.error('Failed to save bridge config:', err);
       setSaveError(err instanceof Error ? err.message : String(err));
@@ -1030,6 +1042,10 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
         {saved && <span style={{ color: 'var(--color-success)' }}><UiIcon name="check" size={14} /> {t('common.saved', 'Saved')}</span>}
         {saveError && <span style={{ color: 'var(--color-error)' }}>{saveError}</span>}
       </div>
+      <MqttOverlapBanner
+        warnings={overlapWarnings}
+        title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')}
+      />
       </div>
     </div>
   );
