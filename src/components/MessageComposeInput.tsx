@@ -1,4 +1,4 @@
-import React, { lazy, ReactNode, RefObject, Suspense, useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { lazy, ReactNode, RefObject, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useComposeDraftStore, type ComposeDraftStore } from '../contexts/composeDraftStore';
 import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
@@ -6,6 +6,8 @@ import { useMentionAutocomplete } from '../hooks/useMentionAutocomplete';
 import MentionAutocomplete from './mentions/MentionAutocomplete';
 import { MessageEmojiButton } from './MessageEmojiButton';
 import ComposeInsertMenu from './ComposeInsertMenu';
+import ComposerImagePreview from './ComposerImagePreview';
+import { detectComposerPicture } from '../utils/composerPicture';
 import type { ComposeInsertMenuItem } from './composeInsertMenuTypes';
 import { insertIntoTextarea } from '../utils/insertAtCaret';
 import { UiIcon } from './icons';
@@ -110,11 +112,35 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
     [textareaRef, store],
   );
 
+  // #6700: a draft that is one picture shows the picture, not the raw text,
+  // until the user picks Edit text. Text mode lasts until the draft empties
+  // (sent, removed, cleared) or a new picture is inserted.
+  const picture = useMemo(() => detectComposerPicture(draft), [draft]);
+  const [textMode, setTextMode] = useState(false);
+  if (textMode && draft.trim() === '') setTextMode(false);
+  const showPreview = picture !== null && !textMode;
+  const focusAfterRender = useRef(false);
+  useEffect(() => {
+    if (!focusAfterRender.current || showPreview) return;
+    focusAfterRender.current = false;
+    textareaRef.current?.focus();
+  });
+  const editPictureText = useCallback(() => {
+    setTextMode(true);
+    focusAfterRender.current = true;
+  }, []);
+  const removePicture = useCallback(() => {
+    store.set('');
+    setTextMode(false);
+    focusAfterRender.current = true;
+  }, [store]);
+
   const [imageOpen, setImageOpen] = useState(false);
   const closeImage = useCallback(() => setImageOpen(false), []);
   const chooseImage = useCallback(
     (text: string) => {
       store.set(text);
+      setTextMode(false);
       setImageOpen(false);
       textareaRef.current?.focus();
     },
@@ -189,7 +215,18 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
           onHover={mentions.setActiveIndex}
           onSelect={mentions.select}
         />
+        {showPreview && picture && (
+          <ComposerImagePreview
+            picture={picture}
+            onEdit={editPictureText}
+            onRemove={removePicture}
+            disabled={inputDisabled}
+          />
+        )}
+        {/* Stays mounted (hidden) under a preview so textareaRef holds for
+            callers that set the caret, the emoji picker and mentions. */}
         <textarea
+          hidden={showPreview}
           ref={inputRef ?? textareaRef}
           value={draft}
           onChange={e => {
