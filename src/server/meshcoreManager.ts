@@ -34,7 +34,11 @@ import { compileUserRegex } from '../utils/safeRegex.js';
 import { dataEventEmitter } from './services/dataEventEmitter.js';
 import { meshCoreTriggerChanges } from './utils/nodeDiscovery.js';
 import { compileAutoAckRegex } from './utils/autoAckRegex.js';
-import { encodeMcoChannelDatagram, MCO_ADVANCED_DATA_TYPE } from '../utils/mcoImage/channelDatagram.js';
+import {
+  encodeMcoChannelDatagram,
+  isChannelDatagramSend,
+  MCO_ADVANCED_DATA_TYPE,
+} from '../utils/mcoImage/channelDatagram.js';
 import { isMcoImageCandidate } from '../utils/mcoImage/detect.js';
 import { meshcoreChannelDataAvailable } from '../utils/mcoImage/imageBudget.js';
 import { meshcoreChannelMaxBytes } from '../utils/meshcoreMessageLimits.js';
@@ -191,7 +195,15 @@ import { walkaboutService } from './services/walkaboutService.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { parsePathHops, pathHashBytesOf, resolveRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
-import { MESHCORE_PUBLIC_CHANNEL_SECRET, channelEchoKey, tryDecodeGroupTextPayload } from './utils/meshcoreGroupEcho.js';
+import {
+  MESHCORE_PUBLIC_CHANNEL_SECRET,
+  channelEchoKey,
+  groupDataPlaintextLength,
+  groupTextPlaintextLength,
+  isChannelEchoObservable,
+  tryDecodeGroupDataPayload,
+  tryDecodeGroupTextPayload,
+} from './utils/meshcoreGroupEcho.js';
 import { getMeshCoreSourcePkiKeyStore } from './services/meshcoreSourcePkiKeyStore.js';
 import { deriveMeshCoreDmSecret, tryDecodeDmTextPayload } from './utils/meshcoreDmCrypto.js';
 import { meshcoreAgeCutoffMs, isWithinMeshcoreAge } from '../utils/meshcoreAge.js';
@@ -1013,6 +1025,9 @@ export interface PendingChannelSend {
   payloadHex?: string;
   /** Raw override sends (#6282): the name in the packet (default: node name). */
   senderName?: string;
+  /** Picture sent as group data (#6698): the datagram bytes we sent, hex. Its
+   *  echo is a GRP_DATA packet whose decrypted data must equal these bytes. */
+  datagramHex?: string;
 }
 
 /** How long a raw send's own radio copy is suppressed (#6282). */
@@ -2075,6 +2090,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * packets of this type are self-echo candidates for outgoing channel sends.
    */
   private static readonly PAYLOAD_TYPE_GRP_TXT = 0x05;
+  /** MeshCore PAYLOAD_TYPE_GRP_DATA — a channel datagram (#6698). */
+  private static readonly PAYLOAD_TYPE_GRP_DATA = 0x06;
 
   /**
    * MeshCore TXT_MSG (direct message) payload type (0x02). Inbound OTA packets
@@ -3665,11 +3682,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     messageId: string,
     channelIdx: number,
     text: string,
-    raw?: { payloadHex: string; senderName: string },
+    extra?: { payloadHex: string; senderName: string } | { datagramHex: string },
   ): void {
     const now = Date.now();
     this.prunePendingChannelSends(now);
-    this.pendingChannelSends.set(messageId, { channelIdx, sentAt: now, text, ...(raw ?? {}) });
+    this.pendingChannelSends.set(messageId, { channelIdx, sentAt: now, text, ...(extra ?? {}) });
   }
 
   /** Remember a raw send so the radio's copy of it can be dropped (#6282). */
@@ -3819,9 +3836,14 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       const now = Date.now();
       this.prunePendingChannelSends(now);
 
-      // Hot-path early-outs: only GRP_TXT frames with at least one pending
-      // channel send can ever match — skip the decrypt attempt otherwise.
-      if (!data || data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_GRP_TXT) return;
+      // Hot-path early-outs: only GRP_TXT frames (or GRP_DATA, for a picture
+      // sent as group data, #6698) with at least one pending channel send can
+      // ever match — skip the decrypt attempt otherwise.
+      if (
+        !data
+        || (data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_GRP_TXT
+          && data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_GRP_DATA)
+      ) return;
       if (this.pendingChannelSends.size === 0) return;
 
       // Pre-load the channel secret for every distinct pending channel so the
@@ -4005,7 +4027,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * payload + full relay path, #6000), or null.
    *
    * A match requires ALL of:
-   *  - `payload_type === GRP_TXT`;
+   *  - `payload_type === GRP_TXT`, or `GRP_DATA` (0x06) for a picture sent as
+   *    group data (#6698), whose decrypted data must equal the sent datagram;
    *  - a non-empty `path_hops` relay chain (a direct/zero-hop packet names no
    *    repeaters). Do not relax this to "credit our own transmission" (#5682):
    *    the companion never hands our own frame back. `LogRxData` fires on
@@ -4034,7 +4057,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       resolveChannelSecret: (channelIdx: number) => Uint8Array | null;
     },
   ): { messageId: string; channelIdx: number; pathHops: string[]; lastHop: string; echoKey: string } | null {
-    if (!data || data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_GRP_TXT) return null;
+    const isGroupData = data?.payload_type === MeshCoreManager.PAYLOAD_TYPE_GRP_DATA;
+    if (!data || (data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_GRP_TXT && !isGroupData)) return null;
 
     const rawHops: unknown = data.path_hops;
     if (!Array.isArray(rawHops) || rawHops.length === 0) return null;
@@ -4072,7 +4096,18 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       .sort((a, b) => a[1].sentAt - b[1].sentAt);
 
     for (const [messageId, entry] of candidates) {
-      if (entry.payloadHex) {
+      // A picture sent as group data echoes as GRP_DATA, everything else as
+      // GRP_TXT (#6698); never try one kind against the other.
+      if (!!entry.datagramHex !== isGroupData) continue;
+      if (entry.datagramHex) {
+        // Group data carries no sender prefix or timestamp: the decrypted data
+        // must be exactly the datagram we sent (its envelope names us).
+        const secret = opts.resolveChannelSecret(entry.channelIdx);
+        if (!secret) continue;
+        const opened = tryDecodeGroupDataPayload(payloadHex, secret);
+        if (!opened || opened.dataType !== MCO_ADVANCED_DATA_TYPE) continue;
+        if (Buffer.from(opened.data).toString('hex') !== entry.datagramHex.toLowerCase()) continue;
+      } else if (entry.payloadHex) {
         // Raw override send (#6282): we know the exact payload, so compare it.
         if (entry.payloadHex.toLowerCase() !== payloadHex.toLowerCase()) continue;
       } else {
@@ -6732,7 +6767,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           // on DMs too: it is the MC1 reaction hash input. Only a channel
           // send is resendable (`withResendInfo` and the resend guard).
           // A picture datagram has no wire timestamp, so it has none here:
-          // that keeps it out of resend and MC1 reactions (#6680).
+          // that keeps it out of MC1 reactions (#6680). A resend rebuilds the
+          // datagram from the text (#6698, `isChannelDatagramSend`).
           senderTimestamp: datagram ? undefined : senderTimestamp,
         };
         // An auto-retry resend (#3977) must NOT create a second message row or
@@ -6796,10 +6832,18 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // re-floods our packet is heard back as an inbound OTA packet within
         // HEARD_WINDOW_MS, naming the relaying repeaters in its path.
         if (datagram) {
-          // A picture datagram (#6680) echoes as GRP_DATA, which the GRP_TXT
-          // matcher cannot read, so no heard-by is tracked. With no echo to
-          // wait for, neither retry (#3979) nor Auto Resend (#6240) is armed:
-          // either would fire on every picture.
+          // A picture datagram (#6680) echoes as GRP_DATA; it is matched by
+          // the datagram bytes (#6698). Auto Resend (#6240) goes through
+          // resendChannelMessage, which resends it as group data. The #3979
+          // echo-miss retry is text-only and stays unarmed.
+          this.registerPendingChannelSend(msgId, channelIdx!, text, {
+            datagramHex: Buffer.from(datagram).toString('hex'),
+          });
+          // An echo too big for the RX log can never be heard, so Auto
+          // Resend would always fire: don't arm it. Manual Resend stays.
+          if (!isAutoRetry && this.isOwnChannelEchoObservable(text, region !== '', datagram.length)) {
+            void this.maybeArmAutoResend(msgId, sentToPublicKey!);
+          }
         } else if (isChannelSend) {
           // Channel send (#3700): matched by decrypting the GRP_TXT echo.
           this.registerPendingChannelSend(existingMessageId ?? msgId, channelIdx!, text);
@@ -6809,10 +6853,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           // opt-in setting (default off). A resend (isAutoRetry=true) is
           // re-registered above for echo correlation but never re-armed, so at
           // most ONE retry ever fires per logical send.
-          if (autoRetryOnMiss && !isAutoRetry && !reaction) {
+          // Neither automatic resend is armed when the echo is too big for
+          // the RX log (#6698): it could never be heard, so it would always fire.
+          const echoObservable = this.isOwnChannelEchoObservable(text, region !== '');
+          if (autoRetryOnMiss && !isAutoRetry && !reaction && echoObservable) {
             await this.maybeArmChannelRetry(msgId, text, channelIdx!, scopeOverride, senderTimestamp);
           }
-          if (!isAutoRetry && !reaction) void this.maybeArmAutoResend(msgId, sentToPublicKey!);
+          if (!isAutoRetry && !reaction && echoObservable) void this.maybeArmAutoResend(msgId, sentToPublicKey!);
         } else if (toPublicKey && !reaction) {
           // DM send (#6194): the heard-by signal is additive to and independent
           // of the DM ACK machine. We can't decrypt the echo, so correlateDmEcho
@@ -7758,7 +7805,10 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           throw new MeshCoreResendError('ALREADY_DELIVERED', 'This message was already delivered');
         }
       }
-      if (row.senderTimestamp == null) {
+      // A picture sent as group data (#6698) has no wire timestamp; it is
+      // resent as the same datagram, rebuilt from its text.
+      const isDatagram = !!channelMatch && isChannelDatagramSend(row);
+      if (row.senderTimestamp == null && !isDatagram) {
         throw new MeshCoreResendError(
           'RESEND_UNAVAILABLE',
           'This message was sent before resend support and has no stored timestamp',
@@ -7854,6 +7904,18 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         return this.finishUserResend(messageId, summary.resendCount, false, opts.auto === true);
       }
 
+      if (isDatagram) {
+        const sent = await this.resendChannelDatagram(
+          row.text,
+          Number(channelMatch![1]),
+          row.scopeName ?? undefined,
+          messageId,
+          row.fromName ?? null,
+        );
+        if (!sent) throw new MeshCoreResendError('SEND_FAILED', 'The radio did not accept the resend');
+        return this.finishUserResend(messageId, summary.resendCount, false, opts.auto === true);
+      }
+
       // Channel resend goes out on the channel slot; a DM resend (#6194) goes
       // out to the recipient's public key via the same DM send path. Both reuse
       // the original wire timestamp so repeaters that saw the original drop the
@@ -7880,6 +7942,66 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
       return this.finishUserResend(messageId, summary.resendCount, isDm, opts.auto === true);
     });
+  }
+
+  /**
+   * True when a repeater's echo of this own channel send fits the companion's
+   * RX log, so heard-by can see it (#6698). `datagramLength` set = group data,
+   * else channel text under `senderName` (default: our node name). `scoped`
+   * is true unless the send was explicitly unscoped: a null region falls back
+   * to the node's own default, which may add transport codes.
+   */
+  private isOwnChannelEchoObservable(
+    text: string,
+    scoped: boolean,
+    datagramLength?: number,
+    senderName: string = this.localNode?.name ?? '',
+  ): boolean {
+    const plaintext = datagramLength !== undefined
+      ? groupDataPlaintextLength(datagramLength)
+      : groupTextPlaintextLength(senderName, text);
+    return isChannelEchoObservable(plaintext, { scoped, pathHashWidth: this.sendPathHashSize });
+  }
+
+  /**
+   * Resend a picture that went out as group data (#6698). Rebuilds the same
+   * datagram from the stored text and the name it was sent under, so the
+   * packet is byte-identical (group data has no timestamp) and repeaters that
+   * relayed the first copy drop this one by hash. Creates no row and emits no
+   * event; the echo credits `messageId`. Caller holds the serialized lane and
+   * has applied every resend limit.
+   */
+  private async resendChannelDatagram(
+    text: string,
+    channelIdx: number,
+    scopeOverride: string | undefined,
+    messageId: string,
+    senderName: string | null,
+  ): Promise<boolean> {
+    if (!(await this.supportsChannelData())) {
+      throw new MeshCoreResendError('RESEND_UNAVAILABLE', 'This radio can no longer send pictures as group data');
+    }
+    const datagram = encodeMcoChannelDatagram(text, senderName ?? this.localNode?.name ?? '');
+    if (!datagram) {
+      throw new MeshCoreResendError('RESEND_UNAVAILABLE', 'This picture can not be rebuilt as group data');
+    }
+    try {
+      const normalized = MeshCoreManager.normalizeScopeOverride(scopeOverride);
+      const region = normalized !== undefined ? normalized : await this.resolveScopeForSend(channelIdx);
+      await this.applyFloodScope(region);
+      const datagramHex = Buffer.from(datagram).toString('hex');
+      const response = await this.sendBridgeCommand('send_channel_data', {
+        channel_idx: channelIdx,
+        data_type: MCO_ADVANCED_DATA_TYPE,
+        payload_hex: datagramHex,
+      });
+      if (!response.success) return false;
+      this.registerPendingChannelSend(messageId, channelIdx, text, { datagramHex });
+      return true;
+    } catch (err) {
+      logger.warn(`[MeshCore:${this.sourceId}] Picture resend failed: ${(err as Error).message}`);
+      return false;
+    }
   }
 
   /**
@@ -8075,7 +8197,18 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     for (const row of rows) {
       if (now - Number(row.timestamp) > MeshCoreManager.RESEND_MAX_AGE_MS) continue;
       if (row.fromPublicKey !== 'local' && row.fromPublicKey !== selfKey) continue;
-      if (row.reactionEmoji || !row.toPublicKey || row.senderTimestamp == null) continue;
+      if (row.reactionEmoji || !row.toPublicKey) continue;
+      const isDatagram = isChannelDatagramSend(row);
+      if (row.senderTimestamp == null && !isDatagram) continue;
+      if (row.toPublicKey.startsWith('channel-') && !row.senderNameOverride) {
+        // Skip a send whose echo is too big to ever be heard (#6698). The row
+        // can't tell explicit-unscoped from the node's own default region, so
+        // count the transport bytes (the conservative side).
+        const name = row.fromName ?? this.localNode?.name ?? '';
+        const datagramLength = isDatagram ? encodeMcoChannelDatagram(row.text, name)?.length : undefined;
+        if (isDatagram && datagramLength === undefined) continue;
+        if (!this.isOwnChannelEchoObservable(row.text, true, datagramLength, name)) continue;
+      }
       if (this.autoResendTimers.has(row.id)) continue;
       this.armAutoResend(
         row.id,
@@ -13762,7 +13895,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // own DMs carry a senderTimestamp too; they must not be asked about.
     const ids = messages
       .filter(m =>
-        m.senderTimestamp != null
+        (m.senderTimestamp != null || isChannelDatagramSend(m))
         && typeof m.toPublicKey === 'string'
         && m.toPublicKey.startsWith('channel-')
         && !m.fromPublicKey.startsWith('channel-')
