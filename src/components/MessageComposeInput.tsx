@@ -113,11 +113,22 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   );
 
   // #6700: a draft that is one picture shows the picture, not the raw text,
-  // until the user picks Edit text. Text mode lasts until the draft empties
-  // (sent, removed, cleared) or a new picture is inserted.
+  // but only when it became a picture without typing: the picture composer,
+  // a paste or drop, or a draft set from outside while the box is not
+  // focused. Typing keeps text mode, or "2:ok" (valid SPIP) would hide the
+  // box mid-word and drop the next key. Text mode also follows Edit text,
+  // and resets when the draft empties (sent, removed, cleared).
   const picture = useMemo(() => detectComposerPicture(draft), [draft]);
   const [textMode, setTextMode] = useState(false);
   if (textMode && draft.trim() === '') setTextMode(false);
+  // The last value the text box itself produced; any other draft change
+  // came from outside (picture composer, emoji, a prefilled draft).
+  const typedDraft = useRef(draft);
+  useEffect(() => {
+    if (draft === typedDraft.current) return;
+    typedDraft.current = draft;
+    if (textareaRef.current !== document.activeElement) setTextMode(false);
+  }, [draft, textareaRef]);
   const showPreview = picture !== null && !textMode;
   const focusAfterRender = useRef(false);
   useEffect(() => {
@@ -231,6 +242,9 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
           value={draft}
           onChange={e => {
             const value = allowNewlines ? e.target.value : e.target.value.replace(/\r?\n/g, ' ');
+            const inputType = (e.nativeEvent as InputEvent).inputType;
+            setTextMode(inputType !== 'insertFromPaste' && inputType !== 'insertFromDrop');
+            typedDraft.current = value;
             setDraft(value);
             mentions.handleChange(value, e.target.selectionStart);
           }}

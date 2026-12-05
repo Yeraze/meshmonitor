@@ -7,6 +7,7 @@
 import React, { useRef } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('react-i18next', async () => {
   const { createReactI18nextMock } = await import('../test/mockI18n');
@@ -14,6 +15,14 @@ vi.mock('react-i18next', async () => {
 });
 
 // The real renderer lazy-loads a codec; a stub keeps these tests about the composer.
+vi.mock('./McoImage/compose/McoImageComposeDialog', async () => {
+  const React = await import('react');
+  return {
+    default: (p: { onChoose(t: string): void }) =>
+      React.createElement('button', { onClick: () => p.onChoose(IM4_FOR_DIALOG) }, 'choose-image'),
+  };
+});
+
 vi.mock('./McoImage/McoImage', async () => {
   const React = await import('react');
   return {
@@ -27,10 +36,11 @@ import { base91Encode } from '../utils/mcoImage/base91';
 import { ComposeDraftContext, createComposeDraftStore } from '../contexts/composeDraftStore';
 
 const IM3 = 'im3:abcdef';
+const IM4_FOR_DIALOG = 'im4:abcdefgh';
 const IM4 = `im4:${base91Encode(Uint8Array.from({ length: 12 }, (_, i) => (i * 37 + 11) & 0xff))}`;
 const SPIP = '3:yzyzyzyzy';
 
-function setup(draft: string, opts: { disabled?: boolean } = {}) {
+function setup(draft: string, opts: { disabled?: boolean; imageByteLimit?: number } = {}) {
   const store = createComposeDraftStore(draft);
   const onSend = vi.fn(() => store.set(''));
   const Host = () => {
@@ -46,6 +56,7 @@ function setup(draft: string, opts: { disabled?: boolean } = {}) {
         onSend={onSend}
         sendAriaLabel="Send"
         maxBytes={200}
+        imageByteLimit={opts.imageByteLimit}
         blockSendOverLimit
       />
     );
@@ -136,5 +147,58 @@ describe('MessageComposeInput picture preview (#6700)', () => {
     setup(SPIP, { disabled: true });
     expect((screen.getByRole('button', { name: /Edit text/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: /Remove/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe('only a non-typed change shows the preview', () => {
+    it('typing "2:okay" key by key keeps the text box visible and focused', async () => {
+      const user = userEvent.setup();
+      const { box, store } = setup('');
+      await user.click(box);
+      await user.keyboard('2:okay');
+      expect(preview()).toBeNull();
+      expect(box.hidden).toBe(false);
+      expect(document.activeElement).toBe(box);
+      expect(store.get()).toBe('2:okay');
+    });
+
+    it('typing an im4 string by hand keeps the text box', async () => {
+      const user = userEvent.setup();
+      const { box, store } = setup('');
+      await user.click(box);
+      await user.keyboard('im4:abcdefgh');
+      expect(store.get()).toBe('im4:abcdefgh');
+      expect(preview()).toBeNull();
+      expect(document.activeElement).toBe(box);
+    });
+
+    it('pasting an im4 picture shows the preview', async () => {
+      const user = userEvent.setup();
+      const { box, store } = setup('');
+      await user.click(box);
+      await user.paste(IM4);
+      expect(store.get()).toBe(IM4);
+      expect(preview()).not.toBeNull();
+    });
+
+    it('an insertFromPaste input event shows the preview', () => {
+      const { box } = setup('');
+      fireEvent.input(box, { target: { value: SPIP }, inputType: 'insertFromPaste' });
+      expect(preview()).not.toBeNull();
+    });
+
+    it('inserting from the picture composer shows the preview', async () => {
+      const { store } = setup('', { imageByteLimit: 200 });
+      fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Insert image/ }));
+      fireEvent.click(await screen.findByText('choose-image'));
+      expect(store.get()).toBe(IM4_FOR_DIALOG);
+      expect(preview()).not.toBeNull();
+    });
+
+    it('a draft set from outside while the box is unfocused shows the preview', () => {
+      const { store } = setup('');
+      act(() => store.set(IM3));
+      expect(preview()).not.toBeNull();
+    });
   });
 });
