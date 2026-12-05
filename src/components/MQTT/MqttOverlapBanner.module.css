@@ -1,0 +1,60 @@
+/* Advisory MQTT overlap / loop warnings (#5794 Phase 3). */
+.banner {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-warning);
+  border-radius: 6px;
+  background: var(--color-bg-sunken);
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.info {
+  border-color: var(--color-border);
+}
+
+.icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warning);
+}
+
+.info .icon {
+  color: var(--color-info);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.list li + li {
+  margin-top: 4px;
+}
+
+.itemInfo {
+  color: var(--color-text-muted);
+}
+
+.footer {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+
+.footer a {
+  color: var(--color-accent);
+}

@@ -33,6 +33,8 @@ import styles from './DashboardSidebar.module.css';
 import MqttProxyWarning from './MqttProxyWarning';
 import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory';
 import { getMqttDirection, resolveBridgeMode, type MqttDirection } from '../../utils/mqttDirection';
+import { warningsForSource, type MqttOverlapWarning } from '../../utils/mqttOverlap';
+import { describeOverlapWarning } from '../MQTT/mqttOverlapText';
 import type { TranslateFn } from '../../types/translate';
 
 // Narrow, LOCAL slices of `source.config` / the status poll for the compact
@@ -157,6 +159,11 @@ interface DashboardSidebarProps {
   onMobileClose?: () => void;
   /** Opens the News popup when the footer news button is clicked. */
   onNewsClick?: () => void;
+  /**
+   * MQTT overlap / loop warnings (#5794 Phase 3), already filtered by the
+   * server to sources this viewer may read. Omit to draw no warning badges.
+   */
+  mqttOverlapWarnings?: readonly MqttOverlapWarning[];
 }
 
 /**
@@ -535,6 +542,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onToggleUnreadIncludeReplies,
   onMarkAllDmsRead,
   markAllDmsReadPending = false,
+  mqttOverlapWarnings,
 }) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -973,6 +981,25 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     data-testid={`mqtt-direction-${source.id}`}
                   >
                     <UiIcon name={text.icon} size={12} />
+                  </span>
+                );
+              })()}
+              {!isUnified && source.enabled && mqttOverlapWarnings && (() => {
+                // Overlap / loop warnings that name this source (#5794
+                // Phase 3). Advisory: the tooltip lists each one.
+                const mine = warningsForSource(mqttOverlapWarnings, source.id);
+                if (mine.length === 0) return null;
+                const onlyInfo = mine.every((w) => w.severity === 'info');
+                const title = mine.map((w) => describeOverlapWarning(t, w)).join('\n');
+                return (
+                  <span
+                    className={`dashboard-source-card-badge ${styles.mqttDir} ${onlyInfo ? styles.mqttOverlapInfo : styles.mqttOverlap}`}
+                    role="img"
+                    title={title}
+                    aria-label={title}
+                    data-testid={`mqtt-overlap-${source.id}`}
+                  >
+                    <UiIcon name={onlyInfo ? 'info' : 'alert'} size={12} />
                   </span>
                 );
               })()}
