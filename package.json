@@ -158,7 +158,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "gray-matter": "^4.0.3",
     "jsdom": "^31.0.1",
     "prismjs": "^1.30.0",
