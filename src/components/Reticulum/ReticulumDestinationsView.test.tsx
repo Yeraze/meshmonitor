@@ -317,6 +317,33 @@ describe('ReticulumDestinationsView type filter (#6709)', () => {
     expect(screen.getByRole('button', { name: /Type: nomadnetwork\.node/ })).toBeInTheDocument();
   });
 
+  it('keeps the saved selection visible while the list is still loading', () => {
+    window.localStorage.setItem('reticulum.destinations.typeFilter.src-a', JSON.stringify(['lxmf.delivery']));
+    const { rerender } = render(
+      <ReticulumDestinationsView sourceId="src-a" destinations={[]} loading onToggleFavorite={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: /Type: lxmf\.delivery/ })).toBeInTheDocument();
+    expect(screen.getByText('Loading destinations…')).toBeInTheDocument();
+    rerender(<ReticulumDestinationsView sourceId="src-a" destinations={all} onToggleFavorite={vi.fn()} />);
+    expect(listedNames()).toEqual(['Mike', 'Lima']);
+  });
+
+  it('closes the type menu on an outside pointer press (touch too) but not an inside one', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    fireEvent.pointerDown(screen.getByRole('group', { name: 'Filter by type' }));
+    expect(screen.getByRole('group', { name: 'Filter by type' })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('group', { name: 'Filter by type' })).toBeNull();
+  });
+
+  it('closes the type menu on Escape', () => {
+    render(<ReticulumDestinationsView destinations={all} onToggleFavorite={vi.fn()} />);
+    openMenu();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Filter by type' })).toBeNull();
+  });
+
   it('remembers a new selection for the source', () => {
     render(<ReticulumDestinationsView sourceId="src-a" destinations={all} onToggleFavorite={vi.fn()} />);
     openMenu();

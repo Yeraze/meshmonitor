@@ -397,6 +397,19 @@ describe('ReticulumDmsView start a conversation (#6710)', () => {
     expect(baseProps.onSelectConversation).toHaveBeenCalledWith(HASH);
   });
 
+  it('closes the picker on an outside pointer press, not an inside one or the toggle', () => {
+    render(<ReticulumDmsView {...baseProps} canStartConversation destinations={[lxmfDest] as never} />);
+    const toggle = screen.getByRole('button', { name: 'New conversation' });
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(screen.getByLabelText('Search by name or paste a destination hash'));
+    expect(screen.getByTestId('reticulum-dms-picker')).toBeTruthy();
+    // Pressing the toggle itself leaves dismissal to its click handler.
+    fireEvent.pointerDown(toggle);
+    expect(screen.getByTestId('reticulum-dms-picker')).toBeTruthy();
+    fireEvent.pointerDown(screen.getByTestId('reticulum-dms-no-selection'));
+    expect(screen.queryByTestId('reticulum-dms-picker')).toBeNull();
+  });
+
   it('does not offer a malformed hash', () => {
     render(<ReticulumDmsView {...baseProps} canStartConversation />);
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));

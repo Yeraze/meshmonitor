@@ -24,6 +24,7 @@ import {
   loadDestinationTypeFilter,
   saveDestinationTypeFilter,
 } from './reticulumDestinationTypes';
+import { useDismissOnOutside } from './useDismissOnOutside';
 import styles from './ReticulumDestinationsView.module.css';
 
 export interface ReticulumDestinationsViewProps {
@@ -135,29 +136,17 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
     setSelectedTypes(loadDestinationTypeFilter(sourceId));
   }, [sourceId]);
 
-  // Close the type menu on an outside click or Escape.
-  useEffect(() => {
-    if (!typeMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (typeMenuRef.current && !typeMenuRef.current.contains(e.target as Node)) setTypeMenuOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTypeMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [typeMenuOpen]);
+  // Close the type menu on an outside press (mouse or touch) or Escape.
+  const closeTypeMenu = useCallback(() => setTypeMenuOpen(false), []);
+  useDismissOnOutside(typeMenuOpen, [typeMenuRef], closeTypeMenu);
 
   const typeOptions = useMemo(() => buildDestinationTypeOptions(destinations), [destinations]);
 
   // A saved type no longer on this network is dropped quietly. Until the
-  // list has loaded, keep the saved selection rather than discarding it.
+  // list has loaded (still empty), keep the saved selection as-is so the
+  // button shows it; with no rows there is nothing to filter anyway.
   const activeTypes = useMemo(() => {
-    if (destinations.length === 0) return [];
+    if (destinations.length === 0) return selectedTypes;
     const present = new Set(typeOptions.map(o => o.key));
     return selectedTypes.filter(k => present.has(k));
   }, [destinations.length, typeOptions, selectedTypes]);

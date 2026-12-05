@@ -36,7 +36,8 @@
  * `reticulum:delivery-state:updated` socket event the hook already
  * subscribes to — this view only ever renders `messages` as given.
  */
-import React, { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useDismissOnOutside } from './useDismissOnOutside';
 import { useTranslation } from 'react-i18next';
 import type {
   ReticulumConversation,
@@ -200,6 +201,11 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerToggleRef = useRef<HTMLButtonElement>(null);
+  // Same dismissal as the Destinations type menu: outside press or Escape.
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  useDismissOnOutside(pickerOpen, [pickerRef, pickerToggleRef], closePicker);
   const [pickerQuery, setPickerQuery] = useState('');
 
   // Switching conversations drops any leftover optimistic bubbles from the
@@ -293,6 +299,7 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
           {canStartConversation && (
             <button
               type="button"
+              ref={pickerToggleRef}
               className={styles.newConversationBtn}
               onClick={() => setPickerOpen(o => !o)}
               aria-expanded={pickerOpen}
@@ -304,7 +311,7 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
           )}
         </div>
         {canStartConversation && pickerOpen && (
-          <div className={styles.picker} data-testid="reticulum-dms-picker">
+          <div className={styles.picker} data-testid="reticulum-dms-picker" ref={pickerRef}>
             <input
               type="text"
               className={styles.pickerInput}
