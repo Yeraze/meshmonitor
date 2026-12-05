@@ -11,6 +11,8 @@ import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
 import { useNumberInputScope } from './common/numberInputScopeContext';
 import { insertTokenAtSelection } from '../utils/tokenInsert';
+import { AutomationMessageField } from './shared/automation/AutomationMessageField';
+import { MESHTASTIC_MAX_TEXT_BYTES } from '../utils/messageSplitLimits';
 
 interface AutoWelcomeSectionProps {
   enabled: boolean;
@@ -212,6 +214,8 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
     return sample;
   };
 
+  const sample = generateSampleMessage();
+
   return (
     <NumberInputScope scope={numberScope}>
     <>
@@ -359,19 +363,15 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
               {t('automation.auto_welcome.message_description')} {t('automation.available_tokens')}: {'{LONG_NAME}'}, {'{SHORT_NAME}'}, {'{VERSION}'}, {'{DURATION}'}, {'{FEATURES}'}, {'{NODECOUNT}'}, {'{DIRECTCOUNT}'}, {'{TOTALNODES}'}
             </span>
           </label>
-          <textarea
+          <AutomationMessageField
             id="welcomeMessage"
-            ref={textareaRef}
+            textareaRef={textareaRef}
             value={localMessage}
-            onChange={(e) => setLocalMessage(e.target.value)}
+            onChange={setLocalMessage}
             disabled={!localEnabled}
-            className="setting-input"
-            rows={4}
-            style={{
-              fontFamily: 'monospace',
-              resize: 'vertical',
-              minHeight: '80px'
-            }}
+            maxBytes={MESHTASTIC_MAX_TEXT_BYTES}
+            countText={sample}
+            countNote={t('automation.auto_welcome.bytes_note', 'with the sample values below')}
           />
           <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {[
@@ -423,7 +423,7 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
             lineHeight: '1.5',
             minHeight: '50px'
           }}>
-            {generateSampleMessage()}
+            {sample}
           </div>
         </div>
       </div>
