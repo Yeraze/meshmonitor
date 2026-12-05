@@ -2,5 +2,5 @@
 # runtime Docker image -- CI (WP7) installs both files; the Dockerfile installs only
 # requirements.txt.
 -r requirements.txt
-pytest>=8
+pytest>=9.2.0
 pytest-timeout>=2
