@@ -114,3 +114,13 @@
 .mqttDir.mqttDirToMesh {
   color: var(--color-warning);
 }
+
+/* MQTT overlap / loop warning badge (#5794 Phase 3). Two classes each, to
+   beat the global .dashboard-source-card-badge colour in dashboard.css. */
+.mqttDir.mqttOverlap {
+  color: var(--color-warning);
+}
+
+.mqttDir.mqttOverlapInfo {
+  color: var(--color-info);
+}

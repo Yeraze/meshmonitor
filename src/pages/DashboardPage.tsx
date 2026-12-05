@@ -72,6 +72,9 @@ import UserMenu from '../components/UserMenu';
 import { NewsPopup } from '../components/NewsPopup';
 import { ToastProvider } from '../components/ToastContainer';
 import api, { ApiError } from '../services/api';
+import { MqttOverlapBanner } from '../components/MQTT/MqttOverlapBanner';
+import { refreshMqttOverlapWarnings, useMqttOverlapWarnings } from '../hooks/useMqttOverlapWarnings';
+import { warningsForSource, type MqttOverlapWarning } from '../utils/mqttOverlap';
 import { logger } from '../utils/logger';
 import { appBasename } from '../init';
 import { MESHCORE_DEFAULT_TCP_PORT } from '../constants';
@@ -95,6 +98,14 @@ const RETICULUM_DEFAULT_BRIDGE_URL = 'ws://127.0.0.1:8765';
 
 /** Stable options object for the dashboard data hooks (see DashboardDataOptions). */
 const DASHBOARD_DATA_OPTIONS: DashboardDataOptions = { ageWindow: true };
+
+/** Source types whose save can change an MQTT overlap (#5794 Phase 3). */
+const MQTT_OVERLAP_FORM_TYPES: ReadonlySet<string> = new Set([
+  'mqtt_bridge',
+  'mqtt_broker',
+  'meshcore_mqtt',
+  'meshtastic_tcp',
+]);
 
 function DashboardInner() {
   const { t } = useTranslation();
@@ -147,6 +158,7 @@ function DashboardInner() {
   }, [navigate]);
 
   const isAuthenticated = authStatus?.authenticated ?? false;
+  const mqttOverlapWarnings = useMqttOverlapWarnings(isAuthenticated);
   const isAdmin = authStatus?.user?.isAdmin ?? false;
 
   const defaultCenter = {
@@ -175,6 +187,12 @@ function DashboardInner() {
 
   // Source add/edit modal state
   const [showSourceModal, setShowSourceModal] = useState(false);
+  // #5794 Phase 3: overlap warnings for the source just saved. While set, the
+  // modal stays open to show them; the save itself already went through.
+  const [formSavedWarnings, setFormSavedWarnings] = useState<MqttOverlapWarning[]>([]);
+  useEffect(() => {
+    if (showSourceModal) setFormSavedWarnings([]);
+  }, [showSourceModal]);
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [formType, setFormType] = useState<
     'meshtastic_tcp' | 'meshcore' | 'meshcore_mqtt' | 'meshcore_mqtt_broker' | 'mqtt_broker' | 'mqtt_bridge' | 'reticulum'
@@ -649,6 +667,7 @@ function DashboardInner() {
   const onSaveSource = async () => {
     // #5649: a blank or out-of-range port / interval is never saved.
     if (sourceFormNumbers.invalid) return;
+    setFormSavedWarnings([]);
     if (!formName.trim()) { setFormError(t('source.form.error_name_required')); return; }
 
     let cfg: Record<string, any>;
@@ -917,11 +936,13 @@ function DashboardInner() {
         enabled: true,
       };
 
+      let savedId: string | null = editingSourceId;
       try {
         if (editingSourceId) {
           await api.put(`/api/sources/${editingSourceId}`, body);
         } else {
-          await api.post('/api/sources', body);
+          const created = await api.post<{ id?: string }>('/api/sources', body);
+          savedId = typeof created?.id === 'string' ? created.id : null;
         }
       } catch (err) {
         if (err instanceof ApiError) {
@@ -988,6 +1009,19 @@ function DashboardInner() {
               'Broker saved but some bridge rewrites failed: ',
             ) + bridgeErrors.join('; '),
           );
+          refreshSources();
+          return;
+        }
+      }
+
+      // #5794 Phase 3: advisory overlap / loop check. The save is done; a
+      // warning only keeps the modal open long enough to be read.
+      if (savedId && MQTT_OVERLAP_FORM_TYPES.has(formType)) {
+        const mine = warningsForSource(await refreshMqttOverlapWarnings(queryClient), savedId);
+        if (mine.length > 0) {
+          // A second Save must edit the new source, not create another.
+          setEditingSourceId(savedId);
+          setFormSavedWarnings(mine);
           refreshSources();
           return;
         }
@@ -1221,6 +1255,7 @@ function DashboardInner() {
           selectedSourceId={selectedSourceId}
           onSelectSource={setSelectedSourceId}
           isAdmin={isAdmin}
+          mqttOverlapWarnings={mqttOverlapWarnings}
           isAuthenticated={isAuthenticated}
           onAddSource={onAddSource}
           onEditSource={onEditSource}
@@ -2241,8 +2276,17 @@ function DashboardInner() {
               <p style={{ color: 'var(--color-error)', fontSize: 12, margin: '8px 0 0' }}>{formError}</p>
             )}
 
+            {formSavedWarnings.length > 0 && (
+              <MqttOverlapBanner
+                warnings={formSavedWarnings}
+                title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')}
+              />
+            )}
+
             <div className="dashboard-confirm-actions" style={{ marginTop: 16 }}>
-              <button onClick={() => setShowSourceModal(false)}>{t('common.cancel')}</button>
+              <button onClick={() => setShowSourceModal(false)}>
+                {formSavedWarnings.length > 0 ? t('common.close') : t('common.cancel')}
+              </button>
               <button onClick={onSaveSource} disabled={formSaving || sourceFormNumbers.invalid} style={{ background: 'var(--color-accent)', color: 'var(--color-bg)' }}>
                 {formSaving ? t('common.saving') : t('common.save')}
                     </button>

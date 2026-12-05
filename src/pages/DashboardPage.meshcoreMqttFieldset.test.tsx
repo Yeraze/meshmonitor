@@ -441,3 +441,77 @@ describe('MeshCore MQTT ingest source fieldset (#5040 Phase 1)', () => {
     ).toEqual([]);
   });
 });
+
+describe('MQTT overlap warnings after a save (#5794 Phase 3)', () => {
+  function fillValidForm() {
+    fireEvent.change(screen.getByPlaceholderText('source.form.name_placeholder'), {
+      target: { value: 'Orlando Feed' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('wss://mqtt.meshmapper.net:443'), {
+      target: { value: 'wss://broker.example:443' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('MCO'), { target: { value: 'mco' } });
+  }
+
+  function mockFetchWithOverlaps(warnings: unknown[]) {
+    global.fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        url === '/api/mqtt/overlaps'
+          ? { success: true, data: { available: true, warnings } }
+          : { ...currentSource, id: 'new-src' },
+    })) as any;
+  }
+
+  const sourceCalls = (url: string, method: string) =>
+    (global.fetch as any).mock.calls.filter(
+      ([u, init]: [string, RequestInit]) => u === url && init?.method === method,
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    currentSource = makeSource({ brokerUrl: 'wss://mqtt.meshmapper.net:443', region: 'MCO' });
+  });
+
+  it('keeps the modal open with the banner when the saved source has a warning', async () => {
+    mockFetchWithOverlaps([
+      {
+        kind: 'shared_broker',
+        severity: 'warning',
+        sources: [{ id: 'new-src', name: 'Orlando Feed' }, { id: 'other', name: 'Other' }],
+        topic: 'meshcore/MCO/+/packets',
+      },
+    ]);
+    renderPage();
+    openAddModal();
+    selectMcMqttType();
+    fillValidForm();
+    saveModal();
+
+    // The save went through first; the banner does not block it.
+    await waitFor(() => expect(findPostCall()).toBeDefined());
+    expect(await screen.findByTestId('mqtt-overlap-banner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'common.close' })).toBeInTheDocument();
+
+    // Saving again edits the source just created; it does not create another.
+    saveModal();
+    await waitFor(() => expect(sourceCalls('/api/sources/new-src', 'PUT')).toHaveLength(1));
+    expect(sourceCalls('/api/sources', 'POST')).toHaveLength(1);
+  });
+
+  it('closes as before when no warning names the saved source', async () => {
+    mockFetchWithOverlaps([
+      { kind: 'bridge_loop', severity: 'warning', sources: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }] },
+    ]);
+    renderPage();
+    openAddModal();
+    selectMcMqttType();
+    fillValidForm();
+    saveModal();
+
+    await waitFor(() => expect(findPostCall()).toBeDefined());
+    await waitFor(() => expect(screen.queryByPlaceholderText('MCO')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('mqtt-overlap-banner')).not.toBeInTheDocument();
+  });
+});

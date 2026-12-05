@@ -1113,6 +1113,43 @@ describe('DashboardSidebar', () => {
     });
   });
 
+  describe('MQTT overlap badge (#5794 Phase 3)', () => {
+    const sources: DashboardSource[] = [
+      { id: 'b1', name: 'Bridge 1', type: 'mqtt_bridge', enabled: true, config: {} },
+      { id: 'b2', name: 'Bridge 2', type: 'mqtt_bridge', enabled: true, config: {} },
+      { id: 'n', name: 'Node', type: 'meshtastic_tcp', enabled: true, config: {} },
+      { id: 'quiet', name: 'Quiet', type: 'mqtt_bridge', enabled: true, config: {} },
+    ];
+
+    it('marks each source a warning names, and only those', () => {
+      renderSidebar({
+        sources,
+        mqttOverlapWarnings: [
+          {
+            kind: 'shared_broker',
+            severity: 'warning',
+            sources: [{ id: 'b1', name: 'Bridge 1' }, { id: 'b2', name: 'Bridge 2' }],
+            topic: 'msh/#',
+          },
+          { kind: 'node_unverified', severity: 'info', sources: [{ id: 'n', name: 'Node' }], reason: 'not_loaded' },
+        ],
+      });
+      const b1 = screen.getByTestId('mqtt-overlap-b1');
+      expect(b1).toHaveAttribute('title', 'mqtt_overlap.shared_broker');
+      expect(b1.className).toMatch(/mqttOverlap/);
+      expect(b1.className).not.toMatch(/mqttOverlapInfo/);
+      expect(screen.getByTestId('mqtt-overlap-b2')).toBeInTheDocument();
+      // An unverified node is info, not a warning.
+      expect(screen.getByTestId('mqtt-overlap-n').className).toMatch(/mqttOverlapInfo/);
+      expect(screen.queryByTestId('mqtt-overlap-quiet')).not.toBeInTheDocument();
+    });
+
+    it('draws nothing when the owner passes no warnings', () => {
+      renderSidebar({ sources });
+      expect(screen.queryByTestId('mqtt-overlap-b1')).not.toBeInTheDocument();
+    });
+  });
+
   describe('FWD pill (#5537)', () => {
     const withForwarding = (forwarding: SourceStatus['forwarding'] | undefined) =>
       new Map<string, SourceStatus | null>([
