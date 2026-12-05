@@ -435,22 +435,24 @@ export function meshcoreConfigurationNavItems(t: Translate, options: MeshCoreCon
 
 /** Sections of a MeshCore source's Automations page. */
 export function meshcoreAutomationNavItems(t: Translate, opts: { includeAutoPing?: boolean } = {}): NavItem[] {
+  // Same order as the Meshtastic Automation tab (#6701); MeshCore-only
+  // sections sit in the slot of their closest Meshtastic sibling.
   const items: NavItem[] = [
+    { id: 'meshcore-automation-auto-welcome', label: t('meshcore.automation.auto_welcome.title', 'Auto Welcome'), keywords: ['welcome', 'greet', 'greeting', 'new node', 'hello', 'intro'] },
+    { id: 'meshcore-automation-auto-favorite', label: t('meshcore.automation.auto_favorite.title', 'Auto Favorite'), keywords: ['favorite', 'favourite', 'star', 'pin', 'active', 'contact', 'sweep'] },
     { id: 'meshcore-automation-pathfinding', label: t('meshcore.automation.pathfinding.title', 'Auto-Pathfinding'), keywords: ['path discovery', 'neighbors', 'neighbours', 'repeaters', 'schedule', 'target filter'] },
-    { id: 'meshcore-automation-auto-ack', label: t('meshcore.automation.autoack.title', 'Auto-Acknowledge'), keywords: ['ack', 'reply', 'ping', 'test'] },
-    { id: 'meshcore-automation-auto-announce', label: t('meshcore.automation.announce.title', 'Auto-Announce'), keywords: ['broadcast', 'scheduled', 'advert', 'message'] },
-    { id: 'meshcore-automation-auto-responder', label: t('meshcore.automation.responder.title', 'Auto-Responder'), keywords: ['reply', 'bot', 'keyword', 'trigger'] },
+    { id: 'meshcore-automation-remote-telemetry', label: t('meshcore.automation.remote_telemetry.title', 'Remote Telemetry'), keywords: ['telemetry', 'poll', 'battery', 'sensor', 'metrics', 'schedule'] },
     // Auto Ping (#5953) is Companion-only; the view passes includeAutoPing.
     ...(opts.includeAutoPing
       ? [{ id: 'meshcore-automation-auto-ping', label: t('automation.auto_ping.title', 'Auto Ping'), keywords: ['ping', 'coverage', 'route', 'rtt', 'flood', 'direct'] }]
       : []),
+    { id: 'meshcore-automation-time-sync', label: t('meshcore.automation.time_sync.title', 'Time Sync'), keywords: ['clock', 'time', 'rtc', 'repeater', 'schedule', 'sync'] },
+    { id: 'meshcore-automation-auto-ack', label: t('meshcore.automation.autoack.title', 'Auto-Acknowledge'), keywords: ['ack', 'reply', 'ping', 'test'] },
+    { id: 'meshcore-automation-auto-announce', label: t('meshcore.automation.announce.title', 'Auto-Announce'), keywords: ['broadcast', 'scheduled', 'advert', 'message'] },
+    { id: 'meshcore-automation-auto-responder', label: t('meshcore.automation.responder.title', 'Auto-Responder'), keywords: ['reply', 'bot', 'keyword', 'trigger'] },
     { id: 'meshcore-automation-forwarding', label: t('forwarding.title', 'Forwarding'), keywords: ['forward', 'relay', 'bridge', 'copy'] },
     { id: 'meshcore-automation-timer-triggers', label: t('meshcore.automation.timers.title', 'Timer Triggers'), keywords: ['schedule', 'cron', 'timed events'] },
     { id: 'meshcore-automation-auto-delete-distance', label: t('meshcore.automation.delete_distance.title', 'Auto Delete by Distance'), keywords: ['purge', 'distance', 'prune', 'cleanup', 'remove', 'far'] },
-    { id: 'meshcore-automation-time-sync', label: t('meshcore.automation.time_sync.title', 'Time Sync'), keywords: ['clock', 'time', 'rtc', 'repeater', 'schedule', 'sync'] },
-    { id: 'meshcore-automation-remote-telemetry', label: t('meshcore.automation.remote_telemetry.title', 'Remote Telemetry'), keywords: ['telemetry', 'poll', 'battery', 'sensor', 'metrics', 'schedule'] },
-    { id: 'meshcore-automation-auto-favorite', label: t('meshcore.automation.auto_favorite.title', 'Auto Favorite'), keywords: ['favorite', 'favourite', 'star', 'pin', 'active', 'contact', 'sweep'] },
-    { id: 'meshcore-automation-auto-welcome', label: t('meshcore.automation.auto_welcome.title', 'Auto Welcome'), keywords: ['welcome', 'greet', 'greeting', 'new node', 'hello', 'intro'] },
   ];
   return items;
 }
