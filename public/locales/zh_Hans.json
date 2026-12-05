@@ -7574,5 +7574,21 @@
     "mco_image.paint.color_green": "绿色",
     "mco_image.paint.color_blue": "蓝色",
     "mco_image.paint.color_purple": "紫色",
-    "mco_image.compose.limit_channel_data": "频道数据上限：{{limit}} 字节，包含节点名称"
+    "mco_image.compose.limit_channel_data": "频道数据上限：{{limit}} 字节，包含节点名称",
+    "reticulum.destinations.filter_type": "按类型筛选",
+    "reticulum.destinations.filter_all_types": "所有类型",
+    "reticulum.destinations.filter_type_one": "类型：{{type}}",
+    "reticulum.destinations.filter_type_selected": "类型：已选 {{count}} 个",
+    "reticulum.destinations.filter_unknown_type": "未知",
+    "reticulum.destinations.filter_no_match": "没有符合当前筛选条件的目标",
+    "reticulum.destinations.filter_clear": "清除筛选",
+    "reticulum.destinations.col_message": "消息",
+    "reticulum.destinations.message": "发送消息",
+    "reticulum.dms.new_conversation": "新对话",
+    "reticulum.dms.picker_placeholder": "按名称搜索或粘贴目标哈希",
+    "reticulum.dms.picker_unknown_hash": "此来源尚未收到该目标。发送将等待路径。",
+    "reticulum.dms.picker_no_match": "没有匹配的 LXMF 目标。粘贴 32 位十六进制哈希即可向任意节点发送消息。",
+    "reticulum.dms.waiting_for_path": "目标未知，正在等待路径。此来源已向网络请求路径；请在目标发布通告后重试。",
+    "reticulum.dms.unknown_destination": "目标未知：此来源尚未收到它的通告。首次发送会向网络请求路径，如果几秒内没有收到路径则发送失败。",
+    "reticulum.dms.rate_limited": "发送的消息过多。请等待 {{seconds}} 秒后重试。"
 }

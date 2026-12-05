@@ -162,6 +162,33 @@ still shared airtime. Keep the periodic interval long, and leave it off if peers
 already know this source.
 :::
 
+## Destinations and conversations
+
+The **Destinations** view lists every destination this source has heard announce.
+
+- **Filter by type**: the **All types** menu in the toolbar lists each type seen on this
+  network as its full `app.aspects` name (`lxmf.delivery`, `lxmf.propagation`,
+  `nomadnetwork.node`, and so on), with a count. Tick one or more to show only those
+  types. Destinations without an app name sit under **Unknown**. The filter combines with
+  the search box, favorites stay first, and **Clear filters** resets both. MeshMonitor
+  remembers the selection per source in this browser.
+- **Start a conversation**: on an `lxmf.delivery` row, click the message button or
+  double-click the row. MeshMonitor opens **Messages** with that peer, even before any
+  message exists. Other types (NomadNet nodes, propagation nodes) have no message action,
+  since an LXMF message to them is not delivered.
+
+In **Messages**, the **+** button next to **Conversations** opens a picker. Search
+`lxmf.delivery` destinations by name or hash, or paste any 32-character hex destination
+hash, including one this source has never heard.
+
+A peer this source has never heard is a **destination unknown**: the bridge has no
+identity for it. On the first send the bridge asks the network for a path and waits a
+few seconds. If no path arrives, the send fails and the conversation shows **Destination
+unknown, waiting for a path**. Try again once the peer announces. Each send is one
+message you started; nothing retries on its own.
+
+The message button, double-click and picker need **Messages: write** on the source.
+
 ## Kubernetes (Helm)
 
 The chart gates an optional second container in the MeshMonitor pod behind
