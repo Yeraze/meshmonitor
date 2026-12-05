@@ -2,7 +2,7 @@
 and payload decoders for the RNode radio surface (#3960 Phase 3 WP1).
 
 Every byte vector here is derived by hand from the same formulas the
-installed rns==1.4.2 and 1.6.2 `RNS.Interfaces.RNodeInterface` module uses (see
+installed rns==1.4.2, 1.6.1 and 1.6.2 `RNS.Interfaces.RNodeInterface` module uses (see
 rnode_kiss.py's module docstring for exactly which methods each builder
 mirrors) -- no hardware, no serial I/O, no RNS import at all in this file.
 """

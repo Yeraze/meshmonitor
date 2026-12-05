@@ -115,7 +115,6 @@ updates:
       - "yeraze"
     labels:
       - "dependencies"
-      - "github-actions"
     groups:
       # github/codeql-action ships init/autobuild/analyze/upload-sarif as
       # sibling actions in one repo, and they MUST run at the same version —
@@ -141,11 +140,14 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+
   # Enable version updates for the Reticulum bridge sidecar's Python deps
   # (bridge/requirements.txt). rns and lxmf must move together -- lxmf pins a
   # minimum rns (lxmf 1.3.2 needs rns>=1.6.2), so a lone lxmf bump fails to
   # resolve. Grouped so they arrive as one PR, gated by the bridge pytest job in
-  # reticulum-bridge.yml (#6711).
+  # reticulum-bridge.yml (#6711). rns is held at 1.6.1 on purpose: 1.6.2 drops
+  # unstamped announces from older nodes (see "Announce stamps" in
+  # bridge/README.md), so review that bump before merging it.
   - package-ecosystem: "pip"
     directory: "/bridge"
     schedule:
@@ -157,7 +159,6 @@ updates:
       - "yeraze"
     labels:
       - "dependencies"
-      - "python"
     groups:
       reticulum:
         patterns:

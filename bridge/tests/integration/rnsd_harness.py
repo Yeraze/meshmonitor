@@ -21,11 +21,11 @@ from typing import Optional
 BRIDGE_ROOT = Path(__file__).resolve().parents[2]  # .../bridge
 PYTHON = sys.executable
 
-# RNS 1.6.2 enforces announce stamps (proof-of-work, default destination_cost
-# 23.5 / destination_value 25). A loopback test announce would otherwise sit in
-# the stamp queue past the announcer's exit, or be dropped by rnsd A. Zero both
-# so stamps are instant and always accepted. RNS < 1.6 ignores this section
-# (#6711).
+# RNS >= 1.6.1 stamps every outgoing announce (proof-of-work, default
+# destination_value 25) and 1.6.2 also enforces destination_cost 23.5 on receipt.
+# A loopback test announce would otherwise sit in the stamp queue past the
+# announcer's exit, or (on 1.6.2) be dropped by rnsd A. Zero both so stamps are
+# instant and always accepted. RNS < 1.6 ignores this section (#6711).
 _STAMPS_SECTION = """
 [stamps]
   destination_cost = 0

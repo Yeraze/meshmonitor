@@ -9,7 +9,7 @@ guard, #3960 Phase 3 R1). rns_manager.py's `_start_own()` still uses the
 real `RNS.Interfaces.RNodeInterface.RNodeInterface` class (and its own
 `setFrequency()`/`setBandwidth()`/etc methods) to actually drive a device --
 this module exists as an independently-testable pin of the exact wire
-format those methods produce, verified against the installed rns==1.4.2 and 1.6.2
+format those methods produce, verified against the installed rns==1.4.2, 1.6.1 and 1.6.2
 source (`RNS/Interfaces/RNodeInterface.py`, `class KISS` + `readLoop()`).
 
 Command/constant values are re-declared locally rather than imported from

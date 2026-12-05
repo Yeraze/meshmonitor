@@ -95,7 +95,7 @@ INTERFACE_MODE_NAMES = {
 # --------------------------------------------------------------------------
 # Phase 2 (LXMF messaging): numeric-state / method mapping (build spec §3.3
 # "map LXMF numeric states in one place"). Verified against the installed
-# lxmf==1.1.1 and 1.3.2 source (LXMF/LXMessage.py):
+# lxmf==1.1.1, 1.3.1 and 1.3.2 source (LXMF/LXMessage.py):
 #   GENERATING=0x00 OUTBOUND=0x01 SENDING=0x02 SENT=0x04 DELIVERED=0x08
 #   REJECTED=0xFD CANCELLED=0xFE FAILED=0xFF
 # GENERATING/OUTBOUND (pre-transmission bookkeeping states) fold into the
@@ -277,7 +277,7 @@ class RemoteManagementDeniedError(Exception):
 def _build_rnode_ifconf(device: str, params: dict) -> dict:
     """Pure builder (Phase 3, #3960 WP1) for the ConfigObj dict
     `RNS.Interfaces.RNodeInterface.RNodeInterface.__init__` expects.
-    Verified against the installed rns==1.4.2 and 1.6.2 source: every value it reads
+    Verified against the installed rns==1.4.2, 1.6.1 and 1.6.2 source: every value it reads
     off the config object goes through `int(c["key"])` / `float(c["key"])`
     (or is a bare string for "port"/"name"), so every value here must be a
     string -- ConfigObj itself doesn't coerce types.
@@ -350,7 +350,7 @@ def _raise_rpc_failure(reticulum: Any) -> None:
     rpc_key mismatch (AuthenticationError) behind a silent success. Opening one
     RPC connection runs the same authkey handshake and raises the real error,
     so the caller can still tell RPC_AUTH_FAILED from other failures.
-    `get_rpc_client()` exists in both 1.4.2 and 1.6.2 (#6711)."""
+    `get_rpc_client()` exists in 1.4.2, 1.6.1 and 1.6.2 (#6711)."""
     conn = reticulum.get_rpc_client()
     conn.close()
     raise RuntimeError("shared instance RPC returned no interface stats")
@@ -483,7 +483,7 @@ class _RNSProbeBackend:
     individual RNS.* names one at a time -- R1 (build spec §0): CONTRACT/
     UNIT-ONLY, mocked RNS, no live dual-rnsd network in the default suite.
 
-    API surface verified against the vendored rns==1.4.2 and 1.6.2 package (`import
+    API surface verified against the vendored rns==1.4.2, 1.6.1 and 1.6.2 package (`import
     RNS` is NOT available in this dev shell -- confirmed instead by
     `pip install rns==<version>` into a throwaway venv and reading the
     installed source directly, per build spec §2.C "verify the exact RNS
@@ -528,7 +528,7 @@ class _RNSProbeBackend:
 
     APP_NAME = "rnstransport"  # RNS.Transport.APP_NAME -- hardcoded here
     # rather than imported off the (internal) Transport class, since it's
-    # not part of RNS's documented public API; verified stable in rns==1.4.2 and 1.6.2.
+    # not part of RNS's documented public API; verified stable in rns==1.4.2, 1.6.1 and 1.6.2.
     PROBE_ASPECTS = ("probe",)
     REMOTE_MGMT_ASPECTS = ("remote", "management")
 
@@ -569,7 +569,7 @@ class _RNSProbeBackend:
     def link_request(self, link: "RNS.Link", path: str, data: Any, timeout_s: float) -> "RNS.RequestReceipt | None":
         """`data` MUST be a list matching what RNS.Transport's own
         remote_status_handler/remote_path_handler (Transport.py, verified
-        against the vendored rns==1.4.2 and 1.6.2 source) expect -- both bail out to
+        against the vendored rns==1.4.2, 1.6.1 and 1.6.2 source) expect -- both bail out to
         `None` (server-side, no response at all) for any non-list `data`:
           - "/status": `[True]` (the bool requests the link-count be
             included alongside interface stats; `[False]`/`[]` omits it).
@@ -898,7 +898,7 @@ class RNSManager:
                 errors.append(f"{peer.host}:{peer.port}: {e}")
                 continue
 
-            # TCPClientInterface.SYNCHRONOUS_START (True in RNS 1.4.2 and 1.6.2) makes the
+            # TCPClientInterface.SYNCHRONOUS_START (True in RNS 1.4.2, 1.6.1 and 1.6.2) makes the
             # constructor above block for the initial connect attempt itself, so
             # `.online` already reflects the outcome by the time we get here --
             # `connect()` catches its own exceptions and returns False rather than
@@ -926,7 +926,7 @@ class RNSManager:
         TCPServerInterface (tcp_peer).
 
         RNodeInterface.__init__ does NOT raise on a bad/missing serial
-        port -- verified against the installed rns==1.4.2 and 1.6.2 source: it logs,
+        port -- verified against the installed rns==1.4.2, 1.6.1 and 1.6.2 source: it logs,
         spawns a background reconnect thread, and leaves `.online == False`.
         So both failure modes -- device path missing entirely, and device
         path present but the open failed for some other reason (wrong
@@ -1163,7 +1163,7 @@ class RNSManager:
         router.handle_outbound(message)
         # handle_outbound() calls message.pack() synchronously before handing
         # off to its background processing thread, so .hash is already set
-        # by the time control returns here (verified against lxmf==1.1.1 and 1.3.2
+        # by the time control returns here (verified against lxmf==1.1.1, 1.3.1 and 1.3.2
         # source -- LXMRouter.handle_outbound()).
         return _hexlify(message.hash)
 
@@ -1465,7 +1465,7 @@ class RNSManager:
 
         # data payloads match RNS.Transport's own remote_status_handler/
         # remote_path_handler contract exactly (verified against the
-        # vendored rns==1.4.2 and 1.6.2 source -- both silently return None
+        # vendored rns==1.4.2, 1.6.1 and 1.6.2 source -- both silently return None
         # server-side for non-list/malformed `data`): [True] for /status
         # requests the link count alongside interface stats; ["table"] is
         # /path's "give me the full path table" command.
