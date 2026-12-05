@@ -342,3 +342,112 @@ describe('ReticulumDmsView', () => {
     }
   });
 });
+
+describe('ReticulumDmsView start a conversation (#6710)', () => {
+  const HASH = 'ab'.repeat(16);
+  const lxmfDest = {
+    sourceId: 's1',
+    destinationHash: 'cd'.repeat(16),
+    identityHash: null,
+    appName: 'lxmf',
+    aspects: 'delivery',
+    displayName: 'Zulu',
+    appDataB64: null,
+    hops: 1,
+    nextHopInterface: null,
+    rssi: null,
+    snr: null,
+    quality: null,
+    announceCount: 1,
+    firstSeen: 1000,
+    lastSeen: 1000,
+    lastAnnounceAt: 1000,
+    isFavorite: false,
+    createdAt: 1000,
+    updatedAt: 1000,
+    latitude: null,
+    longitude: null,
+    altitude: null,
+    speed: null,
+    bearing: null,
+  };
+  const nomadDest = { ...lxmfDest, destinationHash: 'ef'.repeat(16), appName: 'nomadnetwork', aspects: 'node', displayName: 'Zulu Node' };
+
+  it('hides the New conversation button when the viewer cannot send', () => {
+    render(<ReticulumDmsView {...baseProps} />);
+    expect(screen.queryByRole('button', { name: 'New conversation' })).toBeNull();
+  });
+
+  it('lists only lxmf.delivery destinations in the picker and opens the chosen one', () => {
+    render(<ReticulumDmsView {...baseProps} canStartConversation destinations={[lxmfDest, nomadDest] as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    const picker = screen.getByTestId('reticulum-dms-picker');
+    fireEvent.change(screen.getByLabelText('Search by name or paste a destination hash'), { target: { value: 'zulu' } });
+    expect(picker.textContent).toContain('Zulu');
+    expect(picker.textContent).not.toContain('Zulu Node');
+    fireEvent.click(screen.getByTitle(lxmfDest.destinationHash));
+    expect(baseProps.onSelectConversation).toHaveBeenCalledWith(lxmfDest.destinationHash);
+  });
+
+  it('accepts a pasted, never-announced 32-hex hash (lowercased)', () => {
+    render(<ReticulumDmsView {...baseProps} canStartConversation destinations={[lxmfDest] as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    fireEvent.change(screen.getByLabelText('Search by name or paste a destination hash'), { target: { value: ` ${HASH.toUpperCase()} ` } });
+    fireEvent.click(screen.getByText('Not heard by this source yet. A send waits for a path.'));
+    expect(baseProps.onSelectConversation).toHaveBeenCalledWith(HASH);
+  });
+
+  it('does not offer a malformed hash', () => {
+    render(<ReticulumDmsView {...baseProps} canStartConversation />);
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    fireEvent.change(screen.getByLabelText('Search by name or paste a destination hash'), { target: { value: 'abc123' } });
+    expect(screen.queryByText('Not heard by this source yet. A send waits for a path.')).toBeNull();
+  });
+
+  it('shows a stand-in "New conversation" entry for an active peer with no conversation yet', () => {
+    render(<ReticulumDmsView {...baseProps} activePeerHash={lxmfDest.destinationHash} destinations={[lxmfDest] as never} />);
+    const entry = screen.getByTestId('reticulum-dms-new-conversation');
+    expect(entry.textContent).toContain('Zulu');
+    expect(entry.textContent).toContain('New conversation');
+    expect(screen.queryByTestId('reticulum-dms-empty')).toBeNull();
+    // Announced destination: no "unknown" banner.
+    expect(screen.queryByTestId('reticulum-dms-unknown-destination')).toBeNull();
+  });
+
+  it('drops the stand-in entry once the real conversation exists', () => {
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        activePeerHash="peerHashA"
+        conversations={[makeConversation({ peerHash: 'peerHashA' })]}
+      />,
+    );
+    expect(screen.queryByTestId('reticulum-dms-new-conversation')).toBeNull();
+  });
+
+  it('warns that a never-announced peer is an unknown destination', () => {
+    render(<ReticulumDmsView {...baseProps} activePeerHash={HASH} destinations={[lxmfDest] as never} />);
+    expect(screen.getByTestId('reticulum-dms-unknown-destination')).toBeTruthy();
+  });
+
+  it('shows "waiting for path" after a send fails with RETICULUM_DESTINATION_UNKNOWN', () => {
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        activePeerHash={HASH}
+        sendFailure={{ peerHash: HASH, code: 'RETICULUM_DESTINATION_UNKNOWN' }}
+      />,
+    );
+    expect(screen.getByTestId('reticulum-dms-waiting-for-path')).toBeTruthy();
+    expect(screen.queryByTestId('reticulum-dms-unknown-destination')).toBeNull();
+  });
+
+  it('ignores a send failure for a different peer or with another code', () => {
+    const { rerender } = render(
+      <ReticulumDmsView {...baseProps} activePeerHash={HASH} sendFailure={{ peerHash: 'other', code: 'RETICULUM_DESTINATION_UNKNOWN' }} />,
+    );
+    expect(screen.queryByTestId('reticulum-dms-waiting-for-path')).toBeNull();
+    rerender(<ReticulumDmsView {...baseProps} activePeerHash={HASH} sendFailure={{ peerHash: HASH, code: 'RETICULUM_SEND_FAILED' }} />);
+    expect(screen.queryByTestId('reticulum-dms-waiting-for-path')).toBeNull();
+  });
+});

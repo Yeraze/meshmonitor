@@ -44,7 +44,12 @@ import type {
   ReticulumIdentity,
   ReticulumMessageRow,
 } from '../../types/reticulum';
-import type { SendReticulumMessageInput } from './hooks/useReticulum';
+import type { ReticulumSendFailure, SendReticulumMessageInput } from './hooks/useReticulum';
+import {
+  RETICULUM_DESTINATION_UNKNOWN,
+  isLxmfDeliveryDestination,
+  isReticulumDestinationHash,
+} from './reticulumDestinationTypes';
 import { useSettings, useOptionalMuteSettings } from '../../contexts/SettingsContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { MuteMenu, MutedName } from '../notifications/MuteMenu';
@@ -72,7 +77,15 @@ export interface ReticulumDmsViewProps {
   onSelectConversation: (peerHash: string) => void;
   onLoadMoreMessages: () => void;
   onSend: (input: SendReticulumMessageInput) => Promise<ReticulumMessageRow | null>;
+  /** Shows the "New conversation" picker (#6710). The page passes it only
+   *  when the viewer may send on this source. */
+  canStartConversation?: boolean;
+  /** The hook's last failed send — drives the "waiting for path" banner. */
+  sendFailure?: ReticulumSendFailure | null;
 }
+
+/** Most matches the New-conversation picker lists at once. */
+const PICKER_MAX_RESULTS = 20;
 
 /** Local optimistic bubble shown between submit and the `POST /messages` response landing. */
 interface PendingMessage {
@@ -172,6 +185,8 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   onSelectConversation,
   onLoadMoreMessages,
   onSend,
+  canStartConversation = false,
+  sendFailure = null,
 }) => {
   const { t } = useTranslation();
   const { timeFormat, dateFormat } = useSettings();
@@ -183,6 +198,8 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const [sending, setSending] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
 
   // Switching conversations drops any leftover optimistic bubbles from the
   // previously-active peer — they belong to a different message list now.
@@ -201,6 +218,44 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   }, [destinations]);
 
   const nameFor = (hash: string): string => nameByHash.get(hash) ?? truncateHash(hash);
+
+  // #6710: a peer opened from Destinations or the picker has no
+  // conversation row until its first message. Show a stand-in entry so the
+  // sidebar matches the open pane; the real row replaces it after a send.
+  const activeIsNew = !!activePeerHash && !conversations.some(c => c.peerHash === activePeerHash);
+  // Never announced to this source and never messaged: the bridge has no
+  // identity for it, so a send has to wait for a path.
+  const activeIsUnknown = activeIsNew
+    && !(destinations ?? []).some(d => d.destinationHash === activePeerHash);
+  const waitingForPath = !!activePeerHash
+    && sendFailure?.peerHash === activePeerHash
+    && sendFailure.code === RETICULUM_DESTINATION_UNKNOWN;
+
+  const lxmfDestinations = useMemo(
+    () => (destinations ?? []).filter(isLxmfDeliveryDestination),
+    [destinations],
+  );
+
+  const pickerTrimmed = pickerQuery.trim();
+  const pickerMatches = useMemo(() => {
+    const q = pickerTrimmed.toLowerCase();
+    const matches = q
+      ? lxmfDestinations.filter(d => (
+        d.destinationHash.toLowerCase().includes(q) ||
+        (sanitizeReticulumName(d.displayName) ?? '').toLowerCase().includes(q)
+      ))
+      : lxmfDestinations;
+    return matches.slice(0, PICKER_MAX_RESULTS);
+  }, [lxmfDestinations, pickerTrimmed]);
+  // A pasted 32-hex hash is accepted even when this source never heard it.
+  const pastedHash = isReticulumDestinationHash(pickerTrimmed) ? pickerTrimmed.toLowerCase() : null;
+  const pastedHashListed = !!pastedHash && pickerMatches.some(d => d.destinationHash.toLowerCase() === pastedHash);
+
+  const startConversation = (hash: string) => {
+    setPickerOpen(false);
+    setPickerQuery('');
+    onSelectConversation(hash);
+  };
 
   const handleSend = async () => {
     const content = draft.trim();
@@ -234,13 +289,89 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
         <div className={styles.sidebarHeader}>
           <UiIcon name="messages" size={15} />
           <span>{t('reticulum.dms.conversations', 'Conversations')}</span>
+          {canStartConversation && (
+            <button
+              type="button"
+              className={styles.newConversationBtn}
+              onClick={() => setPickerOpen(o => !o)}
+              aria-expanded={pickerOpen}
+              title={t('reticulum.dms.new_conversation', 'New conversation')}
+              aria-label={t('reticulum.dms.new_conversation', 'New conversation')}
+            >
+              <UiIcon name="plus" size={15} />
+            </button>
+          )}
         </div>
+        {canStartConversation && pickerOpen && (
+          <div className={styles.picker} data-testid="reticulum-dms-picker">
+            <input
+              type="text"
+              className={styles.pickerInput}
+              value={pickerQuery}
+              onChange={e => setPickerQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') setPickerOpen(false);
+                if (e.key === 'Enter' && pastedHash) startConversation(pastedHash);
+              }}
+              placeholder={t('reticulum.dms.picker_placeholder', 'Search by name or paste a destination hash')}
+              aria-label={t('reticulum.dms.picker_placeholder', 'Search by name or paste a destination hash')}
+              autoFocus
+            />
+            <ul className={styles.pickerList}>
+              {pastedHash && !pastedHashListed && (
+                <li>
+                  <button type="button" className={styles.pickerItem} onClick={() => startConversation(pastedHash)}>
+                    <span className={styles.peerName}>{truncateHash(pastedHash, 20)}</span>
+                    <span className={styles.conversationPreview}>
+                      {t('reticulum.dms.picker_unknown_hash', 'Not heard by this source yet. A send waits for a path.')}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {pickerMatches.map(d => (
+                <li key={d.destinationHash}>
+                  <button
+                    type="button"
+                    className={styles.pickerItem}
+                    onClick={() => startConversation(d.destinationHash)}
+                    title={d.destinationHash}
+                  >
+                    <span className={styles.peerName}>{nameFor(d.destinationHash)}</span>
+                    <span className={styles.conversationPreview}>{truncateHash(d.destinationHash, 20)}</span>
+                  </button>
+                </li>
+              ))}
+              {pickerMatches.length === 0 && !pastedHash && (
+                <li className={styles.pickerEmpty}>
+                  {t('reticulum.dms.picker_no_match', 'No LXMF destinations match. Paste a 32-character hex hash to message any peer.')}
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
+        {activeIsNew && activePeerHash && (
+          <ul className={styles.conversationList} data-testid="reticulum-dms-new-conversation">
+            <li>
+              <div
+                className={`${styles.conversationItem} ${styles.conversationItemActive}`}
+                title={activePeerHash}
+              >
+                <span className={styles.peerName}>{nameFor(activePeerHash)}</span>
+                <span className={styles.conversationPreview}>
+                  {t('reticulum.dms.new_conversation', 'New conversation')}
+                </span>
+              </div>
+            </li>
+          </ul>
+        )}
         {conversations.length === 0 ? (
+          !activeIsNew && (
           <div className={styles.emptyState} data-testid="reticulum-dms-empty">
             {conversationsLoading
               ? t('reticulum.dms.loading', 'Loading…')
               : t('reticulum.dms.no_conversations', 'No conversations yet.')}
           </div>
+          )
         ) : (
           <ul className={styles.conversationList}>
             {conversations.map(c => {
@@ -286,6 +417,28 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
                 />
               )}
             </header>
+
+            {waitingForPath ? (
+              <div className={`${styles.noteBanner} ${styles.warningBanner}`} role="status" data-testid="reticulum-dms-waiting-for-path">
+                <UiIcon name="alert" size={13} />
+                <span>
+                  {t(
+                    'reticulum.dms.waiting_for_path',
+                    'Destination unknown, waiting for a path. This source asked the network for a path; try again once the destination announces.',
+                  )}
+                </span>
+              </div>
+            ) : activeIsUnknown && (
+              <div className={styles.noteBanner} role="status" data-testid="reticulum-dms-unknown-destination">
+                <UiIcon name="info" size={13} />
+                <span>
+                  {t(
+                    'reticulum.dms.unknown_destination',
+                    'Destination unknown: this source has not heard an announce from it. The first send asks the network for a path and fails if none arrives within a few seconds.',
+                  )}
+                </span>
+              </div>
+            )}
 
             {identity?.destinationHash && (
               <div className={styles.noteBanner} data-testid="reticulum-dms-identity-note">

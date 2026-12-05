@@ -1199,6 +1199,32 @@ describe('Reticulum routes', () => {
         expect(res.body.code).toBe('SOURCE_NOT_CONNECTED');
       });
 
+      it('409s with RETICULUM_DESTINATION_UNKNOWN when the bridge has no path/identity (#6710)', async () => {
+        const sendMessage = vi.fn().mockRejectedValue(
+          new ReticulumBridgeError('LXMF_COMMAND_FAILED', `no known path/identity for destination ${'dd'.repeat(16)}`),
+        );
+        mockGetManager.mockReturnValue(fakeMessageManager({ sendMessage }));
+        const agent = await harness.loginAs(harness.limited);
+        const res = await agent
+          .post(`/api/sources/${harness.sourceA}/reticulum/messages`)
+          .send({ to: 'dd'.repeat(16), content: 'hello' });
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('RETICULUM_DESTINATION_UNKNOWN');
+      });
+
+      it('500s with RETICULUM_SEND_FAILED on any other LXMF command failure', async () => {
+        const sendMessage = vi.fn().mockRejectedValue(
+          new ReticulumBridgeError('LXMF_COMMAND_FAILED', 'LXMF router is not started'),
+        );
+        mockGetManager.mockReturnValue(fakeMessageManager({ sendMessage }));
+        const agent = await harness.loginAs(harness.limited);
+        const res = await agent
+          .post(`/api/sources/${harness.sourceA}/reticulum/messages`)
+          .send({ to: 'dd'.repeat(16), content: 'hello' });
+        expect(res.status).toBe(500);
+        expect(res.body.code).toBe('RETICULUM_SEND_FAILED');
+      });
+
       it('400s on a missing `to`', async () => {
         mockGetManager.mockReturnValue(fakeMessageManager());
         const agent = await harness.loginAs(harness.limited);

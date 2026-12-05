@@ -76,6 +76,19 @@ const VALID_LXMF_METHODS: ReadonlySet<string> = new Set<LxmfMethod>([
   'paper',
 ]);
 
+/**
+ * True when a `send_lxmf` failure means the bridge has no identity/path for
+ * the destination (#6710). `send_lxmf` in the bridge's rns_manager.py sends
+ * one path request, waits up to `LXMF_PATH_WAIT_TIMEOUT_S`, then raises
+ * `ValueError("no known path/identity for destination …")`, which reaches us
+ * as an `LXMF_COMMAND_FAILED` error frame carrying that text.
+ */
+function isUnknownDestinationError(err: unknown): boolean {
+  return err instanceof ReticulumBridgeError
+    && err.code === FAILURE_CODE.LXMF_COMMAND_FAILED
+    && /no known path\/identity/i.test(err.message);
+}
+
 const router = Router({ mergeParams: true });
 
 /**
@@ -833,6 +846,19 @@ router.post(
       const row = await manager.sendMessage(params);
       return ok(res, row);
     } catch (err) {
+      if (isUnknownDestinationError(err)) {
+        // #6710: the bridge has no identity for this hash. It has already
+        // sent one RNS path request and waited a few seconds, so the client
+        // shows "destination unknown / waiting for path" rather than a
+        // generic failure.
+        logger.info(`[Reticulum:${sourceId}] Send to unknown destination ${body.to}: no path/identity yet`);
+        return fail(
+          res,
+          409,
+          'RETICULUM_DESTINATION_UNKNOWN',
+          'Destination unknown: no path or identity yet. A path request was sent; try again once the destination announces.',
+        );
+      }
       logger.error(`[Reticulum:${sourceId}] Error sending message: ${err instanceof Error ? err.message : String(err)}`);
       return fail(res, 500, 'RETICULUM_SEND_FAILED', 'Failed to send Reticulum message');
     }
