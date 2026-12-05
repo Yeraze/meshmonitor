@@ -1,0 +1,34 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 60rem;
+}
+
+/* Two classes so this beats the global 200px `.setting-input` width. */
+.field .input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 80px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  overflow: auto;
+}
+
+.counter {
+  align-self: flex-end;
+  font-size: 0.8rem;
+  color: var(--color-text-subtle);
+  font-family: var(--font-mono);
+}
+
+.field .near {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.field .over {
+  color: var(--color-error);
+  font-weight: 700;
+}

@@ -8,6 +8,12 @@ import { NumberInput } from '../common/NumberInput';
 import { NumberInputScope } from '../common/NumberInputScope';
 import { useNumberInputScope } from '../common/numberInputScopeContext';
 import { ConfigSection } from '../shared/config/ConfigSection';
+import { AutomationMessageField } from '../shared/automation/AutomationMessageField';
+import {
+  MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
+  MESHCORE_MAX_MESSAGE_BYTES_DM,
+  MESHCORE_MAX_NODE_NAME_BYTES,
+} from '../../utils/meshcoreMessageLimits';
 
 /**
  * MeshCore Auto Welcome (#6224). Parity with the Meshtastic AutoWelcomeSection:
@@ -29,6 +35,9 @@ interface AutoWelcomeSettings {
   delaySeconds: number;
   maxPerHour: number;
 }
+
+/** {NAME} expands to the new node's name, at most 31 bytes: count the worst case (#6702). */
+const WORST_CASE_NAME = 'x'.repeat(MESHCORE_MAX_NODE_NAME_BYTES);
 
 const DEFAULTS: AutoWelcomeSettings = {
   enabled: false,
@@ -160,14 +169,16 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
               {t('meshcore.automation.auto_welcome.message_description', 'Use {NAME} for the new node’s name. Keep it short — one LoRa packet.')}
             </span>
           </label>
-          <input
+          <AutomationMessageField
             id="mcWelcomeMessage"
-            type="text"
-            maxLength={200}
-            className="setting-input"
             value={settings.message}
-            onChange={(e) => update('message', e.target.value)}
+            onChange={(v) => update('message', v)}
             disabled={disabled}
+            maxBytes={targetMode === 'dm' ? MESHCORE_MAX_MESSAGE_BYTES_DM : MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE}
+            countText={settings.message.replace(/\{name\}/gi, WORST_CASE_NAME)}
+            countNote={targetMode === 'dm'
+              ? t('meshcore.automation.auto_welcome.bytes_note_dm', '{NAME} counted at 31 bytes')
+              : t('meshcore.automation.auto_welcome.bytes_note_channel', '{NAME} counted at 31 bytes; a channel post also carries your node name')}
           />
         </div>
 
