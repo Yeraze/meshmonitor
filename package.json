@@ -83,7 +83,7 @@
     "lucide-react": "^1.81.0",
     "maplibre-gl": "^6.20.0",
     "morgan": "^1.12.1",
-    "mqtt": "^5.16.1",
+    "mqtt": "^5.17.0",
     "mysql2": "^3.25.0",
     "node-notifier": "^12.1.0",
     "openid-client": "^6.9.1",
