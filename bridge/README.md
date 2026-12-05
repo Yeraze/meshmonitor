@@ -63,12 +63,14 @@ docker run --rm \
   -e BRIDGE_TOKEN=change-me \
   -e RNS_MODE=attach \
   -e RNS_CONFIG_DIR=/rns \
+  -e LXMF_STORAGE_DIR=/rns/meshmonitor-lxmf \
   meshmonitor-rns-bridge
 ```
 
 `--network host` is required for `attach` mode on Linux: `rnsd`'s shared-instance RPC socket
 binds to `127.0.0.1` by default, and the bridge needs to reach it directly. `tcp_peer` mode does
-not need host networking or the config-dir mount.
+not need host networking or the config-dir mount, but it still needs a volume for its own state
+(see "Persisting the bridge identity" below).
 
 `tcp_peer` mode runs the bridge's own standalone RNS instance and joins the network by dialing
 out to one or more `TCPClientInterface` peers -- no local `rnsd`, no config-dir mount, no
@@ -77,11 +79,29 @@ out to one or more `TCPClientInterface` peers -- no local `rnsd`, no config-dir 
 ```bash
 docker run --rm \
   -p 8765:8765 \
+  -v rns-bridge-home:/home/bridge \
   -e BRIDGE_TOKEN=change-me \
   -e RNS_MODE=tcp_peer \
   -e RNS_TCP_PEERS=amsterdam.connect.reticulum.network:4965,rns.example.org:4242 \
   meshmonitor-rns-bridge
 ```
+
+### Persisting the bridge identity
+
+The bridge's LXMF identity file (`<LXMF_STORAGE_DIR>/identity`) is the **only** copy of the
+source's LXMF private key. It is never stored in MeshMonitor's database. If it is not on a
+volume, every container recreation (for example after pulling a new image) generates a new
+identity: the source's `lxmf.delivery` address changes and peers that knew the old one can no
+longer reach it (issue #6730).
+
+- **attach**: point `LXMF_STORAGE_DIR` into the mounted config dir (`/rns/meshmonitor-lxmf`, as
+  above). It is already persistent and writable by the uid the bridge runs as.
+- **tcp_peer**: mount a volume on `/home/bridge`. That holds both the identity
+  (`/home/bridge/lxmf-storage`) and the standalone instance's RNS state
+  (`/home/bridge/.reticulum`). A new named volume is seeded from the image, owned by the
+  image's `bridge` user. For a bind mount, `chown 100:101` the host directory first.
+
+Back up that directory to keep the address across hosts.
 
 Whichever mode you start with, the env vars below are just the defaults used before Node's first
 `configure` handshake message arrives -- see "Configuration" next.
@@ -96,6 +116,7 @@ Whichever mode you start with, the env vars below are just the defaults used bef
 | `RNS_MODE` | `attach` | `attach` \| `tcp_peer` (may be overridden per-session by Node's `configure` message) |
 | `RNS_CONFIG_DIR` | *(none)* | Path to the RNS config dir (attach mode); also usable as the standalone instance's config dir in tcp_peer mode |
 | `RNS_TCP_PEERS` | *(none)* | Comma-separated `host:port,host:port` list; required when `RNS_MODE=tcp_peer` |
+| `LXMF_STORAGE_DIR` | `$HOME/lxmf-storage` (`/home/bridge/lxmf-storage`) | Where the LXMF identity and message store live. **Must be persistent** -- see "Persisting the bridge identity" |
 | `PROTOCOL_VERSION` | *(fixed, currently `4`)* | Wire protocol version advertised in `welcome`. This is `protocol.PROTOCOL_VERSION`, a fixed protocol constant bumped in lockstep with `src/server/reticulumProtocol.ts` (Phase 4 bumped it 3 -> 4 for probe/remote-status support) -- not a meaningful runtime override. `config.py` does parse a same-named env var into `BridgeConfig.protocol_version`, but nothing reads that field back out; the `configure` handshake always speaks whatever `protocol.py` defines, and a mismatch fails closed with `PROTOCOL_VERSION_MISMATCH` (see below). |
 | `BRIDGE_STATS_INTERVAL_S` | `5` | Interface-stats poll interval |
 | `BRIDGE_PATHS_INTERVAL_S` | `15` | Path-table poll interval |

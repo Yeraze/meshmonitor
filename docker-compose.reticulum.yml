@@ -56,16 +56,33 @@
 #   tcp_peer -- the bridge runs its own standalone RNS instance and dials out to
 #     one or more TCPClientInterface peers. No host networking, no config-dir
 #     mount. To switch:
-#       1. Delete the `network_mode: host` line, the `user:` line and the
-#          `${HOME}/.reticulum` volume mount below, and delete the whole
-#          `meshmonitor:` service block at the bottom (tcp_peer needs no host
-#          networking; use ws://meshmonitor-rns-bridge:8765 as the bridge URL
-#          and add that host to RETICULUM_BRIDGE_ALLOWED_HOSTS if you set it).
-#       2. Uncomment the `ports` block below (publish 8765 instead of relying
+#       1. Delete the `network_mode: host` line and the `user:` line below, and
+#          delete the whole `meshmonitor:` service block at the bottom
+#          (tcp_peer needs no host networking; use ws://meshmonitor-rns-bridge:8765
+#          as the bridge URL and add that host to RETICULUM_BRIDGE_ALLOWED_HOSTS
+#          if you set it).
+#       2. Replace the `${HOME}/.reticulum:/rns` volume with the
+#          `rns-bridge-home:/home/bridge` line next to it. Do NOT drop the
+#          volume entirely: see "Bridge identity" below.
+#       3. Uncomment the `ports` block below (publish 8765 instead of relying
 #          on host networking).
-#       3. Change `RNS_MODE` to `tcp_peer`, remove `RNS_CONFIG_DIR`, and set
-#          `RNS_TCP_PEERS` to a comma-separated `host:port[,host:port...]`
-#          list, e.g. `amsterdam.connect.reticulum.network:4965`.
+#       4. Change `RNS_MODE` to `tcp_peer`, remove `RNS_CONFIG_DIR` and
+#          `LXMF_STORAGE_DIR`, and set `RNS_TCP_PEERS` to a comma-separated
+#          `host:port[,host:port...]` list, e.g.
+#          `amsterdam.connect.reticulum.network:4965`.
+#
+# Bridge identity (issue #6730): the bridge's LXMF identity file is the ONLY
+# copy of the source's LXMF private key. If it is not on a volume, every
+# container recreation (e.g. pulling a new image) generates a new identity, so
+# the source's lxmf.delivery address changes and peers can no longer reach it.
+#   - attach mode keeps it in your mounted config dir, at
+#     ~/.reticulum/meshmonitor-lxmf (LXMF_STORAGE_DIR below), which is already
+#     writable by RNS_UID.
+#   - tcp_peer mode keeps it, and the standalone instance's own RNS state
+#     (/home/bridge/.reticulum), in the `rns-bridge-home` named volume. Docker
+#     seeds a new named volume from the image, so ownership is already right.
+#     To use a bind mount instead, chown the host directory to 100:101 (the
+#     image's `bridge` user) first.
 #
 # rpc_key troubleshooting (attach mode): if MeshMonitor's Info view shows the
 # bridge attached but interface/destination data never appears, this is almost
@@ -87,7 +104,10 @@ services:
     user: "${RNS_UID:-1000}:${RNS_GID:-1000}"
     volumes:
       - ${HOME}/.reticulum:/rns
-    # --- tcp_peer mode: comment out network_mode + volumes above, then
+      # tcp_peer mode: use this line INSTEAD of the ~/.reticulum one above, so
+      # the bridge's LXMF identity and RNS state survive container recreation.
+      # - rns-bridge-home:/home/bridge
+    # --- tcp_peer mode: comment out network_mode + user above, then
     #     uncomment this instead ---
     # ports:
     #   - "8765:8765"
@@ -95,6 +115,9 @@ services:
     environment:
       RNS_MODE: attach
       RNS_CONFIG_DIR: /rns
+      # Keep the LXMF identity on the mounted (persistent, RNS_UID-owned)
+      # config dir. See "Bridge identity" above. Remove for tcp_peer mode.
+      LXMF_STORAGE_DIR: /rns/meshmonitor-lxmf
       BRIDGE_HOST: 127.0.0.1
       BRIDGE_PORT: "8765"
       # Required -- the bridge has no default and refuses to start without it.
@@ -102,7 +125,8 @@ services:
       # create in MeshMonitor must use the exact same value.
       BRIDGE_TOKEN: ${BRIDGE_TOKEN:?set a token, e.g. BRIDGE_TOKEN=changeme in your .env file}
       BRIDGE_LOG_LEVEL: info
-      # tcp_peer mode: delete RNS_CONFIG_DIR above and add instead:
+      # tcp_peer mode: delete RNS_CONFIG_DIR and LXMF_STORAGE_DIR above and
+      # add instead:
       #   RNS_MODE: tcp_peer
       #   RNS_TCP_PEERS: amsterdam.connect.reticulum.network:4965
 
@@ -113,3 +137,8 @@ services:
     ports: !reset []
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3001}
+
+# Holds the bridge's home dir in tcp_peer mode (LXMF identity + standalone RNS
+# state). Unused in attach mode; declaring it is harmless.
+volumes:
+  rns-bridge-home:
