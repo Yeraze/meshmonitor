@@ -283,3 +283,78 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Start a conversation (#6710). */
+.newConversationBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0.25rem;
+  background: transparent;
+  border: 1px solid var(--color-surface-hover);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.newConversationBtn:hover {
+  background: var(--color-surface-hover);
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--color-surface-hover);
+}
+
+.pickerInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-surface-hover);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.82rem;
+}
+
+.pickerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.pickerItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  color: var(--color-text);
+}
+
+.pickerItem:hover {
+  background: var(--color-surface-hover);
+}
+
+.pickerEmpty {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.78rem;
+  color: var(--color-text-subtle);
+}
+
+.warningBanner {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+}

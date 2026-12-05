@@ -7558,5 +7558,21 @@
     "mco_image.paint.color_green": "Vert",
     "mco_image.paint.color_blue": "Bleu",
     "mco_image.paint.color_purple": "Violet",
-    "mco_image.compose.limit_channel_data": "Limite en données de canal : {{limit}} octets, nom du nœud compris"
+    "mco_image.compose.limit_channel_data": "Limite en données de canal : {{limit}} octets, nom du nœud compris",
+    "reticulum.destinations.filter_type": "Filtrer par type",
+    "reticulum.destinations.filter_all_types": "Tous les types",
+    "reticulum.destinations.filter_type_one": "Type : {{type}}",
+    "reticulum.destinations.filter_type_selected": "Type : {{count}} sélectionnés",
+    "reticulum.destinations.filter_unknown_type": "Inconnu",
+    "reticulum.destinations.filter_no_match": "Aucune destination ne correspond aux filtres actuels",
+    "reticulum.destinations.filter_clear": "Effacer les filtres",
+    "reticulum.destinations.col_message": "Message",
+    "reticulum.destinations.message": "Envoyer un message",
+    "reticulum.dms.new_conversation": "Nouvelle conversation",
+    "reticulum.dms.picker_placeholder": "Rechercher par nom ou coller un hash de destination",
+    "reticulum.dms.picker_unknown_hash": "Pas encore entendue par cette source. Un envoi attendra un chemin.",
+    "reticulum.dms.picker_no_match": "Aucune destination LXMF ne correspond. Collez un hash hexadécimal de 32 caractères pour écrire à n'importe quel pair.",
+    "reticulum.dms.waiting_for_path": "Destination inconnue, en attente d'un chemin. Cette source a demandé un chemin au réseau ; réessayez quand la destination s'annoncera.",
+    "reticulum.dms.unknown_destination": "Destination inconnue : cette source n'a reçu aucune annonce de sa part. Le premier envoi demande un chemin au réseau et échoue si aucun n'arrive en quelques secondes.",
+    "reticulum.dms.rate_limited": "Trop de messages envoyés. Attendez {{seconds}} s, puis réessayez."
 }
