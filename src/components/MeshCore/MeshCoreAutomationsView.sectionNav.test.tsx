@@ -74,17 +74,17 @@ describe('MeshCore Automations section nav', () => {
     renderView();
     expect(within(nav()).getByRole('searchbox')).toBeInTheDocument();
     expect(chipIds()).toEqual([
+      'meshcore-automation-auto-welcome',
+      'meshcore-automation-auto-favorite',
       'meshcore-automation-pathfinding',
+      'meshcore-automation-remote-telemetry',
+      'meshcore-automation-time-sync',
       'meshcore-automation-auto-ack',
       'meshcore-automation-auto-announce',
       'meshcore-automation-auto-responder',
       'meshcore-automation-forwarding',
       'meshcore-automation-timer-triggers',
       'meshcore-automation-auto-delete-distance',
-      'meshcore-automation-time-sync',
-      'meshcore-automation-remote-telemetry',
-      'meshcore-automation-auto-favorite',
-      'meshcore-automation-auto-welcome',
     ]);
   });
 

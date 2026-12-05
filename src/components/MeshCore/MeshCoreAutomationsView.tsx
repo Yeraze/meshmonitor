@@ -213,6 +213,16 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
         }
       />
 
+      {/* Auto Welcome (#6224): greet each newly discovered node once. */}
+      <div id="meshcore-automation-auto-welcome">
+        <MeshCoreAutoWelcomeSection baseUrl={baseUrl} sourceId={sourceId} />
+      </div>
+
+      {/* Auto Favorite (#6224): sweep favourites active contacts, un-favourites stale ones. */}
+      <div id="meshcore-automation-auto-favorite">
+        <MeshCoreAutoFavoriteSection baseUrl={baseUrl} sourceId={sourceId} />
+      </div>
+
       {/* Auto-Pathfinding Section. Header and body share one wrapper so the
           section filter hides both. */}
       <div id="meshcore-automation-pathfinding">
@@ -367,6 +377,23 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
         </div>
       </div>
 
+      {/* Remote Telemetry overview (#6224): central view/manage of per-node polling. */}
+      <div id="meshcore-automation-remote-telemetry">
+        <MeshCoreRemoteTelemetrySection baseUrl={baseUrl} sourceId={sourceId} />
+      </div>
+
+      {/* Auto Ping Section (#5953): Companion sources only. */}
+      {isCompanionSource && (
+        <div id="meshcore-automation-auto-ping">
+          <MeshCoreAutoPingSection baseUrl={baseUrl} sourceId={sourceId} receiveOnly={receiveOnly} />
+        </div>
+      )}
+
+      {/* Time Sync overview (#6224): central view/manage of per-node time sync. */}
+      <div id="meshcore-automation-time-sync">
+        <MeshCoreTimeSyncSection baseUrl={baseUrl} sourceId={sourceId} />
+      </div>
+
       {/* Auto-Acknowledge Section */}
       <div id="meshcore-automation-auto-ack">
         <MeshCoreAutoAckSection baseUrl={baseUrl} sourceId={sourceId} receiveOnly={receiveOnly} />
@@ -382,13 +409,6 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
         <MeshCoreAutoResponderSection baseUrl={baseUrl} sourceId={sourceId} receiveOnly={receiveOnly} />
       </div>
 
-      {/* Auto Ping Section (#5953): Companion sources only. */}
-      {isCompanionSource && (
-        <div id="meshcore-automation-auto-ping">
-          <MeshCoreAutoPingSection baseUrl={baseUrl} sourceId={sourceId} receiveOnly={receiveOnly} />
-        </div>
-      )}
-
       {/* Forwarding Section (#5446) */}
       <div id="meshcore-automation-forwarding">
         <MeshCoreForwardingSection baseUrl={baseUrl} sourceId={sourceId} receiveOnly={receiveOnly} />
@@ -403,26 +423,6 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
           so it is available even for receive-only sources. */}
       <div id="meshcore-automation-auto-delete-distance">
         <MeshCoreAutoDeleteByDistanceSection baseUrl={baseUrl} sourceId={sourceId} />
-      </div>
-
-      {/* Time Sync overview (#6224): central view/manage of per-node time sync. */}
-      <div id="meshcore-automation-time-sync">
-        <MeshCoreTimeSyncSection baseUrl={baseUrl} sourceId={sourceId} />
-      </div>
-
-      {/* Remote Telemetry overview (#6224): central view/manage of per-node polling. */}
-      <div id="meshcore-automation-remote-telemetry">
-        <MeshCoreRemoteTelemetrySection baseUrl={baseUrl} sourceId={sourceId} />
-      </div>
-
-      {/* Auto Favorite (#6224): sweep favourites active contacts, un-favourites stale ones. */}
-      <div id="meshcore-automation-auto-favorite">
-        <MeshCoreAutoFavoriteSection baseUrl={baseUrl} sourceId={sourceId} />
-      </div>
-
-      {/* Auto Welcome (#6224): greet each newly discovered node once. */}
-      <div id="meshcore-automation-auto-welcome">
-        <MeshCoreAutoWelcomeSection baseUrl={baseUrl} sourceId={sourceId} />
       </div>
       </div>
       </div>
