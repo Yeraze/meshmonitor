@@ -214,6 +214,8 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
     return sample;
   };
 
+  const sample = generateSampleMessage();
+
   return (
     <NumberInputScope scope={numberScope}>
     <>
@@ -368,7 +370,7 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
             onChange={setLocalMessage}
             disabled={!localEnabled}
             maxBytes={MESHTASTIC_MAX_TEXT_BYTES}
-            countText={generateSampleMessage()}
+            countText={sample}
             countNote={t('automation.auto_welcome.bytes_note', 'with the sample values below')}
           />
           <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -421,7 +423,7 @@ const AutoWelcomeSection: React.FC<AutoWelcomeSectionProps> = ({
             lineHeight: '1.5',
             minHeight: '50px'
           }}>
-            {generateSampleMessage()}
+            {sample}
           </div>
         </div>
       </div>

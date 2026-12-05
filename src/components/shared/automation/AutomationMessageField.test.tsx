@@ -32,6 +32,12 @@ describe('AutomationMessageField (#6702)', () => {
     expect(counter()).toMatch(/161 \/ 160 bytes.*cut off/);
   });
 
+  it('marks the counter near the cap at 90%', () => {
+    render(<AutomationMessageField id="m" value={'x'.repeat(144)} onChange={() => {}} maxBytes={160} />);
+    expect(document.querySelector('[aria-live]')?.className).toContain('near');
+    expect(counter()).not.toContain('cut off');
+  });
+
   it('renders a textarea with no character cap and reports edits', () => {
     const onChange = vi.fn();
     render(<AutomationMessageField id="m" value="" onChange={onChange} maxBytes={160} />);

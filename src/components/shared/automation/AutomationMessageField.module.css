@@ -13,7 +13,7 @@
   min-height: 80px;
   resize: vertical;
   font-family: var(--font-mono);
-  overflow: hidden;
+  overflow: auto;
 }
 
 .counter {
