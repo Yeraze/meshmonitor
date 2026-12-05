@@ -162,7 +162,7 @@
     "gray-matter": "^4.0.3",
     "jsdom": "^31.0.1",
     "prismjs": "^1.30.0",
-    "puppeteer": "^25.17.0",
+    "puppeteer": "^26.0.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
