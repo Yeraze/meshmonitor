@@ -176,6 +176,115 @@ export function tryDecodeGroupTextPayload(
   }
 }
 
+/** GRP_DATA plaintext header: data type (u16 LE) + data length (u8). */
+const GROUP_DATA_HEADER_SIZE = 3;
+
+/**
+ * Largest raw packet the companion hands us as LOG_RX_DATA: firmware
+ * `logRxRaw` pushes only when `len + 3 <= MAX_FRAME_SIZE` (176).
+ */
+export const MESHCORE_RX_LOG_MAX_PACKET = 173;
+
+/** Plaintext length of a GRP_TXT send: 5-byte header + `"<name>: <text>"`. */
+export function groupTextPlaintextLength(senderName: string, text: string): number {
+  return GROUP_TEXT_HEADER_SIZE + Buffer.byteLength(`${senderName}: ${text}`, 'utf8');
+}
+
+/** Plaintext length of a GRP_DATA send: 3-byte header + the datagram. */
+export function groupDataPlaintextLength(datagramLength: number): number {
+  return GROUP_DATA_HEADER_SIZE + datagramLength;
+}
+
+/**
+ * Can we ever hear a repeater's echo of this channel send (#6698)? The echo
+ * carries at least one path hash, so its smallest form is
+ * header(1) + transport codes(4, when scoped) + path_len(1) + one hash
+ * (`pathHashWidth` bytes) + channel hash(1) + MAC(2) + the plaintext padded
+ * to 16. Over {@link MESHCORE_RX_LOG_MAX_PACKET} the companion never pushes
+ * it, so heard-by can't happen and an automatic resend would always fire.
+ */
+export function isChannelEchoObservable(
+  plaintextLength: number,
+  opts: { scoped: boolean; pathHashWidth?: number | null },
+): boolean {
+  const width = Math.max(1, opts.pathHashWidth ?? 1);
+  const padded = Math.ceil(plaintextLength / AES_BLOCK_SIZE) * AES_BLOCK_SIZE;
+  const packet = 1 + (opts.scoped ? 4 : 0) + 1 + width + CHANNEL_HASH_SIZE + CIPHER_MAC_SIZE + padded;
+  return packet <= MESHCORE_RX_LOG_MAX_PACKET;
+}
+
+/** A decrypted GRP_DATA (0x06) channel datagram. */
+export interface DecodedGroupData {
+  dataType: number;
+  data: Uint8Array;
+}
+
+/** MAC-verify and AES-decrypt a group payload; null on any failure. */
+function openGroupPayload(payloadHex: string, secret: Uint8Array): Buffer | null {
+  const keys = secretToKeys(secret);
+  if (!keys) return null;
+  const payload = hexToBytes(payloadHex);
+  if (payload.length < CHANNEL_HASH_SIZE + CIPHER_MAC_SIZE + AES_BLOCK_SIZE) return null;
+  if (payload[0] !== deriveMeshCoreChannelHash(secret)) return null;
+  const mac = payload.subarray(CHANNEL_HASH_SIZE, CHANNEL_HASH_SIZE + CIPHER_MAC_SIZE);
+  const ciphertext = payload.subarray(CHANNEL_HASH_SIZE + CIPHER_MAC_SIZE);
+  if (ciphertext.length === 0 || ciphertext.length % AES_BLOCK_SIZE !== 0) return null;
+  const expected = createHmac('sha256', keys.hmacKey).update(Buffer.from(ciphertext)).digest();
+  if (expected[0] !== mac[0] || expected[1] !== mac[1]) return null;
+  const decipher = createDecipheriv('aes-128-ecb', keys.aesKey, null);
+  decipher.setAutoPadding(false);
+  return Buffer.concat([decipher.update(Buffer.from(ciphertext)), decipher.final()]);
+}
+
+/**
+ * MAC-verify and decrypt a raw GRP_DATA payload (`[channel_hash:1][MAC:2]
+ * [ciphertext]` hex) with a candidate channel secret (#6698). The plaintext is
+ * `[data_type u16 LE][data_len u8][data]` plus zero padding
+ * (`BaseChatMesh::sendGroupData`). Returns null on ANY failure; never throws.
+ */
+export function tryDecodeGroupDataPayload(
+  payloadHex: string | null | undefined,
+  secret: Uint8Array,
+): DecodedGroupData | null {
+  try {
+    if (!payloadHex) return null;
+    const plain = openGroupPayload(payloadHex, secret);
+    if (!plain || plain.length < GROUP_DATA_HEADER_SIZE) return null;
+    const len = plain[2];
+    if (GROUP_DATA_HEADER_SIZE + len > plain.length) return null;
+    return {
+      dataType: plain.readUInt16LE(0),
+      data: Uint8Array.from(plain.subarray(GROUP_DATA_HEADER_SIZE, GROUP_DATA_HEADER_SIZE + len)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build the wire GRP_DATA payload for a channel datagram. The inverse of
+ * {@link tryDecodeGroupDataPayload}; used to build test fixtures.
+ */
+export function encodeGroupDataPayload(secret: Uint8Array, dataType: number, data: Uint8Array): string {
+  const keys = secretToKeys(secret);
+  if (!keys) throw new Error('channel secret too short');
+  if (data.length > 0xff) throw new Error('group data too long');
+  const rawLen = GROUP_DATA_HEADER_SIZE + data.length;
+  const plain = Buffer.alloc(Math.ceil(rawLen / AES_BLOCK_SIZE) * AES_BLOCK_SIZE);
+  plain.writeUInt16LE(dataType & 0xffff, 0);
+  plain[2] = data.length;
+  Buffer.from(data).copy(plain, GROUP_DATA_HEADER_SIZE);
+  const cipher = createCipheriv('aes-128-ecb', keys.aesKey, null);
+  cipher.setAutoPadding(false);
+  const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+  const mac = createHmac('sha256', keys.hmacKey).update(ciphertext).digest();
+  return Buffer.concat([
+    Buffer.from([deriveMeshCoreChannelHash(secret)]),
+    mac.subarray(0, CIPHER_MAC_SIZE),
+    ciphertext,
+  ]).toString('hex');
+}
+
 /**
  * Build the wire GRP_TXT payload (`[channel_hash:1][MAC:2][ciphertext]`) for a
  * channel message. This is the exact inverse of {@link tryDecodeGroupTextPayload}

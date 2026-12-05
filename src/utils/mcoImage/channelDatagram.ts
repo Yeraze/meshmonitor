@@ -188,3 +188,20 @@ export function buildSendChannelDataFrame(channelIdx: number, dataType: number, 
   frame.set(payload, 5);
   return frame;
 }
+
+/**
+ * True for a channel row that is our picture sent as group data (#6698): a
+ * channel send with no wire timestamp (group data carries none) whose text is
+ * one MCOimg picture. A resend rebuilds the datagram from that text. Callers
+ * check that the row is ours.
+ */
+export function isChannelDatagramSend(m: {
+  toPublicKey?: string | null;
+  senderTimestamp?: number | null;
+  text?: string | null;
+}): boolean {
+  return typeof m.toPublicKey === 'string'
+    && m.toPublicKey.startsWith('channel-')
+    && m.senderTimestamp == null
+    && detectMcoImage(m.text) !== null;
+}

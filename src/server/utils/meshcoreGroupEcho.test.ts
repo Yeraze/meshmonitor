@@ -10,8 +10,27 @@ import { describe, it, expect } from 'vitest';
 import {
   deriveMeshCoreChannelHash,
   encodeGroupTextPayload,
+  groupDataPlaintextLength,
+  groupTextPlaintextLength,
+  isChannelEchoObservable,
   tryDecodeGroupTextPayload,
 } from './meshcoreGroupEcho.js';
+
+describe('isChannelEchoObservable (#6698)', () => {
+  it('accepts a 160-byte plaintext even scoped with 3-byte hashes (172-byte echo)', () => {
+    expect(isChannelEchoObservable(160, { scoped: true, pathHashWidth: 3 })).toBe(true);
+  });
+  it('rejects a 161-byte plaintext even unscoped with 1-byte hashes (pads to 176)', () => {
+    expect(isChannelEchoObservable(161, { scoped: false, pathHashWidth: 1 })).toBe(false);
+    expect(isChannelEchoObservable(161, { scoped: false, pathHashWidth: null })).toBe(false);
+  });
+  it('sizes text and data plaintexts with their headers', () => {
+    expect(groupTextPlaintextLength('Base', 'x'.repeat(149))).toBe(160);
+    expect(groupTextPlaintextLength('Base', 'x'.repeat(150))).toBe(161);
+    expect(groupDataPlaintextLength(157)).toBe(160);
+    expect(groupDataPlaintextLength(158)).toBe(161);
+  });
+});
 
 /** Deterministic 16-byte AES-128 channel secret. */
 function secretBytes(seed = 0): Uint8Array {
