@@ -47,6 +47,7 @@ import type {
 import type { ReticulumSendFailure, SendReticulumMessageInput } from './hooks/useReticulum';
 import {
   RETICULUM_DESTINATION_UNKNOWN,
+  RETICULUM_RATE_LIMITED,
   isLxmfDeliveryDestination,
   isReticulumDestinationHash,
 } from './reticulumDestinationTypes';
@@ -227,9 +228,9 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   // identity for it, so a send has to wait for a path.
   const activeIsUnknown = activeIsNew
     && !(destinations ?? []).some(d => d.destinationHash === activePeerHash);
-  const waitingForPath = !!activePeerHash
-    && sendFailure?.peerHash === activePeerHash
-    && sendFailure.code === RETICULUM_DESTINATION_UNKNOWN;
+  const failureForActive = !!activePeerHash && sendFailure?.peerHash === activePeerHash ? sendFailure : null;
+  const waitingForPath = failureForActive?.code === RETICULUM_DESTINATION_UNKNOWN;
+  const rateLimited = failureForActive?.code === RETICULUM_RATE_LIMITED;
 
   const lxmfDestinations = useMemo(
     () => (destinations ?? []).filter(isLxmfDeliveryDestination),
@@ -418,6 +419,16 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
               )}
             </header>
 
+            {rateLimited && (
+              <div className={`${styles.noteBanner} ${styles.warningBanner}`} role="status" data-testid="reticulum-dms-rate-limited">
+                <UiIcon name="alert" size={13} />
+                <span>
+                  {t('reticulum.dms.rate_limited', 'Too many messages sent. Wait {{seconds}} s, then try again.', {
+                    seconds: failureForActive?.retryAfterSeconds ?? 60,
+                  })}
+                </span>
+              </div>
+            )}
             {waitingForPath ? (
               <div className={`${styles.noteBanner} ${styles.warningBanner}`} role="status" data-testid="reticulum-dms-waiting-for-path">
                 <UiIcon name="alert" size={13} />

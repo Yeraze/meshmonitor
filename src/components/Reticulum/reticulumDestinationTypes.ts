@@ -83,3 +83,6 @@ export function saveDestinationTypeFilter(sourceId: string | undefined, types: s
 
 /** Server `code` for a send to a hash the bridge has no path/identity for (#6710). */
 export const RETICULUM_DESTINATION_UNKNOWN = 'RETICULUM_DESTINATION_UNKNOWN';
+
+/** Server `code` when the shared `messageLimiter` rejects a send (429). */
+export const RETICULUM_RATE_LIMITED = 'RATE_LIMITED';

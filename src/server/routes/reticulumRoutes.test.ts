@@ -49,6 +49,7 @@ import reticulumRoutes from './reticulumRoutes.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 import { ReticulumBridgeError } from '../reticulumBridgeClient.js';
+import { messageLimiter } from '../middleware/rateLimiters.js';
 import type { FailureCode } from '../reticulumProtocol.js';
 import {
   reticulumInterfaceNodeId,
@@ -1210,6 +1211,14 @@ describe('Reticulum routes', () => {
           .send({ to: 'dd'.repeat(16), content: 'hello' });
         expect(res.status).toBe(409);
         expect(res.body.code).toBe('RETICULUM_DESTINATION_UNKNOWN');
+      });
+
+      it('wires the shared messageLimiter on the route', () => {
+        const layer = (reticulumRoutes as any).stack.find(
+          (l: any) => l.route?.path === '/messages' && l.route.methods.post,
+        );
+        expect(layer).toBeTruthy();
+        expect(layer.route.stack.map((l: any) => l.handle)).toContain(messageLimiter);
       });
 
       it('500s with RETICULUM_SEND_FAILED on any other LXMF command failure', async () => {

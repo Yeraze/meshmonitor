@@ -42,6 +42,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { optionalAuth, requirePermission } from '../auth/authMiddleware.js';
 import { requireAnonymousSendAllowed } from '../utils/anonymousSendGate.js';
+import { messageLimiter } from '../middleware/rateLimiters.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { isReticulumManager } from '../sourceManagerTypes.js';
 import type { ReticulumManager, SendReticulumMessageParams } from '../reticulumManager.js';
@@ -794,6 +795,9 @@ router.get(
  */
 router.post(
   '/messages',
+  // Shared send bucket with the Meshtastic/MeshCore send routes: each send
+  // to an unknown hash also costs an RNS path request (#6710).
+  messageLimiter,
   requirePermission('messages', 'write', { sourceIdFrom: 'params.id' }),
   requireAnonymousSendAllowed(),
   async (req: Request, res: Response) => {

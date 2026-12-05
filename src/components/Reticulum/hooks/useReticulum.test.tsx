@@ -492,6 +492,24 @@ describe('useReticulum', () => {
       expect(result.current.error).toBeNull();
       expect(result.current.sendFailure).toEqual({ peerHash: 'peerHashA', code: 'RETICULUM_DESTINATION_UNKNOWN' });
     });
+
+    it('records a 429 RATE_LIMITED with retryAfterSeconds without setting error', async () => {
+      mockSnapshot();
+      mockIdentity();
+      const limited = Object.assign(new Error('Too many messages sent, please slow down'), {
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: 42,
+      });
+      mockedPost.mockRejectedValueOnce(limited);
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.status).not.toBeNull());
+
+      await act(async () => { await result.current.sendMessage({ to: 'peerHashA', content: 'hi' }); });
+
+      expect(result.current.error).toBeNull();
+      expect(result.current.sendFailure).toEqual({ peerHash: 'peerHashA', code: 'RATE_LIMITED', retryAfterSeconds: 42 });
+    });
   });
 
   describe('socket live updates', () => {

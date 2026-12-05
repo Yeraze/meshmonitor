@@ -442,6 +442,17 @@ describe('ReticulumDmsView start a conversation (#6710)', () => {
     expect(screen.queryByTestId('reticulum-dms-unknown-destination')).toBeNull();
   });
 
+  it('shows a rate-limit banner with the retry delay after a 429', () => {
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        activePeerHash={HASH}
+        sendFailure={{ peerHash: HASH, code: 'RATE_LIMITED', retryAfterSeconds: 42 }}
+      />,
+    );
+    expect(screen.getByTestId('reticulum-dms-rate-limited').textContent).toContain('42');
+  });
+
   it('ignores a send failure for a different peer or with another code', () => {
     const { rerender } = render(
       <ReticulumDmsView {...baseProps} activePeerHash={HASH} sendFailure={{ peerHash: 'other', code: 'RETICULUM_DESTINATION_UNKNOWN' }} />,

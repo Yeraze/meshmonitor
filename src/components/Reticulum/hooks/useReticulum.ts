@@ -36,7 +36,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../../services/api';
 import { useWebSocketContext } from '../../../contexts/WebSocketContext';
 import { compareReticulumMessages } from '../messageOrder';
-import { RETICULUM_DESTINATION_UNKNOWN } from '../reticulumDestinationTypes';
+import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../reticulumDestinationTypes';
 import type {
   ReticulumStatus,
   ReticulumDestinationRow,
@@ -80,6 +80,8 @@ export interface SendReticulumMessageInput {
 export interface ReticulumSendFailure {
   peerHash: string;
   code: string | null;
+  /** Seconds until the send bucket refills; set on a 429 `RATE_LIMITED`. */
+  retryAfterSeconds?: number;
 }
 
 export interface UseReticulumState {
@@ -417,9 +419,11 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
       // a plain Error (network failure, test double) reads as null.
       const rawCode = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
       const code = typeof rawCode === 'string' ? rawCode : null;
-      setSendFailure({ peerHash: input.to, code });
-      if (code === RETICULUM_DESTINATION_UNKNOWN) {
-        // Expected for a never-announced hash: the DM view explains it.
+      const rawRetry = err && typeof err === 'object' ? (err as { retryAfterSeconds?: unknown }).retryAfterSeconds : undefined;
+      const retryAfterSeconds = typeof rawRetry === 'number' && Number.isFinite(rawRetry) ? rawRetry : undefined;
+      setSendFailure({ peerHash: input.to, code, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) });
+      if (code === RETICULUM_DESTINATION_UNKNOWN || code === RETICULUM_RATE_LIMITED) {
+        // Expected outcomes the DM view explains in its own banner.
         return null;
       }
       console.error('Failed to send Reticulum message:', err);
