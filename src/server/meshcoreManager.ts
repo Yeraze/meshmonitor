@@ -4027,7 +4027,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * payload + full relay path, #6000), or null.
    *
    * A match requires ALL of:
-   *  - `payload_type === GRP_TXT`;
+   *  - `payload_type === GRP_TXT`, or `GRP_DATA` (0x06) for a picture sent as
+   *    group data (#6698), whose decrypted data must equal the sent datagram;
    *  - a non-empty `path_hops` relay chain (a direct/zero-hop packet names no
    *    repeaters). Do not relax this to "credit our own transmission" (#5682):
    *    the companion never hands our own frame back. `LogRxData` fires on
