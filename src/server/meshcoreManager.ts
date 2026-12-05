@@ -198,6 +198,9 @@ import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
 import {
   MESHCORE_PUBLIC_CHANNEL_SECRET,
   channelEchoKey,
+  groupDataPlaintextLength,
+  groupTextPlaintextLength,
+  isChannelEchoObservable,
   tryDecodeGroupDataPayload,
   tryDecodeGroupTextPayload,
 } from './utils/meshcoreGroupEcho.js';
@@ -6835,7 +6838,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           this.registerPendingChannelSend(msgId, channelIdx!, text, {
             datagramHex: Buffer.from(datagram).toString('hex'),
           });
-          if (!isAutoRetry) void this.maybeArmAutoResend(msgId, sentToPublicKey!);
+          // An echo too big for the RX log can never be heard, so Auto
+          // Resend would always fire: don't arm it. Manual Resend stays.
+          if (!isAutoRetry && this.isOwnChannelEchoObservable(text, region !== '', datagram.length)) {
+            void this.maybeArmAutoResend(msgId, sentToPublicKey!);
+          }
         } else if (isChannelSend) {
           // Channel send (#3700): matched by decrypting the GRP_TXT echo.
           this.registerPendingChannelSend(existingMessageId ?? msgId, channelIdx!, text);
@@ -6845,10 +6852,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           // opt-in setting (default off). A resend (isAutoRetry=true) is
           // re-registered above for echo correlation but never re-armed, so at
           // most ONE retry ever fires per logical send.
-          if (autoRetryOnMiss && !isAutoRetry && !reaction) {
+          // Neither automatic resend is armed when the echo is too big for
+          // the RX log (#6698): it could never be heard, so it would always fire.
+          const echoObservable = this.isOwnChannelEchoObservable(text, region !== '');
+          if (autoRetryOnMiss && !isAutoRetry && !reaction && echoObservable) {
             await this.maybeArmChannelRetry(msgId, text, channelIdx!, scopeOverride, senderTimestamp);
           }
-          if (!isAutoRetry && !reaction) void this.maybeArmAutoResend(msgId, sentToPublicKey!);
+          if (!isAutoRetry && !reaction && echoObservable) void this.maybeArmAutoResend(msgId, sentToPublicKey!);
         } else if (toPublicKey && !reaction) {
           // DM send (#6194): the heard-by signal is additive to and independent
           // of the DM ACK machine. We can't decrypt the echo, so correlateDmEcho
@@ -7934,6 +7944,25 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   }
 
   /**
+   * True when a repeater's echo of this own channel send fits the companion's
+   * RX log, so heard-by can see it (#6698). `datagramLength` set = group data,
+   * else channel text under `senderName` (default: our node name). `scoped`
+   * is true unless the send was explicitly unscoped: a null region falls back
+   * to the node's own default, which may add transport codes.
+   */
+  private isOwnChannelEchoObservable(
+    text: string,
+    scoped: boolean,
+    datagramLength?: number,
+    senderName: string = this.localNode?.name ?? '',
+  ): boolean {
+    const plaintext = datagramLength !== undefined
+      ? groupDataPlaintextLength(datagramLength)
+      : groupTextPlaintextLength(senderName, text);
+    return isChannelEchoObservable(plaintext, { scoped, pathHashWidth: this.sendPathHashSize });
+  }
+
+  /**
    * Resend a picture that went out as group data (#6698). Rebuilds the same
    * datagram from the stored text and the name it was sent under, so the
    * packet is byte-identical (group data has no timestamp) and repeaters that
@@ -8168,7 +8197,17 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       if (now - Number(row.timestamp) > MeshCoreManager.RESEND_MAX_AGE_MS) continue;
       if (row.fromPublicKey !== 'local' && row.fromPublicKey !== selfKey) continue;
       if (row.reactionEmoji || !row.toPublicKey) continue;
-      if (row.senderTimestamp == null && !isChannelDatagramSend(row)) continue;
+      const isDatagram = isChannelDatagramSend(row);
+      if (row.senderTimestamp == null && !isDatagram) continue;
+      if (row.toPublicKey.startsWith('channel-') && !row.senderNameOverride) {
+        // Skip a send whose echo is too big to ever be heard (#6698). The row
+        // can't tell explicit-unscoped from the node's own default region, so
+        // count the transport bytes (the conservative side).
+        const name = row.fromName ?? this.localNode?.name ?? '';
+        const datagramLength = isDatagram ? encodeMcoChannelDatagram(row.text, name)?.length : undefined;
+        if (isDatagram && datagramLength === undefined) continue;
+        if (!this.isOwnChannelEchoObservable(row.text, true, datagramLength, name)) continue;
+      }
       if (this.autoResendTimers.has(row.id)) continue;
       this.armAutoResend(
         row.id,

@@ -139,4 +139,46 @@ describe('MeshCoreManager channel picture as group data (#6680)', () => {
     expect(res.ok).toBe(false);
     expect(emitted).toHaveLength(0);
   });
+
+  describe('no automatic resend when the echo is too big for the RX log (#6698)', () => {
+    // 152-byte body -> 158-byte datagram -> 161-byte plaintext: pads to 176,
+    // so even the smallest echo is over the 173-byte LOG_RX_DATA cap.
+    const HUGE_PIC = `im4:${base91Encode(Uint8Array.from({ length: 152 }, (_, i) => (i * 29 + 5) & 0xff))}`;
+
+    it('does not arm Auto Resend for a picture whose echo cannot be heard', async () => {
+      const { manager, bridge, autoResend } = makeManager(11);
+      const res = await (manager as any).performScopedSend(HUGE_PIC, undefined, 2);
+      expect(res.ok).toBe(true);
+      const [cmd, params] = sendCalls(bridge)[0] as [string, any];
+      expect(cmd).toBe('send_channel_data');
+      expect(params.payload_hex.length / 2).toBe(158);
+      // Still tracked for heard-by, but nothing automatic is armed.
+      expect((manager as any).pendingChannelSends.size).toBe(1);
+      expect(autoResend).not.toHaveBeenCalled();
+    });
+
+    it('arms Auto Resend for a small picture', async () => {
+      const { manager, autoResend } = makeManager(11);
+      await (manager as any).performScopedSend(IM3, undefined, 2);
+      expect(autoResend).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not arm Auto Resend or the echo-miss retry for a long channel text', async () => {
+      const { manager, autoResend } = makeManager(10);
+      const retry = vi.spyOn(manager as any, 'maybeArmChannelRetry').mockResolvedValue(undefined);
+      // "Base: " + 150 = 156 bytes -> 161-byte plaintext.
+      await (manager as any).performScopedSend('x'.repeat(150), undefined, 0, undefined, false, true);
+      expect((manager as any).pendingChannelSends.size).toBe(1);
+      expect(retry).not.toHaveBeenCalled();
+      expect(autoResend).not.toHaveBeenCalled();
+    });
+
+    it('arms both for a channel text one byte shorter', async () => {
+      const { manager, autoResend } = makeManager(10);
+      const retry = vi.spyOn(manager as any, 'maybeArmChannelRetry').mockResolvedValue(undefined);
+      await (manager as any).performScopedSend('x'.repeat(149), undefined, 0, undefined, false, true);
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(autoResend).toHaveBeenCalledTimes(1);
+    });
+  });
 });

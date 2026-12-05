@@ -179,6 +179,40 @@ export function tryDecodeGroupTextPayload(
 /** GRP_DATA plaintext header: data type (u16 LE) + data length (u8). */
 const GROUP_DATA_HEADER_SIZE = 3;
 
+/**
+ * Largest raw packet the companion hands us as LOG_RX_DATA: firmware
+ * `logRxRaw` pushes only when `len + 3 <= MAX_FRAME_SIZE` (176).
+ */
+export const MESHCORE_RX_LOG_MAX_PACKET = 173;
+
+/** Plaintext length of a GRP_TXT send: 5-byte header + `"<name>: <text>"`. */
+export function groupTextPlaintextLength(senderName: string, text: string): number {
+  return GROUP_TEXT_HEADER_SIZE + Buffer.byteLength(`${senderName}: ${text}`, 'utf8');
+}
+
+/** Plaintext length of a GRP_DATA send: 3-byte header + the datagram. */
+export function groupDataPlaintextLength(datagramLength: number): number {
+  return GROUP_DATA_HEADER_SIZE + datagramLength;
+}
+
+/**
+ * Can we ever hear a repeater's echo of this channel send (#6698)? The echo
+ * carries at least one path hash, so its smallest form is
+ * header(1) + transport codes(4, when scoped) + path_len(1) + one hash
+ * (`pathHashWidth` bytes) + channel hash(1) + MAC(2) + the plaintext padded
+ * to 16. Over {@link MESHCORE_RX_LOG_MAX_PACKET} the companion never pushes
+ * it, so heard-by can't happen and an automatic resend would always fire.
+ */
+export function isChannelEchoObservable(
+  plaintextLength: number,
+  opts: { scoped: boolean; pathHashWidth?: number | null },
+): boolean {
+  const width = Math.max(1, opts.pathHashWidth ?? 1);
+  const padded = Math.ceil(plaintextLength / AES_BLOCK_SIZE) * AES_BLOCK_SIZE;
+  const packet = 1 + (opts.scoped ? 4 : 0) + 1 + width + CHANNEL_HASH_SIZE + CIPHER_MAC_SIZE + padded;
+  return packet <= MESHCORE_RX_LOG_MAX_PACKET;
+}
+
 /** A decrypted GRP_DATA (0x06) channel datagram. */
 export interface DecodedGroupData {
   dataType: number;
