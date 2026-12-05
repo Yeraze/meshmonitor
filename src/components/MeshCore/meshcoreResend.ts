@@ -11,6 +11,7 @@ import {
   type RepeaterContactLike,
   type RequiredRepeaterMode,
 } from '../../utils/meshcoreHeardBy';
+import { isChannelDatagramSend } from '../../utils/mcoImage/channelDatagram';
 
 /**
  * Optional per-source Required Repeaters gate (#6178 → #6193). When
@@ -52,7 +53,9 @@ function ownResendableKind(
 ): 'channel' | 'dm' | null {
   if (m.reactionEmoji) return null;
   if (!selfPublicKey || m.fromPublicKey !== selfPublicKey) return null;
-  if (typeof m.senderTimestamp !== 'number') return null;
+  // A picture sent as group data has no wire timestamp; the server rebuilds
+  // its datagram from the text (#6698).
+  if (typeof m.senderTimestamp !== 'number' && !isChannelDatagramSend(m)) return null;
   if (!m.toPublicKey) return null;
   if (m.toPublicKey.startsWith('channel-')) return 'channel';
   // A DM to a real recipient; a room post is excluded (#6194).

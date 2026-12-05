@@ -13,6 +13,15 @@ describe('resendAvailability', () => {
   it('offers resend on our own channel send', () => {
     expect(resendAvailability(own(), SELF, NOW).kind).toBe('ready');
   });
+  it('offers resend on our channel picture sent as group data (no wire timestamp, #6698)', () => {
+    const IM3 = 'im3:2nTxb8bL@u#f!+~Xv(}LpQrfRJ+tBMPKr*JTvu0t6EbJbeD"%qhto7o)L(:>=5Mf%u}"[7EE%MACq%H"EA';
+    const pic = own({ text: IM3, senderTimestamp: undefined });
+    expect(resendAvailability(pic, SELF, NOW).kind).toBe('ready');
+    expect(resendAvailability({ ...pic, heardBy: [{ hash: 'aa' }] }, SELF, NOW).kind).toBe('never');
+    expect(resendAvailability({ ...pic, timestamp: NOW - 10_000 }, SELF, NOW).kind).toBe('wait');
+    // Plain text with no timestamp (pre-#5512 row) stays unresendable.
+    expect(resendAvailability(own({ senderTimestamp: undefined }), SELF, NOW).kind).toBe('never');
+  });
   it('never offers resend on a reaction row', () => {
     expect(resendAvailability(own({ reactionEmoji: '👍' }), SELF, NOW).kind).toBe('never');
   });

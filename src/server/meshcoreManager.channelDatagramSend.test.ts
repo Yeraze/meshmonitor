@@ -62,11 +62,14 @@ describe('MeshCoreManager channel picture as group data (#6680)', () => {
     // Our own outgoing row carries the picture text, so the chat draws it.
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({ text: IM3, toPublicKey: 'channel-2', fromName: SELF_NAME });
-    // No wire timestamp: no resend, no MC1 reaction hash, no echo tracking.
+    // No wire timestamp, so no MC1 reaction hash. The echo is tracked by the
+    // datagram bytes and Auto Resend is armed (#6698).
     expect(emitted[0].senderTimestamp).toBeUndefined();
     expect(insertMessage).toHaveBeenCalledWith(expect.objectContaining({ text: IM3 }), 'test-source');
-    expect((manager as any).pendingChannelSends.size).toBe(0);
-    expect(autoResend).not.toHaveBeenCalled();
+    const pending = [...(manager as any).pendingChannelSends.values()];
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ channelIdx: 2, datagramHex: params.payload_hex });
+    expect(autoResend).toHaveBeenCalledWith(emitted[0].id, 'channel-2');
   });
 
   it('falls back to im3 channel text on a radio older than code 11', async () => {
