@@ -31,6 +31,7 @@ from .rnsd_harness import (
     spawn_announcer,
     write_announcer_config,
     write_attach_only_config,
+    write_standalone_config,
 )
 from .ws_test_client import BridgeClient
 
@@ -408,6 +409,7 @@ def test_lxmf_send_receive_between_two_identities(tmp_path, instance_a):
             assert HEX32_RE.match(ready_a["destinationHash"]), ready_a
 
             client_b.hello()
+            write_standalone_config(tmp_path / "bridge_b_own_rns")
             ready_b = client_b.configure(
                 mode="tcp_peer",
                 config_dir=str(tmp_path / "bridge_b_own_rns"),

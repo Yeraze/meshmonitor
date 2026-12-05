@@ -23,6 +23,24 @@ MeshMonitor `package.json` or `node:24` image.
   more `TCPClientInterface` peers you specify. No local `rnsd`/config dir needed, but you lose
   the interface-stats/rssi data that only a shared instance's local interfaces expose.
 
+### Announce stamps (RNS 1.6)
+
+RNS 1.6 brings in proof-of-work stamps on announces in steps: 1.6.0 checks them, 1.6.1 adds
+them to outgoing announces, and 1.6.2 drops announces that have none.
+
+The image ships `rns==1.6.1` on purpose. The bridge stamps its own LXMF announce but **still
+accepts unstamped announces** from nodes on older RNS releases. Stamping the first announce costs
+some CPU time (more on small boards such as a Raspberry Pi); RNS caches the stamp, so later
+announces are quick.
+
+Dependabot will offer `rns` 1.6.2 later. Read that PR with care: once the bridge runs 1.6.2, in
+`tcp_peer` and `own` mode it will **drop announces from nodes older than 1.6.1**, since those send
+no stamp. In `attach` mode the `rnsd` you attach to decides, whatever the bridge runs.
+
+The `[stamps]` section of the RNS config tunes this; for example, `destination_cost` sets the
+stamp value an announce needs. The comments in the config file that `rnsd` writes explain each
+option.
+
 For deploying this sidecar alongside MeshMonitor with Docker Compose (see
 `docker-compose.reticulum.yml`) or Kubernetes/Helm (see `helm/meshmonitor/values.yaml`'s
 `reticulum` block), see the
@@ -174,7 +192,7 @@ fewer tests, not a failure.
 
 CI (`.github/workflows/reticulum-bridge.yml`) runs the full suite -- both `test_protocol.py` and
 the dual-`rnsd` integration tests -- on every PR/push touching `bridge/**`, in a fresh
-`python:3.12` + `rns==1.4.2` environment. It is hardware-free and self-contained: two `rnsd`
+`python:3.12` + `rns==1.6.1` environment. It is hardware-free and self-contained: two `rnsd`
 processes talking over `TCPServerInterface` on loopback, no radio, no external network access.
 
 ### Contract-drift guard (Python <-> TypeScript)
