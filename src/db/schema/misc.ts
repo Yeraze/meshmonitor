@@ -264,6 +264,8 @@ export const autoTracerouteLogSqlite = sqliteTable('auto_traceroute_log', {
   success: integer('success'),
   createdAt: integer('created_at'),
   sourceId: text('sourceId'),
+  // #6740: why the target was picked ('queued: no route', 'scheduled', ...).
+  reason: text('reason'),
 });
 
 export const autoTracerouteLogPostgres = pgTable('auto_traceroute_log', {
@@ -274,6 +276,7 @@ export const autoTracerouteLogPostgres = pgTable('auto_traceroute_log', {
   success: pgInteger('success'),
   createdAt: pgBigint('created_at', { mode: 'number' }),
   sourceId: pgText('sourceId'),
+  reason: pgText('reason'),
 });
 
 // ============ AUTO KEY REPAIR STATE ============
@@ -476,6 +479,7 @@ export const autoTracerouteLogMysql = mysqlTable('auto_traceroute_log', {
   success: myInt('success'),
   createdAt: myBigint('created_at', { mode: 'number' }),
   sourceId: myVarchar('sourceId', { length: 64 }),
+  reason: myVarchar('reason', { length: 64 }),
 });
 
 export const autoKeyRepairStateMysql = mysqlTable('auto_key_repair_state', {

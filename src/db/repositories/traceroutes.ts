@@ -125,6 +125,36 @@ export class TraceroutesRepository extends BaseRepository {
   }
 
   /**
+   * Node numbers this source holds a completed route to or from `localNodeNum`
+   * (#6740: seeds the event-driven Auto Traceroute "has route" set).
+   *
+   * Returns the far end of each answered run in either stored orientation, so
+   * it needs no row orientation: it hands back node numbers, never rows.
+   * "Answered" is `hasRouteData` (tracerouteSegments.ts) in SQL.
+   */
+  async getNodeNumsWithRoute(localNodeNum: number, sourceId: string): Promise<number[]> {
+    const { traceroutes } = this.tables;
+    const rows = await this.db
+      .selectDistinct({ fromNodeNum: traceroutes.fromNodeNum, toNodeNum: traceroutes.toNodeNum })
+      .from(traceroutes)
+      .where(and(
+        eq(traceroutes.sourceId, sourceId),
+        or(eq(traceroutes.fromNodeNum, localNodeNum), eq(traceroutes.toNodeNum, localNodeNum)),
+        not(isNull(traceroutes.route)),
+        sql`${traceroutes.route} <> 'null'`,
+        sql`${traceroutes.route} <> ''`,
+      ));
+    const nums = new Set<number>();
+    for (const r of rows as Array<{ fromNodeNum: unknown; toNodeNum: unknown }>) {
+      const from = Number(r.fromNodeNum);
+      const to = Number(r.toNodeNum);
+      const far = from === localNodeNum ? to : from;
+      if (far !== localNodeNum) nums.add(far);
+    }
+    return [...nums];
+  }
+
+  /**
    * Delete old traceroutes for a node pair, keeping only the most recent N.
    * Uses direct DELETE WHERE with notInArray for optimal performance.
    *

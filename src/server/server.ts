@@ -933,6 +933,20 @@ setSettingsCallbacks({
     const mgr = sourceManagerRegistry.getManager(sourceId);
     if (mgr && isMeshCoreManager(mgr)) void mgr.refreshReceiveOnly();
   },
+  // Event-driven Auto Traceroute (#6740): the manager caches the setting so
+  // its RX path does no DB read. A global save (null) refreshes every
+  // Meshtastic source, since unset per-source values fall back to it.
+  refreshTracerouteEventDriven: (sourceId?: string | null) => {
+    const managers = sourceId
+      ? [sourceManagerRegistry.getManager(sourceId)]
+      : sourceManagerRegistry.getAllManagers();
+    for (const mgr of managers) {
+      if (mgr && isMeshtasticManager(mgr)) {
+        mgr.refreshTracerouteEventDrivenSettings().catch((err) =>
+          logger.warn('Failed to refresh event-driven traceroute settings:', err));
+      }
+    }
+  },
   // ATAK/CoT Phase 3 (issue #3691): global singleton, not per-source.
   restartCotFeed: () => { void cotFeedService.startFromSettings(); },
   stopCotFeed: () => { void cotFeedService.stop(); },

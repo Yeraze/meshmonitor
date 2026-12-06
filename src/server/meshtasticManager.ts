@@ -137,6 +137,9 @@ import { canonicalMessageTime, plausibleRxTime } from './utils/messageTime.js';
 import { canonicalTelemetryType, canonicalTelemetryUnit } from './utils/telemetryKeys.js';
 import { isNodeComplete } from '../utils/nodeHelpers.js';
 import { getEffectiveDbNodePosition } from './utils/nodeEnhancer.js';
+import { TracerouteEventTrigger } from './services/tracerouteEventTrigger.js';
+import type { DbNode } from '../db/types.js';
+import { TRACEROUTE_EVENT_COOLDOWN_HOURS, clampTracerouteEventCooldownHours } from '../constants/tracerouteEventDriven.js';
 import { buildRoutePositionsSnapshot } from './utils/tracerouteSnapshot.js';
 import { getCachedSignFlipContext, getDisplayDbNodePosition, correctLatLon } from './services/signFlipCorrection.js';
 import { migrateAutomationChannels } from './utils/automationChannelMigration.js';
@@ -1144,6 +1147,13 @@ class MeshtasticManager implements ISourceManager {
   // reading the persisted last-send time drops out if a newer start or a stop
   // ran meanwhile (no double timers, no timer armed after disconnect).
   private tracerouteSchedulerGeneration: number = 0;
+  // Event-driven Auto Traceroute (#6740). Cached here so the RX path does no
+  // DB read; refreshed on connect and on a settings save
+  // (refreshTracerouteEventDrivenSettings). The trigger holds the queue, hop
+  // baselines and known-route set, all in memory on purpose.
+  private tracerouteEventDrivenEnabled: boolean = false;
+  private tracerouteEventDrivenCooldownHours: number = TRACEROUTE_EVENT_COOLDOWN_HOURS.default;
+  private readonly tracerouteEventTrigger = new TracerouteEventTrigger();
   // Airtime cutoff: pause all transmitting automations when the local node's
   // Channel Utilization exceeds this percent. 0 disables the feature.
   private automationAirtimeCutoffThreshold: number = DEFAULT_AIRTIME_CUTOFF_THRESHOLD;
@@ -2687,6 +2697,10 @@ class MeshtasticManager implements ISourceManager {
         // time-offset learning, announce, timer, key repair, distance delete,
         // auto-favorite sweep) running.
         const passive = this.passiveMode;
+        // #6740: load the event-driven setting and reseed the known-route set
+        // for this connection before the first scheduler tick.
+        this.refreshTracerouteEventDrivenSettings({ reseedRoutes: true }).catch(e =>
+          logger.error('❌ Error loading event-driven traceroute settings:', e));
         setTimeout(() => this.startTracerouteScheduler().catch(e =>
           logger.error('❌ Error starting traceroute scheduler:', e)), S * 1);
         if (passive) {
@@ -3266,18 +3280,23 @@ class MeshtasticManager implements ISourceManager {
             return;
           }
 
-          // Use async version which supports PostgreSQL/MySQL; scope to this source
-          const targetNode = await databaseService.getNodeNeedingTracerouteAsync(this.localNodeInfo.nodeNum, this.sourceId);
+          // #6740: a queued (event-driven) node goes first; otherwise the
+          // normal pick. Either way it is the one send this tick allows.
+          const queuedPick = await this.takeQueuedTracerouteTarget(this.localNodeInfo.nodeNum);
+          const targetNode = queuedPick?.node
+            // Use async version which supports PostgreSQL/MySQL; scope to this source
+            ?? await databaseService.getNodeNeedingTracerouteAsync(this.localNodeInfo.nodeNum, this.sourceId);
+          const pickReason = queuedPick?.reason ?? 'scheduled';
           if (targetNode) {
             // Resolve the well-known channel every intermediate node can
             // decrypt and relay, rather than the target's raw stored channel
             // (which may be a private secondary) — issues #3696, #4691.
             const channel = await resolveBroadcastChannel(this, databaseService);
             const targetName = targetNode.longName || targetNode.nodeId;
-            logger.debug(`🗺️ Auto-traceroute: Sending traceroute to ${targetName} (${targetNode.nodeId}) on channel ${channel}`);
+            logger.debug(`🗺️ Auto-traceroute: Sending traceroute to ${targetName} (${targetNode.nodeId}) on channel ${channel} (${pickReason})`);
 
             // Log the auto-traceroute attempt to database
-            await databaseService.logAutoTracerouteAttemptAsync(targetNode.nodeNum, targetName, this.sourceId);
+            await databaseService.logAutoTracerouteAttemptAsync(targetNode.nodeNum, targetName, this.sourceId, pickReason);
             this.pendingAutoTraceroutes.add(targetNode.nodeNum);
             this.pendingTracerouteTimestamps.set(targetNode.nodeNum, Date.now());
 
@@ -3309,6 +3328,97 @@ class MeshtasticManager implements ISourceManager {
       // Start regular interval (no jitter on subsequent runs)
       this.tracerouteInterval = setInterval(executeTraceroute, intervalMs);
     }, initialDelayMs);
+  }
+
+  /**
+   * Take the oldest eligible node from the event-driven queue (#6740), or
+   * null when the mode is off or nothing queued passes the gates. Queued
+   * nodes that fail a gate are dropped; the winner is removed too.
+   */
+  private async takeQueuedTracerouteTarget(
+    localNodeNum: number,
+  ): Promise<{ node: DbNode; reason: string } | null> {
+    if (!this.tracerouteEventDrivenEnabled || this.tracerouteEventTrigger.size === 0) return null;
+    const queued = this.tracerouteEventTrigger.queuedNodeNums();
+    const pick = await databaseService.selectQueuedTracerouteTargetAsync(
+      localNodeNum,
+      this.sourceId,
+      queued,
+      this.tracerouteEventDrivenCooldownHours,
+    );
+    for (const nodeNum of pick.ineligible) this.tracerouteEventTrigger.remove(nodeNum);
+    if (!pick.node) return null;
+    const nodeNum = Number(pick.node.nodeNum);
+    const reason = this.tracerouteEventTrigger.reasonFor(nodeNum) ?? 'queued';
+    this.tracerouteEventTrigger.remove(nodeNum);
+    return { node: pick.node, reason };
+  }
+
+  /**
+   * Re-read the event-driven Auto Traceroute settings for this source (#6740)
+   * into the manager's cache, so the RX path never reads the DB. Called on
+   * connect (with `reseedRoutes`, which reloads the known-route set) and after
+   * a settings save. Turning the mode off drops the queue and hop baselines.
+   */
+  async refreshTracerouteEventDrivenSettings(opts: { reseedRoutes?: boolean } = {}): Promise<void> {
+    const [enabledRaw, cooldownRaw] = await Promise.all([
+      databaseService.settings.getSettingForSource(this.sourceId, 'tracerouteEventDrivenEnabled'),
+      databaseService.settings.getSettingForSource(this.sourceId, 'tracerouteEventDrivenCooldownHours'),
+    ]);
+    const enabled = enabledRaw === 'true';
+    this.tracerouteEventDrivenCooldownHours = clampTracerouteEventCooldownHours(cooldownRaw);
+    const wasEnabled = this.tracerouteEventDrivenEnabled;
+    this.tracerouteEventDrivenEnabled = enabled;
+    if (!enabled) {
+      this.tracerouteEventTrigger.clear();
+      return;
+    }
+    const localNodeNum = this.localNodeInfo?.nodeNum;
+    if (localNodeNum === undefined) return;
+    if (opts.reseedRoutes || !wasEnabled) {
+      const nums = await databaseService.traceroutes.getNodeNumsWithRoute(localNodeNum, this.sourceId);
+      this.tracerouteEventTrigger.seedRouteKnown(nums, opts.reseedRoutes === true);
+    }
+  }
+
+  /**
+   * RX-path hook for event-driven Auto Traceroute (#6740). Synchronous on
+   * purpose: no await and no DB read, only the in-memory trigger.
+   */
+  private noteTracerouteEvent(
+    fromNum: number,
+    messageHops: number,
+    meshPacket: {
+      id?: number | null;
+      rxTime?: number | null;
+      viaMqtt?: boolean | null;
+      transportMechanism?: number | null;
+      decoded?: { portnum?: number | string } | null;
+    },
+    context: ProcessingContext | undefined,
+  ): void {
+    const rxTime = meshPacket.rxTime != null ? Number(meshPacket.rxTime) : undefined;
+    const live =
+      context?.viaStoreForward !== true &&
+      context?.virtualNodeRequestId == null &&
+      isLiveReception(rxTime, Date.now()) &&
+      !isFirmwareReplayPacket(fromNum, meshPacket.id, rxTime ?? null);
+    const portnum = meshPacket.decoded
+      ? meshtasticProtobufService.normalizePortNum(meshPacket.decoded.portnum)
+      : undefined;
+    const reason = this.tracerouteEventTrigger.observe({
+      fromNum,
+      localNodeNum: this.localNodeInfo?.nodeNum,
+      messageHops,
+      viaMqtt: meshPacket.viaMqtt === true
+        || isViaMqtt(meshPacket.transportMechanism ?? undefined)
+        || context?.fromMqttProxy === true,
+      live,
+      isTraceroute: portnum === PortNum.TRACEROUTE_APP,
+    });
+    if (reason) {
+      logger.debug(`🗺️ Auto-traceroute: ${reason} for !${fromNum.toString(16).padStart(8, '0')}`);
+    }
   }
 
   /** Start this source's per-source auto-delete-by-distance scheduler (#3901).
@@ -7872,6 +7982,11 @@ class MeshtasticManager implements ISourceManager {
         if (!this.localNodeInfo || fromNum !== this.localNodeInfo.nodeNum) {
           this.updateLinkQualityForMessage(fromNum, messageHops);
         }
+
+        // #6740: event-driven Auto Traceroute trigger (sync, in memory).
+        if (this.tracerouteEventDrivenEnabled) {
+          this.noteTracerouteEvent(fromNum, messageHops, meshPacket, context);
+        }
       }
     }
 
@@ -10353,6 +10468,9 @@ class MeshtasticManager implements ISourceManager {
       dataEventEmitter.emitTracerouteComplete(replyPacketToRequesterFirst(tracerouteRecord) as any, this.sourceId);
 
       logger.debug(`💾 Saved traceroute record to traceroutes table`);
+
+      // #6740: we now hold a route to this node.
+      this.tracerouteEventTrigger.markRouteKnown(fromNum);
 
       // If this was an auto-traceroute, mark it as successful in the log
       if (this.pendingAutoTraceroutes.has(fromNum)) {

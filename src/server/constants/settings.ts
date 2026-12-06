@@ -292,6 +292,9 @@ export const VALID_SETTINGS_KEYS = [
   'tracerouteScheduleEnabled',
   'tracerouteScheduleStart',
   'tracerouteScheduleEnd',
+  // Event-driven Auto Traceroute (#6740) — per source
+  'tracerouteEventDrivenEnabled',
+  'tracerouteEventDrivenCooldownHours',
   'remoteAdminScheduleEnabled',
   'remoteAdminScheduleStart',
   'remoteAdminScheduleEnd',
@@ -947,6 +950,8 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   'tracerouteScheduleEnabled',
   'tracerouteScheduleEnd',
   'tracerouteScheduleStart',
+  'tracerouteEventDrivenEnabled',
+  'tracerouteEventDrivenCooldownHours',
   'tracerouteNodeFilterEnabled',
   'tracerouteFilterChannels',
   'tracerouteFilterRoles',

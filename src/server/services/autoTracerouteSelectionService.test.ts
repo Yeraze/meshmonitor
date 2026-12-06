@@ -15,6 +15,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   selectNodeNeedingTraceroute,
+  selectQueuedTracerouteTarget,
+  applyTracerouteFilters,
   parseTracerouteFilterMode,
   type TracerouteFilterConfig,
 } from './autoTracerouteSelectionService.js';
@@ -469,5 +471,109 @@ describe('selectNodeNeedingTraceroute — other filter branches', () => {
       normalizeBigInts: (n: DbNode) => n,
     });
     expect(got).toBeNull();
+  });
+});
+
+describe('applyTracerouteFilters (#6740)', () => {
+  const pool = [
+    node({ nodeNum: 1, channel: LONGTURBO, role: ROUTER, hopsAway: 1 }),
+    node({ nodeNum: 2, channel: LONGFAST, role: ROUTER, hopsAway: 2 }),
+    node({ nodeNum: 3, channel: LONGTURBO, role: CLIENT, hopsAway: 5 }),
+  ];
+
+  it.each<[string, Partial<TracerouteFilterConfig>]>([
+    ['no filters', {}],
+    ['union', { filterChannels: [LONGTURBO], filterRoles: [ROUTER] }],
+    ['and scope', { filterChannels: [LONGTURBO], filterChannelsMode: 'and' }],
+    ['hop range', { filterHopsEnabled: true, filterHopsMin: 1, filterHopsMax: 2 }],
+    ['filter off', { enabled: false, filterChannels: [LONGFAST], filterChannelsMode: 'and' }],
+  ])('matches the timer path: %s', async (_label, over) => {
+    const cfg = config(over);
+    const direct = applyTracerouteFilters(pool, cfg).map((n) => n.nodeNum).sort((a, b) => a - b);
+    expect(direct).toEqual(await survivors(pool, cfg));
+  });
+
+  it('does not mutate its input', () => {
+    const input = [...pool];
+    applyTracerouteFilters(input, config({ filterChannels: [LONGFAST], filterChannelsMode: 'and' }));
+    expect(input).toEqual(pool);
+  });
+});
+
+describe('selectQueuedTracerouteTarget (#6740)', () => {
+  const HOUR = 60 * 60 * 1000;
+
+  function repo(nodes: DbNode[]) {
+    const getNodesByNums = vi.fn(async (nums: number[]) =>
+      new Map(nodes.filter((n) => nums.includes(n.nodeNum)).map((n) => [n.nodeNum, n])));
+    return { getNodesByNums };
+  }
+
+  const deps = (nodes: DbNode[], over: Partial<{ cooldownHours: number; cfg: TracerouteFilterConfig }> = {}) => ({
+    filterCfg: over.cfg ?? config(),
+    maxNodeAgeHours: 24,
+    cooldownHours: over.cooldownHours ?? 3,
+    nodesRepo: repo(nodes),
+  });
+
+  it('returns the oldest eligible queued node', async () => {
+    const nodes = [node({ nodeNum: 5 }), node({ nodeNum: 6 })];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [6, 5], deps(nodes));
+    expect(got.node?.nodeNum).toBe(6);
+    expect(got.ineligible).toEqual([]);
+  });
+
+  it('reads nodes on the given source only', async () => {
+    const d = deps([node({ nodeNum: 5 })]);
+    await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5], d);
+    expect(d.nodesRepo.getNodesByNums).toHaveBeenCalledWith([5], 'src-a');
+  });
+
+  it('skips a node inside its cooldown and reports it ineligible', async () => {
+    const nodes = [
+      node({ nodeNum: 5, lastTracerouteRequest: Date.now() - 1 * HOUR }),
+      node({ nodeNum: 6, lastTracerouteRequest: Date.now() - 4 * HOUR }),
+    ];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5, 6], deps(nodes));
+    expect(got.node?.nodeNum).toBe(6);
+    expect(got.ineligible).toEqual([5]);
+  });
+
+  it('honours a configured cooldown', async () => {
+    const nodes = [node({ nodeNum: 5, lastTracerouteRequest: Date.now() - 4 * HOUR })];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5], deps(nodes, { cooldownHours: 6 }));
+    expect(got.node).toBeNull();
+    expect(got.ineligible).toEqual([5]);
+  });
+
+  it('ignores the expiration window (a node traced 4 h ago with expiration 24 h still goes)', async () => {
+    const nodes = [node({ nodeNum: 5, lastTracerouteRequest: Date.now() - 4 * HOUR })];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5], deps(nodes, { cfg: config({ expirationHours: 24 }) }));
+    expect(got.node?.nodeNum).toBe(5);
+  });
+
+  it('rejects nodes the filters exclude', async () => {
+    const nodes = [node({ nodeNum: 5, channel: LONGFAST }), node({ nodeNum: 6, channel: LONGTURBO })];
+    const cfg = config({ filterChannels: [LONGTURBO], filterChannelsMode: 'and' });
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5, 6], deps(nodes, { cfg }));
+    expect(got.node?.nodeNum).toBe(6);
+    expect(got.ineligible).toEqual([5]);
+  });
+
+  it('rejects stale, unknown and local nodes', async () => {
+    const nodes = [
+      node({ nodeNum: 5, lastHeard: Math.floor(Date.now() / 1000) - 48 * 3600 }),
+      node({ nodeNum: LOCAL }),
+    ];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5, 99, LOCAL], deps(nodes));
+    expect(got.node).toBeNull();
+    expect(got.ineligible).toEqual([5, 99, LOCAL]);
+  });
+
+  it('leaves entries after the winner alone', async () => {
+    const nodes = [node({ nodeNum: 5 }), node({ nodeNum: 6, lastTracerouteRequest: Date.now() })];
+    const got = await selectQueuedTracerouteTarget(LOCAL, 'src-a', [5, 6], deps(nodes));
+    expect(got.node?.nodeNum).toBe(5);
+    expect(got.ineligible).toEqual([]);
   });
 });

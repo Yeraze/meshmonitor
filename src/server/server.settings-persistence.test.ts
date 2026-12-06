@@ -149,6 +149,8 @@ function validTestValue(key: string, suffix = ''): string {
     maxInfraNodeAgeHours: '168',
     securityDeadNodeDays: '14',
     txTargetMaxAgeHoursWhenUnlimited: '48',
+    tracerouteEventDrivenEnabled: 'true',
+    tracerouteEventDrivenCooldownHours: '6',
     inactiveNodeThresholdHours: '24',
     inactiveNodeCheckIntervalMinutes: '60',
     inactiveNodeCooldownHours: '24',
@@ -479,6 +481,33 @@ describe('Settings Persistence', () => {
         const getRes = await request(app).get('/api/settings').expect(200);
         expect(getRes.body[key]).toBe(value);
       }
+    });
+  });
+
+  describe('Event-driven Auto Traceroute cooldown clamp (#6740)', () => {
+    it.each([
+      ['0', '1'],
+      ['100', '24'],
+      ['abc', '3'],
+      ['12', '12'],
+    ])('stores cooldown %s as %s', async (sent, stored) => {
+      Object.keys(settingsStore).forEach((k) => delete settingsStore[k]);
+      await request(app)
+        .post('/api/settings')
+        .send({ tracerouteEventDrivenCooldownHours: sent })
+        .expect(200);
+      const getRes = await request(app).get('/api/settings').expect(200);
+      expect(getRes.body.tracerouteEventDrivenCooldownHours).toBe(stored);
+    });
+
+    it('stores anything but "true" as "false" for the toggle', async () => {
+      Object.keys(settingsStore).forEach((k) => delete settingsStore[k]);
+      await request(app)
+        .post('/api/settings')
+        .send({ tracerouteEventDrivenEnabled: 'yes' })
+        .expect(200);
+      const getRes = await request(app).get('/api/settings').expect(200);
+      expect(getRes.body.tracerouteEventDrivenEnabled).toBe('false');
     });
   });
 

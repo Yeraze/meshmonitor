@@ -341,3 +341,88 @@ describe('AutoTracerouteSection — filter combine modes (#5230)', () => {
     expect(screen.queryByTestId('traceroute-channel-unknown-warning')).toBeNull();
   });
 });
+
+/**
+ * Event-driven mode (#6740): a per-source toggle plus a clamped cooldown,
+ * saved through /api/settings next to the schedule window.
+ */
+describe('AutoTracerouteSection — event-driven mode (#6740)', () => {
+  const posts: Array<Record<string, unknown>> = [];
+
+  function mockApi(settings: Record<string, string>) {
+    mockCsrfFetch.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
+      if (url.includes('/api/settings/traceroute-nodes')) {
+        if (init?.method === 'POST') return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+        return Promise.resolve({ ok: true, json: async () => ({ enabled: false, nodeNums: [], expirationHours: 24 }) });
+      }
+      if (url.includes('/api/settings/traceroute-log')) {
+        return Promise.resolve({ ok: true, json: async () => ({
+          log: [{ id: 1, timestamp: 0, toNodeNum: 5, toNodeName: 'Five', success: true, reason: 'queued: hops 2→4' }],
+        }) });
+      }
+      if (url.includes('/api/settings')) {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(init.body ?? '{}'));
+          return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+        }
+        return Promise.resolve({ ok: true, json: async () => ({ tracerouteIntervalMinutes: '15', ...settings }) });
+      }
+      if (url.includes('/api/nodes')) return Promise.resolve({ ok: true, json: async () => [] });
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
+    });
+  }
+
+  const renderSection = () => render(
+    <SourceProvider sourceId="src-1" sourceName="Source 1">
+      <AutoTracerouteSection intervalMinutes={15} baseUrl="" onIntervalChange={vi.fn()} />
+    </SourceProvider>
+  );
+
+  const toggle = () => document.getElementById('tracerouteEventDrivenEnabled') as HTMLInputElement | null;
+  const cooldown = () => document.getElementById('tracerouteEventDrivenCooldownHours') as HTMLInputElement | null;
+  const latestSaveBar = () => mockUseSaveBar.mock.calls[mockUseSaveBar.mock.calls.length - 1][0];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    posts.length = 0;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is off by default and hides the cooldown', async () => {
+    mockApi({});
+    renderSection();
+    await waitFor(() => expect(toggle()).not.toBeNull());
+    expect(toggle()!.checked).toBe(false);
+    expect(cooldown()).toBeNull();
+  });
+
+  it('hydrates a stored setting and clamps a stored cooldown', async () => {
+    mockApi({ tracerouteEventDrivenEnabled: 'true', tracerouteEventDrivenCooldownHours: '99' });
+    renderSection();
+    await waitFor(() => expect(toggle()?.checked).toBe(true));
+    expect(cooldown()!.value).toBe('24');
+  });
+
+  it('saves the toggle and cooldown with the schedule settings', async () => {
+    mockApi({});
+    renderSection();
+    await waitFor(() => expect(toggle()).not.toBeNull());
+    await waitFor(() => expect(latestSaveBar().hasChanges).toBe(false));
+
+    fireEvent.click(toggle()!);
+    await waitFor(() => expect(latestSaveBar().hasChanges).toBe(true));
+    await latestSaveBar().onSave();
+
+    const body = posts.find((p) => 'tracerouteEventDrivenEnabled' in p);
+    expect(body).toMatchObject({
+      tracerouteEventDrivenEnabled: 'true',
+      tracerouteEventDrivenCooldownHours: '3',
+    });
+  });
+
+  it('shows why each logged node was picked', async () => {
+    mockApi({});
+    renderSection();
+    expect(await screen.findByText('automation.auto_traceroute.reason_hops')).toBeTruthy();
+  });
+});
