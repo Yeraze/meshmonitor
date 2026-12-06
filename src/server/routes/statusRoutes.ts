@@ -6,6 +6,7 @@ import { requireDeviceSourcePermission, getDeviceSourceTarget } from '../utils/d
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { listPermittedSourceIds } from '../utils/sourceScopedAccess.js';
 import { mayViewSourceEndpoint } from '../utils/sourceConfigRedaction.js';
+import { detectDeploymentMethod } from '../utils/deployment.js';
 
 const router = Router();
 
@@ -62,10 +63,14 @@ router.get('/virtual-node/status', requireAuth(), async (req: Request, res: Resp
         // implementations, and one missing method used to take the whole
         // endpoint down with a 500 rather than degrading that single source.
         clients: mayViewAddresses && typeof vn.getClientDetails === 'function' ? vn.getClientDetails() : [],
+        // Whether the Virtual Node is announced over mDNS, and why not (#6010).
+        // Meshtastic sources only; MeshCore Virtual Nodes are not announced.
+        mdns: typeof mgr.getVirtualNodeAnnouncementState === 'function' ? mgr.getVirtualNodeAnnouncementState() : undefined,
       });
     }
 
-    res.json({ sources });
+    // `deployment` tells the UI which discovery instructions apply (#6010).
+    res.json({ sources, deployment: detectDeploymentMethod() });
   } catch (error) {
     logger.error('Error getting virtual node status:', error);
     res.status(500).json({ error: 'Failed to get virtual node status' });

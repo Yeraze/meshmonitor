@@ -79,6 +79,7 @@ import { logger } from '../utils/logger';
 import { appBasename } from '../init';
 import { MESHCORE_DEFAULT_TCP_PORT } from '../constants';
 import { getReservedLandingPath, isReservedLandingValue } from '../utils/defaultLandingPage';
+import { isVirtualNodeAnnounceEnabled, withVirtualNodeSuffix } from '../utils/virtualNodeMdns';
 import '../styles/dashboard.css';
 import { UiIcon } from '../components/icons';
 
@@ -216,6 +217,9 @@ function DashboardInner() {
   const [formVnEnabled, setFormVnEnabled] = useState(false);
   const [formVnPort, setFormVnPort] = useState('');
   const [formVnAllowAdmin, setFormVnAllowAdmin] = useState(false);
+  // mDNS announcing of the Virtual Node (#6010). null = nothing stored yet, so
+  // the checkbox follows the default: on unless admin commands are allowed.
+  const [formVnAnnounce, setFormVnAnnounce] = useState<boolean | null>(null);
   // MeshCore-only: serve ExportPrivateKey(23) over the virtual node port.
   // Security-sensitive, so it never defaults on and is never inherited when
   // switching a form between source types.
@@ -472,6 +476,7 @@ function DashboardInner() {
     setFormVnEnabled(false);
     setFormVnPort('');
     setFormVnAllowAdmin(false);
+    setFormVnAnnounce(null);
     setFormVnAllowPkiExport(false);
     setFormVnAllowPkiImport(false);
     setFormObserverStored(undefined);
@@ -629,11 +634,12 @@ function DashboardInner() {
     setFormHost(cfg?.host ?? '');
     setFormPort(String(cfg?.port ?? 4403));
     const vn = cfg?.virtualNode as
-      | { enabled?: boolean; port?: number; allowAdminCommands?: boolean; allowPkiExport?: boolean; allowPkiImport?: boolean }
+      | { enabled?: boolean; port?: number; allowAdminCommands?: boolean; allowPkiExport?: boolean; allowPkiImport?: boolean; announce?: boolean }
       | undefined;
     setFormVnEnabled(vn?.enabled === true);
     setFormVnPort(vn?.port != null ? String(vn.port) : '');
     setFormVnAllowAdmin(vn?.allowAdminCommands === true);
+    setFormVnAnnounce(typeof vn?.announce === 'boolean' ? vn.announce : null);
     setFormVnAllowPkiExport(vn?.allowPkiExport === true);
     setFormVnAllowPkiImport(vn?.allowPkiImport === true);
     setFormObserverStored(cfg?.observer);
@@ -887,14 +893,21 @@ function DashboardInner() {
         return;
       }
 
-      let vnConfig: { enabled: boolean; port: number; allowAdminCommands: boolean } | undefined;
+      let vnConfig: { enabled: boolean; port: number; allowAdminCommands: boolean; announce: boolean } | undefined;
       if (formVnEnabled) {
         const vnPort = parseInt(formVnPort, 10);
         if (isNaN(vnPort) || vnPort < 1 || vnPort > 65535) {
           setFormError(t('source.form.error_vn_port_range'));
           return;
         }
-        vnConfig = { enabled: true, port: vnPort, allowAdminCommands: formVnAllowAdmin };
+        vnConfig = {
+          enabled: true,
+          port: vnPort,
+          allowAdminCommands: formVnAllowAdmin,
+          // Always stored explicitly, so a later change to the default rule
+          // never silently flips a source the user has already saved (#6010).
+          announce: isVirtualNodeAnnounceEnabled({ announce: formVnAnnounce ?? undefined, allowAdminCommands: formVnAllowAdmin }),
+        };
       }
 
       cfg = { host: formHost.trim(), port };
@@ -2231,13 +2244,41 @@ function DashboardInner() {
                     <input
                       type="checkbox"
                       checked={formVnAllowAdmin}
-                      onChange={(e) => setFormVnAllowAdmin(e.target.checked)}
+                      onChange={(e) => {
+                        setFormVnAllowAdmin(e.target.checked);
+                        // Allowing admin commands turns announcing off; the
+                        // user can turn it back on deliberately (#6010).
+                        if (e.target.checked) setFormVnAnnounce(false);
+                      }}
                     />
                     {t('source.form.allow_admin_commands')}
                   </label>
                   <p style={{ fontSize: 11, color: 'var(--color-text-subtle)', margin: '4px 0 0' }}>
                     {t('source.form.allow_admin_help')}
                   </p>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={isVirtualNodeAnnounceEnabled({ announce: formVnAnnounce ?? undefined, allowAdminCommands: formVnAllowAdmin })}
+                      onChange={(e) => setFormVnAnnounce(e.target.checked)}
+                    />
+                    {t('source.form.vn_announce', 'Announce on the local network')}
+                  </label>
+                  <p style={{ fontSize: 11, color: 'var(--color-text-subtle)', margin: '4px 0 0' }}>
+                    {t(
+                      'source.form.vn_announce_help',
+                      'Lets the Meshtastic app find this Virtual Node by itself, listed as "{{name}}". Under Docker this needs host networking and MDNS_ANNOUNCE=true.',
+                      { name: withVirtualNodeSuffix(formName) }
+                    )}
+                  </p>
+                  {formVnAllowAdmin && isVirtualNodeAnnounceEnabled({ announce: formVnAnnounce ?? undefined, allowAdminCommands: true }) && (
+                    <p role="alert" style={{ fontSize: 11, color: 'var(--color-warning)', margin: '4px 0 0' }}>
+                      {t(
+                        'source.form.vn_announce_admin_warning',
+                        'Admin commands are allowed and this port has no login. Announcing it lets anyone on your network find it.'
+                      )}
+                    </p>
+                  )}
                 </>
               )}
             </fieldset>
