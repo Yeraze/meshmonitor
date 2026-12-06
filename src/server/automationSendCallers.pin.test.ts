@@ -50,11 +50,13 @@ const SEND_CALL = new RegExp(
 );
 
 // Files whose matches are not Meshtastic sends (MeshCore backend and manager;
-// the ADS-B lookup queue's own `enqueue`).
+// the ADS-B lookup queue's own `enqueue`; the mDNS announcer's own serial
+// queue, which sends nothing to a radio).
 const NOT_MESHTASTIC = new Set([
   'src/server/meshcoreNativeBackend.ts',
   'src/server/meshcoreManager.ts',
   'src/server/services/adsbMatchService.ts',
+  'src/server/services/mdnsAnnouncer.ts',
 ]);
 
 /**

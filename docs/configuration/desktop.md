@@ -217,7 +217,9 @@ The Virtual Node feature allows the official Meshtastic mobile apps (iOS/Android
 4. Optionally turn on **Allow admin commands**
 5. Save the source
 
-Each source has its own Virtual Node and its own port. In your Meshtastic mobile app, add a new TCP connection pointing to your computer's IP address and the port you picked.
+Each source has its own Virtual Node and its own port. In your Meshtastic mobile app, pick the entry ending in **(MM Virtual Node)**, or add a TCP connection by hand with your computer's IP address and the port you picked.
+
+The desktop app announces each Meshtastic Virtual Node on your local network, so the app finds it with no setup. Windows may ask to let the app through the firewall, and macOS asks for **Local Network** access; allow both. The **Announce on the local network** switch in the Virtual Node section turns this off for one source. It starts off on a source with **Allow admin commands** on. See [Network discovery](/configuration/virtual-node#network-discovery).
 
 The desktop settings window no longer has Virtual Node checkboxes, and `config.json` no longer has `enable_virtual_node` or `virtual_node_allow_admin`. Both did nothing since 4.0. An old `config.json` that still holds them loads as before; the two fields are dropped the next time the desktop app saves its settings.
 

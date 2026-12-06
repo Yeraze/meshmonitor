@@ -643,6 +643,25 @@ const InfoTab: React.FC<InfoTabProps> = React.memo(({
                   <>
                     <p><strong>{t('info.server_running')}</strong> {source.isRunning ? t('common.yes') : t('common.no')}</p>
                     <p><strong>{t('info.virtual_node_admin_commands')}</strong> {source.allowAdminCommands ? t('info.virtual_node_admin_allowed') : t('info.virtual_node_admin_blocked')}</p>
+                    {/* mDNS announcing (#6010). Absent on older servers and on MeshCore sources. */}
+                    {source.mdns && (
+                      <p>
+                        <strong>{t('info.virtual_node_discovery', 'Network discovery:')}</strong>{' '}
+                        {source.mdns.state === 'announced'
+                          ? t('info.virtual_node_discovery_announced', 'Announced as "{{name}}"', { name: source.mdns.serviceName ?? '' })
+                          : source.mdns.state === 'unavailable'
+                            ? t('info.virtual_node_discovery_unavailable', 'Could not announce; see the server log')
+                            : source.mdns.reason === 'source-disabled'
+                              ? t('info.virtual_node_discovery_off_source', 'Off for this source')
+                              : source.mdns.reason === 'process-disabled'
+                                ? t('info.virtual_node_discovery_off_process', 'Off (MDNS_ANNOUNCE=false)')
+                                : source.mdns.reason === 'not-running'
+                                  ? t('info.virtual_node_discovery_not_running', 'Off; the Virtual Node is not running (see the server log)')
+                                : source.mdns.reason === 'container'
+                                  ? t('info.virtual_node_discovery_off_container', 'Off in a container; see the Virtual Node docs')
+                                  : t('info.virtual_node_discovery_pending', 'Starting')}
+                      </p>
+                    )}
                     {/* MeshCore-only PKI export/import flags live on the MeshCore
                         Node Info view (MeshCoreVirtualNodeCard, #5380): a MeshCore
                         source never opens this tab. */}

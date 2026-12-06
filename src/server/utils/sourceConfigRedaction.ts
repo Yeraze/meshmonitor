@@ -417,6 +417,8 @@ const MESHTASTIC_TCP: Spec<MeshtasticSourceConfig & { autoConnect?: boolean }> =
     // The port MeshMonitor listens on for Virtual Node clients.
     port: granted(),
     allowAdminCommands: withheld,
+    // Whether the Virtual Node is announced over mDNS (#6010). A setting.
+    announce: withheld,
   }),
   mqttLink: nested(MQTT_LINK),
   passiveMode: withheld,

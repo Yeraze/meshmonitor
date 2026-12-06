@@ -131,6 +131,13 @@ These vars apply **once**, when the Default source is created. After that the so
 
 Admin commands stay **off**: there is no env var for them (`VIRTUAL_NODE_ALLOW_ADMIN_COMMANDS` was removed in 4.0 and is not coming back). The Virtual Node port has no login, so anyone who can reach it could reconfigure your node. Turn that on in the UI only if you trust every client that can reach the port.
 
+These two apply on every start. They control whether MeshMonitor announces Meshtastic Virtual Nodes on the local network so the Meshtastic app can find them (see [Network discovery](/configuration/virtual-node#network-discovery)):
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `MDNS_ANNOUNCE` | `auto` announces everywhere except inside Docker and Kubernetes, where the default network can't reach your LAN. `true` / `1` / `yes` / `on` and `false` / `0` / `no` / `off` force it. Any other value logs a warning and acts as `auto`. Each source also has its own **Announce on the local network** switch | `auto` |
+| `MDNS_INTERFACE` | Announce on one interface only, by name (`eth0`) or address. Unset, every interface. `BIND_ADDRESS` does not affect it | _unset_ |
+
 See the [Virtual Node Server guide](/configuration/virtual-node) for details.
 
 ### MeshCore Default Source

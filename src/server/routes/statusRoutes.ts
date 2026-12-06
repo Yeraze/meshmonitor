@@ -62,6 +62,9 @@ router.get('/virtual-node/status', requireAuth(), async (req: Request, res: Resp
         // implementations, and one missing method used to take the whole
         // endpoint down with a 500 rather than degrading that single source.
         clients: mayViewAddresses && typeof vn.getClientDetails === 'function' ? vn.getClientDetails() : [],
+        // Whether the Virtual Node is announced over mDNS, and why not (#6010).
+        // Meshtastic sources only; MeshCore Virtual Nodes are not announced.
+        mdns: typeof mgr.getVirtualNodeAnnouncementState === 'function' ? mgr.getVirtualNodeAnnouncementState() : undefined,
       });
     }
 

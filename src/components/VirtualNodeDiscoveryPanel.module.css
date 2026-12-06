@@ -1,0 +1,57 @@
+.panel {
+  margin-top: 10px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--color-surface-hover);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.text {
+  margin: 6px 0;
+  color: var(--color-text-subtle);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.field .portInput {
+  width: 110px;
+  padding: 4px 8px;
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.link {
+  color: var(--color-accent);
+}

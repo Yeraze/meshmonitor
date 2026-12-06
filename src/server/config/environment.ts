@@ -17,6 +17,7 @@ import path from 'path';
 import { logger } from '../../utils/logger.js';
 import { getDataDir, getDefaultDatabasePath, getDefaultAccessLogPath } from './dataDir.js';
 import { parseVirtualNodeEnv } from './virtualNodeEnv.js';
+import { parseMdnsEnv } from './mdnsEnv.js';
 import { parseMeshCoreDefaultEnv, type MeshCoreDefaultEnv } from './meshcoreEnv.js';
 
 /**
@@ -611,6 +612,9 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     1000 // 1 second default
   );
   const virtualNodeEnv = parseVirtualNodeEnv(process.env, (msg) => logger.warn(msg));
+  // mDNS announcing of Virtual Nodes (#6010). Parsed here for the warning and
+  // the startup log line; the announcer reads the same parser on first use.
+  const mdnsEnv = parseMdnsEnv(process.env, (msg) => logger.warn(msg));
   const meshcoreDefault = parseMeshCoreDefaultEnv(process.env, (msg) => logger.warn(msg));
   const timezoneRaw = process.env.TZ || 'UTC';
   let timezone = { value: timezoneRaw, wasProvided: process.env.TZ !== undefined };
@@ -857,6 +861,7 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
   logger.info(`   NODE_ENV: ${nodeEnv.value} (${src(nodeEnv.wasProvided)})`);
   logger.info(`   PORT: ${port.value} (${src(port.wasProvided)})`);
   logger.info(`   BIND_ADDRESS: ${bindAddress ?? 'all interfaces'} (${src(bindAddress !== undefined)})`);
+  logger.info(`   MDNS_ANNOUNCE: ${mdnsEnv.mode === 'on' ? 'true' : mdnsEnv.mode === 'off' ? 'false' : 'auto'} (${src(mdnsEnv.modeProvided)})`);
   logger.info(`   BASE_URL: ${baseUrl || '/'} (${src(baseUrlProvided)})`);
   logger.info(`   LOG_LEVEL: ${logLevel.value} (${src(logLevel.wasProvided)})`);
   logger.info(`   TZ: ${timezone.value} (${src(timezone.wasProvided)})`);

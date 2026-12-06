@@ -79,7 +79,7 @@ const FIXTURES: Record<Source['type'], Record<string, unknown>> = {
     host: `${EP}-mt-host`,
     port: ENDPOINT_PORTS[0],
     heartbeatIntervalSeconds: 30,
-    virtualNode: { enabled: true, port: ENDPOINT_PORTS[1], allowAdminCommands: true },
+    virtualNode: { enabled: true, port: ENDPOINT_PORTS[1], allowAdminCommands: true, announce: true },
     mqttLink: { enabled: true, mqttBrokerSourceId: 'cfgred-mqtt_broker' },
     passiveMode: true,
     passiveResyncStaleMs: 60000,

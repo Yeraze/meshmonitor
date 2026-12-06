@@ -12,6 +12,12 @@ import { checkAddContact, type AddContactCandidate } from './services/addContact
 import { getProtobufRoot, type MeshBeaconPayload } from './protobufLoader.js';
 import { TcpTransport } from './tcpTransport.js';
 import { VirtualNodeServer, type VirtualNodeConfig } from './virtualNodeServer.js';
+import { mdnsAnnouncer, type MdnsState } from './services/mdnsAnnouncer.js';
+import {
+  buildMeshtasticAnnouncement,
+  isVirtualNodeAnnounceEnabled,
+  MESHTASTIC_MDNS_SERVICE_TYPE,
+} from '../utils/virtualNodeMdns.js';
 import type { ITransport } from './transports/transport.js';
 import type { ISourceManager, SourceStatus } from './sourceManagerRegistry.js';
 import { sourceManagerRegistry } from './sourceManagerRegistry.js';
@@ -829,6 +835,8 @@ class MeshtasticManager implements ISourceManager {
   private mqttProxyNoLinkLogged = false;
   private postResetCooldownUntil: number = 0;
   private virtualNodeServer?: VirtualNodeServer;
+  /** The stored Virtual Node settings behind `virtualNodeServer`; read by the mDNS announce rules (#6010). */
+  private virtualNodeConfig?: VirtualNodeConfig;
   private transport: ITransport | null = null;
   // Single-flight latch for connect(): holds the in-flight attempt so a
   // concurrent connect() joins it instead of building a second (orphan)
@@ -1467,6 +1475,7 @@ class MeshtasticManager implements ISourceManager {
     } catch (err) {
       logger.error(`Failed to start VirtualNodeServer for source ${this.sourceId}:`, err);
     }
+    void this.syncVirtualNodeAnnouncement();
     // Wire up the MQTT proxy bridge if this source has an mqttLink. Attempted
     // after connect(); note the transport may not yet be ready if the initial
     // connect failed above — injected ToRadio sends are try/catch-guarded and
@@ -1483,6 +1492,9 @@ class MeshtasticManager implements ISourceManager {
     } catch (err) {
       logger.error(`Failed to stop VirtualNodeServer for source ${this.sourceId}:`, err);
     }
+    // After the listener stops: an announce still queued then sees it gone
+    // (stillValid) and is dropped, and this withdraw runs behind it.
+    await mdnsAnnouncer.withdraw(this.mdnsKey);
     this.disconnect();
   }
 
@@ -1696,6 +1708,23 @@ class MeshtasticManager implements ISourceManager {
   }
 
   async reconfigureVirtualNode(config: VirtualNodeConfig | undefined): Promise<void> {
+    const previous = this.virtualNodeConfig;
+    this.virtualNodeConfig = config;
+    if (this.sourceConfigOverride) {
+      (this.sourceConfigOverride as any).virtualNode = config;
+    }
+    // Only the announce toggle changed: update the record and keep the
+    // listener, so connected app clients are not dropped (#6010).
+    if (
+      config?.enabled &&
+      previous?.enabled &&
+      this.virtualNodeServer?.isRunning() &&
+      config.port === previous.port &&
+      config.allowAdminCommands === previous.allowAdminCommands
+    ) {
+      void this.syncVirtualNodeAnnouncement();
+      return;
+    }
     if (this.virtualNodeServer) {
       try {
         await this.virtualNodeServer.stop();
@@ -1704,6 +1733,8 @@ class MeshtasticManager implements ISourceManager {
       }
       this.virtualNodeServer = undefined;
     }
+    // After the old listener stops, so no announcement outlives it.
+    await mdnsAnnouncer.withdraw(this.mdnsKey);
     if (config?.enabled) {
       this.virtualNodeServer = new VirtualNodeServer({
         port: config.port,
@@ -1716,9 +1747,74 @@ class MeshtasticManager implements ISourceManager {
         logger.error(`Failed to start VirtualNodeServer during reconfigure for ${this.sourceId}:`, err);
       }
     }
-    if (this.sourceConfigOverride) {
-      (this.sourceConfigOverride as any).virtualNode = config;
+    void this.syncVirtualNodeAnnouncement();
+  }
+
+  /** Handle this source's Virtual Node is announced under (#6010). */
+  private get mdnsKey(): string {
+    return `${this.sourceId}:meshtastic`;
+  }
+
+  /**
+   * Bring the mDNS announcement in line with the Virtual Node's current state
+   * (#6010): announce it, refresh its TXT record, or withdraw it. Safe to call
+   * any time and as often as needed; the announcer ignores a request that
+   * matches what is already on the wire. Never throws.
+   *
+   * Called from the RX path when the radio's identity arrives, so everything
+   * before the first `await` must stay cheap and synchronous.
+   */
+  async syncVirtualNodeAnnouncement(): Promise<void> {
+    const server = this.virtualNodeServer;
+    if (!server) return;
+    try {
+      if (!server.isRunning() || !isVirtualNodeAnnounceEnabled(this.virtualNodeConfig)) {
+        await mdnsAnnouncer.withdraw(this.mdnsKey);
+        return;
+      }
+      const sourceName = await this.getSourceName();
+      // Listener may have gone away while the name was being read.
+      if (this.virtualNodeServer !== server || !server.isRunning()) return;
+      const info = this.localNodeInfo;
+      const shortName = info?.shortName;
+      const announcement = buildMeshtasticAnnouncement({
+        sourceName,
+        // 'UNK' / 'LOCAL' are placeholders used until the radio reports its own name.
+        shortName: shortName && shortName !== 'UNK' && shortName !== 'LOCAL' ? shortName : null,
+        nodeId: info?.nodeId,
+      });
+      await mdnsAnnouncer.announce({
+        key: this.mdnsKey,
+        type: MESHTASTIC_MDNS_SERVICE_TYPE,
+        name: announcement.name,
+        port: server.getPort(),
+        txt: announcement.txt,
+        stillValid: () =>
+          this.virtualNodeServer === server && server.isRunning() && isVirtualNodeAnnounceEnabled(this.virtualNodeConfig),
+      });
+    } catch (err) {
+      logger.warn(`Could not update the mDNS announcement for source ${this.sourceId}:`, err);
     }
+  }
+
+  /**
+   * Whether this source's Virtual Node is announced over mDNS, and if not, why
+   * (#6010). `source-disabled` is the per-source toggle; the other reasons come
+   * from the announcer.
+   */
+  getVirtualNodeAnnouncementState(): MdnsState | { state: 'off'; reason: 'source-disabled' | 'not-running' } {
+    if (!this.virtualNodeServer?.isRunning()) return { state: 'off', reason: 'not-running' };
+    if (!isVirtualNodeAnnounceEnabled(this.virtualNodeConfig)) return { state: 'off', reason: 'source-disabled' };
+    return mdnsAnnouncer.getState(this.mdnsKey);
+  }
+
+  /**
+   * Take a renamed source's new name without a restart, and re-announce the
+   * Virtual Node under it (#6010).
+   */
+  setSourceName(name: string): void {
+    this.cachedSourceName = name;
+    void this.syncVirtualNodeAnnouncement();
   }
 
   getStatus(): SourceStatus {
@@ -1830,6 +1926,7 @@ class MeshtasticManager implements ISourceManager {
           : null;
       if (sourceConfig.mqttLink) this.mqttLink = sourceConfig.mqttLink;
     }
+    this.virtualNodeConfig = sourceConfig?.virtualNode;
     if (sourceConfig?.virtualNode?.enabled) {
       this.virtualNodeServer = new VirtualNodeServer({
         port: sourceConfig.virtualNode.port,
@@ -6058,6 +6155,7 @@ class MeshtasticManager implements ISourceManager {
             rebootCount: (node as any).rebootCount !== undefined ? (node as any).rebootCount : undefined,
             isLocked: false // Allow updates if MyNodeInfo arrives later
           } as any;
+          void this.syncVirtualNodeAnnouncement();
           logger.debug(`✅ Restored local node info from settings: ${savedNodeId}, rebootCount: ${(node as any).rebootCount}`);
         } else {
           // Create minimal local node info
@@ -6068,6 +6166,7 @@ class MeshtasticManager implements ISourceManager {
             shortName: 'UNK',
             isLocked: false
           } as any;
+          void this.syncVirtualNodeAnnouncement();
           logger.debug(`✅ Restored minimal local node info from settings: ${savedNodeId}`);
         }
       } else {
@@ -6219,6 +6318,7 @@ class MeshtasticManager implements ISourceManager {
             rebootCount: myNodeInfo.rebootCount !== undefined ? myNodeInfo.rebootCount : undefined,
             isLocked: !!(mergedLongName && mergedLongName !== 'Local Device'),
           } as any;
+          void this.syncVirtualNodeAnnouncement();
 
           // Schedule deferred sendRemoveNode to clean up old nodeNum from physical device's NodeDB
           const prevNumToRemove = prevNum;
@@ -6294,6 +6394,7 @@ class MeshtasticManager implements ISourceManager {
         rebootCount: myNodeInfo.rebootCount !== undefined ? myNodeInfo.rebootCount : undefined,
         isLocked: true  // Lock it to prevent overwrites
       } as any;
+      void this.syncVirtualNodeAnnouncement();
 
       // Update rebootCount and ensure hasRemoteAdmin is set for local node.
       // Also refresh lastHeard — we just received MyNodeInfo, which is direct evidence
@@ -6335,6 +6436,7 @@ class MeshtasticManager implements ISourceManager {
         rebootCount: myNodeInfo.rebootCount !== undefined ? myNodeInfo.rebootCount : undefined,
         isLocked: false  // Not locked yet, waiting for complete info
       } as any;
+      void this.syncVirtualNodeAnnouncement();
 
       await databaseService.upsertNodeAsync(nodeData, this.sourceId);
       logger.debug(`📱 Stored basic local node info with rebootCount: ${myNodeInfo.rebootCount}, waiting for NodeInfo for names (${nodeId})`);
@@ -11323,6 +11425,7 @@ class MeshtasticManager implements ISourceManager {
           }
           this.localNodeInfo.longName = nodeInfo.user.longName;
           this.localNodeInfo.shortName = nodeInfo.user.shortName;
+          void this.syncVirtualNodeAnnouncement();
           this.localNodeInfo.isLocked = true;  // Lock it now that we have complete info
           logger.debug(`📱 Local node: ${nodeInfo.user.longName} (${nodeInfo.user.shortName}) - LOCKED`);
         }
