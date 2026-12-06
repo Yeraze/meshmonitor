@@ -8474,7 +8474,6 @@
     "meshcore.automation.auto_welcome.target_description": "Wiadomość prywatna trafia tylko do nowego węzła. Wiadomość na kanale wita go publicznie.",
     "meshcore.automation.auto_welcome.target_dm": "Wiadomość prywatna do nowego węzła",
     "meshcore.automation.auto_welcome.target_channel": "Wiadomość na kanale",
-    "meshcore.automation.auto_welcome.channel_index": "Indeks kanału",
     "meshcore.automation.auto_welcome.wait_for_name": "Zaczekaj na nazwę węzła przed wysłaniem powitania",
     "meshcore.automation.auto_welcome.wait_for_name_description": "MeshCore często wykrywa nowy węzeł, zanim otrzyma jego nazwę. Pozostaw tę opcję włączoną, aby powitania trafiały wyłącznie do nazwanych węzłów.",
     "meshcore.automation.auto_welcome.max_per_hour": "Maksymalna liczba powitań na godzinę",

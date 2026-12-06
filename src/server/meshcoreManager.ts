@@ -171,7 +171,7 @@ export { __resetSenderNameOverridesForTests } from './services/meshcoreLocalSend
 import { meshcoreMessageFilter, type MeshCoreClassifyResult } from './services/meshcoreMessageFilter.js';
 import { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
 import { MeshCoreAutoFavoriteScheduler, runAutoFavoriteSweep as runAutoFavoriteSweepService } from './services/meshcoreAutoFavorite.js';
-import { resolveAutoWelcome, recordWelcomeSend, readAutoWelcomeSettings, withAutoWelcomeLock, type AutoWelcomeContact } from './services/meshcoreAutoWelcome.js';
+import { resolveAutoWelcome, recordWelcomeSend, readAutoWelcomeSettings, withAutoWelcomeLock, claimWelcomeAdvertSlotUnlocked, welcomeChannelLabel, type AutoWelcomeContact, type AutoWelcomeSettings, type WelcomeDecision } from './services/meshcoreAutoWelcome.js';
 import { HeartbeatScheduler } from './services/heartbeatScheduler.js';
 import type { DbMeshCorePacket, DbMeshCoreNode, MeshCoreKeyAccessFilter } from '../db/repositories/meshcore.js';
 import type { ISourceManager, SourceStatus } from './sourceManagerRegistry.js';
@@ -1642,6 +1642,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   private autoWelcomeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   /** Welcomes decided but not yet sent and recorded; counted against the hourly cap. */
   private autoWelcomeReserved = 0;
+  /** Sends each pending welcome reserved (one per channel), by public key; sums to autoWelcomeReserved. */
+  private autoWelcomeReservations: Map<string, number> = new Map();
   /** Bumped by cancelPendingAutoWelcomes so in-flight decisions drop. */
   private autoWelcomeEpoch = 0;
   // Public keys first seen WITHOUT a display name, whose "new node"
@@ -15474,10 +15476,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * fire-and-forget from the new-node-discovered hook. Takes a per-key lock so
    * two discovery events can't both schedule a greeting, then, under the
    * per-source welcome lock, resolves the decision (enabled / chat node / once
-   * / name / hop gate / hourly cap) and RESERVES a cap slot, so welcomes still
-   * waiting out the pre-send delay count against the cap. Over the cap is
-   * dropped, never queued. Sends ONCE, no retry: a DM to a pathless node
-   * floods, so a retry would too.
+   * / name / hop gate / hourly cap / advert cap) and RESERVES its cap slots
+   * (one per channel, #6739), so welcomes still waiting count against the cap.
+   * Over a cap is dropped, never queued. Sends ONCE, no retry: a DM to a
+   * pathless node floods, so a retry would too.
+   *
+   * Sequence (#6738): wait delaySeconds, then (when the pre-welcome advert is
+   * on) flood one advert and wait advertWaitSeconds, then re-decide and send.
    */
   private async checkAutoWelcome(contact: MeshCoreContact): Promise<void> {
     const key = contact.publicKey?.toLowerCase();
@@ -15494,36 +15499,30 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         pathLen: contact.pathLen,
         advType: contact.advType,
       };
-      const { decision, delaySeconds } = await withAutoWelcomeLock(this.sourceId, async () => {
-        const d = await resolveAutoWelcome(this.sourceId, wc, Date.now(), this.autoWelcomeReserved);
-        if (d.action === 'skip') return { decision: d, delaySeconds: 0 };
-        const settings = await readAutoWelcomeSettings(this.sourceId);
-        this.autoWelcomeReserved++;
-        return { decision: d, delaySeconds: settings.delaySeconds };
+      const { decision, settings } = await withAutoWelcomeLock(this.sourceId, async () => {
+        const d = await resolveAutoWelcome(this.sourceId, wc, Date.now(), this.autoWelcomeReserved, { checkAdvertCap: true });
+        if (d.action === 'skip') return { decision: d, settings: null };
+        const s = await readAutoWelcomeSettings(this.sourceId);
+        this.reserveAutoWelcomeSlots(key, d.sendCount);
+        return { decision: d, settings: s };
       });
-      if (decision.action === 'skip') {
-        if (decision.reason !== 'disabled' && decision.reason !== 'already_welcomed') {
-          logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] skip ${key.substring(0, 12)}… (${decision.reason})`);
+      if (decision.action === 'skip' || !settings) {
+        if (decision.action === 'skip' && decision.reason !== 'disabled' && decision.reason !== 'already_welcomed') {
+          logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] skip ${key.substring(0, 12)}… (${this.describeWelcomeSkip(decision)})`);
         }
         return;
       }
       if (epoch !== this.autoWelcomeEpoch) {
         // Pending welcomes were cancelled (disconnect) while we decided.
-        this.releaseAutoWelcomeSlot();
+        this.releaseAutoWelcomeSlot(key);
         return;
       }
 
-      scheduled = true; // the timer now owns the key lock and the reserved slot
-      if (delaySeconds > 0) {
-        const timer = setTimeout(() => {
-          this.autoWelcomeTimers.delete(key);
-          void this.fireAutoWelcome(wc);
-        }, delaySeconds * 1000);
-        if (typeof timer.unref === 'function') timer.unref();
-        this.autoWelcomeTimers.set(key, timer);
-      } else {
-        void this.fireAutoWelcome(wc);
-      }
+      scheduled = true; // the timer now owns the key lock and the reserved slots
+      this.scheduleAutoWelcomeStep(key, settings.delaySeconds, () => {
+        if (settings.advertBeforeWelcome) void this.advertThenWelcome(wc);
+        else void this.fireAutoWelcome(wc);
+      });
     } catch (err) {
       logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] check failed: ${(err as Error).message}`);
     } finally {
@@ -15531,62 +15530,184 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     }
   }
 
+  /** Run `fn` after `seconds` (tracked so a disconnect can cancel it), or now when 0. */
+  private scheduleAutoWelcomeStep(key: string, seconds: number, fn: () => void): void {
+    if (seconds <= 0) {
+      fn();
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.autoWelcomeTimers.delete(key);
+      fn();
+    }, seconds * 1000);
+    if (typeof timer.unref === 'function') timer.unref();
+    this.autoWelcomeTimers.set(key, timer);
+  }
+
+  /** The contact as it is NOW: its advert type or path may have arrived during a wait. */
+  private liveWelcomeContact(snapshot: AutoWelcomeContact): AutoWelcomeContact {
+    const live = this.contacts.get(snapshot.publicKey);
+    return live
+      ? { publicKey: snapshot.publicKey, advName: live.advName, name: live.name, pathLen: live.pathLen, advType: live.advType }
+      : snapshot;
+  }
+
+  /** Reserved sends held by every pending welcome except this key's. */
+  private otherAutoWelcomeReservations(key: string): number {
+    return Math.max(0, this.autoWelcomeReserved - (this.autoWelcomeReservations.get(key) ?? 0));
+  }
+
+  private describeWelcomeSkip(decision: Extract<WelcomeDecision, { action: 'skip' }>): string {
+    return decision.detail ? `${decision.reason}: ${decision.detail}` : decision.reason;
+  }
+
+  /**
+   * Pre-welcome flood advert (#6738). Re-runs the welcome decision first (no
+   * advert for a node that is now welcomed, a Repeater, or over the cap), then
+   * claims a persisted advert slot (cap = maxPerHour) under the welcome lock
+   * and floods one advert from the companion. Over the advert cap, or if the
+   * advert fails, the welcome is dropped. On success the welcome runs after
+   * advertWaitSeconds, giving the new node time to store our contact.
+   */
+  private async advertThenWelcome(snapshot: AutoWelcomeContact): Promise<void> {
+    const key = snapshot.publicKey.toLowerCase();
+    const epoch = this.autoWelcomeEpoch;
+    let handedOff = false;
+    try {
+      const contact = this.liveWelcomeContact(snapshot);
+      const step = await withAutoWelcomeLock(this.sourceId, async (): Promise<
+        { decision: WelcomeDecision; settings: AutoWelcomeSettings | null; claimed: boolean }
+      > => {
+        const now = Date.now();
+        const d = await resolveAutoWelcome(this.sourceId, contact, now, this.otherAutoWelcomeReservations(key));
+        if (d.action === 'skip') return { decision: d, settings: null, claimed: false };
+        const s = await readAutoWelcomeSettings(this.sourceId);
+        if (!s.advertBeforeWelcome) return { decision: d, settings: s, claimed: false };
+        const claimed = await claimWelcomeAdvertSlotUnlocked(this.sourceId, s.maxPerHour, now);
+        if (!claimed) return { decision: { action: 'skip', reason: 'advert_capped' }, settings: null, claimed: false };
+        return { decision: d, settings: s, claimed: true };
+      });
+      if (step.decision.action === 'skip' || !step.settings) {
+        if (step.decision.action === 'skip') {
+          logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] dropped ${key.substring(0, 12)}… before advert (${this.describeWelcomeSkip(step.decision)})`);
+        }
+        return;
+      }
+      if (!step.claimed) {
+        // The advert was switched off during the delay: send the welcome now.
+        handedOff = true;
+        await this.fireAutoWelcome(snapshot);
+        return;
+      }
+
+      let advertSent = false;
+      try {
+        // sendAdvert floods with the default scope, serialized with every other send.
+        advertSent = await this.sendAdvert('flood');
+      } catch (err) {
+        logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] advert failed: ${(err as Error).message}`);
+      }
+      if (!advertSent) {
+        logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] dropped ${key.substring(0, 12)}… (advert_failed)`);
+        return;
+      }
+      // Stamp the shared mesh-TX floor so schedulers give the welcome room.
+      this.recordMeshTx();
+      if (epoch !== this.autoWelcomeEpoch) return; // disconnected during the advert
+
+      handedOff = true;
+      const waitSeconds = step.settings.advertWaitSeconds;
+      logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] advert sent for ${key.substring(0, 12)}…; welcome in ${waitSeconds}s`);
+      this.scheduleAutoWelcomeStep(key, waitSeconds, () => void this.fireAutoWelcome(snapshot));
+    } catch (err) {
+      logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] advert step failed: ${(err as Error).message}`);
+    } finally {
+      if (!handedOff) {
+        this.releaseAutoWelcomeSlot(key);
+        this.welcomingNodes.delete(key);
+      }
+    }
+  }
+
   /**
    * Send a scheduled welcome and record it. Re-runs the decision first (the
    * feature may have been disabled, the key welcomed elsewhere, or the cap
-   * filled during the delay), counting every OTHER reservation. Always
-   * releases this welcome's reserved slot and the per-key lock.
+   * filled during the wait), counting every OTHER reservation. A channel
+   * target posts to each resolved channel (#6739); a saved name with no slot
+   * now is skipped as channel_missing. Always releases this welcome's
+   * reserved slots and the per-key lock.
    */
   private async fireAutoWelcome(snapshot: AutoWelcomeContact): Promise<void> {
     const key = snapshot.publicKey.toLowerCase();
     try {
-      // Re-decide on the contact as it is NOW: its advert type or path may
-      // have arrived during the delay (a Repeater must still be skipped).
-      const live = this.contacts.get(snapshot.publicKey);
-      const contact: AutoWelcomeContact = live
-        ? { publicKey: snapshot.publicKey, advName: live.advName, name: live.name, pathLen: live.pathLen, advType: live.advType }
-        : snapshot;
+      const contact = this.liveWelcomeContact(snapshot);
       const decision = await withAutoWelcomeLock(this.sourceId, () =>
-        resolveAutoWelcome(this.sourceId, contact, Date.now(), Math.max(0, this.autoWelcomeReserved - 1)),
+        resolveAutoWelcome(this.sourceId, contact, Date.now(), this.otherAutoWelcomeReservations(key)),
       );
       if (decision.action === 'skip') {
-        logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] dropped ${key.substring(0, 12)}… at send time (${decision.reason})`);
+        logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] dropped ${key.substring(0, 12)}… at send time (${this.describeWelcomeSkip(decision)})`);
         return;
       }
-      const sent = decision.target === 'dm'
-        ? await this.sendMessage(decision.text, contact.publicKey)
-        : await this.sendMessage(decision.text, undefined, decision.channelIdx);
-      if (sent) {
-        // Recorded BEFORE the slot is released, so the cap never undercounts.
-        await recordWelcomeSend(this.sourceId, contact.publicKey, Date.now());
-        logger.info(`[MeshCoreAutoWelcome:${this.sourceId}] welcomed ${key.substring(0, 12)}… via ${decision.target}`);
+      let sentCount = 0;
+      const via: string[] = [];
+      if (decision.target === 'dm') {
+        if (await this.sendMessage(decision.text, contact.publicKey)) {
+          sentCount = 1;
+          via.push('dm');
+        }
       } else {
+        for (const name of decision.missing) {
+          logger.debug(`[MeshCoreAutoWelcome:${this.sourceId}] skip channel "${name}" for ${key.substring(0, 12)}… (channel_missing)`);
+        }
+        for (const ch of decision.channels) {
+          const label = welcomeChannelLabel(ch);
+          if (await this.sendMessage(decision.text, undefined, ch.channelIdx)) {
+            sentCount++;
+            via.push(`channel ${label}`);
+          } else {
+            logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] welcome send to channel ${label} returned false for ${key.substring(0, 12)}…`);
+          }
+        }
+      }
+      if (sentCount > 0) {
+        // Recorded BEFORE the slots are released, so the cap never undercounts.
+        await recordWelcomeSend(this.sourceId, contact.publicKey, Date.now(), sentCount);
+        logger.info(`[MeshCoreAutoWelcome:${this.sourceId}] welcomed ${key.substring(0, 12)}… via ${via.join(', ')}`);
+      } else if (decision.target === 'dm') {
         logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] welcome send returned false for ${key.substring(0, 12)}…`);
       }
     } catch (err) {
       logger.warn(`[MeshCoreAutoWelcome:${this.sourceId}] send failed: ${(err as Error).message}`);
     } finally {
-      this.releaseAutoWelcomeSlot();
+      this.releaseAutoWelcomeSlot(key);
       this.welcomingNodes.delete(key);
     }
   }
 
-  private releaseAutoWelcomeSlot(): void {
-    this.autoWelcomeReserved = Math.max(0, this.autoWelcomeReserved - 1);
+  private reserveAutoWelcomeSlots(key: string, count: number): void {
+    const n = Math.max(1, count);
+    this.autoWelcomeReservations.set(key, (this.autoWelcomeReservations.get(key) ?? 0) + n);
+    this.autoWelcomeReserved += n;
+  }
+
+  private releaseAutoWelcomeSlot(key: string): void {
+    const own = this.autoWelcomeReservations.get(key) ?? 0;
+    this.autoWelcomeReservations.delete(key);
+    this.autoWelcomeReserved = Math.max(0, this.autoWelcomeReserved - own);
   }
 
   /**
-   * Cancel every welcome still waiting out its pre-send delay and release its
-   * reserved slot. Called on disconnect / transport teardown; a welcome already
-   * past its timer finishes (or drops) on its own. Decisions in flight see the
-   * epoch change and drop instead of scheduling.
+   * Cancel every welcome still waiting out a delay (pre-send or post-advert)
+   * and release its reserved slots. Called on disconnect / transport teardown;
+   * a welcome already past its timer finishes (or drops) on its own. Decisions
+   * in flight see the epoch change and drop instead of scheduling.
    */
   private cancelPendingAutoWelcomes(): void {
     this.autoWelcomeEpoch++;
     const count = this.autoWelcomeTimers.size;
     for (const [key, timer] of this.autoWelcomeTimers) {
       clearTimeout(timer);
-      this.releaseAutoWelcomeSlot();
+      this.releaseAutoWelcomeSlot(key);
       this.welcomingNodes.delete(key);
     }
     this.autoWelcomeTimers.clear();

@@ -8399,7 +8399,6 @@
     "meshcore.automation.auto_welcome.target_description": "Un mensaje directo llega solo al nuevo nodo; una publicación en un canal lo saluda públicamente.",
     "meshcore.automation.auto_welcome.target_dm": "Mensaje directo al nuevo nodo",
     "meshcore.automation.auto_welcome.target_channel": "Publicación en canal",
-    "meshcore.automation.auto_welcome.channel_index": "Índice del canal",
     "meshcore.automation.auto_welcome.wait_for_name": "Esperar al nombre del nodo antes de saludar",
     "meshcore.automation.auto_welcome.wait_for_name_description": "MeshCore suele informar de un nuevo nodo antes de que llegue su nombre. Déjalo activado para evitar saludar a un nodo sin nombre.",
     "meshcore.automation.auto_welcome.max_per_hour": "Máximos saludos por hora",
