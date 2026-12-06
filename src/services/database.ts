@@ -144,7 +144,7 @@ import { assetRetentionCutoff } from '../utils/assetTracking.js';
 import type { ConversationKind } from '../db/schema/conversationReadState.js';
 import type { DatabaseType, DbPacketLog as DbTypesPacketLog, DbPacketCountByNode, DbPacketCountByPortnum, DbDistinctRelayNode } from '../db/types.js';
 import { updateNodeMobility } from '../server/services/nodeMobilityService.js';
-import { selectNodeNeedingTraceroute, parseTracerouteFilterMode, type TracerouteFilterMode } from '../server/services/autoTracerouteSelectionService.js';
+import { selectNodeNeedingTraceroute, selectQueuedTracerouteTarget, parseTracerouteFilterMode, type TracerouteFilterMode, type QueuedTracerouteSelection } from '../server/services/autoTracerouteSelectionService.js';
 import type { PacketVisibility, SourcePacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
 import { NodeCacheService } from '../server/services/nodeCacheService.js';
 
@@ -2677,6 +2677,29 @@ class DatabaseService {
   }
 
   /**
+   * Pick the oldest eligible node from the event-driven Auto Traceroute queue
+   * (#6740). Same filters and active-node window as
+   * getNodeNeedingTracerouteAsync; the per-node cooldown replaces the
+   * expiration window. `ineligible` lists queued nodes the caller should drop.
+   */
+  async selectQueuedTracerouteTargetAsync(
+    localNodeNum: number,
+    sourceId: string,
+    queued: number[],
+    cooldownHours: number,
+  ): Promise<QueuedTracerouteSelection> {
+    if (!this.nodesRepo || queued.length === 0) return { node: null, ineligible: [] };
+    const filterCfg = await this.getTracerouteFilterSettingsAsync(sourceId);
+    const maxNodeAgeHours = await getTxTargetMaxAgeHours(this.settings, sourceId);
+    return selectQueuedTracerouteTarget(localNodeNum, sourceId, queued, {
+      filterCfg,
+      maxNodeAgeHours,
+      cooldownHours,
+      nodesRepo: this.nodesRepo,
+    });
+  }
+
+  /**
    * Read the per-source Remote LocalStats automation filter config (issue #3398).
    * Mirrors getTracerouteFilterSettingsAsync but with the smaller filter set the
    * feature exposes: discrete node list / role / favorite / name-regex. All keys
@@ -3530,6 +3553,7 @@ class DatabaseService {
     toNodeNum: number;
     toNodeName: string | null;
     success: boolean | null;
+    reason: string | null;
   }[]> {
     if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
       // Fallback to sync for SQLite
@@ -3541,12 +3565,12 @@ class DatabaseService {
   /**
    * Async version of logAutoTracerouteAttempt - works with all database backends
    */
-  async logAutoTracerouteAttemptAsync(toNodeNum: number, toNodeName: string | null, sourceId?: string): Promise<number> {
+  async logAutoTracerouteAttemptAsync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): Promise<number> {
     if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
       // Fallback to sync for SQLite
-      return this.autoTraceroute!.logAutoTracerouteAttemptSync(toNodeNum, toNodeName, sourceId);
+      return this.autoTraceroute!.logAutoTracerouteAttemptSync(toNodeNum, toNodeName, sourceId, reason);
     }
-    return this.autoTraceroute!.logAutoTracerouteAttempt(toNodeNum, toNodeName, sourceId);
+    return this.autoTraceroute!.logAutoTracerouteAttempt(toNodeNum, toNodeName, sourceId, reason);
   }
 
   /**

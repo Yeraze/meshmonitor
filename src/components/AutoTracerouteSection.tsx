@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { HOP_FILTER_MAX, LAST_HEARD_FILTER_HOURS_MAX } from './automationInputLimits';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useToast } from './ToastContainer';
 import { useCsrfFetch } from '../hooks/useCsrfFetch';
 import { useSourceQuery } from '../hooks/useSourceQuery';
@@ -11,6 +12,10 @@ import { UiIcon } from './icons';
 import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
 import { useNumberInputScope } from './common/numberInputScopeContext';
+import {
+  TRACEROUTE_EVENT_COOLDOWN_HOURS,
+  clampTracerouteEventCooldownHours,
+} from '../constants/tracerouteEventDriven';
 
 interface AutoTracerouteSectionProps {
   intervalMinutes: number;
@@ -80,6 +85,10 @@ interface FilterSettings {
   scheduleEnabled: boolean;
   scheduleStart: string;
   scheduleEnd: string;
+  // Event-driven mode (#6740) — per-source settings, not part of the
+  // traceroute-nodes payload; merged in from /api/settings like the schedule.
+  eventDrivenEnabled?: boolean;
+  eventDrivenCooldownHours?: number;
 }
 
 interface TracerouteLogEntry {
@@ -88,7 +97,26 @@ interface TracerouteLogEntry {
   toNodeNum: number;
   toNodeName: string | null;
   success: boolean | null;
+  /** #6740: why the node was picked; null on rows from before the column. */
+  reason?: string | null;
 }
+
+/**
+ * Label for an auto-traceroute log row's pick reason (#6740). The server
+ * stores `scheduled`, `queued: no route` or `queued: hops 2→4`; rows from
+ * before the column have none.
+ */
+const formatPickReason = (
+  reason: string | null | undefined,
+  t: TFunction,
+): string => {
+  if (!reason) return '-';
+  if (reason === 'scheduled') return t('automation.auto_traceroute.reason_scheduled');
+  if (reason === 'queued: no route') return t('automation.auto_traceroute.reason_no_route');
+  const hops = /^queued: hops (\d+)→(\d+)$/.exec(reason);
+  if (hops) return t('automation.auto_traceroute.reason_hops', { from: hops[1], to: hops[2] });
+  return reason;
+};
 
 /**
  * Per-filter AND/OR switch (#5230).
@@ -186,6 +214,10 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
 
   // Sort by hops - prioritize closer nodes for traceroute
   const [sortByHops, setSortByHops] = useState(false);
+
+  // Event-driven mode (#6740)
+  const [eventDrivenEnabled, setEventDrivenEnabled] = useState(false);
+  const [eventDrivenCooldownHours, setEventDrivenCooldownHours] = useState<number>(TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
 
   // Schedule time window
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
@@ -332,8 +364,12 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           let schedStart = '00:00';
           let schedEnd = '00:00';
           let persistedInterval: number | null = null;
+          let evEnabled = false;
+          let evCooldown: number = TRACEROUTE_EVENT_COOLDOWN_HOURS.default;
           if (settingsResponse.ok) {
             const settingsData = await settingsResponse.json();
+            evEnabled = settingsData.tracerouteEventDrivenEnabled === 'true';
+            evCooldown = clampTracerouteEventCooldownHours(settingsData.tracerouteEventDrivenCooldownHours);
             schedEnabled = settingsData.tracerouteScheduleEnabled === 'true';
             schedStart = settingsData.tracerouteScheduleStart || '00:00';
             schedEnd = settingsData.tracerouteScheduleEnd || '00:00';
@@ -347,6 +383,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           setScheduleEnabled(schedEnabled);
           setScheduleStart(schedStart);
           setScheduleEnd(schedEnd);
+          setEventDrivenEnabled(evEnabled);
+          setEventDrivenCooldownHours(evCooldown);
 
           // Per-source interval is authoritative — apply it before unblocking
           // the prop-sync effect (#2914).
@@ -361,6 +399,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
             scheduleEnabled: schedEnabled,
             scheduleStart: schedStart,
             scheduleEnd: schedEnd,
+            eventDrivenEnabled: evEnabled,
+            eventDrivenCooldownHours: evCooldown,
           });
         }
       } catch (error) {
@@ -449,17 +489,24 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     const scheduleStartChanged = scheduleStart !== (initialSettings.scheduleStart || '00:00');
     const scheduleEndChanged = scheduleEnd !== (initialSettings.scheduleEnd || '00:00');
 
+    // Event-driven mode changes (#6740)
+    const eventDrivenChanged =
+      eventDrivenEnabled !== (initialSettings.eventDrivenEnabled || false) ||
+      eventDrivenCooldownHours !== (initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
+
     const changed = intervalChanged || filterEnabledChanged || nodesChanged || channelsChanged || rolesChanged || hwModelsChanged || regexChanged ||
       modesChanged || filterNodesEnabledChanged || filterChannelsEnabledChanged || filterRolesEnabledChanged || filterHwModelsEnabledChanged || filterRegexEnabledChanged ||
       filterLastHeardEnabledChanged || filterLastHeardHoursChanged || filterHopsEnabledChanged || filterHopsMinChanged || filterHopsMaxChanged ||
-      expirationHoursChanged || sortByHopsChanged || scheduleEnabledChanged || scheduleStartChanged || scheduleEndChanged;
+      expirationHoursChanged || sortByHopsChanged || scheduleEnabledChanged || scheduleStartChanged || scheduleEndChanged ||
+      eventDrivenChanged;
     setHasChanges(changed);
   }, [localEnabled, localInterval, intervalMinutes, initialInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, initialSettings,
       filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled,
       filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterRegexEnabled,
       filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax,
       expirationHours, sortByHops,
-      scheduleEnabled, scheduleStart, scheduleEnd]);
+      scheduleEnabled, scheduleStart, scheduleEnd,
+      eventDrivenEnabled, eventDrivenCooldownHours]);
 
   // Reset local state to initial settings (used by SaveBar dismiss)
   const resetChanges = useCallback(() => {
@@ -493,6 +540,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
       setScheduleEnabled(initialSettings.scheduleEnabled || false);
       setScheduleStart(initialSettings.scheduleStart || '00:00');
       setScheduleEnd(initialSettings.scheduleEnd || '00:00');
+      setEventDrivenEnabled(initialSettings.eventDrivenEnabled || false);
+      setEventDrivenCooldownHours(initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
     }
   }, [intervalMinutes, initialInterval, initialSettings]);
 
@@ -690,6 +739,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     setIsSaving(true);
     try {
       const intervalToSave = localEnabled ? localInterval : 0;
+      const cooldownToSave = clampTracerouteEventCooldownHours(eventDrivenCooldownHours);
 
       // Save traceroute interval and schedule settings
       const intervalResponse = await csrfFetch(`${baseUrl}/api/settings${sourceQuery}`, {
@@ -700,6 +750,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           tracerouteScheduleEnabled: scheduleEnabled.toString(),
           tracerouteScheduleStart: scheduleStart,
           tracerouteScheduleEnd: scheduleEnd,
+          tracerouteEventDrivenEnabled: eventDrivenEnabled.toString(),
+          tracerouteEventDrivenCooldownHours: String(cooldownToSave),
         })
       });
 
@@ -780,7 +832,10 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         scheduleEnabled,
         scheduleStart,
         scheduleEnd,
+        eventDrivenEnabled,
+        eventDrivenCooldownHours: cooldownToSave,
       });
+      setEventDrivenCooldownHours(cooldownToSave);
 
       setHasChanges(false);
       showToast(t('automation.auto_traceroute.settings_saved_restart'), 'success');
@@ -790,7 +845,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
+  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, eventDrivenEnabled, eventDrivenCooldownHours, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
 
   // Register with SaveBar
   const numberScope = useNumberInputScope();
@@ -966,6 +1021,48 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
               </span>
             </label>
           </div>
+        </div>
+
+        {/* Event-driven mode (#6740) */}
+        <div className="setting-item" style={{ marginTop: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <input
+              type="checkbox"
+              id="tracerouteEventDrivenEnabled"
+              checked={eventDrivenEnabled}
+              onChange={(e) => setEventDrivenEnabled(e.target.checked)}
+              disabled={!localEnabled}
+              style={{ width: 'auto', margin: 0, marginRight: '0.5rem', cursor: 'pointer' }}
+            />
+            <label htmlFor="tracerouteEventDrivenEnabled" style={{ margin: 0, cursor: 'pointer' }}>
+              {t('automation.auto_traceroute.event_driven')}
+              <span className="setting-description" style={{ display: 'block', marginTop: '0.25rem' }}>
+                {t('automation.auto_traceroute.event_driven_description')}
+              </span>
+            </label>
+          </div>
+          {eventDrivenEnabled && localEnabled && (
+            <div style={{ marginTop: '0.75rem', marginLeft: '1.75rem' }}>
+              <label htmlFor="tracerouteEventDrivenCooldownHours">
+                {t('automation.auto_traceroute.event_driven_cooldown')}
+                <span className="setting-description">
+                  {t('automation.auto_traceroute.event_driven_cooldown_description', {
+                    min: TRACEROUTE_EVENT_COOLDOWN_HOURS.min,
+                    max: TRACEROUTE_EVENT_COOLDOWN_HOURS.max,
+                  })}
+                </span>
+              </label>
+              <NumberInput
+                id="tracerouteEventDrivenCooldownHours"
+                min={TRACEROUTE_EVENT_COOLDOWN_HOURS.min}
+                max={TRACEROUTE_EVENT_COOLDOWN_HOURS.max}
+                value={eventDrivenCooldownHours}
+                integer
+                onChange={setEventDrivenCooldownHours}
+                className="setting-input"
+              />
+            </div>
+          )}
         </div>
 
         {/* Schedule Time Window */}
@@ -1559,6 +1656,9 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
                       <th style={{ padding: '0.5rem 0.75rem', textAlign: 'left', fontWeight: 500 }}>
                         {t('automation.auto_traceroute.log_destination')}
                       </th>
+                      <th style={{ padding: '0.5rem 0.75rem', textAlign: 'left', fontWeight: 500 }}>
+                        {t('automation.auto_traceroute.log_reason')}
+                      </th>
                       <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center', fontWeight: 500 }}>
                         {t('automation.auto_traceroute.log_status')}
                       </th>
@@ -1572,6 +1672,9 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
                         </td>
                         <td style={{ padding: '0.4rem 0.75rem', color: 'var(--color-text)' }}>
                           {entry.toNodeName || `!${entry.toNodeNum.toString(16).padStart(8, '0')}`}
+                        </td>
+                        <td style={{ padding: '0.4rem 0.75rem', color: 'var(--color-text-subtle)' }}>
+                          {formatPickReason(entry.reason, t)}
                         </td>
                         <td style={{ padding: '0.4rem 0.75rem', textAlign: 'center' }}>
                           {entry.success === null ? (

@@ -90,10 +90,14 @@ import {
 } from '../autoAckResponseCap.js';
 import { clampIntervalSetting, GEOFENCE_WHILE_INSIDE_MINUTES } from '../utils/schedulerInterval.js';
 import { normalizeTracerouteIntervalMinutes } from '../utils/tracerouteInterval.js';
+import { clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven.js';
 import { GEOFENCE_RADIUS_KM_MAX } from '../../utils/geofenceLimits.js';
 import { keepServerRunState, parseStoredTriggers } from '../utils/timerRunState.js';
 import { findSplitTimerTooFrequent, findTimerTooManyChannels } from '../utils/timerSplitGuard.js';
 import { SPLIT_TIMER_MIN_INTERVAL_MINUTES, MESHCORE_TIMER_MAX_CHANNELS } from '../../utils/messageSplitLimits.js';
+
+/** #6740: settings the manager caches for the event-driven trigger. */
+const TRACEROUTE_EVENT_DRIVEN_KEYS = ['tracerouteEventDrivenEnabled', 'tracerouteEventDrivenCooldownHours'];
 
 // ─── Tile URL validation ─────────────────────────────────────────────────
 
@@ -230,6 +234,11 @@ export interface SettingsCallbacks {
   // DB-free guards, so a scoped save must push the new value immediately
   // rather than waiting for the source to reconnect.
   refreshMeshcoreReceiveOnly?: (sourceId: string) => void;
+  /**
+   * #6740: push saved event-driven Auto Traceroute settings into the manager
+   * cache (one source, or every Meshtastic source for a global save).
+   */
+  refreshTracerouteEventDriven?: (sourceId?: string | null) => void;
   // ATAK/CoT Phase 3 (issue #3691): global singleton (not per-source). Re-read
   // cotFeedEnabled/cotFeedPort and (re)start or stop the CoT feed server.
   restartCotFeed?: () => void;
@@ -1329,6 +1338,18 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
       }
     }
 
+    // Event-driven Auto Traceroute (#6740): the per-node cooldown is a mesh
+    // safety limit, so clamp it to 1–24 h here as well as in the UI.
+    if ('tracerouteEventDrivenCooldownHours' in filteredSettings) {
+      filteredSettings.tracerouteEventDrivenCooldownHours = String(
+        clampTracerouteEventCooldownHours(filteredSettings.tracerouteEventDrivenCooldownHours),
+      );
+    }
+    if ('tracerouteEventDrivenEnabled' in filteredSettings) {
+      filteredSettings.tracerouteEventDrivenEnabled =
+        String(filteredSettings.tracerouteEventDrivenEnabled) === 'true' ? 'true' : 'false';
+    }
+
     // Timer run state (lastRun / lastResult / lastError) is the scheduler's,
     // not the page's: keep the stored values so a save can't roll back a
     // newer run (#5827).
@@ -1434,6 +1455,10 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
         callbacks.refreshMeshcoreReceiveOnly?.(sourceId);
       }
 
+      if (TRACEROUTE_EVENT_DRIVEN_KEYS.some((key) => key in filteredSettings)) {
+        callbacks.refreshTracerouteEventDriven?.(sourceId);
+      }
+
       // Coverage Report MQTT gateway-reception recording (#5277 P2): the
       // ingest hook reads this flag through a 30s TTL cache
       // (coverageMqttSettings.ts) so a busy MQTT feed doesn't hit the
@@ -1537,6 +1562,10 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
           logger.debug(`✅ Marked ${markedCount} existing node(s) as welcomed to prevent spam`);
         }
       }
+    }
+
+    if (TRACEROUTE_EVENT_DRIVEN_KEYS.some((key) => key in filteredSettings)) {
+      callbacks.refreshTracerouteEventDriven?.(null);
     }
 
     if ('tracerouteIntervalMinutes' in filteredSettings) {

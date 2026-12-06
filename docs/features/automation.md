@@ -127,7 +127,7 @@ Favorites nodes that are active on your mesh and unfavorites stale ones. [Full d
 
 ### Auto Traceroute {#auto-traceroute}
 
-Traces routes to nodes on a schedule. [Full docs](/features/automation-upkeep#auto-traceroute).
+Traces routes to nodes on a schedule, optionally prioritizing nodes whose route is unknown or just changed. [Full docs](/features/automation-upkeep#auto-traceroute).
 
 ### Auto Remote LocalStats {#auto-remote-localstats}
 
