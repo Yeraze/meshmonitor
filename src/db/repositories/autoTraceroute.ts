@@ -119,6 +119,7 @@ export class AutoTracerouteRepository extends BaseRepository {
     toNodeNum: number;
     toNodeName: string | null;
     success: boolean | null;
+    reason: string | null;
   }>> {
     try {
       const { autoTracerouteLog } = this.tables;
@@ -129,6 +130,7 @@ export class AutoTracerouteRepository extends BaseRepository {
           toNodeNum: autoTracerouteLog.toNodeNum,
           toNodeName: autoTracerouteLog.toNodeName,
           success: autoTracerouteLog.success,
+          reason: autoTracerouteLog.reason,
         })
         .from(autoTracerouteLog);
       const scoped = sourceId !== undefined
@@ -143,6 +145,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         toNodeNum: Number(r.toNodeNum),
         toNodeName: r.toNodeName ?? null,
         success: r.success === null || r.success === undefined ? null : Boolean(r.success),
+        reason: r.reason ?? null,
       }));
     } catch (error) {
       logger.error(`[AutoTracerouteRepository] Failed to get auto traceroute log: ${error}`);
@@ -154,7 +157,7 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Insert an auto-traceroute attempt row and prune to the last 100 entries.
    * Returns the inserted row id. Works for SQLite/Postgres/MySQL.
    */
-  async logAutoTracerouteAttempt(toNodeNum: number, toNodeName: string | null, sourceId?: string): Promise<number> {
+  async logAutoTracerouteAttempt(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): Promise<number> {
     try {
       const { autoTracerouteLog } = this.tables;
       const now = Date.now();
@@ -165,6 +168,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         success: null,
         createdAt: now,
         sourceId: sourceId ?? null,
+        reason: reason ?? null,
       };
 
       let insertedId = 0;
@@ -234,7 +238,7 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Synchronously insert an auto-traceroute attempt row and prune to the last
    * 100 entries (SQLite only). Returns the inserted row id.
    */
-  logAutoTracerouteAttemptSync(toNodeNum: number, toNodeName: string | null, sourceId?: string): number {
+  logAutoTracerouteAttemptSync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): number {
     const db = this.getSqliteDb();
     const { autoTracerouteLog } = this.tables;
     const now = Date.now();
@@ -247,6 +251,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         success: null,
         createdAt: now,
         sourceId: sourceId ?? null,
+        reason: reason ?? null,
       } as any)
       .run() as any;
 
@@ -301,6 +306,7 @@ export class AutoTracerouteRepository extends BaseRepository {
     toNodeNum: number;
     toNodeName: string | null;
     success: boolean | null;
+    reason: string | null;
   }> {
     const db = this.getSqliteDb();
     const { autoTracerouteLog } = this.tables;
@@ -311,6 +317,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         toNodeNum: autoTracerouteLog.toNodeNum,
         toNodeName: autoTracerouteLog.toNodeName,
         success: autoTracerouteLog.success,
+        reason: autoTracerouteLog.reason,
       })
       .from(autoTracerouteLog);
     const rows = (sourceId !== undefined
@@ -325,6 +332,7 @@ export class AutoTracerouteRepository extends BaseRepository {
       toNodeNum: Number(r.toNodeNum),
       toNodeName: r.toNodeName ?? null,
       success: r.success === null || r.success === undefined ? null : r.success === 1,
+      reason: r.reason ?? null,
     }));
   }
 }

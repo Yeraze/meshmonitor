@@ -11,12 +11,15 @@ const mockFindUserByIdAsync = vi.fn();
 const mockFindUserByUsernameAsync = vi.fn();
 const mockCheckPermissionAsync = vi.fn();
 const mockGetUserPermissionSetAsync = vi.fn();
+const mockSelectQueuedTracerouteTargetAsync = vi.fn();
+const mockGetNodeNumsWithRoute = vi.fn();
 
 vi.mock('../services/database.js', () => ({
   default: {
     getSetting: mockGetSetting,
     setSetting: mockSetSetting,
     getNodeNeedingTracerouteAsync: mockGetNodeNeedingTracerouteAsync,
+    selectQueuedTracerouteTargetAsync: mockSelectQueuedTracerouteTargetAsync,
     logAutoTracerouteAttemptAsync: mockLogAutoTracerouteAttemptAsync,
     updateAutoTracerouteResultByNodeAsync: mockUpdateAutoTracerouteResultByNodeAsync,
     recordTracerouteRequest: mockRecordTracerouteRequest,
@@ -65,6 +68,7 @@ vi.mock('../services/database.js', () => ({
     traceroutes: {
       insertTraceroute: vi.fn().mockResolvedValue(undefined),
       insertRouteSegment: vi.fn().mockResolvedValue(undefined),
+      getNodeNumsWithRoute: mockGetNodeNumsWithRoute,
     },
     neighbors: {
       upsertNeighborInfo: vi.fn().mockResolvedValue(undefined),
@@ -94,6 +98,7 @@ vi.mock('./meshtasticProtobufService.js', () => ({
   default: {
     initialize: vi.fn(),
     createMeshPacket: vi.fn(),
+    normalizePortNum: vi.fn((p: unknown) => p),
   },
 }));
 
@@ -462,6 +467,168 @@ describe('MeshtasticManager - Traceroute Scheduler', () => {
 
       expect(manager.sendTraceroute).not.toHaveBeenCalled();
       expect(logger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Event-driven queue (#6740)', () => {
+    const QUEUED = { nodeNum: 4242, nodeId: '!00001092', longName: 'Queued Node', channel: 0 };
+    const LOCAL = 1234567890;
+
+    function settings(values: Record<string, string | null>) {
+      mockGetSetting.mockImplementation(async (key: string) => values[key] ?? null);
+    }
+
+    function livePacket(over: Record<string, unknown> = {}) {
+      return {
+        id: 0x1234,
+        rxTime: Math.floor(Date.now() / 1000),
+        viaMqtt: false,
+        decoded: { portnum: 1 },
+        ...over,
+      };
+    }
+
+    async function enable(routes: number[] = []) {
+      settings({ tracerouteEventDrivenEnabled: 'true', tracerouteEventDrivenCooldownHours: '6' });
+      mockGetNodeNumsWithRoute.mockResolvedValue(routes);
+      await manager.refreshTracerouteEventDrivenSettings({ reseedRoutes: true });
+    }
+
+    function note(fromNum: number, hops: number, packet = livePacket(), context?: Record<string, unknown>) {
+      manager['noteTracerouteEvent'](fromNum, hops, packet, context);
+    }
+
+    beforeEach(() => {
+      // The TX-disabled tests above leave txEnabled false on the shared manager.
+      manager.actualDeviceConfig = { lora: { txEnabled: true } };
+      manager.tracerouteEventTrigger.clear();
+      manager.tracerouteEventTrigger.unseedRoutes();
+      manager.tracerouteEventDrivenEnabled = false;
+      mockSelectQueuedTracerouteTargetAsync.mockResolvedValue({ node: null, ineligible: [] });
+    });
+
+    afterEach(() => {
+      manager.tracerouteEventTrigger.clear();
+      manager.tracerouteEventTrigger.unseedRoutes();
+      manager.tracerouteEventDrivenEnabled = false;
+    });
+
+    it('caches the setting, clamps the cooldown and seeds routes for this source', async () => {
+      settings({ tracerouteEventDrivenEnabled: 'true', tracerouteEventDrivenCooldownHours: '99' });
+      mockGetNodeNumsWithRoute.mockResolvedValue([7]);
+      await manager.refreshTracerouteEventDrivenSettings({ reseedRoutes: true });
+      expect(manager.tracerouteEventDrivenEnabled).toBe(true);
+      expect(manager.tracerouteEventDrivenCooldownHours).toBe(24);
+      expect(mockGetNodeNumsWithRoute).toHaveBeenCalledWith(LOCAL, manager.sourceId);
+      expect(manager.tracerouteEventTrigger.hasRoute(7)).toBe(true);
+    });
+
+    it('turning the mode off drops the queue', async () => {
+      await enable();
+      note(QUEUED.nodeNum, 2);
+      expect(manager.tracerouteEventTrigger.size).toBe(1);
+      settings({ tracerouteEventDrivenEnabled: 'false' });
+      await manager.refreshTracerouteEventDrivenSettings();
+      expect(manager.tracerouteEventDrivenEnabled).toBe(false);
+      expect(manager.tracerouteEventTrigger.size).toBe(0);
+    });
+
+    it.each<[string, () => void]>([
+      ['MQTT flag', () => note(QUEUED.nodeNum, 2, livePacket({ viaMqtt: true }))],
+      ['MQTT transport', () => note(QUEUED.nodeNum, 2, livePacket({ transportMechanism: 5 }))],
+      ['MQTT proxy', () => note(QUEUED.nodeNum, 2, livePacket(), { fromMqttProxy: true })],
+      ['0 hops', () => note(QUEUED.nodeNum, 0)],
+      ['old rx_time (replay)', () => note(QUEUED.nodeNum, 2, livePacket({ rxTime: Math.floor(Date.now() / 1000) - 3600 }))],
+      ['store and forward', () => note(QUEUED.nodeNum, 2, livePacket(), { viaStoreForward: true })],
+      ['own node', () => note(LOCAL, 2)],
+      ['traceroute reply', () => note(QUEUED.nodeNum, 2, livePacket({ decoded: { portnum: 70 } }))],
+    ])('does not queue: %s', async (_label, send) => {
+      await enable();
+      send();
+      expect(manager.tracerouteEventTrigger.size).toBe(0);
+    });
+
+    it('queues a live multi-hop packet from a node with no route', async () => {
+      await enable();
+      note(QUEUED.nodeNum, 2);
+      expect(manager.tracerouteEventTrigger.reasonFor(QUEUED.nodeNum)).toBe('queued: no route');
+    });
+
+    it('needs two consecutive packets with the new hop count', async () => {
+      await enable([QUEUED.nodeNum]);
+      note(QUEUED.nodeNum, 2);
+      note(QUEUED.nodeNum, 4);
+      expect(manager.tracerouteEventTrigger.size).toBe(0);
+      note(QUEUED.nodeNum, 4);
+      expect(manager.tracerouteEventTrigger.reasonFor(QUEUED.nodeNum)).toBe('queued: hops 2→4');
+    });
+
+    it('a tick sends to the queued node first and logs the reason', async () => {
+      await enable();
+      note(QUEUED.nodeNum, 2);
+      mockSelectQueuedTracerouteTargetAsync.mockResolvedValue({ node: QUEUED, ineligible: [] });
+
+      await startScheduler(1);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(mockSelectQueuedTracerouteTargetAsync).toHaveBeenCalledWith(LOCAL, manager.sourceId, [QUEUED.nodeNum], 6);
+      expect(mockGetNodeNeedingTracerouteAsync).not.toHaveBeenCalled();
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
+      expect(manager.sendTraceroute.mock.calls[0][0]).toBe(QUEUED.nodeNum);
+      expect(mockLogAutoTracerouteAttemptAsync).toHaveBeenCalledWith(
+        QUEUED.nodeNum, 'Queued Node', manager.sourceId, 'queued: no route');
+      expect(manager.tracerouteEventTrigger.size).toBe(0);
+    });
+
+    it('falls back to the normal pick when nothing queued is eligible, dropping the ineligible', async () => {
+      await enable();
+      note(QUEUED.nodeNum, 2);
+      mockSelectQueuedTracerouteTargetAsync.mockResolvedValue({ node: null, ineligible: [QUEUED.nodeNum] });
+
+      await startScheduler(1);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
+      expect(manager.sendTraceroute.mock.calls[0][0]).toBe(mockTargetNode.nodeNum);
+      expect(mockLogAutoTracerouteAttemptAsync).toHaveBeenCalledWith(
+        mockTargetNode.nodeNum, 'Target Node', manager.sourceId, 'scheduled');
+      expect(manager.tracerouteEventTrigger.size).toBe(0);
+    });
+
+    it('does not read the queue when the mode is off', async () => {
+      await startScheduler(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockSelectQueuedTracerouteTargetAsync).not.toHaveBeenCalled();
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
+    });
+
+    it('the 30 s gap still applies to a queued node', async () => {
+      await enable();
+      note(QUEUED.nodeNum, 2);
+      mockSelectQueuedTracerouteTargetAsync.mockResolvedValue({ node: QUEUED, ineligible: [] });
+      manager.lastTracerouteSentTime = Date.now();
+
+      await startScheduler(1);
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(manager.sendTraceroute).not.toHaveBeenCalled();
+      expect(manager.tracerouteEventTrigger.size).toBe(1);
+    });
+
+    it('still sends at most one traceroute per interval', async () => {
+      await enable();
+      for (let n = 1; n <= 5; n++) note(5000 + n, 2);
+      mockSelectQueuedTracerouteTargetAsync.mockImplementation(async (_l: number, _s: string, queued: number[]) => ({
+        node: { ...QUEUED, nodeNum: queued[0] }, ineligible: [],
+      }));
+
+      await startScheduler(3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60 * 1000);
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
+      expect(manager.sendTraceroute).toHaveBeenCalledTimes(2);
     });
   });
 });

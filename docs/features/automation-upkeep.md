@@ -134,6 +134,31 @@ Each request goes out at your node's own **hop limit** (**Device Configuration â
   - Customize monitoring for specific network segments
 - **Recommendation**: Enable filtering in networks with 20+ nodes to reduce overhead
 
+### Event-driven mode {#auto-traceroute-event-driven}
+
+By default each run picks a node at random (or the closest one, with **Prioritize Closer Nodes**). Turn on **Event-driven: prioritize changed routes** to spend that same run on nodes whose route you don't know yet, or whose route just changed. It is **off by default** and set per source.
+
+**It sends nothing extra.** Each run still sends exactly one traceroute. The mode only changes which node that traceroute goes to: a queued node first, and the normal pick when the queue is empty. The interval, the time window, the airtime cutoff, the TX-disabled check and the 30-second gap between traceroutes all still apply.
+
+A packet heard from a node queues that node when all of these hold:
+
+- It is not your own node, it came over at least one hop, and it did not arrive via MQTT.
+- It is a live reception. Packets the radio replays on connect, and Store & Forward copies, never queue a node.
+- It is not itself a traceroute.
+- **And** either this source holds no completed traceroute to the node, **or** the node's hop count (from the packet header) changed and stayed changed for **two packets in a row**. One odd packet that took a different relay path does not count.
+
+A queued node must still pass every Auto Traceroute filter (node, channel, role, hardware, name, last heard, hop range) and the active-node window. The **Expiration** setting is skipped for queued nodes, because a hop change means the stored route is out of date.
+
+**Per-node cooldown**: a queued node is traced at most once in this window.
+
+- **Range**: 1-24 hours
+- **Default**: 3 hours
+- The cooldown counts from the node's last traceroute request, which MeshMonitor stores, so a save or a restart never resets it.
+
+The queue holds up to 256 nodes per source and drops the oldest when full. It lives in memory: a restart empties it, which can only skip a trace, never add one.
+
+The **Recent Auto-Traceroutes** log shows why each node was picked: **Scheduled** (the normal pick), **Queued: no route**, or **Queued: hops 2 â†’ 4**.
+
 ### Side Effects
 
 - **Network Congestion**: Each traceroute request generates multiple packets. In large networks with many nodes, this can significantly increase mesh traffic

@@ -65,6 +65,139 @@ export interface TracerouteFilterConfig {
   filterHopsMax: number;
 }
 
+/**
+ * Apply the Auto Traceroute node filters (#6740: shared by the timer path and
+ * the event-driven queue so both pick from the same set).
+ *
+ * The last-heard and hop-range filters are AND scopes applied first; then the
+ * node/channel/role/hwModel/regex filters combine per their mode (#5230).
+ * Pure: no I/O, never mutates the input.
+ */
+export function applyTracerouteFilters(
+  nodes: DbNode[],
+  filterCfg: TracerouteFilterConfig,
+  now: number = Date.now(),
+): DbNode[] {
+  let eligibleNodes = nodes;
+
+  // Last heard and hop range filters (AND logic, applied before OR union filters)
+  const filterLastHeardEnabled = filterCfg.filterLastHeardEnabled;
+  const filterLastHeardHours = filterCfg.filterLastHeardHours;
+  const filterHopsEnabled = filterCfg.filterHopsEnabled;
+  const filterHopsMin = filterCfg.filterHopsMin;
+  const filterHopsMax = filterCfg.filterHopsMax;
+
+  // Apply last-heard filter (AND logic — applied before OR union filters)
+  if (filterLastHeardEnabled) {
+    const lastHeardCutoff = Math.floor(now / 1000) - filterLastHeardHours * 3600;
+    eligibleNodes = eligibleNodes.filter((node) => {
+      // Exclude nodes with no lastHeard or lastHeard older than cutoff
+      return node.lastHeard != null && node.lastHeard >= lastHeardCutoff;
+    });
+  }
+
+  // Apply hop range filter (AND logic)
+  if (filterHopsEnabled) {
+    eligibleNodes = eligibleNodes.filter((node) => {
+      // Treat NULL hopsAway as 1 (direct neighbor)
+      const hops = node.hopsAway ?? 1;
+      return hops >= filterHopsMin && hops <= filterHopsMax;
+    });
+  }
+
+  // Check if node filter is enabled (per-source when scoped)
+  const filterEnabled = filterCfg.enabled;
+
+  if (filterEnabled) {
+    const specificNodes = filterCfg.nodeNums;
+    const filterChannels = filterCfg.filterChannels;
+    const filterRoles = filterCfg.filterRoles;
+    const filterHwModels = filterCfg.filterHwModels;
+    const filterNameRegex = filterCfg.filterNameRegex;
+
+    const filterNodesEnabled = filterCfg.filterNodesEnabled;
+    const filterChannelsEnabled = filterCfg.filterChannelsEnabled;
+    const filterRolesEnabled = filterCfg.filterRolesEnabled;
+    const filterHwModelsEnabled = filterCfg.filterHwModelsEnabled;
+    const filterRegexEnabled = filterCfg.filterRegexEnabled;
+
+    // Build regex matcher if enabled
+    let regexMatcher: RegExp | null = null;
+    if (filterRegexEnabled && filterNameRegex && filterNameRegex !== '.*') {
+      try {
+        regexMatcher = compileUserRegex(filterNameRegex, 'i');
+      } catch (e) {
+        logger.warn(`Invalid traceroute filter regex: ${filterNameRegex}`, e);
+      }
+    }
+
+    /**
+     * Each enabled filter is a predicate plus a combine mode (#5230).
+     *
+     * A filter only participates when it is enabled AND actually configured —
+     * an enabled-but-empty channel list is not a scope that excludes
+     * everything, it is a filter the user has not filled in yet. Treating it
+     * as a scope would silently stop all auto-traceroutes.
+     */
+    type ActiveFilter = { mode: TracerouteFilterMode; matches: (node: DbNode) => boolean };
+    const active: ActiveFilter[] = [];
+
+    if (filterNodesEnabled && specificNodes.length > 0) {
+      active.push({
+        mode: filterCfg.filterNodesMode,
+        matches: (node) => specificNodes.includes(node.nodeNum),
+      });
+    }
+    if (filterChannelsEnabled && filterChannels.length > 0) {
+      active.push({
+        mode: filterCfg.filterChannelsMode,
+        // A node with no known channel never matches. Under 'or' that is
+        // harmless (another filter can still admit it); under 'and' it is the
+        // point — "heard on LongTurbo" cannot be true of a node we have never
+        // decoded a channel for. The UI surfaces how many nodes that excludes.
+        matches: (node) => node.channel != null && filterChannels.includes(node.channel),
+      });
+    }
+    if (filterRolesEnabled && filterRoles.length > 0) {
+      active.push({
+        mode: filterCfg.filterRolesMode,
+        matches: (node) => node.role != null && filterRoles.includes(node.role),
+      });
+    }
+    if (filterHwModelsEnabled && filterHwModels.length > 0) {
+      active.push({
+        mode: filterCfg.filterHwModelsMode,
+        matches: (node) => node.hwModel != null && filterHwModels.includes(node.hwModel),
+      });
+    }
+    if (filterRegexEnabled && regexMatcher !== null) {
+      const matcher = regexMatcher;
+      active.push({
+        mode: filterCfg.filterRegexMode,
+        matches: (node) => matcher.test(node.longName || node.shortName || node.nodeId || ''),
+      });
+    }
+
+    const andFilters = active.filter((f) => f.mode === 'and');
+    const orFilters = active.filter((f) => f.mode === 'or');
+
+    if (active.length > 0) {
+      eligibleNodes = eligibleNodes.filter((node) => {
+        // Every 'and' filter must match — these are scopes.
+        if (!andFilters.every((f) => f.matches(node))) return false;
+        // The 'or' filters keep their historical union behaviour. With none
+        // configured the clause is vacuous, so a pure-'and' config is a plain
+        // intersection rather than a set that matches nothing.
+        if (orFilters.length > 0 && !orFilters.some((f) => f.matches(node))) return false;
+        return true;
+      });
+    }
+    // With no filter configured at all, every node passes.
+  }
+
+  return eligibleNodes;
+}
+
 export interface AutoTracerouteSelectionDeps {
   filterCfg: TracerouteFilterConfig;
   maxNodeAgeHours: number;
@@ -109,120 +242,7 @@ export async function selectNodeNeedingTraceroute(
       sourceId
     );
 
-    // Last heard and hop range filters (AND logic, applied before OR union filters)
-    const filterLastHeardEnabled = filterCfg.filterLastHeardEnabled;
-    const filterLastHeardHours = filterCfg.filterLastHeardHours;
-    const filterHopsEnabled = filterCfg.filterHopsEnabled;
-    const filterHopsMin = filterCfg.filterHopsMin;
-    const filterHopsMax = filterCfg.filterHopsMax;
-
-    // Apply last-heard filter (AND logic — applied before OR union filters)
-    if (filterLastHeardEnabled) {
-      const lastHeardCutoff = Math.floor(now / 1000) - filterLastHeardHours * 3600;
-      eligibleNodes = eligibleNodes.filter((node) => {
-        // Exclude nodes with no lastHeard or lastHeard older than cutoff
-        return node.lastHeard != null && node.lastHeard >= lastHeardCutoff;
-      });
-    }
-
-    // Apply hop range filter (AND logic)
-    if (filterHopsEnabled) {
-      eligibleNodes = eligibleNodes.filter((node) => {
-        // Treat NULL hopsAway as 1 (direct neighbor)
-        const hops = node.hopsAway ?? 1;
-        return hops >= filterHopsMin && hops <= filterHopsMax;
-      });
-    }
-
-    // Check if node filter is enabled (per-source when scoped)
-    const filterEnabled = filterCfg.enabled;
-
-    if (filterEnabled) {
-      const specificNodes = filterCfg.nodeNums;
-      const filterChannels = filterCfg.filterChannels;
-      const filterRoles = filterCfg.filterRoles;
-      const filterHwModels = filterCfg.filterHwModels;
-      const filterNameRegex = filterCfg.filterNameRegex;
-
-      const filterNodesEnabled = filterCfg.filterNodesEnabled;
-      const filterChannelsEnabled = filterCfg.filterChannelsEnabled;
-      const filterRolesEnabled = filterCfg.filterRolesEnabled;
-      const filterHwModelsEnabled = filterCfg.filterHwModelsEnabled;
-      const filterRegexEnabled = filterCfg.filterRegexEnabled;
-
-      // Build regex matcher if enabled
-      let regexMatcher: RegExp | null = null;
-      if (filterRegexEnabled && filterNameRegex && filterNameRegex !== '.*') {
-        try {
-          regexMatcher = compileUserRegex(filterNameRegex, 'i');
-        } catch (e) {
-          logger.warn(`Invalid traceroute filter regex: ${filterNameRegex}`, e);
-        }
-      }
-
-      /**
-       * Each enabled filter is a predicate plus a combine mode (#5230).
-       *
-       * A filter only participates when it is enabled AND actually configured —
-       * an enabled-but-empty channel list is not a scope that excludes
-       * everything, it is a filter the user has not filled in yet. Treating it
-       * as a scope would silently stop all auto-traceroutes.
-       */
-      type ActiveFilter = { mode: TracerouteFilterMode; matches: (node: DbNode) => boolean };
-      const active: ActiveFilter[] = [];
-
-      if (filterNodesEnabled && specificNodes.length > 0) {
-        active.push({
-          mode: filterCfg.filterNodesMode,
-          matches: (node) => specificNodes.includes(node.nodeNum),
-        });
-      }
-      if (filterChannelsEnabled && filterChannels.length > 0) {
-        active.push({
-          mode: filterCfg.filterChannelsMode,
-          // A node with no known channel never matches. Under 'or' that is
-          // harmless (another filter can still admit it); under 'and' it is the
-          // point — "heard on LongTurbo" cannot be true of a node we have never
-          // decoded a channel for. The UI surfaces how many nodes that excludes.
-          matches: (node) => node.channel != null && filterChannels.includes(node.channel),
-        });
-      }
-      if (filterRolesEnabled && filterRoles.length > 0) {
-        active.push({
-          mode: filterCfg.filterRolesMode,
-          matches: (node) => node.role != null && filterRoles.includes(node.role),
-        });
-      }
-      if (filterHwModelsEnabled && filterHwModels.length > 0) {
-        active.push({
-          mode: filterCfg.filterHwModelsMode,
-          matches: (node) => node.hwModel != null && filterHwModels.includes(node.hwModel),
-        });
-      }
-      if (filterRegexEnabled && regexMatcher !== null) {
-        const matcher = regexMatcher;
-        active.push({
-          mode: filterCfg.filterRegexMode,
-          matches: (node) => matcher.test(node.longName || node.shortName || node.nodeId || ''),
-        });
-      }
-
-      const andFilters = active.filter((f) => f.mode === 'and');
-      const orFilters = active.filter((f) => f.mode === 'or');
-
-      if (active.length > 0) {
-        eligibleNodes = eligibleNodes.filter((node) => {
-          // Every 'and' filter must match — these are scopes.
-          if (!andFilters.every((f) => f.matches(node))) return false;
-          // The 'or' filters keep their historical union behaviour. With none
-          // configured the clause is vacuous, so a pure-'and' config is a plain
-          // intersection rather than a set that matches nothing.
-          if (orFilters.length > 0 && !orFilters.some((f) => f.matches(node))) return false;
-          return true;
-        });
-      }
-      // With no filter configured at all, every node passes.
-    }
+    eligibleNodes = applyTracerouteFilters(eligibleNodes, filterCfg, now);
 
     if (eligibleNodes.length === 0) {
       return null;
@@ -249,4 +269,65 @@ export async function selectNodeNeedingTraceroute(
     logger.error('Error in selectNodeNeedingTraceroute:', error);
     return null;
   }
+}
+
+export interface QueuedTracerouteSelectionDeps {
+  filterCfg: TracerouteFilterConfig;
+  maxNodeAgeHours: number;
+  /** Per-node cooldown in hours, read against `nodes.lastTracerouteRequest`. */
+  cooldownHours: number;
+  nodesRepo: Pick<NodesRepository, 'getNodesByNums'>;
+}
+
+export interface QueuedTracerouteSelection {
+  /** The oldest eligible queued node, or null. */
+  node: DbNode | null;
+  /** Queued node numbers that failed a gate; the caller drops them from the queue. */
+  ineligible: number[];
+}
+
+/**
+ * Pick the next target from the event-driven queue (#6740).
+ *
+ * `queued` is oldest first. Each entry must be a node on this source, inside
+ * the active-node window, past its cooldown on the persisted
+ * `lastTracerouteRequest`, and pass `applyTracerouteFilters`. The expiration
+ * window is skipped on purpose: a hop change means the stored route is stale.
+ * Entries ahead of the winner that failed a gate come back in `ineligible`;
+ * entries after it stay queued for the next tick.
+ */
+export async function selectQueuedTracerouteTarget(
+  localNodeNum: number,
+  sourceId: string,
+  queued: number[],
+  deps: QueuedTracerouteSelectionDeps,
+): Promise<QueuedTracerouteSelection> {
+  if (queued.length === 0) return { node: null, ineligible: [] };
+  const { filterCfg, maxNodeAgeHours, cooldownHours, nodesRepo } = deps;
+
+  const now = Date.now();
+  const windowHours = resolveTxTargetMaxAgeHours(
+    maxNodeAgeHours,
+    TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_DEFAULT,
+  );
+  const activeNodeCutoff = Math.floor(now / 1000) - windowHours * 60 * 60;
+  const cooldownCutoffMs = now - cooldownHours * 60 * 60 * 1000;
+
+  const rows = await nodesRepo.getNodesByNums(queued, sourceId);
+  const ineligible: number[] = [];
+
+  for (const nodeNum of queued) {
+    const node = rows.get(nodeNum);
+    if (
+      node !== undefined &&
+      Number(node.nodeNum) !== localNodeNum &&
+      node.lastHeard != null && Number(node.lastHeard) > activeNodeCutoff &&
+      (node.lastTracerouteRequest == null || Number(node.lastTracerouteRequest) < cooldownCutoffMs) &&
+      applyTracerouteFilters([node], filterCfg, now).length === 1
+    ) {
+      return { node, ineligible };
+    }
+    ineligible.push(nodeNum);
+  }
+  return { node: null, ineligible };
 }
