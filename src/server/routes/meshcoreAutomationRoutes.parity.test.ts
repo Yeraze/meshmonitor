@@ -222,10 +222,13 @@ describe('meshcoreAutomationRoutes — automation parity (#6224)', () => {
       enabled: false,
       message: 'Welcome {NAME} to the mesh!',
       target: 'dm',
+      channelNames: [],
       waitForName: true,
       maxHops: 3,
-      delaySeconds: 30,
+      delaySeconds: 10,
       maxPerHour: 6,
+      advertBeforeWelcome: true,
+      advertWaitSeconds: 60,
     });
   });
 
@@ -236,10 +239,31 @@ describe('meshcoreAutomationRoutes — automation parity (#6224)', () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.data.settings).toEqual({
-      enabled: true, message: 'Hi {NAME}', target: '2', waitForName: false, maxHops: 1, delaySeconds: 0, maxPerHour: 12,
+      enabled: true, message: 'Hi {NAME}', target: '2', channelNames: [], waitForName: false, maxHops: 1, delaySeconds: 0, maxPerHour: 12,
+      advertBeforeWelcome: true, advertWaitSeconds: 60,
     });
     expect(await databaseService.settings.getSettingForSource(harness.sourceA, 'meshcoreAutoWelcomeEnabled')).toBe('true');
     expect(await databaseService.settings.getSettingForSource(harness.sourceB, 'meshcoreAutoWelcomeEnabled')).not.toBe('true');
+  });
+
+  it('saves a channel target by name plus the advert settings (#6738/#6739)', async () => {
+    const agent = await harness.loginAs(harness.limited);
+    const res = await agent.post(`${base(harness.sourceA)}/auto-welcome`).send({
+      target: 'channel', channelNames: ['Public', '#local', 'Public'], advertBeforeWelcome: false, advertWaitSeconds: 120,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.settings).toMatchObject({
+      target: 'channel', channelNames: ['Public', '#local'], advertBeforeWelcome: false, advertWaitSeconds: 120,
+    });
+  });
+
+  it('trims channel names before dedupe and drops blank ones', async () => {
+    const agent = await harness.loginAs(harness.limited);
+    const res = await agent.post(`${base(harness.sourceA)}/auto-welcome`).send({
+      target: 'channel', channelNames: [' Public ', 'Public', '  ', '#local'],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.settings.channelNames).toEqual(['Public', '#local']);
   });
 
   it('normalises a dm target', async () => {
@@ -258,6 +282,12 @@ describe('meshcoreAutomationRoutes — automation parity (#6224)', () => {
     ['maxPerHour 0', { maxPerHour: 0 }, 'INVALID_MAX_PER_HOUR'],
     ['maxPerHour over 60', { maxPerHour: 61 }, 'INVALID_MAX_PER_HOUR'],
     ['delay over 600', { delaySeconds: 601 }, 'INVALID_DELAY'],
+    ['channelNames not an array', { channelNames: 'Public' }, 'INVALID_CHANNEL_NAMES'],
+    ['non-string channel name', { channelNames: [42] }, 'INVALID_CHANNEL_NAMES'],
+    ['over-long channel name', { channelNames: ['x'.repeat(65)] }, 'INVALID_CHANNEL_NAMES'],
+    ['advertBeforeWelcome not boolean', { advertBeforeWelcome: 'yes' }, 'INVALID_ADVERT_ENABLED'],
+    ['advert wait under 10', { advertWaitSeconds: 5 }, 'INVALID_ADVERT_WAIT'],
+    ['advert wait over 300', { advertWaitSeconds: 301 }, 'INVALID_ADVERT_WAIT'],
   ])('rejects %s', async (_l, body, code) => {
     const agent = await harness.loginAs(harness.limited);
     const res = await agent.post(`${base(harness.sourceA)}/auto-welcome`).send(body);

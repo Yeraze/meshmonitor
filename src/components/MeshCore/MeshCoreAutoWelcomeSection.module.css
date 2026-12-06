@@ -1,0 +1,41 @@
+/*
+ * MeshCoreAutoWelcomeSection (#6738/#6739). CSS module — do not add these
+ * rules to the global sheets (CLAUDE.md CSS containment rule).
+ */
+
+.channelList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.channelRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.channelRow input {
+  width: auto;
+  margin: 0;
+}
+
+.channelRow label {
+  margin: 0;
+}
+
+.empty {
+  font-size: 0.85rem;
+  color: var(--color-text-subtle);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.capWarning {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--color-warning);
+}
