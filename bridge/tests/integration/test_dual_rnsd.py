@@ -384,7 +384,7 @@ def test_rnsd_restart_mid_session_bridge_exits_then_reattaches_after_supervisor_
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.timeout(90)
+@pytest.mark.timeout(150)
 def test_lxmf_send_receive_between_two_identities(tmp_path, instance_a):
     ws_port_a = free_port()
     ws_port_b = free_port()
@@ -467,13 +467,20 @@ def test_lxmf_send_receive_between_two_identities(tmp_path, instance_a):
             # (hard-gated: sent or delivered; propagation is not involved in
             # a direct opportunistic send between two directly-reachable
             # identities, so FAILED here would be a genuine bug, not flake).
+            #
+            # The bridge only emits delivery_state from the message's delivery
+            # and failed callbacks, so for an opportunistic send this waits for
+            # the delivery proof. If the first proof doesn't make it back, LXMF
+            # resends roughly every 10 s and A proves the duplicate, so allow
+            # several attempts: 30 s timed out on CI with the message already
+            # received and validated (PRs #6717, #6731).
             terminal = client_b.recv_until(
                 lambda e: (
                     e.get("type") == protocol.TYPE_DELIVERY_STATE
                     and e.get("hash") == lxm_hash
                     and e.get("state") in ("sent", "delivered")
                 ),
-                timeout=30,
+                timeout=60,
             )
             assert terminal["state"] in ("sent", "delivered")
     finally:
