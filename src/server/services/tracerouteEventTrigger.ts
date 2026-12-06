@@ -64,9 +64,9 @@ export class TracerouteEventTrigger {
 
     const hopReason = this.trackHops(p.fromNum, p.messageHops);
     if (this.routesSeeded && !this.routeKnown.has(p.fromNum)) {
-      return this.enqueue(p.fromNum, 'queued: no route');
+      return this.addToQueue(p.fromNum, 'queued: no route');
     }
-    return hopReason ? this.enqueue(p.fromNum, hopReason) : null;
+    return hopReason ? this.addToQueue(p.fromNum, hopReason) : null;
   }
 
   /** Update the hop baseline; returns a reason once a change is confirmed. */
@@ -95,7 +95,7 @@ export class TracerouteEventTrigger {
     return reason;
   }
 
-  private enqueue(nodeNum: number, reason: string): string {
+  private addToQueue(nodeNum: number, reason: string): string {
     // Re-queueing keeps the node's original place (the oldest trigger wins
     // the next tick) but takes the newest reason.
     if (!this.queue.has(nodeNum) && this.queue.size >= this.cap) {
