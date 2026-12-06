@@ -119,6 +119,7 @@ function sameTxt(a: Record<string, string>, b: Record<string, string>): boolean 
 export class MdnsAnnouncer {
   private readonly options: MdnsAnnouncerOptions;
   private decision: MdnsProcessDecision | null;
+  private env: ReturnType<typeof parseMdnsEnv> | null = null;
   private responder: MdnsResponderLike | null = null;
   private readonly entries = new Map<string, Entry>();
   private readonly failed = new Set<string>();
@@ -134,10 +135,15 @@ export class MdnsAnnouncer {
   /** Whether this process announces, and if not, why. Resolved once. */
   getProcessDecision(): MdnsProcessDecision {
     if (!this.decision) {
-      const env = parseMdnsEnv(process.env);
-      this.decision = resolveMdnsProcessDecision(env.mode, detectDeploymentMethod());
+      this.decision = resolveMdnsProcessDecision(this.getEnv().mode, detectDeploymentMethod());
     }
     return this.decision;
+  }
+
+  /** MDNS_* env vars, read once. */
+  private getEnv(): ReturnType<typeof parseMdnsEnv> {
+    this.env ??= parseMdnsEnv(process.env);
+    return this.env;
   }
 
   announce(request: AnnounceRequest): Promise<void> {
@@ -233,7 +239,7 @@ export class MdnsAnnouncer {
     try {
       if (!this.responder) {
         const factory = this.options.responderFactory ?? defaultResponderFactory;
-        const interfaceName = this.options.interfaceName ?? parseMdnsEnv(process.env).interfaceName;
+        const interfaceName = this.options.interfaceName ?? this.getEnv().interfaceName;
         this.responder = await factory({ interfaceName });
       }
       service = this.responder.createService({
