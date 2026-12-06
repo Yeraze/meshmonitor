@@ -36,6 +36,10 @@ MeshMonitor supports several deployment options:
 - Port 8080 available for the web interface (configurable)
 - Outbound internet access for initial setup
 
+### Virtual Node Discovery
+
+MeshMonitor can announce each Meshtastic Virtual Node over mDNS, so the Meshtastic app finds it with no typed address. Bare metal installs do this with no setup (allow UDP port 5353 if a host firewall is on). Docker on its default bridge network can't reach your LAN this way, so it needs a small Avahi file on the host, or host networking with `MDNS_ANNOUNCE=true`. Kubernetes needs `hostNetwork: true` and `MDNS_ANNOUNCE=true`. See [Network discovery](/configuration/virtual-node#network-discovery).
+
 ---
 
 ## Quick Start (Docker Compose)

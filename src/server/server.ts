@@ -47,6 +47,7 @@ import { newsService } from './services/newsService.js';
 import { inactiveNodeNotificationService } from './services/inactiveNodeNotificationService.js';
 import { lowBatteryNotificationService } from './services/lowBatteryNotificationService.js';
 import { cotFeedService } from './services/cotFeedService.js';
+import { mdnsAnnouncer } from './services/mdnsAnnouncer.js';
 import { serverEventNotificationService } from './services/serverEventNotificationService.js';
 import { versionCheckService } from './services/versionCheckService.js';
 import { coverageRetentionService } from './services/coverageRetentionService.js';
@@ -1057,6 +1058,17 @@ function gracefulShutdown(reason: string, exitCode = 0): void {
       logger.debug('✅ Meshtastic connection closed');
     } catch (error) {
       logger.error('Error disconnecting from Meshtastic:', error);
+    }
+
+    // #6010: tell the LAN the Virtual Nodes are going away, so apps drop them
+    // from their device lists now and not when the records expire. Bounded.
+    try {
+      await Promise.race([
+        mdnsAnnouncer.withdrawAll(),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+    } catch (error) {
+      logger.warn('Error withdrawing mDNS announcements:', error);
     }
 
     // #5408: write pending MeshCore Ignore / Block hit counts before the DB

@@ -254,6 +254,84 @@
           you set in the Virtual Node section of the source's edit dialog (default: 4404).
         </p>
       </div>
+
+      <!-- Virtual Node discovery over mDNS (#6010) -->
+      <details v-if="config.planVirtualNode" class="discovery-block">
+        <summary><strong>Make it discoverable</strong> (optional)</summary>
+        <p class="help-text">
+          MeshMonitor can announce the Virtual Node on your local network, so the Meshtastic
+          app lists it under network devices. A container on Docker's default bridge network
+          cannot reach your LAN's discovery traffic, so pick one of these.
+          <a href="/configuration/virtual-node#network-discovery">Learn more</a>
+        </p>
+
+        <div class="radio-group">
+          <label class="radio-option" :class="{ selected: config.vnDiscovery === 'host' }">
+            <input type="radio" v-model="config.vnDiscovery" value="host" />
+            <div class="option-content">
+              <strong>Host networking</strong>
+              <span class="option-desc">
+                MeshMonitor announces the Virtual Node itself. The compose file gets
+                <code>network_mode: host</code> and <code>MDNS_ANNOUNCE=true</code>, and loses its
+                <code>ports:</code> list. Linux only.
+              </span>
+            </div>
+          </label>
+
+          <label class="radio-option" :class="{ selected: config.vnDiscovery === 'bridge' }">
+            <input type="radio" v-model="config.vnDiscovery" value="bridge" />
+            <div class="option-content">
+              <strong>Keep bridge networking</strong>
+              <span class="option-desc">
+                The Docker host announces it instead, from a small Avahi file. The compose file
+                does not change.
+              </span>
+            </div>
+          </label>
+        </div>
+
+        <div v-if="config.vnDiscovery === 'host'" class="info-box">
+          <strong>With host networking</strong>
+          <ul>
+            <li>
+              MeshMonitor listens on the host's own ports. The web UI stays on port
+              <code>{{ config.webPort }}</code><span v-if="Number(config.webPort) !== 3001"> because the
+              file sets <code>PORT={{ config.webPort }}</code></span>, and the Virtual Node uses port
+              <code>{{ config.virtualNodePort }}</code> as set on the source.
+            </li>
+            <li>
+              Every other port MeshMonitor opens is on the host too. The file sets
+              <code>APPRISE_HOST=127.0.0.1</code> so the built-in Apprise service stays private.
+            </li>
+            <li v-if="hostNetworkRewrites.length">
+              Containers in this file reach MeshMonitor, and MeshMonitor reaches them, through the
+              host: {{ hostNetworkRewrites.join('; ') }}.
+            </li>
+            <li>On Docker Desktop for Windows or macOS this does not reach your LAN. Enter the address in the app by hand.</li>
+          </ul>
+        </div>
+
+        <div v-else class="file-output discovery-file">
+          <p class="field-help">
+            Install Avahi on the Docker host (<code>sudo apt install avahi-daemon</code> on Debian and
+            Ubuntu), then save this as <code>/etc/avahi/services/{{ avahiFile.filename }}</code>.
+            Avahi picks it up without a restart. Check it with <code>{{ avahiCheckCommand }}</code>.
+          </p>
+          <div class="file-header">
+            <h4>{{ avahiFile.filename }}</h4>
+            <button @click="copyToClipboard(avahiFile.xml)" class="copy-btn">
+              {{ copiedAvahi ? 'Copied!' : 'Copy' }}
+            </button>
+          </div>
+          <pre class="code-block"><code>{{ avahiFile.xml }}</code></pre>
+          <p class="field-help">
+            This is a generic file with a placeholder name. For one with your source's name and
+            radio ID, use <strong>Dashboard → Edit Source → Virtual Node → Local network discovery</strong>
+            once MeshMonitor is running. The file does not update itself: if you change the port or
+            turn the Virtual Node off, edit or delete it.
+          </p>
+        </div>
+      </details>
     </section>
 
     <!-- Database Configuration -->
@@ -698,6 +776,10 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+// Shared with the in-app "Local network discovery" panel, so both build the
+// same file (#6010).
+import { buildAvahiServiceFile, AVAHI_CHECK_COMMAND } from '../../../src/utils/avahiServiceFile.ts'
+import { withVirtualNodeSuffix } from '../../../src/utils/virtualNodeMdns.ts'
 
 const config = ref({
   connectionType: 'tcp',
@@ -713,6 +795,9 @@ const config = ref({
   webPort: 8080,
   planVirtualNode: true,
   virtualNodePort: 4404,
+  // 'bridge' leaves the compose file alone and shows an Avahi file; 'host'
+  // switches MeshMonitor to host networking so it announces itself (#6010).
+  vnDiscovery: 'bridge',
   disableAnonymous: false,
   databaseType: 'sqlite',
   includePostgresContainer: true,
@@ -737,6 +822,41 @@ const config = ref({
 const copiedDockerCompose = ref(false)
 const copiedEnv = ref(false)
 const copiedPortainer = ref(false)
+const copiedAvahi = ref(false)
+
+// Host networking for Virtual Node discovery (#6010). Only offered with the
+// Virtual Node, so unticking it falls back to the normal bridge layout.
+const hostNetwork = computed(() => config.value.planVirtualNode && config.value.vnDiscovery === 'host')
+
+// On the host network MeshMonitor can no longer resolve compose service names,
+// so containers it talks to publish their port on 127.0.0.1 and it dials that.
+const bundledPostgres = computed(() => config.value.databaseType === 'postgres' && config.value.includePostgresContainer)
+const bundledMysql = computed(() => config.value.databaseType === 'mysql' && config.value.includeMySQLContainer)
+
+const hostNetworkRewrites = computed(() => {
+  if (!hostNetwork.value) return []
+  const notes = []
+  if (config.value.connectionType === 'ble') notes.push('the BLE bridge publishes 4403 on 127.0.0.1')
+  if (config.value.connectionType === 'serial') notes.push('MeshMonitor dials the serial bridge at 127.0.0.1:4403')
+  if (bundledPostgres.value) notes.push('PostgreSQL publishes 5432 on 127.0.0.1')
+  if (bundledMysql.value) notes.push('MySQL publishes 3306 on 127.0.0.1')
+  if (config.value.enableMqttProxy) notes.push('the MQTT proxy dials host.docker.internal')
+  return notes
+})
+
+// Generic Avahi file for the bridge choice. The website can't know the
+// source name or radio ID, so it uses the fallback name and leaves out `id`.
+const avahiCheckCommand = AVAHI_CHECK_COMMAND
+const avahiFile = computed(() => {
+  const name = withVirtualNodeSuffix('MeshMonitor')
+  return buildAvahiServiceFile({
+    type: 'meshtastic',
+    name,
+    port: Number(config.value.virtualNodePort) || 4404,
+    txt: { shortname: name, via: 'meshmonitor' },
+    label: 'Virtual Node',
+  })
+})
 
 // Output format: 'compose' (docker-compose.yml + .env) or 'portainer' (single
 // stack YAML for Portainer's web editor, secrets via its env-var form). #3724
@@ -793,6 +913,11 @@ function buildComposeLines(portainer) {
     lines.push('  postgres:')
     lines.push('    image: postgres:16-alpine')
     lines.push('    container_name: meshmonitor-postgres')
+    if (hostNetwork.value) {
+      // MeshMonitor is on the host network and dials 127.0.0.1 (#6010)
+      lines.push('    ports:')
+      lines.push('      - "127.0.0.1:5432:5432"')
+    }
     lines.push('    restart: unless-stopped')
     lines.push('    volumes:')
     lines.push('      - postgres-data:/var/lib/postgresql/data')
@@ -815,6 +940,11 @@ function buildComposeLines(portainer) {
     lines.push('  mysql:')
     lines.push('    image: mysql:8.0')
     lines.push('    container_name: meshmonitor-mysql')
+    if (hostNetwork.value) {
+      // MeshMonitor is on the host network and dials 127.0.0.1 (#6010)
+      lines.push('    ports:')
+      lines.push('      - "127.0.0.1:3306:3306"')
+    }
     lines.push('    restart: unless-stopped')
     lines.push('    volumes:')
     lines.push('      - mysql-data:/var/lib/mysql')
@@ -839,6 +969,11 @@ function buildComposeLines(portainer) {
     lines.push('    image: ghcr.io/yeraze/meshtastic-ble-bridge:latest')
     lines.push('    container_name: meshmonitor-ble-bridge')
     lines.push('    privileged: true')
+    if (hostNetwork.value) {
+      // MeshMonitor is on the host network and dials 127.0.0.1 (#6010)
+      lines.push('    ports:')
+      lines.push('      - "127.0.0.1:4403:4403"')
+    }
     lines.push('    restart: unless-stopped')
     lines.push('    volumes:')
     lines.push('      - /var/run/dbus:/var/run/dbus')
@@ -882,17 +1017,25 @@ function buildComposeLines(portainer) {
     lines.push('    labels:')
     lines.push('      - com.centurylinklabs.watchtower.enable=true')
   }
-  lines.push('    ports:')
-  lines.push(`      - "${config.value.webPort}:3001"`)
-  if (config.value.planVirtualNode && config.value.connectionType !== 'ble') {
-    // Publishes the host port for Virtual Node. The in-container port
-    // must match — configure it per-source in Dashboard → Edit Source → Virtual Node.
-    lines.push(`      - "${config.value.virtualNodePort}:${config.value.virtualNodePort}"`)
-  }
-  if (config.value.enableEmbeddedMqttBroker) {
-    // Publishes the embedded MQTT broker's standard port. The broker itself
-    // is configured per-source in Dashboard → Sources → Add Source.
-    lines.push('      - "1883:1883"  # Embedded MQTT broker — devices connect here for direct-TCP MQTT')
+  if (hostNetwork.value) {
+    // Host networking lets MeshMonitor announce the Virtual Node over mDNS
+    // (#6010). It listens on the host's ports directly, so there is no ports: list.
+    lines.push('    # Host networking: needed to announce the Virtual Node on your LAN.')
+    lines.push('    # MeshMonitor listens on the host\'s ports directly, so no ports: list.')
+    lines.push('    network_mode: host')
+  } else {
+    lines.push('    ports:')
+    lines.push(`      - "${config.value.webPort}:3001"`)
+    if (config.value.planVirtualNode && config.value.connectionType !== 'ble') {
+      // Publishes the host port for Virtual Node. The in-container port
+      // must match — configure it per-source in Dashboard → Edit Source → Virtual Node.
+      lines.push(`      - "${config.value.virtualNodePort}:${config.value.virtualNodePort}"`)
+    }
+    if (config.value.enableEmbeddedMqttBroker) {
+      // Publishes the embedded MQTT broker's standard port. The broker itself
+      // is configured per-source in Dashboard → Sources → Add Source.
+      lines.push('      - "1883:1883"  # Embedded MQTT broker — devices connect here for direct-TCP MQTT')
+    }
   }
   lines.push('    restart: unless-stopped')
   lines.push('    volumes:')
@@ -921,6 +1064,16 @@ function buildComposeLines(portainer) {
 
   lines.push(`      - TZ=${config.value.timezone}`)
 
+  if (hostNetwork.value) {
+    // The image listens on 3001; keep the UI on the port the user chose.
+    if (Number(config.value.webPort) !== 3001) {
+      lines.push(`      - PORT=${config.value.webPort}`)
+    }
+    lines.push('      - MDNS_ANNOUNCE=true')
+    lines.push('      # Keep the built-in Apprise API off the LAN (it would bind every host address)')
+    lines.push('      - APPRISE_HOST=127.0.0.1')
+  }
+
   // Connection settings
   if (config.value.connectionType === 'tcp') {
     lines.push(`      - MESHTASTIC_NODE_IP=${config.value.nodeIp}`)
@@ -928,9 +1081,9 @@ function buildComposeLines(portainer) {
       lines.push(`      - MESHTASTIC_NODE_PORT=${config.value.nodePort}`)
     }
   } else if (config.value.connectionType === 'ble') {
-    lines.push('      - MESHTASTIC_NODE_IP=meshmonitor-ble-bridge')
+    lines.push(`      - MESHTASTIC_NODE_IP=${hostNetwork.value ? '127.0.0.1' : 'meshmonitor-ble-bridge'}`)
   } else if (config.value.connectionType === 'serial') {
-    lines.push('      - MESHTASTIC_NODE_IP=meshtastic-serial-bridge')
+    lines.push(`      - MESHTASTIC_NODE_IP=${hostNetwork.value ? '127.0.0.1' : 'meshtastic-serial-bridge'}`)
   }
 
   // Production settings
@@ -961,13 +1114,15 @@ function buildComposeLines(portainer) {
   // Database configuration
   if (config.value.databaseType === 'postgres') {
     if (config.value.includePostgresContainer) {
-      lines.push(`      - DATABASE_URL=postgres://\${POSTGRES_USER}:\${POSTGRES_PASSWORD}@postgres:5432/${config.value.postgresDb}`)
+      const pgHost = hostNetwork.value ? '127.0.0.1' : 'postgres'
+      lines.push(`      - DATABASE_URL=postgres://\${POSTGRES_USER}:\${POSTGRES_PASSWORD}@${pgHost}:5432/${config.value.postgresDb}`)
     } else {
       lines.push(`      - DATABASE_URL=postgres://\${POSTGRES_USER}:\${POSTGRES_PASSWORD}@${config.value.postgresHost}:${config.value.postgresPort}/${config.value.postgresDb}`)
     }
   } else if (config.value.databaseType === 'mysql') {
     if (config.value.includeMySQLContainer) {
-      lines.push(`      - DATABASE_URL=mysql://\${MYSQL_USER}:\${MYSQL_PASSWORD}@mysql:3306/${config.value.mysqlDb}`)
+      const myHost = hostNetwork.value ? '127.0.0.1' : 'mysql'
+      lines.push(`      - DATABASE_URL=mysql://\${MYSQL_USER}:\${MYSQL_PASSWORD}@${myHost}:3306/${config.value.mysqlDb}`)
     } else {
       lines.push(`      - DATABASE_URL=mysql://\${MYSQL_USER}:\${MYSQL_PASSWORD}@${config.value.mysqlHost}:${config.value.mysqlPort}/${config.value.mysqlDb}`)
     }
@@ -1044,9 +1199,14 @@ function buildComposeLines(portainer) {
     lines.push('    image: ghcr.io/ln4cy/mqtt-proxy:master')
     lines.push('    container_name: meshmonitor-mqtt-proxy')
     lines.push('    restart: unless-stopped')
+    if (hostNetwork.value) {
+      // MeshMonitor is on the host network, so reach it through the host (#6010)
+      lines.push('    extra_hosts:')
+      lines.push('      - "host.docker.internal:host-gateway"')
+    }
     lines.push('    environment:')
     lines.push('      - INTERFACE_TYPE=tcp')
-    lines.push('      - TCP_NODE_HOST=meshmonitor')
+    lines.push(`      - TCP_NODE_HOST=${hostNetwork.value ? 'host.docker.internal' : 'meshmonitor'}`)
     lines.push(`      - TCP_NODE_PORT=${config.value.virtualNodePort}`)
     lines.push('      - LOG_LEVEL=INFO')
     lines.push('      - TCP_TIMEOUT=300')
@@ -1163,6 +1323,9 @@ async function copyToClipboard(text) {
     } else if (text === dockerComposeYaml.value) {
       copiedDockerCompose.value = true
       setTimeout(() => { copiedDockerCompose.value = false }, 2000)
+    } else if (text === avahiFile.value.xml) {
+      copiedAvahi.value = true
+      setTimeout(() => { copiedAvahi.value = false }, 2000)
     } else {
       copiedEnv.value = true
       setTimeout(() => { copiedEnv.value = false }, 2000)
@@ -1429,6 +1592,39 @@ async function copyToClipboard(text) {
 .info-box a {
   color: var(--vp-c-brand);
   text-decoration: underline;
+}
+
+/* Virtual Node discovery block (#6010) */
+.discovery-block {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background-color: var(--vp-c-bg);
+}
+
+.discovery-block summary {
+  cursor: pointer;
+}
+
+.discovery-block[open] summary {
+  margin-bottom: 0.75rem;
+}
+
+.discovery-block .info-box ul {
+  margin: 0.5rem 0 0 0;
+  padding-left: 1.5rem;
+}
+
+.discovery-block .info-box li {
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.discovery-file {
+  margin-top: 1rem;
+  margin-bottom: 0;
 }
 
 /* Export format toggle (#3724) */

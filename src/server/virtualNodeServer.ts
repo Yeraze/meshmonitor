@@ -32,6 +32,11 @@ export interface VirtualNodeConfig {
   enabled: boolean;
   port: number;
   allowAdminCommands: boolean;
+  /**
+   * Announce this Virtual Node over mDNS (#6010). Absent means "on unless
+   * admin commands are allowed"; see isVirtualNodeAnnounceEnabled().
+   */
+  announce?: boolean;
 }
 
 /**

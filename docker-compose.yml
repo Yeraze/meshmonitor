@@ -31,6 +31,12 @@ services:
       # `debug` (or `trace` for the per-packet firehose) when troubleshooting.
       # - LOG_LEVEL=debug
 
+      # Virtual Node discovery over mDNS: auto | true | false. auto stays off
+      # in Docker, since the default bridge network can't reach your LAN. Set
+      # true only with network_mode: host or macvlan. For the bridge network,
+      # see https://meshmonitor.org/configuration/virtual-node#network-discovery
+      # - MDNS_ANNOUNCE=auto
+
       # OPTIONAL: Uncomment and configure for production deployments
       # See docs/configuration/production.md for full production setup guide
 

@@ -136,6 +136,8 @@ resources:
 
 The chart's `service.port` covers the web UI only. To expose a Virtual Node port, use `service.extraPorts` or the separate `virtualNodeService`. See the [Virtual Node Helm section](/configuration/virtual-node#kubernetes-helm-example).
 
+To let the Meshtastic app find the Virtual Node by itself, set `hostNetwork: true` and add `MDNS_ANNOUNCE=true` through `extraEnv`. Inside Kubernetes MeshMonitor does not announce unless told to, and its announcements only reach your LAN from the node's own network. Host networking also sets `dnsPolicy: ClusterFirstWithHostNet`, and it opens every port the pod listens on at the node's address. See [Network discovery](/configuration/virtual-node#network-discovery).
+
 ## Upgrading
 
 ```bash
