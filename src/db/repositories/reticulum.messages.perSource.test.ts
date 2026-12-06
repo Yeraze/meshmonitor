@@ -13,7 +13,7 @@
  * migration registry (migration 143 creates this table) — rather than
  * hand-rolled DDL, so this test can never silently drift from the schema.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ReticulumRepository, type UpsertMessageInput } from './reticulum.js';
 import { createTestDb, type TestDb } from '../../server/test-helpers/testDb.js';
 
@@ -138,5 +138,69 @@ describe('ReticulumRepository - message per-source isolation', () => {
     await expect(repo.listMessages('', PEER_HASH)).rejects.toThrow(/sourceId is required/);
     await expect(repo.listThread('', 'thread')).rejects.toThrow(/sourceId is required/);
     await expect(repo.listConversations('')).rejects.toThrow(/sourceId is required/);
+  });
+
+  // #6741: delete / hide a conversation.
+  describe('deleteConversation / hideConversation (#6741)', () => {
+    const OTHER_HASH = 'other'.padEnd(32, '0');
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('deleteConversation(A, peer) never reaches B rows or another peer', async () => {
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_in` }));
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_out`, fromHash: SELF_HASH, toHash: PEER_HASH, state: 'sent' }));
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_other`, fromHash: OTHER_HASH }));
+      await repo.upsertMessage(SRC_B, makeMessage({ id: `${SRC_B}_in` }));
+
+      expect(await repo.deleteConversation(SRC_A, PEER_HASH, SELF_HASH)).toBe(2);
+
+      expect(await repo.getMessage(SRC_A, `${SRC_A}_in`)).toBeNull();
+      expect(await repo.getMessage(SRC_A, `${SRC_A}_out`)).toBeNull();
+      expect(await repo.getMessage(SRC_A, `${SRC_A}_other`)).not.toBeNull();
+      expect(await repo.getMessage(SRC_B, `${SRC_B}_in`)).not.toBeNull();
+    });
+
+    it('hideConversation(A) hides on A only, and a newer message brings it back', async () => {
+      const now = vi.spyOn(Date, 'now');
+      now.mockReturnValue(10_000);
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_1` }));
+      await repo.upsertMessage(SRC_B, makeMessage({ id: `${SRC_B}_1` }));
+
+      now.mockReturnValue(20_000);
+      await repo.hideConversation(SRC_A, PEER_HASH);
+      expect(await repo.listConversations(SRC_A, SELF_HASH)).toEqual([]);
+      expect((await repo.listConversations(SRC_B, SELF_HASH)).map((c) => c.peerHash)).toEqual([PEER_HASH]);
+
+      // A message stored at the same instant as the hide is not "newer".
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_same` }));
+      expect(await repo.listConversations(SRC_A, SELF_HASH)).toEqual([]);
+
+      // An outbound send stored later brings the full history back.
+      now.mockReturnValue(30_000);
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_2`, fromHash: SELF_HASH, toHash: PEER_HASH, state: 'sent' }));
+      const back = await repo.listConversations(SRC_A, SELF_HASH);
+      expect(back.map((c) => [c.peerHash, c.messageCount])).toEqual([[PEER_HASH, 3]]);
+    });
+
+    it('a re-delivered (updated) old message does not unhide a conversation', async () => {
+      const now = vi.spyOn(Date, 'now');
+      now.mockReturnValue(10_000);
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_1` }));
+      now.mockReturnValue(20_000);
+      await repo.hideConversation(SRC_A, PEER_HASH);
+      now.mockReturnValue(30_000);
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_1`, content: 'redelivered' }));
+      await repo.updateMessageState(SRC_A, `${SRC_A}_1`, 'failed');
+      expect(await repo.listConversations(SRC_A, SELF_HASH)).toEqual([]);
+    });
+
+    it('delete / hide throw on an empty sourceId', async () => {
+      await expect(repo.deleteConversation('', PEER_HASH)).rejects.toThrow(/requires a sourceId/);
+      await expect(repo.hideConversation('', PEER_HASH)).rejects.toThrow(/requires a sourceId/);
+      await expect(repo.deleteHiddenConversationsForSource('')).rejects.toThrow(/requires a sourceId/);
+      await expect(repo.getHiddenConversations('')).rejects.toThrow(/sourceId is required/);
+    });
   });
 });

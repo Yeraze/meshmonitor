@@ -327,6 +327,23 @@ const OUTBOUND_MESSAGE_STATES: ReadonlySet<ReticulumMessageState> = new Set([
 ]);
 
 /**
+ * Which side of a message row is "the peer". Shared by
+ * {@link ReticulumRepository.listConversations} and
+ * {@link ReticulumRepository.deleteConversation} so both group rows the same
+ * way. With `selfHash` the peer is whichever side is not us; without it, an
+ * outbound-flavored state means we sent the row (peer = `toHash`).
+ */
+function conversationPeerOf(
+  selfHash: string | undefined,
+): (row: Pick<ReticulumMessageRow, 'fromHash' | 'toHash' | 'state'>) => string {
+  const lowerSelf = selfHash?.toLowerCase();
+  return (row) => {
+    if (lowerSelf) return row.fromHash.toLowerCase() === lowerSelf ? row.toHash : row.fromHash;
+    return OUTBOUND_MESSAGE_STATES.has(row.state) ? row.toHash : row.fromHash;
+  };
+}
+
+/**
  * Repository for Reticulum operations. All lookup/mutation methods are
  * scoped to a `sourceId`.
  */
@@ -1079,13 +1096,13 @@ export class ReticulumRepository extends BaseRepository {
       .limit(scanLimit);
     const normalized = this.normalizeBigInts(rows) as unknown as ReticulumMessageRow[];
 
-    const lowerSelf = selfHash?.toLowerCase();
-    const peerOf = (row: ReticulumMessageRow): string => {
-      if (lowerSelf) return row.fromHash.toLowerCase() === lowerSelf ? row.toHash : row.fromHash;
-      return OUTBOUND_MESSAGE_STATES.has(row.state) ? row.toHash : row.fromHash;
-    };
+    const peerOf = conversationPeerOf(selfHash);
 
     const summaries = new Map<string, ReticulumConversationSummary>();
+    // Newest row we STORED per peer (`createdAt`, our clock). Used for the
+    // hidden-conversation check rather than `timestamp`, which on an inbound
+    // row is the sender's clock and may be far off in either direction.
+    const newestStored = new Map<string, number>();
     for (const row of normalized) {
       const peerHash = peerOf(row);
       const existing = summaries.get(peerHash);
@@ -1094,8 +1111,117 @@ export class ReticulumRepository extends BaseRepository {
       } else {
         summaries.set(peerHash, { peerHash, lastMessage: row, messageCount: 1 });
       }
+      newestStored.set(peerHash, Math.max(newestStored.get(peerHash) ?? 0, Number(row.createdAt) || 0));
     }
-    return Array.from(summaries.values()).sort((a, b) => b.lastMessage.timestamp - a.lastMessage.timestamp);
+
+    // #6741: skip conversations removed from the list, unless a message was
+    // stored after the hide (new traffic brings the conversation back).
+    const hidden = await this.getHiddenConversations(sourceId);
+    return Array.from(summaries.values())
+      .filter((c) => {
+        const hiddenAt = hidden.get(c.peerHash.toLowerCase());
+        return hiddenAt === undefined || (newestStored.get(c.peerHash) ?? 0) > hiddenAt;
+      })
+      .sort((a, b) => b.lastMessage.timestamp - a.lastMessage.timestamp);
+  }
+
+  // ============ Conversation removal (#6741) ============
+
+  /**
+   * Permanently delete one conversation's messages for a source. Deletes
+   * exactly the rows {@link listConversations} groups under `peerHash` for the
+   * same `selfHash` (including its state-based fallback when `selfHash` is
+   * unknown), so it never reaches another peer's or another source's rows.
+   * Also clears any hidden marker for the peer. Returns the number of
+   * messages deleted.
+   */
+  async deleteConversation(sourceId: string, peerHash: string, selfHash?: string): Promise<number> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.deleteConversation requires a sourceId');
+    }
+    const { reticulumMessages, reticulumHiddenConversations } = this.tables;
+    const peer = peerHash.toLowerCase();
+    const peerOf = conversationPeerOf(selfHash);
+
+    const candidates = (await this.db
+      .select({
+        id: reticulumMessages.id,
+        fromHash: reticulumMessages.fromHash,
+        toHash: reticulumMessages.toHash,
+        state: reticulumMessages.state,
+      })
+      .from(reticulumMessages)
+      .where(and(
+        this.withSourceScope(reticulumMessages, sourceId),
+        or(eq(reticulumMessages.fromHash, peer), eq(reticulumMessages.toHash, peer)),
+      ))) as Array<Pick<ReticulumMessageRow, 'id' | 'fromHash' | 'toHash' | 'state'>>;
+
+    const ids = candidates.filter((row) => peerOf(row).toLowerCase() === peer).map((row) => row.id);
+
+    const CHUNK = 500;
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      await this.db
+        .delete(reticulumMessages)
+        .where(and(
+          this.withSourceScope(reticulumMessages, sourceId),
+          inArray(reticulumMessages.id, ids.slice(i, i + CHUNK)),
+        ));
+    }
+
+    await this.db
+      .delete(reticulumHiddenConversations)
+      .where(and(
+        this.withSourceScope(reticulumHiddenConversations, sourceId),
+        eq(reticulumHiddenConversations.peerHash, peer),
+      ));
+
+    return ids.length;
+  }
+
+  /**
+   * Remove a conversation from the source's list without deleting its
+   * messages. Applies to every user of the source. A message stored after
+   * `hiddenAt` brings the conversation back (see {@link listConversations}).
+   * Hiding again moves `hiddenAt` forward.
+   */
+  async hideConversation(sourceId: string, peerHash: string, hiddenAt: number = this.now()): Promise<void> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.hideConversation requires a sourceId');
+    }
+    const { reticulumHiddenConversations: table } = this.tables;
+    const values = { sourceId, peerHash: peerHash.toLowerCase(), hiddenAt };
+    if (this.isMySQL()) {
+      await this.getMysqlDb()
+        .insert(table)
+        .values(values)
+        .onDuplicateKeyUpdate({ set: { hiddenAt } });
+      return;
+    }
+    await this.db
+      .insert(table)
+      .values(values)
+      .onConflictDoUpdate({ target: [table.sourceId, table.peerHash], set: { hiddenAt } });
+  }
+
+  /** Hidden conversations for a source: lowercase peer hash -> `hiddenAt` (ms epoch). */
+  async getHiddenConversations(sourceId: string): Promise<Map<string, number>> {
+    const { reticulumHiddenConversations: table } = this.tables;
+    const rows = await this.db
+      .select({ peerHash: table.peerHash, hiddenAt: table.hiddenAt })
+      .from(table)
+      .where(this.withSourceScope(table, sourceId));
+    return new Map(
+      (rows as Array<{ peerHash: string; hiddenAt: number | bigint }>).map((r) => [r.peerHash.toLowerCase(), Number(r.hiddenAt)]),
+    );
+  }
+
+  /** Remove every hidden-conversation row for a source (source deletion). */
+  async deleteHiddenConversationsForSource(sourceId: string): Promise<void> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.deleteHiddenConversationsForSource requires a sourceId');
+    }
+    const { reticulumHiddenConversations: table } = this.tables;
+    await this.db.delete(table).where(this.withSourceScope(table, sourceId));
   }
 
   // ============ Path Table Operations (Phase 4 WP1) ============

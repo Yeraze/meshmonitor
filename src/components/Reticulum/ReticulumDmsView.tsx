@@ -84,6 +84,13 @@ export interface ReticulumDmsViewProps {
   canStartConversation?: boolean;
   /** The hook's last failed send — drives the "waiting for path" banner. */
   sendFailure?: ReticulumSendFailure | null;
+  /** Permanently deletes a conversation's history (#6741). Resolves the
+   *  deleted count, or `null` on failure. The page passes it, and
+   *  {@link onHideConversation}, only when the viewer may change messages on
+   *  this source; the per-row trash button shows only when both are given. */
+  onDeleteConversation?: (peerHash: string) => Promise<number | null>;
+  /** Removes a conversation from the list, keeping its messages (#6741). */
+  onHideConversation?: (peerHash: string) => Promise<boolean>;
 }
 
 /** Most matches the New-conversation picker lists at once. */
@@ -189,6 +196,8 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   onSend,
   canStartConversation = false,
   sendFailure = null,
+  onDeleteConversation,
+  onHideConversation,
 }) => {
   const { t } = useTranslation();
   const { timeFormat, dateFormat } = useSettings();
@@ -207,6 +216,10 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   const closePicker = useCallback(() => setPickerOpen(false), []);
   useDismissOnOutside(pickerOpen, [pickerRef, pickerToggleRef], closePicker);
   const [pickerQuery, setPickerQuery] = useState('');
+  // #6741: the conversation the remove/delete dialog is open for.
+  const [removalTarget, setRemovalTarget] = useState<ReticulumConversation | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const canRemoveConversations = !!onDeleteConversation && !!onHideConversation;
 
   // Switching conversations drops any leftover optimistic bubbles from the
   // previously-active peer — they belong to a different message list now.
@@ -283,6 +296,24 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
     }
   };
 
+  const closeRemovalDialog = useCallback(() => {
+    if (!removing) setRemovalTarget(null);
+  }, [removing]);
+
+  const handleRemoval = async (mode: 'hide' | 'delete') => {
+    if (!removalTarget || removing) return;
+    const peerHash = removalTarget.peerHash;
+    setRemoving(true);
+    try {
+      const done = mode === 'hide'
+        ? await onHideConversation?.(peerHash)
+        : (await onDeleteConversation?.(peerHash)) !== null;
+      if (done) setRemovalTarget(null);
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const handleComposeKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -292,6 +323,61 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
 
   return (
     <div className={styles.view} data-testid="reticulum-dms-view" data-source-id={sourceId}>
+      {removalTarget && (
+        <div
+          className={styles.confirmBackdrop}
+          onClick={e => { if (e.target === e.currentTarget) closeRemovalDialog(); }}
+          onKeyDown={e => { if (e.key === 'Escape') closeRemovalDialog(); }}
+        >
+          <div
+            className={styles.confirmDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reticulum-dms-remove-title"
+            data-testid="reticulum-dms-remove-dialog"
+          >
+            <h3 id="reticulum-dms-remove-title" className={styles.confirmTitle}>
+              {t('reticulum.dms.remove_title', 'Remove conversation with {{peer}}?', { peer: nameFor(removalTarget.peerHash) })}
+            </h3>
+            <p className={styles.confirmText}>
+              {t('reticulum.dms.remove_hide_help', 'Remove from list keeps the messages. The conversation comes back when a new message arrives or you send one.')}
+            </p>
+            <p className={styles.confirmText}>
+              {t('reticulum.dms.remove_delete_help', 'Delete history permanently deletes {{count}} messages with {{peer}} for every user of this source.', {
+                count: removalTarget.messageCount,
+                peer: nameFor(removalTarget.peerHash),
+              })}
+            </p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className={styles.confirmButton}
+                onClick={closeRemovalDialog}
+                disabled={removing}
+                autoFocus
+              >
+                {t('common.cancel', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className={styles.confirmButton}
+                onClick={() => void handleRemoval('hide')}
+                disabled={removing}
+              >
+                {t('reticulum.dms.remove_hide', 'Remove from list')}
+              </button>
+              <button
+                type="button"
+                className={`${styles.confirmButton} ${styles.confirmButtonDanger}`}
+                onClick={() => void handleRemoval('delete')}
+                disabled={removing}
+              >
+                {t('reticulum.dms.remove_delete', 'Delete history ({{count}})', { count: removalTarget.messageCount })}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <aside className={styles.sidebar} data-testid="reticulum-dms-conversations">
         <div className={styles.sidebarHeader}>
           <UiIcon name="messages" size={15} />
@@ -385,7 +471,7 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
             {conversations.map(c => {
               const active = c.peerHash === activePeerHash;
               return (
-                <li key={c.peerHash}>
+                <li key={c.peerHash} className={canRemoveConversations ? styles.conversationRow : undefined}>
                   <button
                     type="button"
                     className={`${styles.conversationItem} ${active ? styles.conversationItemActive : ''}`}
@@ -400,6 +486,18 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
                       {formatTimeOrDate(new Date(c.lastMessage.timestamp), timeFormat, dateFormat)}
                     </span>
                   </button>
+                  {canRemoveConversations && (
+                    <button
+                      type="button"
+                      className={styles.removeConversationBtn}
+                      onClick={() => setRemovalTarget(c)}
+                      title={t('reticulum.dms.remove_conversation', 'Remove conversation')}
+                      aria-label={t('reticulum.dms.remove_conversation_named', 'Remove conversation with {{peer}}', { peer: nameFor(c.peerHash) })}
+                      data-testid="reticulum-dms-remove-conversation"
+                    >
+                      <UiIcon name="delete" size={14} />
+                    </button>
+                  )}
                 </li>
               );
             })}

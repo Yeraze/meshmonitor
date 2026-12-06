@@ -195,6 +195,7 @@ import { migration as meshcoreDmPathAttemptsMigration, runMigration254Postgres, 
 import { migration as nodesUptimeSecondsMigration, runMigration255Postgres, runMigration255Mysql } from '../server/migrations/255_add_nodes_uptime_seconds.js';
 import { migration as bridgeGuardMentionsMigration, runMigration256Postgres, runMigration256Mysql } from '../server/migrations/256_bridge_guard_allow_mentions.js';
 import { migration as meshcoreTelemetrySubscriptionsMigration, runMigration257Postgres, runMigration257Mysql } from '../server/migrations/257_add_meshcore_telemetry_subscriptions.js';
+import { migration as reticulumHiddenConversationsMigration, runMigration258Postgres, runMigration258Mysql } from '../server/migrations/258_create_reticulum_hidden_conversations.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -4122,4 +4123,17 @@ registry.register({
   sqlite: (db) => meshcoreTelemetrySubscriptionsMigration.up(db),
   postgres: (client) => runMigration257Postgres(client),
   mysql: (pool) => runMigration257Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 258: per-source hidden Reticulum conversations (#6741).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 258,
+  name: 'create_reticulum_hidden_conversations',
+  settingsKey: 'migration_258_create_reticulum_hidden_conversations',
+  sqlite: (db) => reticulumHiddenConversationsMigration.up(db),
+  postgres: (client) => runMigration258Postgres(client),
+  mysql: (pool) => runMigration258Mysql(pool),
 });

@@ -21,6 +21,10 @@
  *    `path_table` event / `RNS.Transport.get_path_table()`). Write semantics
  *    are SNAPSHOT REPLACE scoped by sourceId per poll (see
  *    `ReticulumRepository.replacePaths`), not a merge upsert.
+ *  - `reticulum_hidden_conversations` — one row per (source, peer)
+ *    conversation removed from the Messages list (#6741, migration 258).
+ *    `listConversations` skips a peer whose latest message is not newer than
+ *    `hiddenAt`, so new traffic brings it back.
  *
  * See `docs/internal/dev-notes/RETICULUM_PHASE1A_BUILD_SPEC.md` §3.1/§3.2,
  * `docs/internal/dev-notes/RETICULUM_PHASE2_BUILD_SPEC.md` §4, and
@@ -38,6 +42,7 @@ import {
   bigint as pgBigint,
   uniqueIndex as pgUniqueIndex,
   index as pgIndex,
+  serial as pgSerial,
 } from 'drizzle-orm/pg-core';
 import {
   mysqlTable,
@@ -449,6 +454,38 @@ export const reticulumPathsMysql = mysqlTable('reticulum_paths', {
 }, (t) => ({
   sourceDestIdx: myUniqueIndex('reticulum_paths_source_dest_idx').on(t.sourceId, t.destinationHash),
   sourceUpdatedIdx: myIndex('reticulum_paths_source_updated_idx').on(t.sourceId, t.updatedAt),
+}));
+
+// ============================================================================
+// reticulum_hidden_conversations (#6741, migration 258)
+// ============================================================================
+
+export const reticulumHiddenConversationsSqlite = sqliteTable('reticulum_hidden_conversations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sourceId: text('sourceId').notNull(),
+  peerHash: text('peerHash').notNull(),
+  /** ms epoch of the hide. */
+  hiddenAt: integer('hiddenAt').notNull(),
+}, (t) => ({
+  sourcePeerIdx: uniqueIndex('reticulum_hidden_conv_source_peer_uq').on(t.sourceId, t.peerHash),
+}));
+
+export const reticulumHiddenConversationsPostgres = pgTable('reticulum_hidden_conversations', {
+  id: pgSerial('id').primaryKey(),
+  sourceId: pgText('sourceId').notNull(),
+  peerHash: pgText('peerHash').notNull(),
+  hiddenAt: pgBigint('hiddenAt', { mode: 'number' }).notNull(),
+}, (t) => ({
+  sourcePeerIdx: pgUniqueIndex('reticulum_hidden_conv_source_peer_uq').on(t.sourceId, t.peerHash),
+}));
+
+export const reticulumHiddenConversationsMysql = mysqlTable('reticulum_hidden_conversations', {
+  id: myInt('id').primaryKey().autoincrement(),
+  sourceId: myVarchar('sourceId', { length: 191 }).notNull(),
+  peerHash: myVarchar('peerHash', { length: 64 }).notNull(),
+  hiddenAt: myBigint('hiddenAt', { mode: 'number' }).notNull(),
+}, (t) => ({
+  sourcePeerIdx: myUniqueIndex('reticulum_hidden_conv_source_peer_uq').on(t.sourceId, t.peerHash),
 }));
 
 // ============ TYPE INFERENCE ============
