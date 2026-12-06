@@ -257,6 +257,15 @@ describe('meshcoreAutomationRoutes — automation parity (#6224)', () => {
     });
   });
 
+  it('trims channel names before dedupe and drops blank ones', async () => {
+    const agent = await harness.loginAs(harness.limited);
+    const res = await agent.post(`${base(harness.sourceA)}/auto-welcome`).send({
+      target: 'channel', channelNames: [' Public ', 'Public', '  ', '#local'],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.settings.channelNames).toEqual(['Public', '#local']);
+  });
+
   it('normalises a dm target', async () => {
     const agent = await harness.loginAs(harness.limited);
     const res = await agent.post(`${base(harness.sourceA)}/auto-welcome`).send({ target: 'dm' });
@@ -274,7 +283,8 @@ describe('meshcoreAutomationRoutes — automation parity (#6224)', () => {
     ['maxPerHour over 60', { maxPerHour: 61 }, 'INVALID_MAX_PER_HOUR'],
     ['delay over 600', { delaySeconds: 601 }, 'INVALID_DELAY'],
     ['channelNames not an array', { channelNames: 'Public' }, 'INVALID_CHANNEL_NAMES'],
-    ['blank channel name', { channelNames: [' '] }, 'INVALID_CHANNEL_NAMES'],
+    ['non-string channel name', { channelNames: [42] }, 'INVALID_CHANNEL_NAMES'],
+    ['over-long channel name', { channelNames: ['x'.repeat(65)] }, 'INVALID_CHANNEL_NAMES'],
     ['advertBeforeWelcome not boolean', { advertBeforeWelcome: 'yes' }, 'INVALID_ADVERT_ENABLED'],
     ['advert wait under 10', { advertWaitSeconds: 5 }, 'INVALID_ADVERT_WAIT'],
     ['advert wait over 300', { advertWaitSeconds: 301 }, 'INVALID_ADVERT_WAIT'],

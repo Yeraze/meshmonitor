@@ -49,6 +49,13 @@ interface ChannelOption {
 /** A target saved before #6739 as a bare channel index. */
 const isLegacyIndexTarget = (target: string) => /^\d+$/.test(target);
 
+/** Order-blind comparison, so unticking and re-ticking a box is not a change. */
+const sameNameSet = (a: string[], b: string[]) => {
+  const sa = new Set(a);
+  const sb = new Set(b);
+  return sa.size === sb.size && [...sa].every((n) => sb.has(n));
+};
+
 /** {NAME} expands to the new node's name, at most 31 bytes: count the worst case (#6702). */
 const WORST_CASE_NAME = 'x'.repeat(MESHCORE_MAX_NODE_NAME_BYTES);
 
@@ -129,7 +136,7 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
     settings.enabled !== initial.enabled ||
     settings.message !== initial.message ||
     settings.target !== initial.target ||
-    JSON.stringify(settings.channelNames) !== JSON.stringify(initial.channelNames) ||
+    !sameNameSet(settings.channelNames, initial.channelNames) ||
     settings.waitForName !== initial.waitForName ||
     settings.maxHops !== initial.maxHops ||
     settings.delaySeconds !== initial.delaySeconds ||
@@ -205,6 +212,8 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
     : settings.channelNames;
   // Saved names no slot carries now: listed so they can be unticked.
   const missingNames = selectedNames.filter((n) => !channels.some((c) => c.name === n));
+  // Missing names are skipped at send time and use no cap slot.
+  const resolvedCount = selectedNames.length - missingNames.length;
 
   const toggleChannel = (name: string, checked: boolean) => {
     const next = checked
@@ -312,12 +321,12 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
                 </div>
               ))}
             </div>
-            {selectedNames.length > settings.maxPerHour && (
+            {resolvedCount > settings.maxPerHour && (
               <div className={styles.capWarning} role="alert">
                 {t(
                   'meshcore.automation.auto_welcome.channels_over_cap',
                   '{{count}} channels are ticked but Max welcomes per hour is {{max}}. Each channel counts as one welcome, so no welcome can go out until you raise the cap or untick channels.',
-                  { count: selectedNames.length, max: settings.maxPerHour },
+                  { count: resolvedCount, max: settings.maxPerHour },
                 )}
               </div>
             )}

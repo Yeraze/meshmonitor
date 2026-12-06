@@ -634,15 +634,17 @@ function parseAutoWelcomeUpdate(body: unknown): ParsedResult {
     if (
       !Array.isArray(names)
       || names.length > AUTO_WELCOME_MAX_CHANNELS
-      || !names.every((n) => typeof n === 'string' && n.trim() !== '' && n.length <= AUTO_WELCOME_MAX_CHANNEL_NAME)
+      || !names.every((n) => typeof n === 'string' && n.trim().length <= AUTO_WELCOME_MAX_CHANNEL_NAME)
     ) {
       return {
         ok: false,
         code: 'INVALID_CHANNEL_NAMES',
-        message: `channelNames must be up to ${AUTO_WELCOME_MAX_CHANNELS} non-empty channel names`,
+        message: `channelNames must be up to ${AUTO_WELCOME_MAX_CHANNELS} channel names of at most ${AUTO_WELCOME_MAX_CHANNEL_NAME} characters`,
       };
     }
-    updates.push(['meshcoreAutoWelcomeChannelNames', JSON.stringify([...new Set(names as string[])])]);
+    // Trim before dedupe; blank entries are dropped.
+    const cleaned = (names as string[]).map((n) => n.trim()).filter((n) => n !== '');
+    updates.push(['meshcoreAutoWelcomeChannelNames', JSON.stringify([...new Set(cleaned)])]);
   }
   if ('advertBeforeWelcome' in b) {
     if (typeof b.advertBeforeWelcome !== 'boolean') {

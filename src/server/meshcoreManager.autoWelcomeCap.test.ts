@@ -268,6 +268,17 @@ describe('MeshCore Auto Welcome pre-welcome advert (#6738) and channel names (#6
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
+  it('sends without an advert when the advert is turned off during the pre-send delay', async () => {
+    await i.checkAutoWelcome(contact(29));
+    await databaseService.settings.setSourceSetting(SRC, 'meshcoreAutoWelcomeAdvertEnabled', 'false');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledWith('Welcome Node29 to the mesh!', keyOf(29)));
+    await vi.waitFor(() => expect(i.autoWelcomeReserved).toBe(0));
+    expect(advertSpy).not.toHaveBeenCalled();
+    expect(await advertTimes()).toHaveLength(0);
+    expect(await sendTimes()).toHaveLength(1);
+  });
+
   it('drops the welcome when the advert fails', async () => {
     advertSpy.mockResolvedValue(false);
     await i.checkAutoWelcome(contact(27));

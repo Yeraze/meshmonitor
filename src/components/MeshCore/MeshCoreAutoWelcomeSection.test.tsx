@@ -135,6 +135,24 @@ describe('MeshCoreAutoWelcomeSection', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('does not count ticked names that no channel carries against the cap', async () => {
+    routeFetch({ channelNames: ['#local', '#gone', '#also-gone'], maxPerHour: 1 });
+    render(<MeshCoreAutoWelcomeSection baseUrl="" sourceId="src-1" />);
+    await screen.findByText(/#gone/);
+    expect(screen.queryByRole('alert')).toBeNull(); // only #local resolves: 1 of 1
+  });
+
+  it('unticking then re-ticking the same box is not an unsaved change', async () => {
+    routeFetch({ channelNames: ['#local', 'Public'] });
+    render(<MeshCoreAutoWelcomeSection baseUrl="" sourceId="src-1" />);
+    const local = await screen.findByLabelText('2 · #local');
+    await waitFor(() => expect((local as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(local);
+    await waitFor(() => expect(saveBar.last['meshcore-auto-welcome'].hasChanges).toBe(true));
+    fireEvent.click(local); // re-ticked: now ['Public', '#local'], same set
+    await waitFor(() => expect(saveBar.last['meshcore-auto-welcome'].hasChanges).toBe(false));
+  });
+
   it('shows the advert toggle with its airtime help, and the wait only when on', async () => {
     routeFetch();
     render(<MeshCoreAutoWelcomeSection baseUrl="" sourceId="src-1" />);

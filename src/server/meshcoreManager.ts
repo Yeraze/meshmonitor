@@ -15578,11 +15578,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       const step = await withAutoWelcomeLock(this.sourceId, async (): Promise<
         { decision: WelcomeDecision; settings: AutoWelcomeSettings | null; claimed: boolean }
       > => {
-        const d = await resolveAutoWelcome(this.sourceId, contact, Date.now(), this.otherAutoWelcomeReservations(key));
+        const now = Date.now();
+        const d = await resolveAutoWelcome(this.sourceId, contact, now, this.otherAutoWelcomeReservations(key));
         if (d.action === 'skip') return { decision: d, settings: null, claimed: false };
         const s = await readAutoWelcomeSettings(this.sourceId);
         if (!s.advertBeforeWelcome) return { decision: d, settings: s, claimed: false };
-        const claimed = await claimWelcomeAdvertSlotUnlocked(this.sourceId, s.maxPerHour, Date.now());
+        const claimed = await claimWelcomeAdvertSlotUnlocked(this.sourceId, s.maxPerHour, now);
         if (!claimed) return { decision: { action: 'skip', reason: 'advert_capped' }, settings: null, claimed: false };
         return { decision: d, settings: s, claimed: true };
       });

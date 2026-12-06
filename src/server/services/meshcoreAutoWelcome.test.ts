@@ -255,7 +255,12 @@ describe('resolveWelcomeChannels / welcomeChannelLabel', () => {
     const r = resolveWelcomeChannels({ target: 'channel', channelNames: ['public', 'Public'] }, [{ index: 0, name: 'Public' }]);
     expect(r).toEqual({ channels: [{ channelIdx: 0, name: 'Public' }], missing: [] });
   });
+  it('trims names on both sides when matching, skipping blank entries', () => {
+    const r = resolveWelcomeChannels({ target: 'channel', channelNames: [' #local ', '  '] }, [{ index: 3, name: '#local ' }]);
+    expect(r).toEqual({ channels: [{ channelIdx: 3, name: '#local ' }], missing: [] });
+  });
   it('rejects a garbage legacy target', () => {
+    expect(resolveWelcomeChannels({ target: '2abc', channelNames: [] }, [])).toEqual({ error: 'bad_target' });
     expect(resolveWelcomeChannels({ target: 'everyone', channelNames: [] }, [])).toEqual({ error: 'bad_target' });
   });
   it('labels a channel with its slot and name', () => {

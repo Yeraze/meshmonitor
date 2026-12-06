@@ -171,9 +171,11 @@ export function resolveWelcomeChannels(
     const channels: WelcomeChannelTarget[] = [];
     const missing: string[] = [];
     const seen = new Set<number>();
-    for (const wanted of settings.channelNames) {
-      const slot = named.find((s) => s.name === wanted)
-        ?? named.find((s) => s.name.toLowerCase() === wanted.toLowerCase());
+    for (const raw of settings.channelNames) {
+      const wanted = raw.trim();
+      if (wanted === '') continue;
+      const slot = named.find((s) => s.name.trim() === wanted)
+        ?? named.find((s) => s.name.trim().toLowerCase() === wanted.toLowerCase());
       if (!slot) {
         missing.push(wanted);
       } else if (!seen.has(slot.index)) {
@@ -185,6 +187,7 @@ export function resolveWelcomeChannels(
   }
   // Legacy: a channel index saved before #6739.
   const idx = Number.parseInt(settings.target, 10);
+  // Round-trip check rejects parseInt's partial matches ('2abc', '1.5') as bad targets.
   if (!Number.isInteger(idx) || idx < 0 || String(idx) !== settings.target.trim()) return { error: 'bad_target' };
   const slot = named.find((s) => s.index === idx);
   return { channels: [{ channelIdx: idx, name: slot?.name ?? null }], missing: [] };
