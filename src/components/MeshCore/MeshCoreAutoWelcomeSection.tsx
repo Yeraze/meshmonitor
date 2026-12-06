@@ -14,6 +14,7 @@ import {
   MESHCORE_MAX_MESSAGE_BYTES_DM,
   MESHCORE_MAX_NODE_NAME_BYTES,
 } from '../../utils/meshcoreMessageLimits';
+import styles from './MeshCoreAutoWelcomeSection.module.css';
 
 /**
  * MeshCore Auto Welcome (#6224). Parity with the Meshtastic AutoWelcomeSection:
@@ -29,12 +30,24 @@ interface Props {
 interface AutoWelcomeSettings {
   enabled: boolean;
   message: string;
-  target: string; // 'dm' or a channel index as a string
+  /** 'dm', 'channel' (post to channelNames), or a legacy saved channel index. */
+  target: string;
+  channelNames: string[];
   waitForName: boolean;
   maxHops: number;
   delaySeconds: number;
   maxPerHour: number;
+  advertBeforeWelcome: boolean;
+  advertWaitSeconds: number;
 }
+
+interface ChannelOption {
+  id: number;
+  name: string;
+}
+
+/** A target saved before #6739 as a bare channel index. */
+const isLegacyIndexTarget = (target: string) => /^\d+$/.test(target);
 
 /** {NAME} expands to the new node's name, at most 31 bytes: count the worst case (#6702). */
 const WORST_CASE_NAME = 'x'.repeat(MESHCORE_MAX_NODE_NAME_BYTES);
@@ -45,8 +58,11 @@ const DEFAULTS: AutoWelcomeSettings = {
   target: 'dm',
   waitForName: true,
   maxHops: 3,
-  delaySeconds: 30,
+  delaySeconds: 10,
   maxPerHour: 6,
+  channelNames: [],
+  advertBeforeWelcome: true,
+  advertWaitSeconds: 60,
 };
 
 export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId }) => {
@@ -59,6 +75,7 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
   const [settings, setSettings] = useState<AutoWelcomeSettings>(DEFAULTS);
   const [initial, setInitial] = useState<AutoWelcomeSettings>(DEFAULTS);
   const [isSaving, setIsSaving] = useState(false);
+  const [channels, setChannels] = useState<ChannelOption[]>([]);
   const loadedRef = useRef(false);
   const url = `${baseUrl}/api/sources/${sourceId}/meshcore/automation/auto-welcome`;
 
@@ -83,14 +100,42 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
     void fetchData();
   }, [fetchData]);
 
+  // This source's named channel slots, for the channel tick boxes (#6739).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await csrfFetch(`${baseUrl}/api/channels/all?sourceId=${encodeURIComponent(sourceId)}`);
+        if (!res.ok) return;
+        const raw: unknown = await res.json();
+        if (cancelled || !Array.isArray(raw)) return;
+        const rows = raw
+          .filter((c): c is { id: number; name?: unknown; readOnly?: unknown } =>
+            typeof c === 'object' && c !== null && typeof (c as { id?: unknown }).id === 'number')
+          // readOnly rows are other sources' keys with no slot here: nothing to post to.
+          .filter((c) => c.readOnly !== true)
+          .map((c) => ({ id: c.id, name: String(c.name ?? '').trim() }))
+          .filter((c) => c.name !== '')
+          .sort((a, b) => a.id - b.id);
+        setChannels(rows);
+      } catch {
+        // ignore; the list stays empty
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [baseUrl, sourceId, csrfFetch]);
+
   const hasChanges =
     settings.enabled !== initial.enabled ||
     settings.message !== initial.message ||
     settings.target !== initial.target ||
+    JSON.stringify(settings.channelNames) !== JSON.stringify(initial.channelNames) ||
     settings.waitForName !== initial.waitForName ||
     settings.maxHops !== initial.maxHops ||
     settings.delaySeconds !== initial.delaySeconds ||
-    settings.maxPerHour !== initial.maxPerHour;
+    settings.maxPerHour !== initial.maxPerHour ||
+    settings.advertBeforeWelcome !== initial.advertBeforeWelcome ||
+    settings.advertWaitSeconds !== initial.advertWaitSeconds;
 
   const handleSave = useCallback(async () => {
     setIsSaving(true);
@@ -102,10 +147,13 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
           enabled: settings.enabled,
           message: settings.message,
           target: settings.target,
+          channelNames: settings.channelNames,
           waitForName: settings.waitForName,
           maxHops: settings.maxHops,
           delaySeconds: settings.delaySeconds,
           maxPerHour: settings.maxPerHour,
+          advertBeforeWelcome: settings.advertBeforeWelcome,
+          advertWaitSeconds: settings.advertWaitSeconds,
         }),
       });
       if (!res.ok) {
@@ -146,7 +194,24 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
 
   const disabled = !settings.enabled || !canWrite;
   const targetMode = settings.target === 'dm' ? 'dm' : 'channel';
-  const channelIdx = settings.target === 'dm' ? 0 : (Number.parseInt(settings.target, 10) || 0);
+
+  // A legacy index target shows as the channel now in that slot; the first
+  // tick-box change rewrites it as names.
+  const legacyName = isLegacyIndexTarget(settings.target)
+    ? channels.find((c) => c.id === Number(settings.target))?.name
+    : undefined;
+  const selectedNames = isLegacyIndexTarget(settings.target)
+    ? (legacyName ? [legacyName] : [])
+    : settings.channelNames;
+  // Saved names no slot carries now: listed so they can be unticked.
+  const missingNames = selectedNames.filter((n) => !channels.some((c) => c.name === n));
+
+  const toggleChannel = (name: string, checked: boolean) => {
+    const next = checked
+      ? [...selectedNames.filter((n) => n !== name), name]
+      : selectedNames.filter((n) => n !== name);
+    setSettings((prev) => ({ ...prev, target: 'channel', channelNames: next }));
+  };
 
   return (
     <NumberInputScope scope={numberScope}>
@@ -193,7 +258,7 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
             id="mcWelcomeTargetMode"
             className="setting-input"
             value={targetMode}
-            onChange={(e) => update('target', e.target.value === 'dm' ? 'dm' : String(channelIdx))}
+            onChange={(e) => update('target', e.target.value === 'dm' ? 'dm' : 'channel')}
             disabled={disabled}
           >
             <option value="dm">{t('meshcore.automation.auto_welcome.target_dm', 'Direct message to the new node')}</option>
@@ -203,19 +268,50 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
 
         {targetMode === 'channel' && (
           <div className="setting-item">
-            <label htmlFor="mcWelcomeChannelIdx">
-              {t('meshcore.automation.auto_welcome.channel_index', 'Channel index')}
+            <label>
+              {t('meshcore.automation.auto_welcome.channels', 'Channels')}
+              <span className="setting-description">
+                {t(
+                  'meshcore.automation.auto_welcome.channels_description',
+                  'Post the welcome on each ticked channel. Channels are saved by name, so a reorder on the node still posts to the right one. Each channel counts as one welcome against the hourly cap.',
+                )}
+              </span>
             </label>
-            <NumberInput
-              id="mcWelcomeChannelIdx"
-              min={0}
-              max={63}
-              integer
-              value={channelIdx}
-              onChange={(v) => update('target', String(v ?? 0))}
-              disabled={disabled}
-              className="setting-input"
-            />
+            <div className={styles.channelList}>
+              {channels.length === 0 && missingNames.length === 0 && (
+                <div className={styles.empty}>
+                  {t('meshcore.automation.auto_welcome.no_channels', 'No named channels on this node yet.')}
+                </div>
+              )}
+              {channels.map((channel) => (
+                <div key={channel.id} className={styles.channelRow}>
+                  <input
+                    type="checkbox"
+                    id={`mcWelcomeChannel${channel.id}`}
+                    checked={selectedNames.includes(channel.name)}
+                    onChange={(e) => toggleChannel(channel.name, e.target.checked)}
+                    disabled={disabled}
+                  />
+                  <label htmlFor={`mcWelcomeChannel${channel.id}`}>
+                    {`${channel.id} · ${channel.name}`}
+                  </label>
+                </div>
+              ))}
+              {missingNames.map((name) => (
+                <div key={`missing-${name}`} className={styles.channelRow}>
+                  <input
+                    type="checkbox"
+                    id={`mcWelcomeChannelMissing-${name}`}
+                    checked
+                    onChange={(e) => toggleChannel(name, e.target.checked)}
+                    disabled={disabled}
+                  />
+                  <label htmlFor={`mcWelcomeChannelMissing-${name}`} className={styles.warning}>
+                    {t('meshcore.automation.auto_welcome.channel_missing', '{{name}} (not on this node; skipped)', { name })}
+                  </label>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -291,6 +387,46 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
             className="setting-input"
           />
         </div>
+
+        <div className="setting-item">
+          <label htmlFor="mcWelcomeAdvert" className="setting-checkbox-label">
+            <input
+              id="mcWelcomeAdvert"
+              type="checkbox"
+              checked={settings.advertBeforeWelcome}
+              onChange={(e) => update('advertBeforeWelcome', e.target.checked)}
+              disabled={disabled}
+            />
+            {t('meshcore.automation.auto_welcome.advert', 'Send a flood advert before each welcome')}
+            <span className="setting-description">
+              {t(
+                'meshcore.automation.auto_welcome.advert_description',
+                'A MeshCore DM is only readable once the new node has stored your contact, so this floods one advert after the pre-send delay, then waits before greeting. Each welcome then costs one mesh-wide flood advert plus the welcome itself; adverts are capped by Max welcomes per hour. The new node still needs auto-add turned on to read a DM: if it adds contacts by hand, use a channel post instead.',
+              )}
+            </span>
+          </label>
+        </div>
+
+        {settings.advertBeforeWelcome && (
+          <div className="setting-item">
+            <label htmlFor="mcWelcomeAdvertWait">
+              {t('meshcore.automation.auto_welcome.advert_wait', 'Wait after advert (seconds)')}
+              <span className="setting-description">
+                {t('meshcore.automation.auto_welcome.advert_wait_description', 'Time for the advert to spread and the new node to store your contact before the welcome goes out (10–300).')}
+              </span>
+            </label>
+            <NumberInput
+              id="mcWelcomeAdvertWait"
+              min={10}
+              max={300}
+              integer
+              value={settings.advertWaitSeconds}
+              onChange={(v) => update('advertWaitSeconds', v)}
+              disabled={disabled}
+              className="setting-input"
+            />
+          </div>
+        )}
       </ConfigSection>
     </NumberInputScope>
   );

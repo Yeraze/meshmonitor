@@ -909,6 +909,17 @@ Welcome {LONG_NAME} ({SHORT_NAME}) to the mesh!
 - Test your template with the token preview before enabling
 - Consider what information would be helpful to a new user
 
+### MeshCore Sources {#auto-welcome-meshcore}
+
+A MeshCore source has its own Auto Welcome section with the same idea and a few MeshCore-specific settings:
+
+- **Channels**: For a channel post, tick one or more of the node's named channels. MeshMonitor saves the channel **names** and looks up the slot when it sends, so reordering channels on the node does not send the welcome to the wrong one. A ticked channel that no longer exists is skipped. Each ticked channel counts as one welcome against **Max welcomes per hour**.
+- **Pre-send delay**: Default 10 seconds (0–600).
+- **Send a flood advert before each welcome** (default on): A MeshCore DM is readable only once the new node has stored your contact. With this on, MeshMonitor floods one advert from your companion after the pre-send delay, waits, then checks again and sends the welcome. Each welcome then costs one mesh-wide flood advert plus the welcome itself. With several channels ticked, a new node still gets only one advert.
+- **Wait after advert (seconds)**: Default 60 (10–300).
+
+Adverts share the **Max welcomes per hour** cap. MeshMonitor stores the advert times, so a restart or a settings save does not reset the cap. When the cap is full, the welcome is dropped, not queued. The new node still needs auto-add turned on to read a DM; if it adds contacts by hand, use a channel post instead.
+
 ### Related Meshtastic Documentation
 
 Auto Welcome uses Meshtastic's direct messaging. For more information:

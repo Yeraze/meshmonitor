@@ -38,6 +38,10 @@ import {
   AUTO_WELCOME_MAX_DELAY_SECONDS,
   AUTO_WELCOME_MIN_PER_HOUR,
   AUTO_WELCOME_MAX_PER_HOUR,
+  AUTO_WELCOME_MAX_CHANNELS,
+  AUTO_WELCOME_MAX_CHANNEL_NAME,
+  AUTO_WELCOME_MIN_ADVERT_WAIT_SECONDS,
+  AUTO_WELCOME_MAX_ADVERT_WAIT_SECONDS,
 } from '../services/meshcoreAutoWelcome.js';
 import { MESHCORE_ADVERT_MODES, isMeshCoreAdvertMode, resolveMeshCoreAdvertMode } from '../../types/meshcoreAdvert.js';
 import type { MeshcorePathfindingFilterSettings } from '../../services/database.js';
@@ -614,16 +618,48 @@ function parseAutoWelcomeUpdate(body: unknown): ParsedResult {
     updates.push(['meshcoreAutoWelcomeMessage', b.message]);
   }
   if ('target' in b) {
-    // 'dm' or a non-negative channel index as a string.
+    // 'dm', 'channel' (post to channelNames, #6739), or a legacy channel index.
     const target = b.target;
-    if (target === 'dm') {
-      updates.push(['meshcoreAutoWelcomeTarget', 'dm']);
+    if (target === 'dm' || target === 'channel') {
+      updates.push(['meshcoreAutoWelcomeTarget', target]);
     } else {
       const n = Number(target);
       if (typeof target !== 'string' && typeof target !== 'number') return { ok: false, code: 'INVALID_TARGET', message: "target must be 'dm' or a channel index" };
       if (!Number.isInteger(n) || n < 0 || n > 63) return { ok: false, code: 'INVALID_TARGET', message: "target must be 'dm' or a channel index 0-63" };
       updates.push(['meshcoreAutoWelcomeTarget', String(n)]);
     }
+  }
+  if ('channelNames' in b) {
+    const names = b.channelNames;
+    if (
+      !Array.isArray(names)
+      || names.length > AUTO_WELCOME_MAX_CHANNELS
+      || !names.every((n) => typeof n === 'string' && n.trim() !== '' && n.length <= AUTO_WELCOME_MAX_CHANNEL_NAME)
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_CHANNEL_NAMES',
+        message: `channelNames must be up to ${AUTO_WELCOME_MAX_CHANNELS} non-empty channel names`,
+      };
+    }
+    updates.push(['meshcoreAutoWelcomeChannelNames', JSON.stringify([...new Set(names as string[])])]);
+  }
+  if ('advertBeforeWelcome' in b) {
+    if (typeof b.advertBeforeWelcome !== 'boolean') {
+      return { ok: false, code: 'INVALID_ADVERT_ENABLED', message: 'advertBeforeWelcome must be a boolean' };
+    }
+    updates.push(['meshcoreAutoWelcomeAdvertEnabled', b.advertBeforeWelcome ? 'true' : 'false']);
+  }
+  if ('advertWaitSeconds' in b) {
+    const n = Number(b.advertWaitSeconds);
+    if (!Number.isFinite(n) || n < AUTO_WELCOME_MIN_ADVERT_WAIT_SECONDS || n > AUTO_WELCOME_MAX_ADVERT_WAIT_SECONDS) {
+      return {
+        ok: false,
+        code: 'INVALID_ADVERT_WAIT',
+        message: `advertWaitSeconds must be ${AUTO_WELCOME_MIN_ADVERT_WAIT_SECONDS}–${AUTO_WELCOME_MAX_ADVERT_WAIT_SECONDS}`,
+      };
+    }
+    updates.push(['meshcoreAutoWelcomeAdvertWaitSeconds', String(Math.round(n))]);
   }
   if ('waitForName' in b) {
     if (typeof b.waitForName !== 'boolean') return { ok: false, code: 'INVALID_WAIT_FOR_NAME', message: 'waitForName must be a boolean' };
