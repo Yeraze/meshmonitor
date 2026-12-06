@@ -475,3 +475,87 @@ describe('ReticulumDmsView start a conversation (#6710)', () => {
     expect(screen.queryByTestId('reticulum-dms-waiting-for-path')).toBeNull();
   });
 });
+
+describe('ReticulumDmsView remove / delete conversation (#6741)', () => {
+  const conversations = [
+    makeConversation({ peerHash: 'peerHashA', messageCount: 3 }),
+    makeConversation({ peerHash: 'peerHashB', lastMessage: makeMessage({ id: 's1_b', fromHash: 'peerHashB' }), messageCount: 1 }),
+  ];
+
+  it('shows no trash button without the remove callbacks (read-only viewer)', () => {
+    render(<ReticulumDmsView {...baseProps} conversations={conversations} />);
+    expect(screen.queryByTestId('reticulum-dms-remove-conversation')).toBeNull();
+  });
+
+  it('opens a confirm dialog showing the message count, and Cancel closes it', () => {
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={conversations}
+        onDeleteConversation={vi.fn()}
+        onHideConversation={vi.fn()}
+      />,
+    );
+    const buttons = screen.getAllByTestId('reticulum-dms-remove-conversation');
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    const dialog = screen.getByTestId('reticulum-dms-remove-dialog');
+    expect(dialog.textContent).toMatch(/permanently deletes 3 messages/);
+    expect(screen.getByRole('button', { name: 'Delete history (3)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('reticulum-dms-remove-dialog')).toBeNull();
+  });
+
+  it('Remove from list calls onHideConversation for that peer and closes the dialog', async () => {
+    const onHide = vi.fn().mockResolvedValue(true);
+    const onDelete = vi.fn();
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={conversations}
+        onDeleteConversation={onDelete}
+        onHideConversation={onHide}
+      />,
+    );
+    fireEvent.click(screen.getAllByTestId('reticulum-dms-remove-conversation')[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from list' }));
+    await waitFor(() => expect(screen.queryByTestId('reticulum-dms-remove-dialog')).toBeNull());
+    expect(onHide).toHaveBeenCalledWith('peerHashB');
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('Delete history calls onDeleteConversation; a failure keeps the dialog open', async () => {
+    const onDelete = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(3);
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={conversations}
+        onDeleteConversation={onDelete}
+        onHideConversation={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getAllByTestId('reticulum-dms-remove-conversation')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete history (3)' }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
+    expect(onDelete).toHaveBeenCalledWith('peerHashA');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete history (3)' })).not.toBeDisabled());
+    expect(screen.getByTestId('reticulum-dms-remove-dialog')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete history (3)' }));
+    await waitFor(() => expect(screen.queryByTestId('reticulum-dms-remove-dialog')).toBeNull());
+    expect(onDelete).toHaveBeenCalledTimes(2);
+  });
+
+  it('the trash button does not select the conversation', () => {
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={conversations}
+        onDeleteConversation={vi.fn()}
+        onHideConversation={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getAllByTestId('reticulum-dms-remove-conversation')[0]);
+    expect(baseProps.onSelectConversation).not.toHaveBeenCalled();
+  });
+});

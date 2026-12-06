@@ -133,6 +133,15 @@ export interface UseReticulumState {
    *  its own "waiting for path" banner. Cleared by a successful send to the
    *  same peer. */
   sendFailure: ReticulumSendFailure | null;
+  /** DELETE /messages/:peerHash (#6741): permanently delete a conversation's
+   *  history. Drops it from `conversations` and clears the selection when it
+   *  was active. Resolves the deleted message count, or `null` on failure
+   *  (`error` is set). */
+  deleteConversation: (peerHash: string) => Promise<number | null>;
+  /** POST /conversations/:peerHash/hide (#6741): remove a conversation from
+   *  the list, keeping its messages. A new message brings it back. Resolves
+   *  `true` on success. */
+  hideConversation: (peerHash: string) => Promise<boolean>;
 
   /** This source's own LXMF identity — `{destinationHash, displayName}`,
    *  both `null` until the first successful fetch or when disconnected. */
@@ -432,6 +441,46 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
     }
   }, [prefix]);
 
+  // #6741: drop a removed conversation locally and clear the selection when
+  // it was the open one, so the pane does not keep showing its messages.
+  const forgetConversation = useCallback((peerHash: string) => {
+    setConversations(prev => prev.filter(c => c.peerHash !== peerHash));
+    if (activePeerHashRef.current === peerHash) {
+      activePeerHashRef.current = null;
+      setActivePeerHash(null);
+      setMessages([]);
+      setHasMoreMessages(false);
+    }
+  }, []);
+
+  const deleteConversation = useCallback(async (peerHash: string): Promise<number | null> => {
+    try {
+      const res = await api.delete<Enveloped<{ peerHash: string; deletedCount: number }>>(
+        `${prefix}/messages/${encodeURIComponent(peerHash)}`,
+      );
+      forgetConversation(peerHash);
+      setError(null);
+      return unwrapData(res)?.deletedCount ?? 0;
+    } catch (err) {
+      console.error('Failed to delete Reticulum conversation:', err);
+      setError(err instanceof Error ? err.message : 'Failed to delete conversation');
+      return null;
+    }
+  }, [prefix, forgetConversation]);
+
+  const hideConversation = useCallback(async (peerHash: string): Promise<boolean> => {
+    try {
+      await api.post(`${prefix}/conversations/${encodeURIComponent(peerHash)}/hide`);
+      forgetConversation(peerHash);
+      setError(null);
+      return true;
+    } catch (err) {
+      console.error('Failed to hide Reticulum conversation:', err);
+      setError(err instanceof Error ? err.message : 'Failed to remove conversation');
+      return false;
+    }
+  }, [prefix, forgetConversation]);
+
   // ---- Path table + fleet monitoring (Phase 4 WP4) --------------------
   // On-demand, imperative helpers (mirroring loadConversation) — NOT part
   // of the 30s poll (build spec §3.6/§4.4: probe/remote-status are live
@@ -542,6 +591,8 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
     loadMoreMessages,
     sendMessage,
     sendFailure,
+    deleteConversation,
+    hideConversation,
     identity,
     paths,
     probeResult,

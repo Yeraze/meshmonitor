@@ -60,6 +60,7 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
     status, destinations, interfaces, loading, error, refresh, toggleFavorite,
     conversations, conversationsLoading, activePeerHash, messages, messagesLoading, hasMoreMessages,
     loadConversation, loadMoreMessages, sendMessage, sendFailure, identity,
+    deleteConversation, hideConversation,
     paths, probeResult, probingHash, probe, remoteStatus, remoteStatusLoading, queryRemoteStatus,
   } = useReticulum({ sourceId, enabled });
 
@@ -67,6 +68,8 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
   // Same grant the send route checks (messages:write on this source).
   const canSend = hasPermission('messages', 'write', { sourceId });
   const authenticated = authStatus?.authenticated === true;
+  // Delete/hide routes also require a signed-in user (#6741).
+  const canManageConversations = canSend && authenticated;
   const isAdmin = authStatus?.user?.isAdmin ?? false;
   const showNotifications = authenticated;
   const [view, setView] = useState<ReticulumView>('destinations');
@@ -195,6 +198,8 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
             onSend={sendMessage}
             canStartConversation={canSend}
             sendFailure={sendFailure}
+            onDeleteConversation={canManageConversations ? deleteConversation : undefined}
+            onHideConversation={canManageConversations ? hideConversation : undefined}
           />
         )}
         {activeView === 'interfaces' && (

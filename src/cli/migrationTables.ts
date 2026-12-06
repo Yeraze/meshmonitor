@@ -120,6 +120,9 @@ export const TABLE_ORDER = [
   // 3960 Phase 4 WP1: per-source Reticulum path table snapshot. Unique on
   // (sourceId, destinationHash), no FKs — follows reticulum_messages.
   'reticulum_paths',
+  // #6741: per-source hidden Reticulum conversations. Unique on
+  // (sourceId, peerHash), no FKs.
+  'reticulum_hidden_conversations',
   'backup_history',
   'custom_themes',
   'user_map_preferences',
@@ -251,6 +254,8 @@ export const SOURCE_SCOPED_TABLES = new Set([
   'reticulum_destinations', 'reticulum_interfaces', 'reticulum_messages',
   // 3960 Phase 4 WP1: per-source Reticulum path table snapshot.
   'reticulum_paths',
+  // #6741: per-source hidden Reticulum conversations.
+  'reticulum_hidden_conversations',
 ]);
 
 // Tables to skip entirely during migration (incompatible schemas or non-essential)
