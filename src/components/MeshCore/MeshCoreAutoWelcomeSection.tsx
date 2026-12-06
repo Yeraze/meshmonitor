@@ -312,6 +312,15 @@ export const MeshCoreAutoWelcomeSection: React.FC<Props> = ({ baseUrl, sourceId 
                 </div>
               ))}
             </div>
+            {selectedNames.length > settings.maxPerHour && (
+              <div className={styles.capWarning} role="alert">
+                {t(
+                  'meshcore.automation.auto_welcome.channels_over_cap',
+                  '{{count}} channels are ticked but Max welcomes per hour is {{max}}. Each channel counts as one welcome, so no welcome can go out until you raise the cap or untick channels.',
+                  { count: selectedNames.length, max: settings.maxPerHour },
+                )}
+              </div>
+            )}
           </div>
         )}
 

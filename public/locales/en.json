@@ -7887,6 +7887,7 @@
   "meshcore.automation.auto_welcome.target_channel": "Channel post",
   "meshcore.automation.auto_welcome.channels": "Channels",
   "meshcore.automation.auto_welcome.channels_description": "Post the welcome on each ticked channel. Channels are saved by name, so a reorder on the node still posts to the right one. Each channel counts as one welcome against the hourly cap.",
+  "meshcore.automation.auto_welcome.channels_over_cap": "{{count}} channels are ticked but Max welcomes per hour is {{max}}. Each channel counts as one welcome, so no welcome can go out until you raise the cap or untick channels.",
   "meshcore.automation.auto_welcome.no_channels": "No named channels on this node yet.",
   "meshcore.automation.auto_welcome.channel_missing": "{{name}} (not on this node; skipped)",
   "meshcore.automation.auto_welcome.advert": "Send a flood advert before each welcome",

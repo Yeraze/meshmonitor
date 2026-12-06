@@ -121,6 +121,20 @@ describe('MeshCoreAutoWelcomeSection', () => {
     expect(await screen.findByText(/#gone/)).toBeTruthy();
   });
 
+  it('warns when more channels are ticked than Max welcomes per hour', async () => {
+    routeFetch({ channelNames: ['#local', 'Public'], maxPerHour: 2 });
+    render(<MeshCoreAutoWelcomeSection baseUrl="" sourceId="src-1" />);
+    await screen.findByLabelText('2 · #local');
+    expect(screen.queryByRole('alert')).toBeNull(); // 2 channels, cap 2: fine
+    fireEvent.change(document.getElementById('mcWelcomeMaxPerHour') as HTMLInputElement, { target: { value: '1' } });
+    fireEvent.blur(document.getElementById('mcWelcomeMaxPerHour') as HTMLInputElement);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/no welcome can go out until you raise the cap or untick channels/);
+    // Unticking a channel clears it.
+    fireEvent.click(screen.getByLabelText('0 · Public'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('shows the advert toggle with its airtime help, and the wait only when on', async () => {
     routeFetch();
     render(<MeshCoreAutoWelcomeSection baseUrl="" sourceId="src-1" />);

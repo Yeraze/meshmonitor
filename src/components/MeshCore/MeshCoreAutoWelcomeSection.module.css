@@ -33,3 +33,9 @@
 .warning {
   color: var(--color-warning);
 }
+
+.capWarning {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--color-warning);
+}
