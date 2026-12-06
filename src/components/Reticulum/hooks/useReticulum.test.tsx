@@ -15,7 +15,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { EventEmitter } from 'events';
 
 vi.mock('../../../services/api', () => ({
-  default: { get: vi.fn(), post: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }));
 
 // A minimal Socket.io-client double: real EventEmitter semantics so the
@@ -364,6 +364,67 @@ describe('useReticulum', () => {
       expect(ok).toBe(false);
       expect(result.current.error).toBe('forbidden');
       expect(result.current.destinations[0].isFavorite).toBe(false);
+    });
+  });
+
+  describe('deleteConversation / hideConversation (#6741)', () => {
+    const mockedDelete = api.delete as unknown as ReturnType<typeof vi.fn>;
+
+    it('deleteConversation calls DELETE, drops the row and clears the active selection', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedGet.mockResolvedValueOnce({ success: true, data: [baseMessage()] });
+      mockedDelete.mockResolvedValueOnce({ success: true, data: { peerHash: 'peerHashA', deletedCount: 4 } });
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+      await act(async () => { await result.current.loadConversation('peerHashA'); });
+      expect(result.current.activePeerHash).toBe('peerHashA');
+
+      let count: number | null = null;
+      await act(async () => { count = await result.current.deleteConversation('peerHashA'); });
+
+      expect(mockedDelete).toHaveBeenCalledWith('/api/sources/s1/reticulum/messages/peerHashA');
+      expect(count).toBe(4);
+      expect(result.current.conversations).toEqual([]);
+      expect(result.current.activePeerHash).toBeNull();
+      expect(result.current.messages).toEqual([]);
+    });
+
+    it('hideConversation calls the hide route and keeps another active conversation selected', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedGet.mockResolvedValueOnce({ success: true, data: [] });
+      mockedPost.mockResolvedValueOnce({ success: true, data: { peerHash: 'peerHashA', hidden: true } });
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+      await act(async () => { await result.current.loadConversation('peerHashB'); });
+
+      let ok = false;
+      await act(async () => { ok = await result.current.hideConversation('peerHashA'); });
+
+      expect(ok).toBe(true);
+      expect(mockedPost).toHaveBeenCalledWith('/api/sources/s1/reticulum/conversations/peerHashA/hide');
+      expect(result.current.conversations).toEqual([]);
+      expect(result.current.activePeerHash).toBe('peerHashB');
+    });
+
+    it('a failed delete keeps the conversation and sets error', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedDelete.mockRejectedValueOnce(new Error('nope'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+
+      let count: number | null = 0;
+      await act(async () => { count = await result.current.deleteConversation('peerHashA'); });
+
+      expect(count).toBeNull();
+      expect(result.current.conversations).toHaveLength(1);
+      expect(result.current.error).toBe('nope');
     });
   });
 

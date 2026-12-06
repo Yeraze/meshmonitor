@@ -93,6 +93,21 @@ describe('DELETE /api/sources/:id — orphaned node cleanup (#4137)', () => {
     expect(nodeB!.nodeNum).toBe(NODE_B);
   });
 
+  it('purges hidden Reticulum conversations for the deleted source only (#6741)', async () => {
+    const peer = 'ab'.repeat(16);
+    await databaseService.reticulum.hideConversation(harness.sourceA, peer);
+    await databaseService.reticulum.hideConversation(harness.sourceB, peer);
+    try {
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.delete(`/${harness.sourceA}`);
+      expect(res.status).toBe(200);
+      expect((await databaseService.reticulum.getHiddenConversations(harness.sourceA)).size).toBe(0);
+      expect((await databaseService.reticulum.getHiddenConversations(harness.sourceB)).has(peer)).toBe(true);
+    } finally {
+      await databaseService.reticulum.deleteHiddenConversationsForSource(harness.sourceB);
+    }
+  });
+
   it('still deletes the source even if the purge is skipped for an already-clean source', async () => {
     // sourceB has no orphan risk here — deleting it should succeed and the
     // purge call (0 rows affected) must not fail the request.

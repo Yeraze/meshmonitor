@@ -212,6 +212,24 @@ message you started; nothing retries on its own.
 
 The message button, double-click and picker need **Messages: write** on the source.
 
+### Remove or delete a conversation
+
+Hover a conversation in **Messages** (or tab to it) and click the trash icon. On a touch
+screen the icon is always shown. A dialog offers two choices:
+
+![Remove or delete a Reticulum conversation](/images/features/6741-reticulum-remove-conversation-dialog.png)
+
+- **Remove from list** hides the conversation and keeps its messages. It comes back,
+  with its full history, as soon as a new message arrives from that peer or you send it
+  one. To reopen it sooner, start it again from the **+** picker.
+- **Delete history** permanently deletes every stored message with that peer on this
+  source. The button shows how many messages go. This cannot be undone.
+
+Both choices apply to the source, so every user who can read its messages sees the
+change. Neither sends anything over Reticulum, and both work while the bridge is
+disconnected. The trash icon shows only to signed-in users with **Messages: write** on
+the source, and each delete is written to the audit log.
+
 ## Kubernetes (Helm)
 
 The chart gates an optional second container in the MeshMonitor pod behind

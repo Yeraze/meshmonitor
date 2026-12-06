@@ -139,6 +139,8 @@ export const BACKUP_TABLES: string[] = [
   'reticulum_destinations',
   'reticulum_messages',
   'reticulum_paths',
+  // #6741: conversations removed from the Messages list (per-source, no FKs).
+  'reticulum_hidden_conversations',
 
   // ── Secrets ──────────────────────────────────────────────────────────────
   // All of these are described in BACKUP_SECRET_TABLES.

@@ -70,6 +70,11 @@ const SQLITE_CREATE = `
     ratcheted INTEGER NOT NULL DEFAULT 0, fields TEXT, replyToHash TEXT, threadHash TEXT,
     rssi INTEGER, snr REAL, quality INTEGER
   );
+  CREATE TABLE reticulum_hidden_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sourceId TEXT NOT NULL, peerHash TEXT NOT NULL, hiddenAt INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX reticulum_hidden_conv_source_peer_uq ON reticulum_hidden_conversations(sourceId, peerHash);
   CREATE TABLE settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL,
     createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL
@@ -80,6 +85,7 @@ const POSTGRES_CREATE = `
   DROP TABLE IF EXISTS reticulum_destinations CASCADE;
   DROP TABLE IF EXISTS reticulum_interfaces CASCADE;
   DROP TABLE IF EXISTS reticulum_messages CASCADE;
+  DROP TABLE IF EXISTS reticulum_hidden_conversations CASCADE;
   DROP TABLE IF EXISTS settings CASCADE;
   CREATE TABLE reticulum_destinations (
     id SERIAL PRIMARY KEY,
@@ -121,6 +127,11 @@ const POSTGRES_CREATE = `
     ratcheted BOOLEAN NOT NULL DEFAULT false, fields TEXT, "replyToHash" TEXT, "threadHash" TEXT,
     rssi INTEGER, snr DOUBLE PRECISION, quality INTEGER
   );
+  CREATE TABLE reticulum_hidden_conversations (
+    id SERIAL PRIMARY KEY,
+    "sourceId" TEXT NOT NULL, "peerHash" TEXT NOT NULL, "hiddenAt" BIGINT NOT NULL
+  );
+  CREATE UNIQUE INDEX reticulum_hidden_conv_source_peer_uq ON reticulum_hidden_conversations("sourceId", "peerHash");
   CREATE TABLE settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL,
     "createdAt" BIGINT NOT NULL, "updatedAt" BIGINT NOT NULL
@@ -131,6 +142,7 @@ const MYSQL_CREATE = `
   DROP TABLE IF EXISTS reticulum_destinations;
   DROP TABLE IF EXISTS reticulum_interfaces;
   DROP TABLE IF EXISTS reticulum_messages;
+  DROP TABLE IF EXISTS reticulum_hidden_conversations;
   DROP TABLE IF EXISTS settings;
   CREATE TABLE reticulum_destinations (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -168,6 +180,11 @@ const MYSQL_CREATE = `
     state VARCHAR(16) NOT NULL, method VARCHAR(16), signatureValidated TINYINT(1) NOT NULL DEFAULT 0,
     ratcheted TINYINT(1) NOT NULL DEFAULT 0, fields TEXT, replyToHash TEXT, threadHash VARCHAR(64),
     rssi INT, snr DOUBLE, quality INT
+  );
+  CREATE TABLE reticulum_hidden_conversations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sourceId VARCHAR(191) NOT NULL, peerHash VARCHAR(64) NOT NULL, hiddenAt BIGINT NOT NULL,
+    UNIQUE KEY reticulum_hidden_conv_source_peer_uq (sourceId, peerHash)
   );
   CREATE TABLE settings (
     \`key\` VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL,
@@ -803,6 +820,83 @@ function runReticulumTests(getBackend: () => TestBackend) {
     // path is exercised implicitly by every other test in this suite (none
     // seed reticulum_destinations_max), which never trip pruning at low counts.
   });
+
+  // #6741: conversation delete / hide, on every backend.
+  describe('conversation delete / hide (#6741)', () => {
+    const PEER = 'p'.repeat(32);
+    const OTHER = 'o'.repeat(32);
+    const SELF = 's'.repeat(32);
+    const msg = (id: string, fromHash: string, toHash: string, state: 'delivered' | 'failed' = 'delivered') => ({
+      id, fromHash, toHash, content: id, timestamp: 1_700_000_000_000, state,
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('deleteConversation removes only that peer on that source', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_in`, PEER, SELF));
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_out`, SELF, PEER, 'failed'));
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_other`, OTHER, SELF));
+      await repo.upsertMessage(SRC_B, msg(`${SRC_B}_in`, PEER, SELF));
+
+      expect(await repo.deleteConversation(SRC_A, PEER, SELF)).toBe(2);
+
+      expect((await repo.listConversations(SRC_A, SELF)).map(c => c.peerHash)).toEqual([OTHER]);
+      expect((await repo.listConversations(SRC_B, SELF)).map(c => c.peerHash)).toEqual([PEER]);
+    });
+
+    it('deleteConversation without selfHash uses the state rule', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_in`, PEER, SELF));
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_out`, SELF, PEER, 'failed'));
+      expect(await repo.deleteConversation(SRC_A, PEER)).toBe(2);
+      expect(await repo.listConversations(SRC_A)).toEqual([]);
+    });
+
+    it('hideConversation hides until a newer message is stored, and re-hiding moves hiddenAt', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      const now = vi.spyOn(Date, 'now');
+      now.mockReturnValue(1_000_000);
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_1`, PEER, SELF));
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_o`, OTHER, SELF));
+
+      now.mockReturnValue(2_000_000);
+      await repo.hideConversation(SRC_A, PEER);
+      expect((await repo.listConversations(SRC_A, SELF)).map(c => c.peerHash)).toEqual([OTHER]);
+      // Other sources are untouched.
+      await repo.upsertMessage(SRC_B, msg(`${SRC_B}_1`, PEER, SELF));
+      expect((await repo.listConversations(SRC_B, SELF)).map(c => c.peerHash)).toEqual([PEER]);
+
+      now.mockReturnValue(3_000_000);
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_2`, PEER, SELF));
+      const back = await repo.listConversations(SRC_A, SELF);
+      expect(back.find(c => c.peerHash === PEER)?.messageCount).toBe(2);
+
+      now.mockReturnValue(4_000_000);
+      await repo.hideConversation(SRC_A, PEER);
+      expect((await repo.listConversations(SRC_A, SELF)).map(c => c.peerHash)).toEqual([OTHER]);
+      expect((await repo.getHiddenConversations(SRC_A)).get(PEER)).toBe(4_000_000);
+
+      // Deleting the history also clears the hidden marker.
+      await repo.deleteConversation(SRC_A, PEER, SELF);
+      expect((await repo.getHiddenConversations(SRC_A)).size).toBe(0);
+    });
+
+    it('deleteHiddenConversationsForSource clears one source only', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await repo.hideConversation(SRC_A, PEER);
+      await repo.hideConversation(SRC_B, PEER);
+      await repo.deleteHiddenConversationsForSource(SRC_A);
+      expect((await repo.getHiddenConversations(SRC_A)).size).toBe(0);
+      expect((await repo.getHiddenConversations(SRC_B)).size).toBe(1);
+    });
+  });
 }
 
 // --- SQLite Backend ---
@@ -844,6 +938,7 @@ describe.skipIf(!postgresAvailable)('ReticulumRepository - PostgreSQL Backend', 
     await clearTable(backend, 'reticulum_destinations');
     await clearTable(backend, 'reticulum_interfaces');
     await clearTable(backend, 'reticulum_messages');
+    await clearTable(backend, 'reticulum_hidden_conversations');
     await clearTable(backend, 'settings');
   });
 
@@ -874,6 +969,7 @@ describe.skipIf(!mysqlAvailable)('ReticulumRepository - MySQL Backend', () => {
     await clearTable(backend, 'reticulum_destinations');
     await clearTable(backend, 'reticulum_interfaces');
     await clearTable(backend, 'reticulum_messages');
+    await clearTable(backend, 'reticulum_hidden_conversations');
     await clearTable(backend, 'settings');
   });
 

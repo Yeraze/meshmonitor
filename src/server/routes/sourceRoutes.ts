@@ -2086,6 +2086,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore admin sessions for deleted source ${req.params.id}:`, adminSessionError);
     }
 
+    // #6741: Reticulum conversations removed from the Messages list.
+    try {
+      await databaseService.reticulum.deleteHiddenConversationsForSource(req.params.id);
+    } catch (hiddenConvError) {
+      logger.warn(`Failed to purge hidden Reticulum conversations for deleted source ${req.params.id}:`, hiddenConvError);
+    }
+
     // NOTE: `mesh_beacon_offers` (#4723) is cleaned up inside
     // purgeAllNodesAsync above, alongside ATAK contacts (#3691) and Coverage
     // Report RF receptions (#5277) — all three are per-source received state.

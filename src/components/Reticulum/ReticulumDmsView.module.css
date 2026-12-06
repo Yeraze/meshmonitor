@@ -358,3 +358,114 @@
   color: var(--color-text);
   background: color-mix(in srgb, var(--color-warning) 14%, transparent);
 }
+
+/* Remove / delete a conversation (#6741). The trash button sits over the
+   row's right edge and shows on hover or keyboard focus; on touch screens,
+   which have no hover, it is always visible. */
+.conversationRow {
+  position: relative;
+}
+
+.conversationRow .conversationItem {
+  padding-right: 2.5rem;
+}
+
+.removeConversationBtn {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-hover);
+  border-radius: var(--radius-md);
+  color: var(--color-text-subtle);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.conversationRow:hover .removeConversationBtn,
+.conversationRow:focus-within .removeConversationBtn {
+  opacity: 1;
+}
+
+.removeConversationBtn:hover,
+.removeConversationBtn:focus-visible {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+@media (hover: none) {
+  .removeConversationBtn {
+    opacity: 1;
+  }
+}
+
+.confirmBackdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  z-index: 2000;
+}
+
+.confirmDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(440px, 100%);
+  padding: 1rem 1.25rem;
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.confirmTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-subtle);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.confirmButton {
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.confirmButtonDanger {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  /* Text on a danger fill: the page background is the inverse of the
+     foreground in every theme (see NodeIdentityMergeDialog.module.css). */
+  color: var(--color-bg);
+  font-weight: 600;
+}
+
+.confirmButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

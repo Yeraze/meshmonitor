@@ -40,7 +40,7 @@
  */
 
 import { Router, Request, Response, NextFunction } from 'express';
-import { optionalAuth, requirePermission } from '../auth/authMiddleware.js';
+import { optionalAuth, requireAuth, requirePermission } from '../auth/authMiddleware.js';
 import { requireAnonymousSendAllowed } from '../utils/anonymousSendGate.js';
 import { messageLimiter } from '../middleware/rateLimiters.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
@@ -771,6 +771,75 @@ router.get(
     } catch (err) {
       logger.error(`[Reticulum:${sourceId}] Error listing messages for ${peerHash}: ${err instanceof Error ? err.message : String(err)}`);
       return fail(res, 500, 'RETICULUM_MESSAGES_GET_FAILED', 'Failed to get Reticulum conversation');
+    }
+  },
+);
+
+/** Write an audit row for a conversation action. Never fails the request. */
+function auditReticulumEvent(req: Request, action: string, details: Record<string, unknown>): void {
+  // API-token callers have no session; fall back to the authenticated user.
+  const userId = req.session?.userId ?? (req as Request & { user?: { id?: number } }).user?.id ?? null;
+  const ip = req.ip || req.socket?.remoteAddress || null;
+  databaseService
+    .auditLogAsync(userId, action, 'messages', JSON.stringify(details), ip)
+    .catch((err) => logger.error('[API] audit write failed:', err));
+}
+
+/**
+ * DELETE /messages/:peerHash
+ * Permanently delete one conversation's message history (#6741). Database
+ * only: works without a live bridge and sends nothing over RNS/LXMF. Uses the
+ * manager's own address, when known, to pick exactly the rows
+ * `GET /messages` groups under this peer.
+ */
+router.delete(
+  '/messages/:peerHash',
+  requireAuth(),
+  requirePermission('messages', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    const hashResult = validateDestinationHashParam(req.params.peerHash);
+    if ('error' in hashResult) {
+      return fail(res, 400, 'INVALID_PEER_HASH', hashResult.error);
+    }
+    const peerHash = hashResult.hash;
+    try {
+      const manager = res.locals.reticulumManager as ReticulumManager | undefined;
+      const selfHash = manager?.getOwnAddresses()[0];
+      const deletedCount = await databaseService.reticulum.deleteConversation(sourceId, peerHash, selfHash);
+      auditReticulumEvent(req, 'reticulum_conversation_deleted', { sourceId, peerHash, deletedCount });
+      return ok(res, { peerHash, deletedCount });
+    } catch (err) {
+      logger.error(`[Reticulum:${sourceId}] Error deleting conversation ${peerHash}: ${err instanceof Error ? err.message : String(err)}`);
+      return fail(res, 500, 'RETICULUM_CONVERSATION_DELETE_FAILED', 'Failed to delete Reticulum conversation');
+    }
+  },
+);
+
+/**
+ * POST /conversations/:peerHash/hide
+ * Remove a conversation from this source's list without deleting its
+ * messages (#6741). Applies to every user of the source. A new inbound or
+ * outbound message brings it back. Database only.
+ */
+router.post(
+  '/conversations/:peerHash/hide',
+  requireAuth(),
+  requirePermission('messages', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    const hashResult = validateDestinationHashParam(req.params.peerHash);
+    if ('error' in hashResult) {
+      return fail(res, 400, 'INVALID_PEER_HASH', hashResult.error);
+    }
+    const peerHash = hashResult.hash;
+    try {
+      await databaseService.reticulum.hideConversation(sourceId, peerHash);
+      auditReticulumEvent(req, 'reticulum_conversation_hidden', { sourceId, peerHash });
+      return ok(res, { peerHash, hidden: true });
+    } catch (err) {
+      logger.error(`[Reticulum:${sourceId}] Error hiding conversation ${peerHash}: ${err instanceof Error ? err.message : String(err)}`);
+      return fail(res, 500, 'RETICULUM_CONVERSATION_HIDE_FAILED', 'Failed to hide Reticulum conversation');
     }
   },
 );
