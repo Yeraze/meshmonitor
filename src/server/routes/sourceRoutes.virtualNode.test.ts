@@ -56,3 +56,31 @@ describe('validateVirtualNodeConfig — source-type gate (#3535)', () => {
     expect(result).toBeNull();
   });
 });
+
+describe('validateVirtualNodeConfig: mDNS announce flag (#6010)', () => {
+  beforeEach(() => {
+    getAllSources.mockReset();
+    getAllSources.mockResolvedValue([]);
+  });
+
+  it.each([true, false])('accepts announce: %s on a meshtastic_tcp source', async (announce) => {
+    const result = await validateVirtualNodeConfig('meshtastic_tcp', {
+      virtualNode: { enabled: true, port: 4404, allowAdminCommands: false, announce },
+    });
+    expect(result).toBeNull();
+  });
+
+  it('rejects a non-boolean announce, even while the Virtual Node is off', async () => {
+    const result = await validateVirtualNodeConfig('meshtastic_tcp', {
+      virtualNode: { enabled: false, port: 4404, announce: 'yes' },
+    });
+    expect(result).toEqual({ status: 400, error: 'virtualNode.announce must be true or false' });
+  });
+
+  it('rejects announce on a MeshCore source, where nothing is announced', async () => {
+    const result = await validateVirtualNodeConfig('meshcore', {
+      virtualNode: { enabled: true, port: 5000, announce: true },
+    });
+    expect(result).toEqual({ status: 400, error: expect.stringContaining('only supported on meshtastic_tcp') });
+  });
+});

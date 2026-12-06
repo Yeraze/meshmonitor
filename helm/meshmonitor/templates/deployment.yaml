@@ -25,9 +25,14 @@ spec:
       Kubernetes pod-level setting (there is no per-container equivalent), so
       it applies to the main meshmonitor container too when enabled. tcp_peer
       mode dials out instead of attaching locally, so it does not need this.
+
+      .Values.hostNetwork asks for the same thing so the Virtual Node can be
+      announced over mDNS (#6010). Either one sets it, once. dnsPolicy follows
+      so in-cluster service names still resolve on the host network.
       */}}
-      {{- if and .Values.reticulum.enabled (eq .Values.reticulum.mode "attach") }}
+      {{- if or .Values.hostNetwork (and .Values.reticulum.enabled (eq .Values.reticulum.mode "attach")) }}
       hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       {{- end }}
       containers:
       - name: {{ .Chart.Name }}

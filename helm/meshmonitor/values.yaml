@@ -183,6 +183,16 @@ tolerations: []
 # Affinity for pod assignment
 affinity: {}
 
+# Run the pod on the node's network (issue #6010). Needed for Virtual Node
+# discovery: mDNS announcements only reach the LAN from the host network. Pair
+# it with MDNS_ANNOUNCE=true in extraEnv, since inside Kubernetes the server
+# does not announce by default. dnsPolicy becomes ClusterFirstWithHostNet so
+# in-cluster names still resolve.
+# Warning: every port the pod listens on (web UI, Virtual Node ports) is then
+# open on the node's own address, not only through the Service.
+# Reticulum attach mode turns host networking on by itself.
+hostNetwork: false
+
 # Security context
 #
 # The pod runs as the image's unprivileged `node` user (uid/gid 1000) from the

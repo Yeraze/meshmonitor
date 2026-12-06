@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>MeshMonitor needs local network access to connect to your Meshtastic node on your local network.</string>
+  <string>MeshMonitor uses your local network to find and connect to your mesh radios, and to announce its Virtual Node so the Meshtastic app can find it.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_meshtastic._tcp</string>
+  </array>
 </dict>
 </plist>

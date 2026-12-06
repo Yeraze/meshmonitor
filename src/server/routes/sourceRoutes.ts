@@ -97,6 +97,16 @@ export async function validateVirtualNodeConfig(
   if (type !== 'meshtastic_tcp' && type !== 'meshcore') {
     return { status: 400, error: 'virtualNode config is only supported on meshtastic_tcp and meshcore sources' };
   }
+  // mDNS announcing (#6010). Checked before the `enabled` early return so a
+  // bad value is refused even while the Virtual Node is off.
+  if (vn.announce !== undefined) {
+    if (typeof vn.announce !== 'boolean') {
+      return { status: 400, error: 'virtualNode.announce must be true or false' };
+    }
+    if (type !== 'meshtastic_tcp') {
+      return { status: 400, error: 'virtualNode.announce is only supported on meshtastic_tcp sources' };
+    }
+  }
   if (vn.enabled !== true) return null;
   const port = vn.port;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -1525,6 +1535,9 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
     if (name !== undefined) {
       const liveMgr = sourceManagerRegistry.getManager(source.id);
       if (liveMgr && (isMeshCoreManager(liveMgr) || isReticulumManager(liveMgr))) {
+        liveMgr.setSourceName(source.name);
+      } else if (liveMgr && isMeshtasticManager(liveMgr)) {
+        // Re-announces the Virtual Node under the new name (#6010).
         liveMgr.setSourceName(source.name);
       }
     }

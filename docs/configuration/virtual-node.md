@@ -114,6 +114,8 @@ ports:
 
 The source gets `"virtualNode": { "enabled": true, "port": 5000, "allowAdminCommands": false, "allowPkiExport": false, "allowPkiImport": false }`. The same rules apply: first boot only, a port alone does nothing, a bad port is ignored with a warning. It also needs a **Companion**: with `MESHCORE_DEVICE_TYPE=repeater` MeshMonitor warns and adds no Virtual Node. If both Virtual Nodes ask for the same port, the Meshtastic one keeps it and the MeshCore one is skipped with a warning.
 
+MeshMonitor does not announce a MeshCore Virtual Node on the network (see [Network discovery](#network-discovery)), so enter its address and port in the MeshCore app by hand.
+
 ### Enabling Virtual Node on a Source
 
 1. Open the MeshMonitor Dashboard and sign in as an admin.
@@ -137,6 +139,103 @@ Configuration lives in the `sources.config` JSON column as:
   }
 }
 ```
+
+### Network discovery
+
+MeshMonitor can announce each Virtual Node on your local network over mDNS (Bonjour), so the Meshtastic app lists it under network devices and you don't type an address. The entry takes your source's name with **(MM Virtual Node)** on the end. Only Meshtastic Virtual Nodes are announced; a MeshCore Virtual Node is not.
+
+Two things must be true:
+
+1. **Announce on the local network** is on for the source (**Dashboard → Edit Source → Virtual Node**). It starts on, except on a source with **Allow admin commands** turned on. There it starts off, because the Virtual Node port has no login and announcing it makes it easy to find. You can still turn it on; the form then warns you.
+2. MeshMonitor can reach your network's multicast traffic. That depends on how you run it:
+
+| How you run MeshMonitor | What to do |
+|---|---|
+| Desktop app, Windows | Nothing. Allow the firewall prompt the first time. |
+| Desktop app, macOS | Nothing. Allow **Local Network** access when asked. |
+| Proxmox LXC | Nothing. |
+| Bare metal | Nothing. |
+| Docker on Linux, bridge network (the default) | Install a small file on the host. See [below](#docker-on-linux-bridge-network). |
+| Docker on Linux, host or macvlan network | Set `MDNS_ANNOUNCE=true`. |
+| Kubernetes (Helm) | Set `hostNetwork: true` and `MDNS_ANNOUNCE=true`. |
+| Docker Desktop on Windows or macOS | Not available. Enter the address by hand. |
+
+The **Info** tab shows a **Network discovery** line for each Virtual Node: the name it is announced under, or why it is not announced.
+
+#### Desktop app (Windows)
+
+Discovery starts as soon as you enable a Virtual Node. Windows may ask whether to let the app through the firewall; choose **Allow** for private networks. The prompt may name Node.js or `node.exe`, which runs MeshMonitor's server. If you dismissed it, open **Windows Security → Firewall & network protection → Allow an app through firewall** and tick that entry for **Private**.
+
+#### Desktop app (macOS)
+
+Discovery starts as soon as you enable a Virtual Node. macOS asks once for permission to use your local network. If you declined, turn it on under **System Settings → Privacy & Security → Local Network**.
+
+#### Proxmox LXC and bare metal
+
+Nothing to set. To turn discovery off for the whole install, add `MDNS_ANNOUNCE=false` to `/etc/meshmonitor/meshmonitor.env` (LXC) or your own env file, then run `systemctl restart meshmonitor`.
+
+On a host with more than one network, set `MDNS_INTERFACE` to the interface name or address to announce on. If you set `BIND_ADDRESS` and not `MDNS_INTERFACE`, MeshMonitor announces only on the `BIND_ADDRESS` address.
+
+#### Docker on Linux: bridge network {#docker-on-linux-bridge-network}
+
+A container on Docker's bridge network cannot send announcements to your LAN, so the Docker host sends them instead. The host needs Avahi (`sudo apt install avahi-daemon` on Debian and Ubuntu).
+
+1. Open **Dashboard → Edit Source → Virtual Node**, with **Enable Virtual Node** and **Announce on the local network** on.
+2. In **Local network discovery**, check **Host port**. Change it if your compose file maps a different host port, for example `4405:4404`.
+3. Click **Copy install command** and run it on the Docker host, or click **Download file** and copy the file to `/etc/avahi/services/`. Avahi picks it up without a restart.
+4. Check it on the host: `avahi-browse -rt _meshtastic._tcp`.
+
+The file does not update itself. If you rename the source, change the port or turn the Virtual Node off, generate it again or delete it.
+
+#### Docker on Linux: host network {#docker-on-linux-host-network}
+
+```yaml
+services:
+  meshmonitor:
+    image: ghcr.io/yeraze/meshmonitor:latest
+    network_mode: host
+    # no ports: section; it has no effect with host networking
+    environment:
+      - MDNS_ANNOUNCE=true
+      - ALLOWED_ORIGINS=http://<host-ip>:3001
+      - APPRISE_HOST=127.0.0.1   # keep the built-in Apprise API off your LAN
+```
+
+With host networking the web UI is on port 3001, not 8080, unless you set `PORT` (for example `PORT=8080`, with `ALLOWED_ORIGINS` to match). The Virtual Node listens on the port set on the source. Every other port MeshMonitor opens is on the host too, which is why the example keeps Apprise on `127.0.0.1`. Other containers in the same compose file are no longer reachable by service name; publish their ports on `127.0.0.1` and point MeshMonitor there. The [Docker Compose configurator](/configurator) does this for you when you pick **Host networking** under **Make it discoverable**.
+
+#### Docker on Linux: macvlan
+
+Give the container its own LAN address with a macvlan network and set `MDNS_ANNOUNCE=true`. No file on the host is needed.
+
+#### Kubernetes (Helm)
+
+```yaml
+hostNetwork: true
+extraEnv:
+  - name: MDNS_ANNOUNCE
+    value: "true"
+```
+
+`hostNetwork: true` also sets `dnsPolicy: ClusterFirstWithHostNet`. It opens every port the pod listens on at the node's address. Without it, enter the Virtual Node's LoadBalancer or NodePort address by hand.
+
+#### Docker Desktop (Windows, macOS)
+
+Docker Desktop runs containers in a virtual machine that your LAN's discovery traffic does not reach. Enter the address by hand, or run the [desktop app](/configuration/desktop) instead.
+
+#### Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MDNS_ANNOUNCE` | `auto` | `auto` announces everywhere except inside Docker and Kubernetes. `true` and `false` force it on or off. |
+| `MDNS_INTERFACE` | unset | Announce on one interface only (name or address). Falls back to `BIND_ADDRESS` when that is set. |
+
+#### It doesn't show up in the app {#it-doesn-t-show-up-in-the-app}
+
+- The phone must be on the same network and VLAN as MeshMonitor. Discovery does not cross routers or most VPNs.
+- Guest Wi-Fi and access points with client isolation block it.
+- In the Android app, check that network device scanning is on.
+- On iPhone, the Meshtastic app needs **Local Network** permission (**Settings → Privacy & Security → Local Network**).
+- In MeshMonitor, the **Network discovery** line on the **Info** tab says whether the source is announced, and why not.
 
 ### PKI private-key export (MeshCore)
 
@@ -302,6 +401,8 @@ virtualNodeService:
 ```
 
 ## Mobile App Setup
+
+With [network discovery](#network-discovery) working, the app lists the Virtual Node under network devices as your source's name followed by **(MM Virtual Node)**; tap it instead of the steps below.
 
 ### iOS (Official Meshtastic App)
 

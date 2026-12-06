@@ -91,6 +91,30 @@ Look for the other client: the phone app on WiFi (Bluetooth is fine), Home Assis
 
 It lets Meshtastic apps connect to MeshMonitor (port 4404 by default) instead of the radio, so many clients share the node's one TCP slot. It blocks admin and NodeInfo packets from them. Since 4.18 a message sent from one app reaches the other apps, except a direct message the app encrypted itself (PKI). Frequent position packets come from the node's settings, not MeshMonitor. See [Virtual Node](/configuration/virtual-node).
 
+### Can the Meshtastic app find my Virtual Node by itself?
+
+Yes. MeshMonitor announces each Virtual Node on your local network, and the app lists it as your source name followed by **(MM Virtual Node)**. The desktop app, LXC and bare-metal installs do this with no setup. Docker and Kubernetes need one extra step. See [Network discovery](/configuration/virtual-node#network-discovery).
+
+### My Virtual Node doesn't show up in the app's network list
+
+Check that **Announce on the local network** is on for the source; it starts off on a source that allows admin commands. Under Docker's default bridge network, install the file from **Edit Source → Virtual Node → Local network discovery** on the Docker host. The phone must be on the same network and VLAN, and not on guest Wi-Fi. The **Network discovery** line on the **Info** tab says why a source is not announced. See [It doesn't show up in the app](/configuration/virtual-node#it-doesn-t-show-up-in-the-app).
+
+### How do I turn on Virtual Node discovery in Docker?
+
+Three ways. Keep the default network and install a small Avahi file on the host, which MeshMonitor builds for you. Or switch the container to `network_mode: host` and set `MDNS_ANNOUNCE=true`. Or give it a macvlan address and set `MDNS_ANNOUNCE=true`. Docker Desktop on Windows and macOS cannot do it. See [Docker on Linux: bridge network](/configuration/virtual-node#docker-on-linux-bridge-network).
+
+### I see my radio twice in the Meshtastic app
+
+A radio on WiFi announces itself, and MeshMonitor announces the Virtual Node for it. Pick the one ending in **(MM Virtual Node)**, so the phone shares the radio through MeshMonitor and leaves the radio's one TCP slot free.
+
+### How do I stop MeshMonitor announcing itself on my network?
+
+For one source, turn off **Announce on the local network** in its Virtual Node settings. For the whole install, set `MDNS_ANNOUNCE=false`. If you installed an Avahi file on a Docker host, delete it from `/etc/avahi/services/`.
+
+### Does the MeshCore app find the Virtual Node too?
+
+No. MeshMonitor announces only Meshtastic Virtual Nodes, and we know of no network search in the MeshCore app. Enter MeshMonitor's address and the Virtual Node port (5000 by default) by hand. See [MeshCore Virtual Node](/configuration/virtual-node#meshcore-virtual-node).
+
 ### MQTT messages only show up when another node repeats them over LoRa
 
 Your node gets nothing from the broker. Either **Proxy to Client** is on with no MQTT source linked (the source card says **MQTT not linked**), the channel lacks **Downlink Enabled**, or LoRa **Ignore MQTT** is on. See [Why don't I see MQTT traffic?](/features/mqtt-broker#why-no-mqtt-traffic).
