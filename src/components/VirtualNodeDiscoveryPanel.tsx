@@ -118,6 +118,7 @@ const VirtualNodeDiscoveryPanel: React.FC<VirtualNodeDiscoveryPanelProps> = ({ s
       <label className={styles.field}>
         {t('source.form.vn_discovery_host_port', 'Host port')}
         <NumberInput
+          className={`dashboard-form-input ${styles.portInput}`}
           integer
           min={1}
           max={65535}
@@ -149,7 +150,7 @@ const VirtualNodeDiscoveryPanel: React.FC<VirtualNodeDiscoveryPanelProps> = ({ s
           'source.form.vn_discovery_static',
           'The file does not update itself. If you rename the source, change the port or turn the Virtual Node off, generate it again or delete it from /etc/avahi/services/.'
         )}{' '}
-        <a href="https://meshmonitor.org/configuration/virtual-node#network-discovery" target="_blank" rel="noopener noreferrer">
+        <a className={styles.link} href="https://meshmonitor.org/configuration/virtual-node#network-discovery" target="_blank" rel="noopener noreferrer">
           {t('source.form.vn_discovery_help_link', 'Help')}
         </a>
       </p>
