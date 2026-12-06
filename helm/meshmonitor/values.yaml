@@ -239,6 +239,12 @@ reticulum:
   # to binds to 127.0.0.1. tcp_peer mode does not use configDir or
   # hostNetwork -- configure its peers via extraEnv (RNS_TCP_PEERS) on your
   # own values overlay.
+  #
+  # Both modes keep the bridge's LXMF identity (the only copy of the source's
+  # LXMF private key) under reticulum-bridge/ on the chart's data volume, so
+  # it survives pod recreation (issue #6730); tcp_peer also keeps its
+  # standalone RNS state there. With persistence.enabled=false that volume is
+  # an emptyDir and the LXMF address changes whenever the pod is recreated.
   mode: "attach"
 
   # Host path to the RNS config dir (attach mode only), hostPath-mounted
