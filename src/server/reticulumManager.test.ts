@@ -197,6 +197,13 @@ describe('ReticulumManager DB persistence', () => {
     expect(upsertDestination).toHaveBeenCalledWith('src-a', expect.objectContaining({ aspects: null }));
   });
 
+  it('announce with a binary-decoded name stores null, not the garbage (#6732)', async () => {
+    const manager = new ReticulumManager('src-a');
+    // @ts-expect-error - exercising the private handler directly
+    await manager.handleAnnounce(makeAnnounce({ displayName: 'Fieldbox board\u0002\ufffd' }));
+    expect(upsertDestination).toHaveBeenCalledWith('src-a', expect.objectContaining({ displayName: null }));
+  });
+
   it('interface_stats -> upsertInterface snapshot for every interface', async () => {
     const manager = new ReticulumManager('src-a');
     // @ts-expect-error - exercising the private handler directly

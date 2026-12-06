@@ -251,7 +251,8 @@ describe('McoImage', () => {
     useImage(mk4(16, 16, ['hi']));
     render(<McoImage payload="im4:abcde" />);
     await canvasOf();
-    expect(loader.paint).toHaveBeenCalledTimes(1);
+    // Painting runs in a passive effect, which can land after findByRole resolves.
+    await waitFor(() => expect(loader.paint).toHaveBeenCalledTimes(1));
     const [, doc, opts] = loader.paint.mock.calls[0];
     expect(doc).toEqual({});
     expect(opts).toMatchObject({ pixelWidth: 512, pixelHeight: 512 });
