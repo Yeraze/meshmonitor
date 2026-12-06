@@ -263,6 +263,10 @@ tolerations: []
 # Affinity for pod assignment
 affinity: {}
 
+# Run the pod on the node's network, for Virtual Node discovery over mDNS
+# (see "Letting the Meshtastic app find the Virtual Node" below)
+hostNetwork: false
+
 # Security context
 podSecurityContext:
   fsGroup: 1000
@@ -416,6 +420,28 @@ virtualNodeService:
 ```
 
 The Service takes the main Service's name plus `-virtual-node`.
+
+### Letting the Meshtastic app find the Virtual Node
+
+MeshMonitor can announce each Virtual Node over mDNS, so the Meshtastic app
+lists it under network devices. mDNS only reaches the LAN from the node's own
+network, and inside Kubernetes the server does not announce unless told to.
+Set both:
+
+```yaml
+hostNetwork: true
+extraEnv:
+  - name: MDNS_ANNOUNCE
+    value: "true"
+```
+
+`hostNetwork: true` also sets `dnsPolicy: ClusterFirstWithHostNet`, so
+in-cluster names still resolve. It opens every port the pod listens on (web
+UI, Virtual Node ports) on the node's own address, not only through the
+Service. Two pods with host networking on one node can't share a port. Reticulum
+attach mode turns host networking on by itself. Without host networking, enter
+the Virtual Node's LoadBalancer or NodePort address in the app by hand. See
+[Network discovery](https://meshmonitor.org/configuration/virtual-node#network-discovery).
 
 ### Reticulum Bridge Sidecar
 

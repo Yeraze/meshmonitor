@@ -80,6 +80,7 @@ import { appBasename } from '../init';
 import { MESHCORE_DEFAULT_TCP_PORT } from '../constants';
 import { getReservedLandingPath, isReservedLandingValue } from '../utils/defaultLandingPage';
 import { isVirtualNodeAnnounceEnabled, withVirtualNodeSuffix } from '../utils/virtualNodeMdns';
+import VirtualNodeDiscoveryPanel from '../components/VirtualNodeDiscoveryPanel';
 import '../styles/dashboard.css';
 import { UiIcon } from '../components/icons';
 
@@ -2267,7 +2268,7 @@ function DashboardInner() {
                   <p style={{ fontSize: 11, color: 'var(--color-text-subtle)', margin: '4px 0 0' }}>
                     {t(
                       'source.form.vn_announce_help',
-                      'Lets the Meshtastic app find this Virtual Node by itself, listed as "{{name}}". Under Docker this needs host networking and MDNS_ANNOUNCE=true.',
+                      'Lets the Meshtastic app find this Virtual Node by itself, listed as "{{name}}". Under Docker, use the file below or host networking with MDNS_ANNOUNCE=true.',
                       { name: withVirtualNodeSuffix(formName) }
                     )}
                   </p>
@@ -2278,6 +2279,9 @@ function DashboardInner() {
                         'Admin commands are allowed and this port has no login. Announcing it lets anyone on your network find it.'
                       )}
                     </p>
+                  )}
+                  {isVirtualNodeAnnounceEnabled({ announce: formVnAnnounce ?? undefined, allowAdminCommands: formVnAllowAdmin }) && (
+                    <VirtualNodeDiscoveryPanel sourceId={editingSourceId} sourceName={formName} vnPort={formVnPort} />
                   )}
                 </>
               )}

@@ -716,6 +716,8 @@ avahi-browse -rt _meshtastic._tcp
 - Serial device path
 - Baud rate
 
+If you also turn on a Virtual Node for this source, the Meshtastic app may list two entries: the bridge, and MeshMonitor's Virtual Node ending in **(MM Virtual Node)**. Pick the Virtual Node: MeshMonitor already holds the bridge's link to the radio, and the Virtual Node shares it. See [Network discovery](/configuration/virtual-node#network-discovery).
+
 ## Performance and Resource Usage
 
 The Serial Bridge is extremely lightweight:

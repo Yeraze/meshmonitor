@@ -283,6 +283,10 @@ MeshMonitor listens on port 3001 by default (configurable via the `PORT` environ
 **Note**: Unlike Docker deployments which map `8080:3001`, LXC containers have no port
 mapping layer — the app runs directly on port 3001.
 
+### Virtual Node Discovery
+
+The container sits on your LAN, so MeshMonitor announces each Meshtastic Virtual Node over mDNS with no setup, and the Meshtastic app lists it as your source name followed by **(MM Virtual Node)**. If the Proxmox firewall is on for the container, allow UDP port 5353. To turn discovery off, add `MDNS_ANNOUNCE=false` to `/etc/meshmonitor/meshmonitor.env` and run `systemctl restart meshmonitor`. See [Network discovery](/configuration/virtual-node#network-discovery).
+
 ### Static IP Configuration
 
 To assign a static IP via Proxmox web UI:

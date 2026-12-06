@@ -1,0 +1,46 @@
+.panel {
+  margin-top: 10px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--color-surface-hover);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.text {
+  margin: 6px 0;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field input {
+  width: 100px;
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
