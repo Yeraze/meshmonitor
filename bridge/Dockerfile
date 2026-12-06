@@ -15,8 +15,15 @@ ENV HOME=/home/bridge \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# lxmf-storage (the LXMF identity, LXMF_STORAGE_DIR's default) and .reticulum
+# (tcp_peer mode's standalone RNS state) are pre-created so a named volume
+# mounted on either one, or on /home/bridge as a whole, is seeded owned by
+# `bridge` instead of root (issue #6730). Both MUST be on a volume, or a
+# recreated container comes up with a new LXMF address.
 RUN addgroup -S bridge && adduser -S bridge -G bridge -h /home/bridge \
-    && mkdir -p /home/bridge && chown -R bridge:bridge /home/bridge
+    && mkdir -p /home/bridge/lxmf-storage /home/bridge/.reticulum \
+    && chmod 700 /home/bridge/lxmf-storage \
+    && chown -R bridge:bridge /home/bridge
 
 WORKDIR /app
 

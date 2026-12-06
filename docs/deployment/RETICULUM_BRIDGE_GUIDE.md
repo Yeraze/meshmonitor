@@ -64,6 +64,7 @@ services:
     environment:
       RNS_MODE: attach
       RNS_CONFIG_DIR: /rns
+      LXMF_STORAGE_DIR: /rns/meshmonitor-lxmf
       BRIDGE_HOST: 127.0.0.1
       BRIDGE_PORT: "8765"
       BRIDGE_TOKEN: ${BRIDGE_TOKEN:?set a token}
@@ -117,15 +118,36 @@ A wrong uid fails at attach with `Permission denied` (`CONFIGDIR_UNREADABLE`).
 
 To switch to **tcp_peer mode**, edit the overlay:
 
-1. In `meshmonitor-rns-bridge`, remove `network_mode: host`, `user:` and the
-   `${HOME}/.reticulum:/rns` volume.
-2. Publish a port instead: `ports: ["8765:8765"]`.
-3. Change `RNS_MODE` to `tcp_peer`, drop `RNS_CONFIG_DIR`, and add
+1. In `meshmonitor-rns-bridge`, remove `network_mode: host` and `user:`.
+2. Replace the `${HOME}/.reticulum:/rns` volume with `rns-bridge-home:/home/bridge` (the
+   overlay already declares that named volume). Don't remove the volume entirely, see
+   [Persisting the bridge identity](#persisting-the-bridge-identity).
+3. Publish a port instead: `ports: ["8765:8765"]`.
+4. Change `RNS_MODE` to `tcp_peer`, drop `RNS_CONFIG_DIR` and `LXMF_STORAGE_DIR`, and add
    `RNS_TCP_PEERS: host:port[,host:port...]` (e.g.
    `amsterdam.connect.reticulum.network:4965`).
-4. Delete the `meshmonitor:` block, so MeshMonitor stays on its normal network and ports.
+5. Delete the `meshmonitor:` block, so MeshMonitor stays on its normal network and ports.
    Point the source's bridge URL at `ws://meshmonitor-rns-bridge:8765`, and add
    `meshmonitor-rns-bridge` to `RETICULUM_BRIDGE_ALLOWED_HOSTS` if you set that variable.
+
+### Persisting the bridge identity
+
+Each Reticulum source's LXMF identity (its private key) lives **only** on the bridge's
+filesystem, in `LXMF_STORAGE_DIR`. MeshMonitor's database never stores it. If that directory
+isn't on a volume, recreating the container (for example after pulling a new image) creates a
+new identity. The source's LXMF address changes, peers that had the old address can no longer
+reach it, and some may log `Decryption with ratchets failed` for a while.
+
+- **attach mode**: the overlay sets `LXMF_STORAGE_DIR: /rns/meshmonitor-lxmf`, so the identity
+  is kept in your mounted `~/.reticulum`. That directory is already persistent and writable by
+  `RNS_UID`.
+- **tcp_peer mode**: the `rns-bridge-home:/home/bridge` named volume holds both the identity
+  (`/home/bridge/lxmf-storage`) and the bridge's own RNS state (`/home/bridge/.reticulum`).
+  Docker seeds a new named volume from the image, so ownership is already right. For a bind
+  mount instead, `chown -R 100:101` the host directory first (the image's `bridge` user).
+- **Helm**: both modes keep it under `reticulum-bridge/` on the chart's data volume.
+
+Back up that directory if you want to keep the address when moving hosts.
 
 ## Display name and announces
 
@@ -224,6 +246,10 @@ Notes specific to the Kubernetes deployment:
 - **`configDir` is a `hostPath` mount**, so the node the pod schedules onto must actually
   have that path, pin the pod there with a `nodeSelector`/`affinity` (both exposed by the
   chart) if your cluster has more than one node.
+- **The LXMF identity is kept on the chart's data volume**, under `reticulum-bridge/`, in both
+  modes (tcp_peer also keeps its standalone RNS state there). With `persistence.enabled: false`
+  that volume is an `emptyDir`, so the source's LXMF address changes whenever the pod is
+  recreated.
 - `token` is set directly in `values.yaml` for a quick start. For anything beyond local
   testing, prefer a Kubernetes `Secret` and reference it via `extraEnv`'s `valueFrom` on
   your own values overlay instead of committing the token in plaintext.
