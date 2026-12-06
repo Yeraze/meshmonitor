@@ -217,6 +217,8 @@ The message button, double-click and picker need **Messages: write** on the sour
 Hover a conversation in **Messages** (or tab to it) and click the trash icon. On a touch
 screen the icon is always shown. A dialog offers two choices:
 
+![Remove or delete a Reticulum conversation](/images/features/6741-reticulum-remove-conversation-dialog.png)
+
 - **Remove from list** hides the conversation and keeps its messages. It comes back,
   with its full history, as soon as a new message arrives from that peer or you send it
   one. To reopen it sooner, start it again from the **+** picker.
