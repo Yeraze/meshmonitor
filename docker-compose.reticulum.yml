@@ -125,8 +125,9 @@ services:
       # create in MeshMonitor must use the exact same value.
       BRIDGE_TOKEN: ${BRIDGE_TOKEN:?set a token, e.g. BRIDGE_TOKEN=changeme in your .env file}
       BRIDGE_LOG_LEVEL: info
-      # tcp_peer mode: delete RNS_CONFIG_DIR and LXMF_STORAGE_DIR above and
-      # add instead:
+      # tcp_peer mode: delete RNS_CONFIG_DIR and LXMF_STORAGE_DIR above (the
+      # identity then defaults to /home/bridge/lxmf-storage, which is inside
+      # the rns-bridge-home volume) and add instead:
       #   RNS_MODE: tcp_peer
       #   RNS_TCP_PEERS: amsterdam.connect.reticulum.network:4965
 

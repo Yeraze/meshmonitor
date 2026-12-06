@@ -125,7 +125,8 @@ To switch to **tcp_peer mode**, edit the overlay:
 3. Publish a port instead: `ports: ["8765:8765"]`.
 4. Change `RNS_MODE` to `tcp_peer`, drop `RNS_CONFIG_DIR` and `LXMF_STORAGE_DIR`, and add
    `RNS_TCP_PEERS: host:port[,host:port...]` (e.g.
-   `amsterdam.connect.reticulum.network:4965`).
+   `amsterdam.connect.reticulum.network:4965`). Without `LXMF_STORAGE_DIR` the identity goes
+   to `$HOME/lxmf-storage` (`/home/bridge/lxmf-storage`), which the volume from step 2 keeps.
 5. Delete the `meshmonitor:` block, so MeshMonitor stays on its normal network and ports.
    Point the source's bridge URL at `ws://meshmonitor-rns-bridge:8765`, and add
    `meshmonitor-rns-bridge` to `RETICULUM_BRIDGE_ALLOWED_HOSTS` if you set that variable.
