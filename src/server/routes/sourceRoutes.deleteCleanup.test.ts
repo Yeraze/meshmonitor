@@ -108,6 +108,39 @@ describe('DELETE /api/sources/:id — orphaned node cleanup (#4137)', () => {
     }
   });
 
+  it('purges the deleted source\'s Reticulum messages, destinations, interfaces and paths only', async () => {
+    const rt = databaseService.reticulum;
+    const peer = 'ab'.repeat(16);
+    const seed = async (src: string) => {
+      await rt.upsertMessage(src, {
+        id: `${src}_rtmsg`, fromHash: peer, toHash: 'cd'.repeat(16),
+        content: 'hi', timestamp: Date.now(), state: 'delivered',
+      });
+      await rt.upsertDestination(src, { destinationHash: peer, appName: 'lxmf.delivery' });
+      await rt.upsertInterface(src, { interfaceName: 'TCPClientInterface[test]', status: 'up', online: true });
+      await rt.replacePaths(src, [{ destinationHash: peer, hops: 1 }]);
+    };
+    await seed(harness.sourceA);
+    await seed(harness.sourceB);
+    try {
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.delete(`/${harness.sourceA}`);
+      expect(res.status).toBe(200);
+
+      expect(await rt.getMessage(harness.sourceA, `${harness.sourceA}_rtmsg`)).toBeNull();
+      expect(await rt.getDestination(harness.sourceA, peer)).toBeNull();
+      expect(await rt.listInterfaces(harness.sourceA)).toEqual([]);
+      expect(await rt.listPaths(harness.sourceA)).toEqual([]);
+
+      expect(await rt.getMessage(harness.sourceB, `${harness.sourceB}_rtmsg`)).not.toBeNull();
+      expect(await rt.getDestination(harness.sourceB, peer)).not.toBeNull();
+      expect(await rt.listInterfaces(harness.sourceB)).toHaveLength(1);
+      expect(await rt.listPaths(harness.sourceB)).toHaveLength(1);
+    } finally {
+      await rt.deleteAllForSource(harness.sourceB);
+    }
+  });
+
   it('still deletes the source even if the purge is skipped for an already-clean source', async () => {
     // sourceB has no orphan risk here — deleting it should succeed and the
     // purge call (0 rows affected) must not fail the request.
