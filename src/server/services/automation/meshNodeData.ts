@@ -14,6 +14,7 @@ import { isAnyMeshCoreSourceType } from '../../../utils/nodeTypeCategory.js';
 import { isMeshCoreManager, isMeshtasticManager } from '../../sourceManagerTypes.js';
 import { CHANNEL_DB_OFFSET } from '../../constants/meshtastic.js';
 import { parseHopEmojiOverrides } from '../../../utils/hopEmoji.js';
+import { sanitizeReticulumName } from '../../../utils/reticulumName.js';
 import { isOwnNodeNum as isOwnedByAnySource, isOwnPublicKey as isOwnedPubkeyByAnySource, isOwnMeshCoreName as isOwnMeshCoreNameAnySource } from '../../utils/ownNodes.js';
 
 function nodeIdOf(nodeNum: number): string {
@@ -145,7 +146,7 @@ export function createMeshNodeDataProvider(): NodeDataProvider {
       try {
         if (!sourceId || !hash) return null;
         const dest = await databaseService.reticulum.getDestination(sourceId, hash);
-        return dest?.displayName ?? null;
+        return sanitizeReticulumName(dest?.displayName);
       } catch {
         return null;
       }

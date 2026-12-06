@@ -197,6 +197,25 @@ describe('Reticulum routes', () => {
       expect(hashes).not.toContain('b1'.repeat(16));
     });
 
+    it('nulls a stored name decoded from binary announce data (#6732)', async () => {
+      await harness.db.reticulum.upsertDestination(harness.sourceA, {
+        destinationHash: 'a2'.repeat(16),
+        displayName: 'lxmd 1.3.1\u0001\ufffd\ufffd',
+      });
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations`);
+      expect(res.status).toBe(200);
+      const byHash = new Map(
+        res.body.data.map((d: { destinationHash: string; displayName: string | null }) => [d.destinationHash, d.displayName]),
+      );
+      expect(byHash.get('a2'.repeat(16))).toBeNull();
+      expect(byHash.get('a1'.repeat(16))).toBe('Source A dest');
+
+      const single = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations/${'a2'.repeat(16)}`);
+      expect(single.status).toBe(200);
+      expect(single.body.data.displayName).toBeNull();
+    });
+
     it('403s when the user holds no `nodes:read` grant at all', async () => {
       await harness.revokeAll(harness.limited.id);
       const agent = await harness.loginAs(harness.limited);
@@ -503,6 +522,26 @@ describe('Reticulum routes', () => {
       expect(res.status).toBe(200);
       const hashes = res.body.data.map((d: { destinationHash: string }) => d.destinationHash);
       expect(hashes).toEqual(['e2'.repeat(16)]);
+    });
+
+    it('nulls a stored binary-decoded name on the positioned path too (#6732)', async () => {
+      await harness.db.reticulum.upsertDestination(harness.sourceA, {
+        destinationHash: 'e3'.repeat(16),
+        displayName: 'BackboneInterface\u0001\ufffd',
+      });
+      await harness.db.reticulum.updateDestinationPosition(harness.sourceA, {
+        destinationHash: 'e3'.repeat(16),
+        latitude: 37.7749,
+        longitude: -122.4194,
+        positionUpdatedAt: Date.now(),
+      });
+
+      const agent = await harness.loginAs(harness.limited);
+      const res = await agent.get(`/api/sources/${harness.sourceA}/reticulum/destinations?positioned=true`);
+      expect(res.status).toBe(200);
+      const row = res.body.data.find((d: { destinationHash: string }) => d.destinationHash === 'e3'.repeat(16));
+      expect(row).toBeDefined();
+      expect(row.displayName).toBeNull();
     });
   });
 

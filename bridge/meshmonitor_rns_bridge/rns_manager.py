@@ -356,33 +356,87 @@ def _raise_rpc_failure(reticulum: Any) -> None:
     raise RuntimeError("shared instance RPC returned no interface stats")
 
 
+# LXMF propagation-node metadata key for the operator-set node name
+# (LXMF.PN_META_NAME). Kept as a local literal so a missing/renamed constant
+# in a future LXMF release cannot break announce handling.
+_PN_META_NAME = 0x01
+
+
+def _strict_text(raw: Any) -> Optional[str]:
+    """Return `raw` as clean text, or None when it is not a readable name.
+
+    Unlike the old `decode("utf-8", "replace")` fallback, this rejects any
+    payload that is not valid UTF-8 or that carries control characters, so
+    binary announce data (msgpack, stamps, encrypted interface-discovery
+    payloads) never becomes a display name (#6732). Tab/CR/LF collapse to a
+    space and the string is cut at the first NUL, as LXMF itself does.
+    """
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            text = bytes(raw).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    elif isinstance(raw, str):
+        text = raw
+    else:
+        return None
+    nul = text.find("\x00")
+    if nul >= 0:
+        text = text[:nul]
+    text = text.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    if any(ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in text) or "\ufffd" in text:
+        return None
+    text = text.strip()
+    return text or None
+
+
 def _decode_display_name(
     app_name: Optional[str], aspects: Optional[tuple], app_data: Optional[bytes]
 ) -> Optional[str]:
     """Defensively decode a display name from announce app_data (build spec §4.4 point 4).
 
-    Always falls back to None on any failure -- callers must still carry appDataB64 so
-    Node can re-parse later without a bridge change once LXMF proper lands in Phase 2.
+    Mirrors the LXMF helpers for the formats we know:
+      * lxmf.delivery -- msgpack list whose first element is the name (0.5.0+),
+        or a legacy raw UTF-8 name (`LXMF.display_name_from_app_data`).
+      * lxmf.propagation -- msgpack list whose element 6 is a metadata dict;
+        the name is under PN_META_NAME (`LXMF.pn_name_from_app_data`). A node
+        with no configured name yields None.
+    Anything else (nomadnetwork.node, unknown aspects) is accepted only when the
+    whole payload is valid UTF-8 text without control characters. Binary or
+    structured data yields None so the UI falls back to the destination hash
+    (#6732). Callers still carry appDataB64 so Node can re-parse later.
     """
     if not app_data:
         return None
-    if app_name == "lxmf" and aspects and "delivery" in aspects:
+    aspects = tuple(aspects or ())
+    first = app_data[0]
+    is_msgpack_array = 0x90 <= first <= 0x9F or first in (0xDC, 0xDD)
+
+    if app_name == "lxmf" and "delivery" in aspects and is_msgpack_array:
         try:
             import RNS.vendor.umsgpack as umsgpack
 
             unpacked = umsgpack.unpackb(app_data)
-            if isinstance(unpacked, (list, tuple)) and unpacked:
-                candidate = unpacked[0]
-                if isinstance(candidate, (bytes, bytearray)):
-                    return bytes(candidate).decode("utf-8", "replace")
-                if isinstance(candidate, str):
-                    return candidate
         except Exception:
-            pass
-    try:
-        return app_data.decode("utf-8", "replace")
-    except Exception:
+            return None
+        if isinstance(unpacked, (list, tuple)) and unpacked:
+            return _strict_text(unpacked[0])
         return None
+
+    if app_name == "lxmf" and "propagation" in aspects:
+        if not is_msgpack_array:
+            return None
+        try:
+            import RNS.vendor.umsgpack as umsgpack
+
+            unpacked = umsgpack.unpackb(app_data)
+        except Exception:
+            return None
+        if isinstance(unpacked, (list, tuple)) and len(unpacked) > 6 and isinstance(unpacked[6], dict):
+            return _strict_text(unpacked[6].get(_PN_META_NAME))
+        return None
+
+    return _strict_text(app_data)
 
 
 def _normalize_interface(raw: dict) -> dict:
