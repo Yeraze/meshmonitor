@@ -6,7 +6,6 @@ import { requireDeviceSourcePermission, getDeviceSourceTarget } from '../utils/d
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { listPermittedSourceIds } from '../utils/sourceScopedAccess.js';
 import { mayViewSourceEndpoint } from '../utils/sourceConfigRedaction.js';
-import { detectDeploymentMethod } from '../utils/deployment.js';
 
 const router = Router();
 
@@ -69,8 +68,7 @@ router.get('/virtual-node/status', requireAuth(), async (req: Request, res: Resp
       });
     }
 
-    // `deployment` tells the UI which discovery instructions apply (#6010).
-    res.json({ sources, deployment: detectDeploymentMethod() });
+    res.json({ sources });
   } catch (error) {
     logger.error('Error getting virtual node status:', error);
     res.status(500).json({ error: 'Failed to get virtual node status' });
