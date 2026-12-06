@@ -47,7 +47,7 @@ describe('VirtualNodeDiscoveryPanel', () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const cmd = writeText.mock.calls[0][0] as string;
-    expect(cmd).toContain('/etc/avahi/services/meshmonitor-home-base.service');
+    expect(cmd).toContain('/etc/avahi/services/meshmonitor-home-base-4405.service');
     expect(cmd).toContain('<name>Home Base (MM Virtual Node)</name>');
     expect(cmd).toContain('<port>4405</port>');
     expect(cmd).toContain('<txt-record>id=!a1b2c3d4</txt-record>');

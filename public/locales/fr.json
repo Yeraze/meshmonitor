@@ -3922,6 +3922,7 @@
     "info.virtual_node_discovery_off_process": "Désactivée (MDNS_ANNOUNCE=false)",
     "info.virtual_node_discovery_off_container": "Désactivée dans un conteneur ; voir la doc du nœud virtuel",
     "info.virtual_node_discovery_unavailable": "Annonce impossible ; voir le journal du serveur",
+    "info.virtual_node_discovery_not_running": "Désactivée ; le nœud virtuel ne tourne pas (voir le journal du serveur)",
     "info.virtual_node_discovery_pending": "Démarrage",
     "source.form.vn_announce": "Annoncer sur le réseau local",
     "source.form.vn_announce_help": "Permet à l'application Meshtastic de trouver seule ce nœud virtuel, sous le nom « {{name}} ». Sous Docker, utilisez le fichier ci-dessous ou le réseau hôte avec MDNS_ANNOUNCE=true.",

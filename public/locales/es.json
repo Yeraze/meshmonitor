@@ -3944,6 +3944,7 @@
     "info.virtual_node_discovery_off_process": "Desactivado (MDNS_ANNOUNCE=false)",
     "info.virtual_node_discovery_off_container": "Desactivado en un contenedor; consulta la documentación del nodo virtual",
     "info.virtual_node_discovery_unavailable": "No se pudo anunciar; consulta el registro del servidor",
+    "info.virtual_node_discovery_not_running": "Desactivado; el nodo virtual no está en marcha (consulta el registro del servidor)",
     "info.virtual_node_discovery_pending": "Iniciando",
     "source.form.vn_announce": "Anunciar en la red local",
     "source.form.vn_announce_help": "Permite que la app de Meshtastic encuentre este nodo virtual por sí sola, con el nombre \"{{name}}\". En Docker, usa el archivo de abajo o la red del host con MDNS_ANNOUNCE=true.",

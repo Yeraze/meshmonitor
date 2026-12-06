@@ -135,7 +135,18 @@ describe('MeshtasticManager: mDNS announcing of the Virtual Node (#6010)', () =>
       name: 'src-1 (MM Virtual Node)',
       port: 4503,
       txt: { shortname: 'src-1 (MM Virtual Node)', via: 'meshmonitor' },
+      stillValid: expect.any(Function),
     });
+  });
+
+  it('hands the announcer a guard that turns false once the listener stops', async () => {
+    const mgr = makeManager({ enabled: true, port: 4503, allowAdminCommands: false });
+    await mgr.start();
+    await flush();
+    const { stillValid } = announceMock.mock.calls[0][0];
+    expect(stillValid()).toBe(true);
+    vnRunning.value = false;
+    expect(stillValid()).toBe(false);
   });
 
   it('announces nothing when the source has no Virtual Node', async () => {
@@ -199,7 +210,7 @@ describe('MeshtasticManager: mDNS announcing of the Virtual Node (#6010)', () =>
     expect(announceMock.mock.calls[0][0].txt.shortname).toBe('src-1 (MM Virtual Node)');
   });
 
-  it('withdraws before the listener stops', async () => {
+  it('withdraws after the listener stops, so a queued announce cannot outlive it', async () => {
     const mgr = makeManager({ enabled: true, port: 4503, allowAdminCommands: false });
     await mgr.start();
     await flush();
@@ -207,7 +218,19 @@ describe('MeshtasticManager: mDNS announcing of the Virtual Node (#6010)', () =>
     withdrawMock.mockImplementationOnce(async () => { order.push('withdraw'); });
     stopMock.mockImplementationOnce(async () => { order.push('stop'); });
     await mgr.stop();
-    expect(order).toEqual(['withdraw', 'stop']);
+    expect(order).toEqual(['stop', 'withdraw']);
+  });
+
+  it('keeps the listener when only the announce toggle changes', async () => {
+    const mgr = makeManager({ enabled: true, port: 4503, allowAdminCommands: false });
+    await mgr.start();
+    await flush();
+    stopMock.mockClear();
+    withdrawMock.mockClear();
+    await mgr.reconfigureVirtualNode({ enabled: true, port: 4503, allowAdminCommands: false, announce: false });
+    await flush();
+    expect(stopMock).not.toHaveBeenCalled();
+    expect(withdrawMock).toHaveBeenCalledWith('src-1:meshtastic');
   });
 
   it('withdraws and re-announces on reconfigure, on the new port', async () => {

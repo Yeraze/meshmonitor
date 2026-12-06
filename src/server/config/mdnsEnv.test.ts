@@ -22,8 +22,8 @@ describe('parseMdnsEnv', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('prefers MDNS_INTERFACE over BIND_ADDRESS', () => {
-    expect(parseMdnsEnv({ BIND_ADDRESS: '192.168.1.5' }).interfaceName).toBe('192.168.1.5');
+  it('takes MDNS_INTERFACE and ignores BIND_ADDRESS, which pins only the web UI', () => {
+    expect(parseMdnsEnv({ BIND_ADDRESS: '127.0.0.1' }).interfaceName).toBeUndefined();
     expect(parseMdnsEnv({ BIND_ADDRESS: '192.168.1.5', MDNS_INTERFACE: 'eth1' }).interfaceName).toBe('eth1');
   });
 });

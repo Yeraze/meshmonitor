@@ -4080,6 +4080,7 @@
     "info.virtual_node_discovery_off_process": "Выключено (MDNS_ANNOUNCE=false)",
     "info.virtual_node_discovery_off_container": "Выключено в контейнере; см. документацию по виртуальному узлу",
     "info.virtual_node_discovery_unavailable": "Не удалось объявить; см. журнал сервера",
+    "info.virtual_node_discovery_not_running": "Выключено; виртуальный узел не запущен (см. журнал сервера)",
     "info.virtual_node_discovery_pending": "Запуск",
     "source.form.vn_announce": "Объявлять в локальной сети",
     "source.form.vn_announce_help": "Позволяет приложению Meshtastic самому найти этот виртуальный узел под именем «{{name}}». В Docker используйте файл ниже или сеть хоста с MDNS_ANNOUNCE=true.",

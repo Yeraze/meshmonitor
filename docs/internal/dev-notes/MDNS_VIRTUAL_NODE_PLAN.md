@@ -114,7 +114,7 @@ New env var `MDNS_ANNOUNCE=auto|true|false`, default `auto`, parsed in `src/serv
 
 In a container it is off because the server would announce a bridge address nobody can reach. Host-network and macvlan users set `MDNS_ANNOUNCE=true`. When it is off for this reason, log one info line that names the env var and the generator in Part 2.
 
-Optional `MDNS_INTERFACE` passes an interface name or address to ciao for multi-homed hosts. If `BIND_ADDRESS` is set and `MDNS_INTERFACE` is not, restrict to that address.
+Optional `MDNS_INTERFACE` passes an interface name or address to ciao for multi-homed hosts. `BIND_ADDRESS` is not used as a fallback: it pins only the web UI, while the Virtual Node listens on every interface (review, 2026-12-06).
 
 ### When it runs: per source
 

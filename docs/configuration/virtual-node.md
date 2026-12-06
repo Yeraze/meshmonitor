@@ -174,7 +174,7 @@ Discovery starts as soon as you enable a Virtual Node. macOS asks once for permi
 
 Nothing to set. To turn discovery off for the whole install, add `MDNS_ANNOUNCE=false` to `/etc/meshmonitor/meshmonitor.env` (LXC) or your own env file, then run `systemctl restart meshmonitor`.
 
-On a host with more than one network, set `MDNS_INTERFACE` to the interface name or address to announce on. If you set `BIND_ADDRESS` and not `MDNS_INTERFACE`, MeshMonitor announces only on the `BIND_ADDRESS` address.
+On a host with more than one network, set `MDNS_INTERFACE` to the interface name or address to announce on. `BIND_ADDRESS` does not change where MeshMonitor announces, since the Virtual Node listens on every interface.
 
 #### Docker on Linux: bridge network {#docker-on-linux-bridge-network}
 
@@ -227,7 +227,7 @@ Docker Desktop runs containers in a virtual machine that your LAN's discovery tr
 | Variable | Default | Meaning |
 |---|---|---|
 | `MDNS_ANNOUNCE` | `auto` | `auto` announces everywhere except inside Docker and Kubernetes. `true` and `false` force it on or off. |
-| `MDNS_INTERFACE` | unset | Announce on one interface only (name or address). Falls back to `BIND_ADDRESS` when that is set. |
+| `MDNS_INTERFACE` | unset | Announce on one interface only (name or address). |
 
 #### It doesn't show up in the app {#it-doesn-t-show-up-in-the-app}
 

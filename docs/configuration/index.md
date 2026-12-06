@@ -136,7 +136,7 @@ These two apply on every start. They control whether MeshMonitor announces Mesht
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `MDNS_ANNOUNCE` | `auto` announces everywhere except inside Docker and Kubernetes, where the default network can't reach your LAN. `true` / `1` / `yes` / `on` and `false` / `0` / `no` / `off` force it. Any other value logs a warning and acts as `auto`. Each source also has its own **Announce on the local network** switch | `auto` |
-| `MDNS_INTERFACE` | Announce on one interface only, by name (`eth0`) or address. Unset, it follows `BIND_ADDRESS` when that is set, otherwise every interface | _unset_ |
+| `MDNS_INTERFACE` | Announce on one interface only, by name (`eth0`) or address. Unset, every interface. `BIND_ADDRESS` does not affect it | _unset_ |
 
 See the [Virtual Node Server guide](/configuration/virtual-node) for details.
 

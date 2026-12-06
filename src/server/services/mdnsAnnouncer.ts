@@ -35,6 +35,13 @@ export interface AnnounceRequest {
   name: string;
   port: number;
   txt: Record<string, string>;
+  /**
+   * Checked when the request reaches the front of the queue, not when it is
+   * made. False there means the listener went away while the request waited:
+   * the record is withdrawn instead, so a late announce can never outlive
+   * the port it points at.
+   */
+  stillValid?: () => boolean;
 }
 
 export type MdnsStateReason = MdnsOffReason | 'not-announced' | 'error';
@@ -201,6 +208,10 @@ export class MdnsAnnouncer {
   }
 
   private async doAnnounce(request: AnnounceRequest): Promise<void> {
+    if (request.stillValid && !request.stillValid()) {
+      await this.doWithdraw(request.key);
+      return;
+    }
     const decision = this.getProcessDecision();
     if (!decision.enabled) {
       if (!this.loggedOffReason) {

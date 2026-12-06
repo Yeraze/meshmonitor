@@ -4,8 +4,9 @@
  * A container on Docker's bridge network cannot announce itself on the LAN, so
  * the Docker host's Avahi does it from a static file in /etc/avahi/services/.
  * Pure and dependency-free: the in-app panel and the website configurator both
- * build the file in the browser. Names come from `virtualNodeMdns.ts`, so the
- * file says what the in-process announcer would have said.
+ * build the file in the browser. Names come from `virtualNodeMdns.ts`; the
+ * caller decides the TXT record (the browser may not know the radio's short
+ * name, which the in-process announcer uses).
  */
 import { MESHTASTIC_MDNS_SERVICE_TYPE } from './virtualNodeMdns.js';
 
@@ -45,8 +46,12 @@ function escapeComment(value: string): string {
   return value.replace(/-{2,}/g, '-');
 }
 
-/** `meshmonitor-<slug>.service`, safe as a file name and in a shell command. */
-export function avahiServiceFilename(label: string): string {
+/**
+ * `meshmonitor-<slug>-<port>.service`, safe as a file name and in a shell
+ * command. The port keeps two Virtual Nodes apart even when their names slug
+ * the same (non-Latin names slug to nothing), since one host port serves one.
+ */
+export function avahiServiceFilename(label: string, port: number): string {
   const slug = label
     .normalize('NFKD')
     .toLowerCase()
@@ -54,7 +59,7 @@ export function avahiServiceFilename(label: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/, '');
-  return `meshmonitor-${slug || 'virtual-node'}.service`;
+  return `meshmonitor-${slug || 'virtual-node'}-${port}.service`;
 }
 
 export function buildAvahiServiceFile(input: AvahiServiceFileInput): AvahiServiceFile {
@@ -77,7 +82,7 @@ export function buildAvahiServiceFile(input: AvahiServiceFileInput): AvahiServic
     `</service-group>`,
     '',
   ].join('\n');
-  return { filename: avahiServiceFilename(label), xml };
+  return { filename: avahiServiceFilename(label, input.port), xml };
 }
 
 /**

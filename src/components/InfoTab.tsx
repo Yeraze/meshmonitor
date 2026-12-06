@@ -655,6 +655,8 @@ const InfoTab: React.FC<InfoTabProps> = React.memo(({
                               ? t('info.virtual_node_discovery_off_source', 'Off for this source')
                               : source.mdns.reason === 'process-disabled'
                                 ? t('info.virtual_node_discovery_off_process', 'Off (MDNS_ANNOUNCE=false)')
+                                : source.mdns.reason === 'not-running'
+                                  ? t('info.virtual_node_discovery_not_running', 'Off; the Virtual Node is not running (see the server log)')
                                 : source.mdns.reason === 'container'
                                   ? t('info.virtual_node_discovery_off_container', 'Off in a container; see the Virtual Node docs')
                                   : t('info.virtual_node_discovery_pending', 'Starting')}

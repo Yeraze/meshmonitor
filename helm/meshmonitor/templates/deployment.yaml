@@ -27,11 +27,14 @@ spec:
       mode dials out instead of attaching locally, so it does not need this.
 
       .Values.hostNetwork asks for the same thing so the Virtual Node can be
-      announced over mDNS (#6010). Either one sets it, once. dnsPolicy follows
-      so in-cluster service names still resolve on the host network.
+      announced over mDNS (#6010). Either one sets it, once. dnsPolicy is set
+      only for the new value, so in-cluster names still resolve there, while
+      existing Reticulum attach installs keep the DNS they have today.
       */}}
       {{- if or .Values.hostNetwork (and .Values.reticulum.enabled (eq .Values.reticulum.mode "attach")) }}
       hostNetwork: true
+      {{- end }}
+      {{- if .Values.hostNetwork }}
       dnsPolicy: ClusterFirstWithHostNet
       {{- end }}
       containers:

@@ -74,6 +74,17 @@ describe('MdnsAnnouncer', () => {
     });
   });
 
+  it('checks stillValid when the request runs, and withdraws instead when it is false', async () => {
+    await announcer.announce(request());
+    let valid = true;
+    const late = announcer.announce(request({ port: 4405, stillValid: () => valid }));
+    valid = false; // the listener stopped while the request waited
+    await late;
+    expect(fake.services[0].end).toHaveBeenCalled();
+    expect(fake.responder.createService).toHaveBeenCalledTimes(1);
+    expect(announcer.getState('src-1:meshtastic').state).not.toBe('announced');
+  });
+
   it('creates the responder once, on first use', async () => {
     expect(factory).not.toHaveBeenCalled();
     await announcer.announce(request());

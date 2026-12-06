@@ -52,17 +52,18 @@ const VirtualNodeDiscoveryPanel: React.FC<VirtualNodeDiscoveryPanelProps> = ({ s
     if (!sourceId) return;
     let cancelled = false;
     void (async () => {
-      try {
-        const [vnStatus, srcStatus] = await Promise.all([
-          apiService.getVirtualNodeStatus() as Promise<{ sources?: VirtualNodeStatusEntry[] }>,
-          apiService.get<{ nodeId?: string }>(`/api/sources/${encodeURIComponent(sourceId)}/status`),
-        ]);
-        if (cancelled) return;
-        setMdns(vnStatus.sources?.find((s) => s.sourceId === sourceId)?.mdns ?? null);
-        setNodeId(srcStatus?.nodeId ?? null);
-      } catch (err) {
-        logger.debug('Virtual Node discovery status unavailable:', err);
+      // Independent: a failed status read must not cost the file its node id.
+      const [vnStatus, srcStatus] = await Promise.allSettled([
+        apiService.getVirtualNodeStatus() as Promise<{ sources?: VirtualNodeStatusEntry[] }>,
+        apiService.get<{ nodeId?: string }>(`/api/sources/${encodeURIComponent(sourceId)}/status`),
+      ]);
+      if (cancelled) return;
+      if (vnStatus.status === 'fulfilled') {
+        setMdns(vnStatus.value.sources?.find((s) => s.sourceId === sourceId)?.mdns ?? null);
+      } else {
+        logger.debug('Virtual Node discovery status unavailable:', vnStatus.reason);
       }
+      if (srcStatus.status === 'fulfilled') setNodeId(srcStatus.value?.nodeId ?? null);
     })();
     return () => {
       cancelled = true;
@@ -74,6 +75,8 @@ const VirtualNodeDiscoveryPanel: React.FC<VirtualNodeDiscoveryPanelProps> = ({ s
 
   const file = useMemo(() => {
     if (!portValid) return null;
+    // TXT shortname uses the source name: the browser does not know the
+    // radio's short name, which the in-process announcer uses when it can.
     const { name, txt } = buildMeshtasticAnnouncement({ sourceName, nodeId });
     return buildAvahiServiceFile({ type: 'meshtastic', name, port, txt, label: sourceName.trim() || 'MeshMonitor' });
   }, [sourceName, nodeId, port, portValid]);

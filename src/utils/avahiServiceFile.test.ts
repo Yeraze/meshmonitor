@@ -17,7 +17,7 @@ describe('buildAvahiServiceFile', () => {
       txt: { shortname: 'BASE (MM Virtual Node)', id: '!a1b2c3d4', via: 'meshmonitor' },
       generatedAt: DATE,
     });
-    expect(file.filename).toBe('meshmonitor-home-base.service');
+    expect(file.filename).toBe('meshmonitor-home-base-4404.service');
     expect(file.xml).toBe(
       [
         `<?xml version="1.0" standalone='no'?>`,
@@ -55,9 +55,13 @@ describe('buildAvahiServiceFile', () => {
 
 describe('avahiServiceFilename', () => {
   it('slugs to a shell-safe name and falls back when nothing is left', () => {
-    expect(avahiServiceFilename('Café $(rm -rf /) `x`')).toBe('meshmonitor-cafe-rm-rf-x.service');
-    expect(avahiServiceFilename('日本')).toBe('meshmonitor-virtual-node.service');
-    expect(avahiServiceFilename('x'.repeat(80))).toBe(`meshmonitor-${'x'.repeat(40)}.service`);
+    expect(avahiServiceFilename('Café $(rm -rf /) `x`', 4404)).toBe('meshmonitor-cafe-rm-rf-x-4404.service');
+    expect(avahiServiceFilename('x'.repeat(80), 4404)).toBe(`meshmonitor-${'x'.repeat(40)}-4404.service`);
+  });
+
+  it('keeps two non-Latin names apart by port', () => {
+    expect(avahiServiceFilename('北京', 4404)).toBe('meshmonitor-virtual-node-4404.service');
+    expect(avahiServiceFilename('上海', 4405)).toBe('meshmonitor-virtual-node-4405.service');
   });
 });
 

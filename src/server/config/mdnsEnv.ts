@@ -26,9 +26,10 @@ export function parseMdnsEnv(env: NodeJS.ProcessEnv, warn: (msg: string) => void
   } else if (modeProvided && raw !== 'auto') {
     warn(`⚠️  Invalid MDNS_ANNOUNCE value: "${env.MDNS_ANNOUNCE}". Expected auto, true or false. Using auto.`);
   }
-  // An explicit MDNS_INTERFACE wins; otherwise follow BIND_ADDRESS, so an
-  // install pinned to one address does not announce on the others.
-  const interfaceName = env.MDNS_INTERFACE?.trim() || env.BIND_ADDRESS?.trim() || undefined;
+  // Deliberately not BIND_ADDRESS: that pins the web UI only, and the Virtual
+  // Node listens on every interface. Following it would announce on loopback
+  // for 127.0.0.1, or on no interface at all for 0.0.0.0.
+  const interfaceName = env.MDNS_INTERFACE?.trim() || undefined;
   return { mode, modeProvided, interfaceName };
 }
 

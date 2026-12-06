@@ -1487,12 +1487,14 @@ class MeshtasticManager implements ISourceManager {
 
   async stop(): Promise<void> {
     this.teardownMqttLink();
-    await mdnsAnnouncer.withdraw(this.mdnsKey);
     try {
       await this.virtualNodeServer?.stop();
     } catch (err) {
       logger.error(`Failed to stop VirtualNodeServer for source ${this.sourceId}:`, err);
     }
+    // After the listener stops: an announce still queued then sees it gone
+    // (stillValid) and is dropped, and this withdraw runs behind it.
+    await mdnsAnnouncer.withdraw(this.mdnsKey);
     this.disconnect();
   }
 
@@ -1706,9 +1708,23 @@ class MeshtasticManager implements ISourceManager {
   }
 
   async reconfigureVirtualNode(config: VirtualNodeConfig | undefined): Promise<void> {
-    // Withdraw first so no announcement outlives the listener it points at.
-    await mdnsAnnouncer.withdraw(this.mdnsKey);
+    const previous = this.virtualNodeConfig;
     this.virtualNodeConfig = config;
+    if (this.sourceConfigOverride) {
+      (this.sourceConfigOverride as any).virtualNode = config;
+    }
+    // Only the announce toggle changed: update the record and keep the
+    // listener, so connected app clients are not dropped (#6010).
+    if (
+      config?.enabled &&
+      previous?.enabled &&
+      this.virtualNodeServer?.isRunning() &&
+      config.port === previous.port &&
+      config.allowAdminCommands === previous.allowAdminCommands
+    ) {
+      void this.syncVirtualNodeAnnouncement();
+      return;
+    }
     if (this.virtualNodeServer) {
       try {
         await this.virtualNodeServer.stop();
@@ -1717,6 +1733,8 @@ class MeshtasticManager implements ISourceManager {
       }
       this.virtualNodeServer = undefined;
     }
+    // After the old listener stops, so no announcement outlives it.
+    await mdnsAnnouncer.withdraw(this.mdnsKey);
     if (config?.enabled) {
       this.virtualNodeServer = new VirtualNodeServer({
         port: config.port,
@@ -1730,9 +1748,6 @@ class MeshtasticManager implements ISourceManager {
       }
     }
     void this.syncVirtualNodeAnnouncement();
-    if (this.sourceConfigOverride) {
-      (this.sourceConfigOverride as any).virtualNode = config;
-    }
   }
 
   /** Handle this source's Virtual Node is announced under (#6010). */
@@ -1774,6 +1789,8 @@ class MeshtasticManager implements ISourceManager {
         name: announcement.name,
         port: server.getPort(),
         txt: announcement.txt,
+        stillValid: () =>
+          this.virtualNodeServer === server && server.isRunning() && isVirtualNodeAnnounceEnabled(this.virtualNodeConfig),
       });
     } catch (err) {
       logger.warn(`Could not update the mDNS announcement for source ${this.sourceId}:`, err);
