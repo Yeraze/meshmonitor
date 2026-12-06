@@ -2086,11 +2086,14 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore admin sessions for deleted source ${req.params.id}:`, adminSessionError);
     }
 
-    // #6741: Reticulum conversations removed from the Messages list.
+    // Reticulum messages, destinations, interfaces, paths and hidden
+    // conversations (#6741) belong to the source. Before, only the hidden
+    // markers were removed, so a deleted Reticulum source left its whole LXMF
+    // history behind. Best-effort, like the purges above.
     try {
-      await databaseService.reticulum.deleteHiddenConversationsForSource(req.params.id);
-    } catch (hiddenConvError) {
-      logger.warn(`Failed to purge hidden Reticulum conversations for deleted source ${req.params.id}:`, hiddenConvError);
+      await databaseService.reticulum.deleteAllForSource(req.params.id);
+    } catch (reticulumError) {
+      logger.warn(`Failed to purge Reticulum data for deleted source ${req.params.id}:`, reticulumError);
     }
 
     // NOTE: `mesh_beacon_offers` (#4723) is cleaned up inside

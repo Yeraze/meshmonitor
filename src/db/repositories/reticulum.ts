@@ -1224,6 +1224,29 @@ export class ReticulumRepository extends BaseRepository {
     await this.db.delete(table).where(this.withSourceScope(table, sourceId));
   }
 
+  // ============ Source deletion ============
+
+  /**
+   * Remove every Reticulum row a source owns: messages, destinations,
+   * interfaces, the path table and hidden conversations (#6741). Called when
+   * the source itself is deleted; without it those rows were left behind for
+   * good, with no UI path left to reach them. Scoped with `withSourceScope`, so an empty `sourceId` throws
+   * before anything is deleted.
+   */
+  async deleteAllForSource(sourceId: string): Promise<void> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.deleteAllForSource requires a sourceId');
+    }
+    const {
+      reticulumMessages, reticulumDestinations, reticulumInterfaces, reticulumPaths, reticulumHiddenConversations,
+    } = this.tables;
+    for (const table of [
+      reticulumMessages, reticulumDestinations, reticulumInterfaces, reticulumPaths, reticulumHiddenConversations,
+    ]) {
+      await this.db.delete(table).where(this.withSourceScope(table, sourceId));
+    }
+  }
+
   // ============ Path Table Operations (Phase 4 WP1) ============
 
   /**
