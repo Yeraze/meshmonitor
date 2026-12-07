@@ -47,6 +47,7 @@ import { logger } from '../../utils/logger.js';
 import { isValidNodeNum, MAX_NODE_NUM } from '../constants/meshtastic.js';
 import { fail, ok } from '../utils/apiResponse.js';
 import { calculateDistance } from '../../utils/distance.js';
+import { BROADCAST_NODE_NUM } from '../../utils/broadcastNode.js';
 import {
   DEFAULT_SINGLE_ANCHOR_KM,
   MAX_STORED_ANCHORS_PER_NODE,
@@ -997,6 +998,19 @@ router.post('/nodes/:nodeId/favorite', requirePermission('nodes', 'write', { sou
 
     const nodeNum = parseInt(nodeNumStr, 16);
 
+    // #6771: !ffffffff is the synthetic Broadcast row, not a real node, so it
+    // can't be favorited. Un-favoriting stays allowed so a row that already
+    // has the flag can still be cleaned up.
+    if (nodeNum === BROADCAST_NODE_NUM && isFavorite) {
+      const errorResponse: ApiErrorResponse = {
+        error: 'The broadcast address cannot be favorited',
+        code: 'INVALID_NODE_ID',
+        details: '!ffffffff is the broadcast address, not a node',
+      };
+      res.status(400).json(errorResponse);
+      return;
+    }
+
     // Update favorite status in database — manual action always locks
     await databaseService.nodes.setNodeFavorite(nodeNum, isFavorite, favSourceId, true);
 
@@ -1258,6 +1272,18 @@ router.post('/nodes/:nodeId/ignored', requireSourcePermission('nodes', 'write', 
     }
 
     const nodeNum = parseInt(nodeNumStr, 16);
+
+    // #6771: !ffffffff is the synthetic Broadcast row, not a real node, so it
+    // can't be ignored. Un-ignoring stays allowed for the same cleanup reason.
+    if (nodeNum === BROADCAST_NODE_NUM && isIgnored) {
+      const errorResponse: ApiErrorResponse = {
+        error: 'The broadcast address cannot be ignored',
+        code: 'INVALID_NODE_ID',
+        details: '!ffffffff is the broadcast address, not a node',
+      };
+      res.status(400).json(errorResponse);
+      return;
+    }
 
     // Update ignored status in database
     await databaseService.setNodeIgnoredAsync(nodeNum, isIgnored, ignoreSourceId);
