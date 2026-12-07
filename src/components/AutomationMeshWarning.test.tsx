@@ -14,6 +14,8 @@ describe('AutomationMeshWarning', () => {
     const note = screen.getByTestId('automation-mesh-warning');
     expect(note).toHaveAttribute('role', 'note');
     expect(note.textContent).toMatch(/mesh_warning\.title|Warning/);
-    expect(note.textContent).toMatch(/mesh_warning\.body|responsibly/);
+    expect(note.textContent).toMatch(/mesh_warning\.body|spam/);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/mesh_warning\.title|Warning/);
+    expect(note.querySelector('strong')?.textContent).toMatch(/mesh_warning\.responsibly|responsibly/);
   });
 });

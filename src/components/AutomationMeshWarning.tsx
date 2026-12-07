@@ -11,14 +11,15 @@ export const AutomationMeshWarning: React.FC = () => {
   const { t } = useTranslation();
   return (
     <div className={styles.warning} role="note" data-testid="automation-mesh-warning">
-      <UiIcon name="alert" size={18} className={styles.icon} />
-      <div>
-        <strong>{t('automation.mesh_warning.title', 'Warning')}</strong>
-        <p>
-          {t('automation.mesh_warning.body',
-            'Be careful and responsible with the features on this page. They broadcast over the mesh, where other users can see them as spam. They can also drain the batteries of solar-powered equipment and drown out other important traffic, making the mesh worse for everyone else. Use these features responsibly.')}
-        </p>
-      </div>
+      <h2 className={styles.title}>
+        <UiIcon name="alert" size={22} className={styles.icon} />
+        {t('automation.mesh_warning.title', 'Warning')}
+      </h2>
+      <p>
+        {t('automation.mesh_warning.body',
+          'Be careful and responsible with the features on this page. They broadcast over the mesh, where other users can see them as spam. They can also drain the batteries of solar-powered equipment and drown out other important traffic, making the mesh worse for everyone else.')}{' '}
+        <strong>{t('automation.mesh_warning.responsibly', 'Use these features responsibly.')}</strong>
+      </p>
     </div>
   );
 };
