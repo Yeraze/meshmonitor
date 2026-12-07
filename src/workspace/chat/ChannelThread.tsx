@@ -268,7 +268,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
     onToggleMqtt: () => {
       setShowMqttMessages(!showMqttMessages);
       // The shell's unread query follows this flag (useShowMqttMessages).
-      if (sourceId) {
+      if (sourceId && sourceId !== '__proto__' && sourceId !== 'constructor' && sourceId !== 'prototype') {
         queryClient.setQueryData<ShellMapPreferences | null>(['user', 'map-preferences'], (prev) => ({
           ...prev,
           showMqttMessagesBySource: { ...prev?.showMqttMessagesBySource, [sourceId]: !showMqttMessages },

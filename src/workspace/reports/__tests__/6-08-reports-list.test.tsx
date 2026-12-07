@@ -34,6 +34,7 @@ describe('6-08-reports-list', () => {
     renderReports('/overview/reports', { phone: true });
     const list = await screen.findByRole('list', { name: 'Analysis & Reports' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(ANALYSIS_REPORTS.length);
-    expect(within(await screen.findByTestId('report-row-mesh-issues')).getByRole('button', { name: 'Run analysis now' })).toBeInTheDocument();
+    // The row renders before its action loads; wait for the button (CI flake).
+    expect(await within(await screen.findByTestId('report-row-mesh-issues')).findByRole('button', { name: 'Run analysis now' }, { timeout: 5000 })).toBeInTheDocument();
   });
 });

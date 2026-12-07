@@ -37,6 +37,7 @@ function expand(line) {
   return ids.filter((b) => !skip.has(b.match(/^\d+-\d+/)?.[0]) && !(counted && counted !== phase && b.startsWith('a-chat-D-')));
 }
 
+if (!/^[\w.-]+$/.test(phase)) { console.error(`invalid phase: ${phase}`); process.exit(2); }
 const m = fs.readFileSync(spec, 'utf8').match(new RegExp(`^- \\*\\*${phase} \\(\\d+\\):\\*\\* (.*)$`, 'm'));
 if (!m) { console.error(`no phase ${phase} in Appendix A`); process.exit(2); }
 const boards = [...new Set(expand(m[1]))];
