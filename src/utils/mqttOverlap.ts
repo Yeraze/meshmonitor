@@ -54,6 +54,25 @@ export interface MqttOverlapWarning {
   topic?: string;
   /** `node_unverified` only: why the node could not be checked. */
   reason?: NodeMqttUnavailable;
+  /** Set by GET /api/mqtt/overlaps when someone dismissed this warning (#6753). */
+  dismissed?: boolean;
+}
+
+/**
+ * Identity of a warning for dismissal (#6753): kind, the source ids and the
+ * topic. A config change that makes a new overlap makes a new key, so the
+ * warning comes back.
+ */
+export function overlapWarningKey(w: MqttOverlapWarning): string {
+  return [w.kind, w.sources.map((s) => s.id).join(','), w.topic ?? ''].join('|');
+}
+
+/**
+ * "Could not check" clears itself once the node's config loads, and hiding it
+ * would read as a clean result, so it cannot be dismissed.
+ */
+export function isDismissableOverlapWarning(w: MqttOverlapWarning): boolean {
+  return w.kind !== 'node_unverified';
 }
 
 /** The slice of a source row the rules read. */

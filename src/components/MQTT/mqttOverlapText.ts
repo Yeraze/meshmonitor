@@ -11,7 +11,7 @@ const DEFAULTS = {
   node_direct:
     "{{node}}'s own MQTT module connects to the same broker as {{bridge}}, on overlapping topics ({{topic}}). Its traffic reaches the broker twice: directly and through the bridge. Use one MQTT path per node.",
   multiple_downlinks:
-    '{{broker}} gets downlink from both {{a}} and {{b}} on overlapping topics ({{topic}}). A packet both servers carry reaches your radios twice.',
+    '{{broker}} gets downlink from both {{a}} and {{b}} on overlapping topics ({{topic}}). A packet both servers carry arrives twice, which doubles that traffic on the bridges, the broker and your nodes\' WiFi. Radios drop the second copy, but one that arrives with more hops left can be relayed again.',
   multiple_downlinks_nodes:
     '{{nodes}} have Downlink Enabled and are all linked to {{target}}. If they are in radio range of each other, keep Downlink Enabled on only one.',
   bridge_loop:

@@ -1,0 +1,19 @@
+/* Source-card MQTT overlap badge (#6753). The look comes from the card's
+   badge classes; this only makes the button behave like one. */
+
+.badge {
+  font: inherit;
+  cursor: pointer;
+}
+
+.badge:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Full-width line under the status row's other items. */
+.detail {
+  flex-basis: 100%;
+  order: 1;
+  cursor: default;
+}

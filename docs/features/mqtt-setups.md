@@ -219,13 +219,15 @@ MeshMonitor checks your MQTT sources for setups that can send the same packet tw
 You see the warnings in two places:
 
 - **After you save** an MQTT source, bridge, broker or node source, in the add/edit window or on the bridge's settings page. The save has already gone through; the window stays open so you can read them.
-- **On the dashboard**, as a triangle icon next to the traffic badge on each source a warning names. Hover it to read the warning. An "i" icon means a check could not run.
+- **On the dashboard**, as a triangle icon next to the traffic badge on each source a warning names. Hover it to read the warning, or click it to open the list. An "i" icon means a check could not run.
+
+**Dismissing a warning.** Some overlaps are on purpose, such as an embedded broker that takes downlink from two public servers on the same topic. If you may edit sources, click **Dismiss** next to the warning. It is hidden for everyone, and the dashboard icon goes away once every warning on that source is dismissed. A dismissed warning comes back if the overlap changes (other sources or another topic). To bring one back, click **Show** under a warnings list, then **Restore**. "Could not check" warnings cannot be dismissed: they clear once the node's settings load.
 
 | Warning | When it shows |
 |---|---|
 | **Same broker, overlapping topics** | Two bridges, or two MeshCore MQTT sources, connect to the same broker (same host and port; case and a default port written out do not matter) and their topics overlap. MQTT wildcards count: `msh/US/#` overlaps `msh/US/FL/#` and `msh/+/FL/#`. A bridge's topics are what it subscribes to plus its parent broker's root, unless it is subscribe-only. |
 | **Node connects straight to a bridged broker** | A node's own MQTT module (Proxy to Client off) connects to the server a bridge uses, on overlapping topics, with Uplink or Downlink Enabled on a channel. The node's traffic reaches the server twice. |
-| **Several downlink paths** | One embedded broker gets downlink from two bridges to different servers on overlapping topics, so a packet both servers carry reaches your radios twice. As a note: two linked nodes with Downlink Enabled share one broker or bridge. MeshMonitor cannot see radio range, so check whether they hear each other. |
+| **Several downlink paths** | One embedded broker gets downlink from two bridges to different servers on overlapping topics, so a packet both servers carry arrives twice. That doubles the traffic on the bridges, the broker and your nodes' WiFi. It does not double LoRa airtime: the firmware drops the second copy as already seen. The exception is a copy that arrives with more hops left, which a node may relay again. As a note: two linked nodes with Downlink Enabled share one broker or bridge. MeshMonitor cannot see radio range, so check whether they hear each other. |
 | **Possible forwarding loop** | Traffic one bridge sends can come back to where it started. Most often a bridge's upstream is a MeshMonitor broker (by `localhost`, the listener's own address or this server's host name) whose bridge points back. A loop through other bridges counts only when those bridges have **Relay traffic from other bridges** on. |
 | **Could not check** | MeshMonitor has not loaded a node's MQTT settings from the device, or you may not read its device configuration. This is not a clean result. |
 
