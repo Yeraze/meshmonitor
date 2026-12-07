@@ -9487,5 +9487,7 @@
   "automation.flood_confirm.confirm": "Enable anyway",
   "automation.flood_confirm.impact": "{{feature}} causes a significant amount of flood traffic on the mesh.",
   "automation.flood_confirm.body": "Every repeater that hears a flood sends it again, so this traffic uses airtime across the whole mesh. It can degrade the mesh for everyone: it slows other messages, drains the batteries of solar-powered repeaters, and can get your node treated as a source of spam.",
-  "automation.flood_confirm.question": "Turn it on only if you need it and accept that impact. Do you want to enable {{feature}}?"
+  "automation.flood_confirm.question": "Turn it on only if you need it and accept that impact. Do you want to enable {{feature}}?",
+  "meshcore.automation.pathfinding.low_value_title": "You probably do not need this",
+  "meshcore.automation.pathfinding.low_value_body": "MeshMonitor already collects and shows the same paths and neighbor data passively, from normal mesh traffic and adverts. Turning on Auto-Pathfinding adds very little on top of that, while it adds significantly to mesh congestion."
 }

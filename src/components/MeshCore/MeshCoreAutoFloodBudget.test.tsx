@@ -7,7 +7,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, MeshCoreAutoPathfindingLowValueWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 
 vi.mock('react-i18next', async () => {
   const { createReactI18nextMock } = await import('../../test/mockI18n');
@@ -122,3 +122,13 @@ describe('MeshCoreAutoPathfindingImpactWarning', () => {
     expect(note.textContent).toMatch(/Every repeater that hears a flood re-broadcasts it/);
   });
 });
+
+describe('MeshCoreAutoPathfindingLowValueWarning', () => {
+  it('says the same data arrives passively', () => {
+    render(<MeshCoreAutoPathfindingLowValueWarning />);
+    const note = screen.getByTestId('meshcore-pathfinding-low-value-warning');
+    expect(note.textContent).toMatch(/collects and shows the same paths and neighbor data passively/);
+    expect(note.textContent).toMatch(/adds significantly to mesh congestion/);
+  });
+});
+

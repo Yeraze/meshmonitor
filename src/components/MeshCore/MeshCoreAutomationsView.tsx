@@ -22,7 +22,7 @@ import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
 import { MeshCoreRemoteTelemetrySection } from './MeshCoreRemoteTelemetrySection';
 import { MeshCoreAutoFavoriteSection } from './MeshCoreAutoFavoriteSection';
 import { MeshCoreAutoWelcomeSection } from './MeshCoreAutoWelcomeSection';
-import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, MeshCoreAutoPathfindingLowValueWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 import { AUTO_FLOOD_BUDGET_DEFAULT, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget';
 import { AutomationTokenReference } from '../AutomationTokenReference';
 import { buildMeshCoreTokenGroups } from './meshcoreAutomationTokens';
@@ -275,6 +275,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
           )}
         </div>
 
+        <MeshCoreAutoPathfindingLowValueWarning />
         <MeshCoreAutoPathfindingImpactWarning />
 
         <div className="settings-section" style={{
