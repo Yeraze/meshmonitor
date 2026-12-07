@@ -2,8 +2,13 @@
    badge classes; this only makes the button behave like one. */
 
 .badge {
+  border: 1px solid transparent;
   font: inherit;
   cursor: pointer;
+}
+
+.badge:hover {
+  border-color: currentColor;
 }
 
 .badge:focus-visible {

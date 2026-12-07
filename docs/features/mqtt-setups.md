@@ -221,7 +221,7 @@ You see the warnings in two places:
 - **After you save** an MQTT source, bridge, broker or node source, in the add/edit window or on the bridge's settings page. The save has already gone through; the window stays open so you can read them.
 - **On the dashboard**, as a triangle icon next to the traffic badge on each source a warning names. Hover it to read the warning, or click it to open the list. An "i" icon means a check could not run.
 
-**Dismissing a warning.** Some overlaps are on purpose, such as an embedded broker that takes downlink from two public servers on the same topic. If you may edit sources, click **Dismiss** next to the warning. It is hidden for everyone, and the dashboard icon goes away once every warning on that source is dismissed. A dismissed warning comes back if the overlap changes (other sources or another topic). To bring one back, click **Show** under a warnings list, then **Restore**. "Could not check" warnings cannot be dismissed: they clear once the node's settings load.
+**Dismissing a warning.** Some overlaps are on purpose, such as an embedded broker that takes downlink from two public servers on the same topic. If you may edit sources, click **Dismiss** next to the warning. It is hidden for everyone, and the dashboard icon goes away once every warning on that source is dismissed. A dismissed warning comes back if the overlap changes (other sources or another topic). Dismissed warnings no longer keep the add/edit window open after a save. To bring one back, click **Show** under a warnings list (for a bridge, save it on its settings page to get the list), then **Restore**. "Could not check" warnings cannot be dismissed: they clear once the node's settings load.
 
 | Warning | When it shows |
 |---|---|
