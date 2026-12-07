@@ -18,7 +18,7 @@ describe.skipIf(!postgresAvailable)('migration 262 — PostgreSQL (container)', 
   let cleanup: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig262'));
+    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig263'));
     await pool.query('CREATE TABLE users (id SERIAL PRIMARY KEY)');
     await pool.query('INSERT INTO users DEFAULT VALUES');
   });
@@ -48,7 +48,7 @@ describe.skipIf(!mysqlAvailable)('migration 262 — MySQL (container)', () => {
   let cleanup: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig262'));
+    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig263'));
     await pool.query('CREATE TABLE users (id INT AUTO_INCREMENT PRIMARY KEY)');
     await pool.query('INSERT INTO users () VALUES ()');
   });

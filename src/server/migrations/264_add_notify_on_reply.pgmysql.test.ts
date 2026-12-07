@@ -18,7 +18,7 @@ describe.skipIf(!postgresAvailable)('migration 263 — PostgreSQL (container)', 
   let cleanup: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig263'));
+    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig264'));
     await pool.query('DROP TABLE IF EXISTS user_notification_preferences CASCADE');
     await pool.query(`
       CREATE TABLE user_notification_preferences (
@@ -56,7 +56,7 @@ describe.skipIf(!mysqlAvailable)('migration 263 — MySQL (container)', () => {
   let cleanup: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig263'));
+    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig264'));
     await pool.query('DROP TABLE IF EXISTS user_notification_preferences');
     await pool.query(`
       CREATE TABLE user_notification_preferences (
