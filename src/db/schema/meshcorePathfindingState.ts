@@ -2,7 +2,7 @@
  * Drizzle schema for `meshcore_pathfinding_state` (issue #6748).
  *
  * One row per (source, companion contact) Auto-Pathfinding has flooded a path
- * discovery to: the consecutive-miss counter (3 misses = no more automatic
+ * discovery to: the consecutive-miss counter (1 miss = no more automatic
  * floods until the contact is heard again) and the attempt / answer times.
  *
  * PER-SOURCE: every row carries a `sourceId`.

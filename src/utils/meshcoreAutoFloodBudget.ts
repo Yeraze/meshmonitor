@@ -9,8 +9,8 @@
  * default 12, range 0-48, 0 = none. The budget is shared by Auto-Pathfinding
  * path discovery and every automatic neighbour / telemetry request that has
  * to flood because the target has no known path. Direct-routed requests and
- * manual actions are not counted. A contact that ignores 3 discovery floods
- * in a row gets no more until it is heard again.
+ * manual actions are not counted. A contact that ignores one discovery flood
+ * gets no more until it is heard again.
  */
 
 export const AUTO_FLOOD_BUDGET_SETTING_KEY = 'meshcoreAutoFloodBudgetPerDay';
@@ -24,8 +24,11 @@ export const AUTO_FLOOD_BUDGET_MAX = 48;
 export const AUTO_FLOOD_BUDGET_WARN_ABOVE = 24;
 export const AUTO_FLOOD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Consecutive unanswered discoveries before Auto-Pathfinding gives up on a contact. */
-export const MESHCORE_PATHFINDING_MAX_MISSES = 3;
+/**
+ * Unanswered automatic discoveries before Auto-Pathfinding gives up on a
+ * contact (maintainer decision on #6750: one miss, until it is heard again).
+ */
+export const MESHCORE_PATHFINDING_MAX_MISSES = 1;
 
 export type AutoFloodKind = 'path_discovery' | 'neighbours' | 'telemetry';
 export const AUTO_FLOOD_KINDS: readonly AutoFloodKind[] = ['path_discovery', 'neighbours', 'telemetry'];

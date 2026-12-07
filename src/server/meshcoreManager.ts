@@ -943,7 +943,7 @@ export interface AutoFloodStats {
   sent: { total: number; pathDiscovery: number; neighbours: number; telemetry: number };
   /** Automatic discoveries answered in the trailing 24 h. */
   answered: number;
-  /** Contacts Auto-Pathfinding has given up on (3 misses, not heard since). */
+  /** Contacts Auto-Pathfinding has given up on (an unanswered discovery, not heard since). */
   gaveUpContacts: number;
   /** Skipped in the trailing 24 h (since the last restart), by reason. */
   skipped: { pathKnown: number; gaveUp: number; budget: number };
@@ -14747,8 +14747,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: filter ${contacts.length}→${filtered.length} contacts (enabled=${filterCfg.enabled})`);
 
       // #6748: path discovery (CMD 52) always floods, so only companions with
-      // no known path are targets, and never one that ignored 3 floods in a
-      // row and has not been heard since. Persisted, so a restart or a save
+      // no known path are targets, and never one that ignored a discovery
+      // flood and has not been heard since (one miss, #6750). Persisted, so a restart or a save
       // does not reset it.
       const missState = pathDiscoveryEnabled ? await this.loadPathfindingMissedKeys() : new Map<string, { consecutiveMisses: number }>();
       const companions = pathDiscoveryEnabled

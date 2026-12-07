@@ -299,7 +299,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
                 <strong>{t('meshcore.automation.pathfinding.path_discovery', 'Path Discovery for Companions')}</strong>
                 <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-subtle)' }}>
                   {t('meshcore.automation.pathfinding.path_discovery_desc',
-                    'Sends a path discovery request (a flood) to each Companion contact with no known path. A contact that ignores 3 requests in a row gets no more until it is heard again.')}
+                    'Sends a path discovery request (a flood) to each Companion contact with no known path. A contact that ignores one request gets no more until it is heard again.')}
                 </p>
               </div>
             </label>

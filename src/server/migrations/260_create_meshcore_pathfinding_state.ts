@@ -3,7 +3,7 @@
  *
  * One row per (source, companion contact) that Auto-Pathfinding has flooded a
  * path discovery to. Holds the miss counter that stops automatic floods after
- * 3 unanswered discoveries, plus the attempt / answer times the UI counts.
+ * an unanswered discovery, plus the attempt / answer times the UI counts.
  * Persisted so a restart or a settings save never resets the give-up state
  * (CLAUDE.md mesh checklist Q3). PER-SOURCE: every row carries a `sourceId`.
  *

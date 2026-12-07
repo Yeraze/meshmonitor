@@ -115,9 +115,9 @@ The **Automations** view (in the MeshCore page sidebar) provides scheduled path 
 
 Retrieved neighbor data is automatically resolved (pubkey prefixes mapped to full contact records) and persisted to `meshcore_neighbor_info` for map rendering and the Map Analysis inspector panel.
 
-### Stop after 3 misses
+### Stop after one miss
 
-A path discovery with no reply before its timeout counts as a miss; a reply resets the count to 0. After **3 misses in a row**, Auto-Pathfinding sends that contact no more discovery floods until it is heard again: a new advert, a DM from it, or a newly learned path clears the count. The counts are stored per source in the database, so a restart or a settings save does not reset them.
+An automatic path discovery with no reply before its timeout is a miss. After **one miss**, Auto-Pathfinding sends that contact no more discovery floods until it is heard again: a new advert, a DM from it, or a newly learned path clears it. A contact that ignores a flood is unlikely to answer the next one, and every retry costs every repeater in range. The state is stored per source in the database, so a restart or a settings save does not reset it.
 
 ### Daily automatic-flood budget
 

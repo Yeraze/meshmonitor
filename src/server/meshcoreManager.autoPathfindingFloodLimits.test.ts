@@ -1,6 +1,6 @@
 /**
  * #6748: Auto-Pathfinding must not flood contacts that already have a path,
- * must stop after 3 unanswered discoveries until the contact is heard again,
+ * must stop after one unanswered discovery until the contact is heard again,
  * and must stay inside the per-source daily flood budget.
  *
  * Uses the singleton's in-memory SQLite (real settings + pathfinding-state
@@ -87,10 +87,11 @@ describe('Auto-Pathfinding flood limits (#6748)', () => {
     expect(stats.sent.pathDiscovery).toBe(1);
   });
 
-  it('gives up on a contact after 3 misses and skips it', async () => {
+  it('gives up on a contact after a single miss and skips it', async () => {
     await setupSettings(sourceId);
-    for (let i = 0; i < 3; i++) await databaseService.meshcorePathfindingState.recordMiss(sourceId, key(4));
-    await databaseService.meshcorePathfindingState.recordMiss(sourceId, key(5));
+    await databaseService.meshcorePathfindingState.recordMiss(sourceId, key(4));
+    // key(5) answered its last discovery: still a target.
+    await databaseService.meshcorePathfindingState.recordAnswered(sourceId, key(5));
     const { m, discoverContactPath } = makeManager(sourceId, [companion(4, null), companion(5, null)]);
     await runSweep(m, 2);
     expect(discoverContactPath.mock.calls.map(c => c[0])).toEqual([key(5)]);

@@ -72,7 +72,7 @@ describe('MeshCoreAutoFloodBudget', () => {
     expect(screen.getByText('Skipped: path known').previousSibling?.textContent).toBe('40');
     expect(screen.getByText('Skipped: gave up').previousSibling?.textContent).toBe('6');
     expect(screen.getByText('Skipped: budget spent').previousSibling?.textContent).toBe('7');
-    expect(screen.getByText(/5 contacts ignored 3 discoveries/)).toBeTruthy();
+    expect(screen.getByText(/5 contacts ignored a discovery/)).toBeTruthy();
   });
 
   it('reports edits', () => {

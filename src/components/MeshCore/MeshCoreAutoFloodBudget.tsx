@@ -101,7 +101,7 @@ export const MeshCoreAutoFloodBudget: React.FC<Props> = ({
           </div>
           <p className={styles.note}>
             {t('meshcore.automation.flood_budget.stats_note',
-              'Last 24 hours. {{gaveUp}} contacts ignored 3 discoveries in a row and get no more until they are heard again.',
+              'Last 24 hours. {{gaveUp}} contacts ignored a discovery and get no more until they are heard again.',
               { gaveUp: stats.gaveUpContacts })}
           </p>
         </>
