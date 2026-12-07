@@ -25,6 +25,7 @@ import {
   saveDestinationTypeFilter,
 } from './reticulumDestinationTypes';
 import { useDismissOnOutside } from './useDismissOnOutside';
+import { ReticulumBlockDialog } from './ReticulumBlockDialog';
 import styles from './ReticulumDestinationsView.module.css';
 
 export interface ReticulumDestinationsViewProps {
@@ -42,6 +43,13 @@ export interface ReticulumDestinationsViewProps {
   /** Opens a DM with an `lxmf.delivery` destination (#6710). Omit it for
    *  viewers who cannot send on this source: the row action is then hidden. */
   onStartConversation?: (hash: string) => void;
+  /** Blocks a destination (#6743). Omit it, and {@link onUnblockDestination},
+   *  for viewers who cannot change messages on this source: the row action is
+   *  then hidden. */
+  onBlockDestination?: (hash: string, opts: { deleteHistory: boolean }) => Promise<boolean>;
+  onUnblockDestination?: (hash: string) => Promise<boolean>;
+  /** Lowercase hashes of this source's blocked destinations (#6743). */
+  blockedHashes?: ReadonlySet<string>;
 }
 
 type SortField = 'name' | 'lastSeen';
@@ -120,8 +128,14 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
   loading = false,
   sourceId,
   onStartConversation,
+  onBlockDestination,
+  onUnblockDestination,
+  blockedHashes,
 }) => {
   const { t } = useTranslation();
+  const canBlock = !!onBlockDestination && !!onUnblockDestination;
+  // #6743: the destination the block dialog is open for.
+  const [blockTarget, setBlockTarget] = useState<ReticulumDestinationRow | null>(null);
   const { timeFormat, dateFormat } = useSettings();
   const [sortField, setSortField] = useState<SortField>('lastSeen');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -320,6 +334,9 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
                 {onStartConversation && (
                   <th className={styles.messageCol} aria-label={t('reticulum.destinations.col_message', 'Message')} />
                 )}
+                {canBlock && (
+                  <th className={styles.messageCol} aria-label={t('reticulum.block.column', 'Block')} />
+                )}
                 <th>{t('reticulum.destinations.col_hash', 'Hash')}</th>
                 <th>{t('reticulum.destinations.col_name', 'Name')}</th>
                 <th>{t('reticulum.destinations.col_app', 'App')}</th>
@@ -335,6 +352,10 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
             <tbody>
               {rows.map(row => {
                 const canMessage = !!onStartConversation && isLxmfDeliveryDestination(row);
+                const blocked = !!blockedHashes?.has(row.destinationHash.toLowerCase());
+                // Only lxmf.delivery destinations send messages; a blocked row
+                // always keeps its Unblock button.
+                const showBlock = canBlock && (blocked || isLxmfDeliveryDestination(row));
                 return (
                 <tr
                   key={row.destinationHash}
@@ -372,6 +393,27 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
                       )}
                     </td>
                   )}
+                  {canBlock && (
+                    <td className={styles.messageCol}>
+                      {showBlock && (
+                        <button
+                          type="button"
+                          className={`${styles.blockBtn}${blocked ? ` ${styles.isBlocked}` : ''}`}
+                          title={blocked
+                            ? t('reticulum.block.unblock', 'Unblock')
+                            : t('reticulum.block.action', 'Block')}
+                          aria-label={blocked
+                            ? t('reticulum.block.unblock_named', 'Unblock {{peer}}', { peer: row.displayName || truncateHash(row.destinationHash) })
+                            : t('reticulum.block.action_named', 'Block {{peer}}', { peer: row.displayName || truncateHash(row.destinationHash) })}
+                          aria-pressed={blocked}
+                          data-testid="reticulum-destination-block"
+                          onClick={() => (blocked ? void onUnblockDestination?.(row.destinationHash) : setBlockTarget(row))}
+                        >
+                          <UiIcon name="blocked" size={16} />
+                        </button>
+                      )}
+                    </td>
+                  )}
                   <td>
                     <button
                       type="button"
@@ -401,6 +443,13 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
             </tbody>
           </table>
         </HorizontalScroll>
+      )}
+      {blockTarget && onBlockDestination && (
+        <ReticulumBlockDialog
+          peerName={blockTarget.displayName || truncateHash(blockTarget.destinationHash)}
+          onConfirm={opts => onBlockDestination(blockTarget.destinationHash, opts)}
+          onClose={() => setBlockTarget(null)}
+        />
       )}
     </div>
   );

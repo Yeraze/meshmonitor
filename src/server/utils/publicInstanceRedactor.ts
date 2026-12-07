@@ -132,6 +132,8 @@ export const PUBLIC_INSTANCE_FIELD_CATALOGUE = {
       body: ['fromNodeNum', 'fromNodeId', 'fromPublicKey', 'senderPublicKey', 'channel', 'rxTime', 'packetId'],
       content: ['fromHash', 'toHash', 'threadHash'],
       title: ['fromHash', 'toHash', 'threadHash'],
+      // Reticulum blocklist note (#6743): operator text that may name a person.
+      note: ['blockedAt'],
     },
   },
   /**

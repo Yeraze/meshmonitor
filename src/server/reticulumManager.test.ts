@@ -43,6 +43,7 @@ const replacePaths = vi.fn().mockResolvedValue(undefined);
 const pruneInterfacesNotIn = vi.fn().mockResolvedValue(undefined);
 const getSettingForSource = vi.fn().mockResolvedValue(null);
 const setSourceSetting = vi.fn().mockResolvedValue(undefined);
+const getBlockedDestinationHashes = vi.fn().mockResolvedValue(new Set<string>());
 
 vi.mock('../services/database.js', () => ({
   default: {
@@ -56,6 +57,7 @@ vi.mock('../services/database.js', () => ({
       getMessage: (...args: unknown[]) => getMessage(...args),
       updateDestinationPosition: (...args: unknown[]) => updateDestinationPosition(...args),
       replacePaths: (...args: unknown[]) => replacePaths(...args),
+      getBlockedDestinationHashes: (...args: unknown[]) => getBlockedDestinationHashes(...args),
     },
     telemetry: {
       insertTelemetryBatch: (...args: unknown[]) => insertTelemetryBatch(...args),
@@ -84,6 +86,7 @@ vi.mock('./utils/ownNodes.js', () => ({
 }));
 
 import { ReticulumManager } from './reticulumManager.js';
+import { reticulumBlocklist } from './services/reticulumBlocklist.js';
 import {
   reticulumInterfaceNodeId,
   reticulumInterfaceNodeNum,
@@ -1042,6 +1045,46 @@ describe('ReticulumManager LXMF messaging (#3960 Phase 2 WP3)', () => {
     emitReticulumDeliveryStateUpdated.mockClear();
     isOwnReticulumAddress.mockReset();
     isOwnReticulumAddress.mockReturnValue(false);
+    getBlockedDestinationHashes.mockReset();
+    getBlockedDestinationHashes.mockResolvedValue(new Set<string>());
+    reticulumBlocklist.resetForTests();
+  });
+
+  describe('blocked destinations (#6743)', () => {
+    it('drops a message from a blocked sender: no insert, no event', async () => {
+      getBlockedDestinationHashes.mockResolvedValue(new Set(['peer'.padEnd(32, '0')]));
+      const manager = new ReticulumManager('src-a');
+
+      // @ts-expect-error - exercising the private handler directly
+      await manager.handleLxmfMessage(makeLxmfMessage({ from: 'PEER'.padEnd(32, '0') }));
+
+      expect(upsertMessage).not.toHaveBeenCalled();
+      expect(getMessage).not.toHaveBeenCalled();
+      expect(emitReticulumMessage).not.toHaveBeenCalled();
+    });
+
+    it('stores a message from an unblocked sender', async () => {
+      getBlockedDestinationHashes.mockResolvedValue(new Set(['other'.padEnd(32, '0')]));
+      getMessage.mockResolvedValueOnce(fakeRow());
+      const manager = new ReticulumManager('src-a');
+
+      // @ts-expect-error - exercising the private handler directly
+      await manager.handleLxmfMessage(makeLxmfMessage());
+
+      expect(upsertMessage).toHaveBeenCalledTimes(1);
+      expect(emitReticulumMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the blocklist once per source, then answers from memory', async () => {
+      const manager = new ReticulumManager('src-a');
+      getMessage.mockResolvedValue(fakeRow());
+      for (let i = 0; i < 3; i++) {
+        // @ts-expect-error - exercising the private handler directly
+        await manager.handleLxmfMessage(makeLxmfMessage({ hash: `h${i}`.padEnd(32, '0') }));
+      }
+      expect(getBlockedDestinationHashes).toHaveBeenCalledTimes(1);
+      expect(getBlockedDestinationHashes).toHaveBeenCalledWith('src-a');
+    });
   });
 
   describe('handleLxmfMessage (inbound persist + self-origin guard)', () => {

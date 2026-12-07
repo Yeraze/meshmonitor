@@ -66,6 +66,7 @@ import {
 } from '../utils/sourceConfigRedaction.js';
 import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes } from '../utils/mqttConsentVisibility.js';
 import { deleteCoverageImportsForSource } from '../services/coverageImportService.js';
+import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
 
 
 /**
@@ -2093,12 +2094,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore admin sessions for deleted source ${req.params.id}:`, adminSessionError);
     }
 
-    // Reticulum messages, destinations, interfaces, paths and hidden
-    // conversations (#6741) belong to the source. Before, only the hidden
+    // Reticulum messages, destinations, interfaces, paths, hidden
+    // conversations (#6741) and blocked destinations (#6743) belong to the source. Before, only the hidden
     // markers were removed, so a deleted Reticulum source left its whole LXMF
     // history behind. Best-effort, like the purges above.
     try {
       await databaseService.reticulum.deleteAllForSource(req.params.id);
+      reticulumBlocklist.forget(req.params.id);
     } catch (reticulumError) {
       logger.warn(`Failed to purge Reticulum data for deleted source ${req.params.id}:`, reticulumError);
     }

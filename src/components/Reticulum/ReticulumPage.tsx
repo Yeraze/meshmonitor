@@ -18,7 +18,7 @@
  * their real components into the marked seams without needing to touch this
  * file's structure.
  */
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useReticulum } from './hooks/useReticulum';
 import { ReticulumSubToolbar } from './ReticulumSubToolbar';
@@ -61,6 +61,7 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
     conversations, conversationsLoading, activePeerHash, messages, messagesLoading, hasMoreMessages,
     loadConversation, loadMoreMessages, sendMessage, sendFailure, identity,
     deleteConversation, hideConversation,
+    blockedDestinations, blockDestination, unblockDestination,
     paths, probeResult, probingHash, probe, remoteStatus, remoteStatusLoading, queryRemoteStatus,
   } = useReticulum({ sourceId, enabled });
 
@@ -70,6 +71,11 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
   const authenticated = authStatus?.authenticated === true;
   // Delete/hide routes also require a signed-in user (#6741).
   const canManageConversations = canSend && authenticated;
+  // #6743: block/unblock uses the same grant (messages:write + signed in).
+  const blockedHashes = useMemo(
+    () => new Set(blockedDestinations.map(b => b.destinationHash.toLowerCase())),
+    [blockedDestinations],
+  );
   const isAdmin = authStatus?.user?.isAdmin ?? false;
   const showNotifications = authenticated;
   const [view, setView] = useState<ReticulumView>('destinations');
@@ -180,6 +186,9 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
             loading={loading}
             sourceId={sourceId}
             onStartConversation={canSend ? startConversation : undefined}
+            onBlockDestination={canManageConversations ? blockDestination : undefined}
+            onUnblockDestination={canManageConversations ? unblockDestination : undefined}
+            blockedHashes={blockedHashes}
           />
         )}
         {activeView === 'dms' && (
@@ -200,6 +209,9 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
             sendFailure={sendFailure}
             onDeleteConversation={canManageConversations ? deleteConversation : undefined}
             onHideConversation={canManageConversations ? hideConversation : undefined}
+            onBlockDestination={canManageConversations ? blockDestination : undefined}
+            onUnblockDestination={canManageConversations ? unblockDestination : undefined}
+            blockedHashes={blockedHashes}
           />
         )}
         {activeView === 'interfaces' && (
@@ -232,7 +244,12 @@ export const ReticulumPage: React.FC<ReticulumPageProps> = ({ baseUrl, sourceId,
           <ReticulumInfoView status={status} interfaces={interfaces} loading={loading} />
         )}
         {activeView === 'settings' && (
-          <ReticulumSettingsView sourceId={sourceId} />
+          <ReticulumSettingsView
+            sourceId={sourceId}
+            blockedDestinations={blockedDestinations}
+            destinations={destinations}
+            onUnblockDestination={canManageConversations ? unblockDestination : undefined}
+          />
         )}
         {activeView === 'notifications' && (
           <Suspense fallback={null}>

@@ -7610,5 +7610,20 @@
     "reticulum.dms.picker_no_match": "没有匹配的 LXMF 目标。粘贴 32 位十六进制哈希即可向任意节点发送消息。",
     "reticulum.dms.waiting_for_path": "目标未知，正在等待路径。此来源已向网络请求路径；请在目标发布通告后重试。",
     "reticulum.dms.unknown_destination": "目标未知：此来源尚未收到它的通告。首次发送会向网络请求路径，如果几秒内没有收到路径则发送失败。",
-    "reticulum.dms.rate_limited": "发送的消息过多。请等待 {{seconds}} 秒后重试。"
+    "reticulum.dms.rate_limited": "发送的消息过多。请等待 {{seconds}} 秒后重试。",
+    "reticulum.block.action": "屏蔽",
+    "reticulum.block.action_named": "屏蔽 {{peer}}",
+    "reticulum.block.unblock": "取消屏蔽",
+    "reticulum.block.unblock_named": "取消屏蔽 {{peer}}",
+    "reticulum.block.column": "屏蔽",
+    "reticulum.block.title": "屏蔽 {{peer}}？",
+    "reticulum.block.help": "来自此目标的后续消息将被丢弃：不保存、不显示，也不发送通知。此设置适用于此来源的所有用户。可在此来源的设置中取消屏蔽。",
+    "reticulum.block.delete_help": "“屏蔽并删除历史记录”还会永久删除已保存的消息。",
+    "reticulum.block.confirm": "屏蔽",
+    "reticulum.block.confirm_delete": "屏蔽并删除历史记录",
+    "reticulum.block.banner": "此目标已被屏蔽。其新消息将被丢弃。",
+    "reticulum.block.list_title": "已屏蔽的目标",
+    "reticulum.block.list_help": "来自这些目标的消息在到达时即被丢弃，适用于此来源的所有用户。屏蔽基于目标哈希，因此更换身份的发送者不会被屏蔽。",
+    "reticulum.block.list_empty": "没有已屏蔽的目标。",
+    "reticulum.block.blocked_at": "屏蔽于 {{when}}"
 }
