@@ -20,7 +20,7 @@ import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
 import { MeshCoreRemoteTelemetrySection } from './MeshCoreRemoteTelemetrySection';
 import { MeshCoreAutoFavoriteSection } from './MeshCoreAutoFavoriteSection';
 import { MeshCoreAutoWelcomeSection } from './MeshCoreAutoWelcomeSection';
-import { MeshCoreAutoFloodBudget, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 import { AUTO_FLOOD_BUDGET_DEFAULT, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget';
 import { AutomationTokenReference } from '../AutomationTokenReference';
 import { buildMeshCoreTokenGroups } from './meshcoreAutomationTokens';
@@ -268,6 +268,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
             </span>
           )}
         </div>
+
+        <MeshCoreAutoPathfindingImpactWarning />
 
         <div className="settings-section" style={{
           opacity: settings.enabled ? 1 : 0.5,

@@ -7,7 +7,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MeshCoreAutoFloodBudget, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 
 vi.mock('react-i18next', async () => {
   const { createReactI18nextMock } = await import('../../test/mockI18n');
@@ -55,13 +55,37 @@ describe('MeshCoreAutoFloodBudget', () => {
     expect(screen.getByRole('note').textContent).toMatch(/re-broadcast by every repeater in range/);
   });
 
-  it('estimates floods per day from the settings, capped by the budget', () => {
+  it('estimates floods per hour from the settings, capped by the budget', () => {
     renderPanel();
-    expect(screen.getByTestId('meshcore-auto-flood-estimate').textContent).toMatch(/up to 12 path-discovery floods per day/);
+    const text = screen.getByTestId('meshcore-auto-flood-estimate').textContent;
+    expect(text).toMatch(/Approximately 0.5 floods per hour/);
+    expect(text).toMatch(/12 per day, up to 12 in the busiest hour/);
+    expect(text).toMatch(/30 companions with no known path/);
   });
 
-  it('hides the estimate when path discovery is off', () => {
+  it('updates the estimate live as the settings change', () => {
+    const { rerender } = render(
+      <MeshCoreAutoFloodBudget budget={48} onBudgetChange={vi.fn()} canWrite intervalMinutes={10}
+        repeatHours={24} pathDiscoveryEnabled stats={stats} />,
+    );
+    // 30 candidates once a day, interval 10 min: 30/day, 6 in the busiest hour.
+    expect(screen.getByTestId('meshcore-auto-flood-estimate').textContent).toMatch(/Approximately 1.3 floods per hour \(30 per day, up to 6/);
+    rerender(
+      <MeshCoreAutoFloodBudget budget={4} onBudgetChange={vi.fn()} canWrite intervalMinutes={10}
+        repeatHours={24} pathDiscoveryEnabled stats={stats} />,
+    );
+    expect(screen.getByTestId('meshcore-auto-flood-estimate').textContent).toMatch(/Approximately 0.17 floods per hour \(4 per day, up to 4/);
+  });
+
+  it('shows zero discovery floods and the budget ceiling when path discovery is off', () => {
     renderPanel({ pathDiscoveryEnabled: false });
+    const text = screen.getByTestId('meshcore-auto-flood-estimate').textContent;
+    expect(text).toMatch(/Approximately 0 floods per hour/);
+    expect(text).toMatch(/up to the budget of 12 per day/);
+  });
+
+  it('shows no estimate before the stats load', () => {
+    renderPanel({ stats: null });
     expect(screen.queryByTestId('meshcore-auto-flood-estimate')).toBeNull();
   });
 
@@ -86,5 +110,15 @@ describe('MeshCoreAutoFloodBudget', () => {
   it('disables the input without write permission', () => {
     renderPanel({ canWrite: false });
     expect((screen.getByLabelText(/Daily automatic-flood budget/) as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe('MeshCoreAutoPathfindingImpactWarning', () => {
+  it('warns that floods are re-broadcast by every repeater', () => {
+    render(<MeshCoreAutoPathfindingImpactWarning />);
+    const note = screen.getByTestId('meshcore-pathfinding-impact-warning');
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.textContent).toMatch(/Mesh impact/);
+    expect(note.textContent).toMatch(/Every repeater that hears a flood re-broadcasts it/);
   });
 });
