@@ -3006,3 +3006,109 @@ After the PR opened, upstream main moved to 5b77284 (nine commits, among them #6
 
 - Upstream's room-login `syncReenabled` pass-through (LE).
 - The upstream features in KP and the carried items, as before.
+
+## Finalize pass
+
+Upstream main moved to 10d8941 (50 commits: among them #6644, #6670, #6671, #6680–#6698, #6700–#6712, #6737–#6746). The four commits were rebased onto it, still four, and every new upstream commit was checked against the Workspace. Then the leftovers from every earlier pass were triaged (full list with a verdict per item: `/home/user/workspace-handoff/out/leftovers-triage.md`, outside the repo), and parity fixes on top (now one commit) fix what fits the rules: a Workspace control only calls a handler Classic already has, and nothing adds a timer, interval, packet path or limit. Rulings LG–LZ.
+
+### Rulings
+
+- **LG.** Rebase again, as KU: three commits conflicted (the migration registry; seven Classic files whose logic the refactor commit had moved; DashboardPage). The pre-rebase tip is tagged `workspace-pre-rebase3` (5da2c7f) locally.
+  - Cost if wrong: none found; each commit type-checks on its own.
+- **LH.** Upstream took migrations 256–259 (bridge guard mentions, MeshCore telemetry subscriptions, hidden Reticulum conversations, traceroute log reason). The branch's move to 260 (`migration_260_add_user_preferences`) and 261 (`migration_261_add_notify_on_reply`). Both stay idempotent, so a database that ran them as 256/257 runs them once more and changes nothing (as KI, LA).
+  - Cost if wrong: a test install of the earlier branch logs two migrations that do nothing.
+- **LI.** Upstream changes to Classic code the branch had extracted went into the extracted code (KJ): the MQTT overlap check after a bridge save (#6708) into `useMqttBridgeConfig`; the granted login role (#6688) into `useMeshCoreRemoteSession` (`role`, `nonAdmin`, `roleNoteText`); the read-only password into `useRemoteRepeaterSettings` and `useRepeaterSettingsDraft` (which now passes the gates to `settingsFor`, as upstream's form); the Virtual Node `announce` flag (#6737) and the after-save overlap check (#6708) into `useSourceForm` (`formVnAnnounce`, `checkOverlap`, `formSavedWarnings`), with DashboardPage keeping its modal open on a warning as upstream does. `SearchModal` re-exports `SearchResult` from `useMessageSearch`, so upstream's `dmPeerId` import works. `useUnreadCounts` is now identical to upstream (#6670 made the same change), so the refactor commit no longer touches it. Classic tests pass unedited.
+  - Cost if wrong: an upstream behaviour lost in the move shows in both layouts; the Classic suites are the check.
+- **LJ.** Three rebase fixes folded into the commits that own the files: `ReticulumPage`'s `startConversation` (upstream #6710) lists the branch's `setView` callback as a dependency (the lint ratchet caught it); the Classic chrome snapshot takes upstream's version string (as KO); the `useSourceForm` payload test's captured DashboardPage body gains `announce: false`, because upstream's #6010 now always stores it (false when admin commands are allowed).
+  - Cost if wrong: the payload test pins upstream's own output.
+- **LK.** Covered without a change: search labels and opens DMs by peer (the Workspace already did, #6671); the mark-read `sourceId` (#6670); the Battery (estimated) favourite (the Workspace reuses TelemetryGraphs, #6685); channel-datagram pictures, heard-by and Resend (shared utils, #6680/#6698); the MT↔MC bridge templates (shared catalog, #6687/#6690); plain-text clipboard (#6705); the composer picture preview (#6700, shared `MessageComposeInput`); the hidden Reticulum conversations (server-side, #6741).
+  - Cost if wrong: none found.
+- **LL.** MeshCore remote admin follows #6682: a guest or read-only login shows today's chip words and role note, offers "Log in as admin" (the inline password form, never the saved password, which may be the one that granted less), and turns the CLI and quick actions off with today's "needs an admin login" line. The Settings page (and so the ACL) shows that line instead of the form. The status panel stays. Tests: `8-06-repeater-console` (read-only and admin logins).
+  - Cost if wrong: none found; the server refuses CLI from a non-admin login either way.
+- **LM.** The read-only password (#6682) is a write-only row on the local and remote Access pages, behind today's firmware 1.19 gate, with "Turn read-only login off" when one is set; a typed value is sent once with the save. Test: `8-07-repeater-settings`.
+  - Cost if wrong: none found.
+- **LN.** A repeater's or sensor's Admin tab embeds Classic's Telemetry Subscription card (#6695), signed in only, as the DM view does. The card is Classic's own component and route, so its traffic and limits are upstream's (10 per source, the shared 60 s mesh-TX floor, renewal before the 1 h expiry); the Workspace adds no new one. Test: `contactPageFixes`.
+  - Cost if wrong: Workspace users can turn on a subscription, as Classic users can.
+- **LO.** MeshCore Auto Welcome follows #6738/#6739: today's "Send a flood advert before each welcome" switch (on by default upstream) and its wait (10–300 s), channels ticked by name, the over-cap and missing-channel notes, and a Sends line that names the advert. A legacy channel-index target shows its channel ticked and stays as saved until a tick changes, as today. Before this the Workspace page could not show or turn off the advert upstream now sends by default. Caps are upstream's; nothing new. Test: `8-14-automations`.
+  - Cost if wrong: a Workspace save sends today's keys, as Classic's save does.
+- **LP.** The automation field kit gains `bytes` (today's counter, #6702): the Meshtastic Auto Welcome sample message against 200 bytes, the MeshCore one with {NAME} at 31 bytes against the DM or worst-case channel budget. Display only.
+  - Cost if wrong: none found.
+- **LQ.** Auto Traceroute gains today's event-driven switch and per-node cooldown (#6740), shown once the built-in is on, saved with the schedule and clamped to 1–24 h as today; the log names why a node was picked. It spends the same one traceroute per interval. Classic's label helper moved to `utils/traceroutePickReason` (Classic imports it; behaviour unchanged). Test: `fixRound1`.
+  - Cost if wrong: none found.
+- **LR.** The rule test gains today's "Sent by an automation" input, the airtime-cutoff note and the AI-summary sample output (KP items). Display and test input only. Test: `m2-rule`.
+  - Cost if wrong: none found.
+- **LS.** The Workspace composer passes today's byte limits to `MessageComposeInput`, so Meshtastic channels and DMs, MeshCore channels and rooms get today's Insert image (MCOimg dialog with Pixel Paint, #6586/#6691). A MeshCore channel picture counts as group data whenever the companion can send it; the Workspace has no sender-name override, which is the only case Classic sends it as text. LXMF has none, as Classic. The picture goes through each thread's existing send. Test: `10-03-channel-menu`.
+  - Cost if wrong: none found; this was missing since #6586 and listed nowhere.
+- **LT.** Mark all as Read in a channel's menu or info sheet scrolls the open thread to its newest message once the mark is done (#6644). The DM inbox and the MeshCore sidebar are parked: their open chat is a sibling pane with no shared handle, and the effect is scroll only. Test: `10-03-channel-menu`.
+  - Cost if wrong: in those two places the open chat stays where it was.
+- **LU.** An LXMF send to an unknown destination, or over the rate limit, shows today's banner (#6710) for that peer instead of a bare "Failed". The "never announced" note before a first send is not drawn: the Workspace has no new-conversation flow yet. Test: `9-01-reticulum-shell`.
+  - Cost if wrong: none found.
+- **LV.** After a save, the MQTT bridge page and Add device show today's advisory overlap banner (#5794 Phase 3): one read after the save. The Devices list badge is parked: it needs `useMqttOverlapWarnings`, a 60 s poll, and this pass adds no interval. Tests: `12-13-mqtt-bridge`, `h3-add-connect`.
+  - Cost if wrong: the Devices list shows no overlap badge until the owner rules on the poll.
+- **LW.** Info › Connection shows today's Virtual Node "Network discovery" line (#6010) and the bootloader version (KP). The discovery wording moved to `utils/virtualNodeDiscoveryText`, which Classic's InfoTab now uses too. Test: `o2-info`.
+  - Cost if wrong: none found.
+- **LX.** Today's room guest-password hint (#6407, KP) is in the room login and in a room server's remote login; the remote login names the three password tiers on a repeater (#6682). "Use hello" fills the field and sends nothing. Test: `8-03-room-login`.
+  - Cost if wrong: none found.
+- **LY.** Test environment (KQ follow-up): upstream's mysql2 3.25 (#6633) refuses to fetch MySQL's RSA key over plain TCP, so `caching_sha2_password` logins failed whenever the native server's password cache was cold (after a start, and after the isolation helper's GRANTs). That failed 38 tests and skipped 375 in the first run. The native server's `root` and `test` accounts now use `mysql_native_password`; the re-run of the 144 affected files passed 1,206 / 1,206 with nothing skipped. No repo change; CI's MySQL is its own.
+  - Cost if wrong: a caching_sha2-only regression in the MySQL test helpers shows first in CI.
+- **LZ.** Parked, with the reason per item in the triage: the other KP features (Send over MQTT, Overview composer, Script Secrets, solar estimate, Walkabout, Direct RF, Firmware Status, coverage imports, Reticulum notifications and mute, remote OTA, MeshCore broker in Add device, node battery estimate, Direct RF section, coarse public times, transparent-mode row, digest preview, telemetry widget picker, MQTT direction badge, Include replies, anonymous per-source settings), the new Reticulum features (#6709/#6710/#6741: type filter, start a conversation, remove or delete a conversation), the MeshCore + menu (#6370), the MeshCore Automations order (#6703, an owner's call), the carried KE, JP, JI, JM, BI, LE, the Activity first visit and change dots, and the Classic or server items.
+  - Cost if wrong: Workspace users switch to Classic for those.
+
+- **MA.** The owner chose the no-request option for four of LZ's calls (in the same parity commit). The MeshCore built-ins list follows the Workspace's Meshtastic order (#6703's intent), with Remote Telemetry, Favorite, Pathfinding and Delete by Distance after Time Sync; the phone's first five change, so the 8-31 board check names the new first five (`"source": "written"`). Test: `8-14-automations`.
+  - Cost if wrong: the 8-31 board check no longer matches the design board's first five.
+- **MB.** Server › Devices shows today's MQTT direction and overlap badges with no read of their own: the direction from the device list and the statuses the shell already polls, the overlap warnings only from the cache a save (or Classic's dashboard) filled. The direction badge's wording moved to `components/Dashboard/mqttDirectionText`, shared with DashboardSidebar. Test: `h4-server-devices`.
+  - Cost if wrong: the overlap badge is missing until something has loaded the warnings.
+- **MC.** Activity's first visit (no mark stored) counts nothing as unseen and writes the mark once at the newest item (C16/Q7): one preference write per device. Test: `useActivity`.
+  - Cost if wrong: items from before the first visit never show as new.
+- **MD.** Reticulum Interfaces says its rate charts show Dashboard favourites (JM, kept as today). Test: `9-03-interfaces-paths`.
+  - Cost if wrong: none found.
+
+### Verification
+
+Before the fixes (rebased branch, 68c74f0): lint found the `ReticulumPage` dependency (LJ); Vitest 47,746 total with 40 failed and 375 skipped, of which 38 failures and every skip were the MySQL login (LY) and 2 the expectations in LJ; the 144 affected files then re-ran 1,206 / 1,206 with nothing skipped; build, bundle and e2e (398) passed.
+
+At ff44ac6, the code tip (the docs commit after it changes only docs):
+
+| Check | Result |
+|---|---|
+| `npm run lint:ci`, in-repo filter | No in-repo FAIL. The CSS colour check passes. |
+| `tsc` client / server, at HEAD and at each commit on its own | Exit 0 / exit 0. |
+| Vitest `--maxWorkers=4`, whole repo, PostgreSQL 16 and MySQL 8.0 running | `success: true` · 47,763 total · 47,763 passed · 0 failed · `numPendingTests` 0 · 3,362 files. Nothing skipped, so the PostgreSQL and MySQL suites ran. |
+| `npm run build` + `npm run check:bundle-size` | Exit 0 / exit 0. |
+| `npm run test:workspace-e2e` | 398 passed (6.3 min). |
+
+After the owner's calls (MA–MD), at 64de0b6: lint no in-repo FAIL; `tsc` client / server exit 0; build and bundle exit 0; e2e 398 passed (6.2 min); Vitest 47,766 total, 47,766 passed, `numPendingTests` 0. The first run there failed three Workspace tests that pin a page's exact preference writes (`f3-nodes`, `pins`): the shell's Activity bell now stores its first-visit mark (MC). Those assertions now leave out the Activity mark (`withoutActivity`), and the whole suite was re-run.
+
+### Still open after this pass
+
+- Everything in LZ, with its reason in the triage, except the four MA–MD settled.
+
+## Third rebase pass
+
+Before the PR is swapped to this code, upstream main moved to cc23bcf (6 commits: #6747/#6749 and #6748/#6750 Auto-Pathfinding, #6743/#6751 Reticulum blocking, the 4.18.3-rc2 version bump and two dependency bumps). The commits were rebased onto it. Rulings ME–MI.
+
+### Rulings
+
+- **ME.** Upstream took migrations 260 (`meshcore_pathfinding_state`) and 261 (`reticulum_blocked_destinations`), so the branch's move again, to 262 (`migration_262_add_user_preferences`) and 263 (`migration_263_add_notify_on_reply`). Idempotent as before (KI, LA, LH).
+  - Cost if wrong: a test install of the earlier branch logs two migrations that do nothing.
+- **MF.** The one other conflict was Classic's ReticulumDmsView imports: upstream's block dialog plus the branch's `lxmfMessageParts` helpers; upstream's change did not touch the moved helpers. The Classic chrome snapshot takes the version string again (KO), and its `useReticulum` mock gains upstream's `blockedDestinations`, `blockDestination` and `unblockDestination`, as upstream's own mocks have them.
+  - Cost if wrong: none found.
+- **MG.** MeshCore Auto-pathfinding shows today's daily automatic-flood budget (#6748): the input (0–48, today's warning above 24) saved with the built-in, and the estimate and last-24 h counters from the page's one read. The cap and its default are upstream's; the Workspace adds none. Folded into the automations parity commit. Test: `8-14-automations`.
+  - Cost if wrong: none found.
+- **MH.** Reticulum "block a destination" (#6743) is listed as known open with the other new Reticulum features (KP). The shared `useReticulum` now reads the blocked list once when a Reticulum device opens (upstream's read, no timer).
+  - Cost if wrong: Workspace users block a destination from Classic.
+- **MI.** The six finalize commits (four parity themes, the owner's calls, the finalize docs) are squashed into two on top of the four approved commits, which stay as they were: one with every Workspace parity fix since the approval, one with their docs. The tree is unchanged, so the code is the one gated as 6df9fa0, and the new code commit type-checks on its own (its tree is 6df9fa0's code).
+  - Cost if wrong: a reviewer reads the parity fixes as one commit instead of four themes; the commit message keeps the themes as sections.
+
+### Verification
+
+At 6df9fa0 (the code tip; the tip after it differs only in docs), PostgreSQL 16 and MySQL 8.0 running:
+
+| Check | Result |
+|---|---|
+| `npm run lint:ci`, in-repo filter | No in-repo FAIL. The CSS colour check passes. |
+| `tsc` client / server, at HEAD and at each commit on its own (ten before MI's squash) | Exit 0 / exit 0. |
+| Vitest `--maxWorkers=4`, whole repo | 47,901 total · 47,900 passed · 1 failed · `numPendingTests` 0 · 3,369 files. The failure was `meshcoreSettingsPages` "search offers none of the Companion pages", the load flake listed under KG; its file re-run alone passed 19 / 19. |
+| `npm run build` + `npm run check:bundle-size` | Exit 0 / exit 0. |
+| `npm run test:workspace-e2e` | First run 397 passed, 1 failed (`reportsPhone` Mesh Issues By node: a 30 s page-load timeout); its file then passed 10 / 10, and a second full run passed 398. |
+

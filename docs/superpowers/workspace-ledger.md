@@ -1865,3 +1865,12 @@ Rebased onto upstream 41d9aa1 (eleven security fixes, #6647–#6651) and matched
 ## Second rebase pass
 
 Rebased onto upstream 5b77284 after the PR opened. Migrations moved to 256/257; the password-change and Set Password confirms (#6652), MeshCore password autofill and Room Sync login state (#6673) and the packet monitor admin line (#6672) now match Classic. Rulings LA–LF are in `workspace-final-report.md` under "Second rebase pass".
+
+## Finalize pass
+
+Rebased onto upstream 10d8941 (50 commits); migrations moved to 260/261; upstream changes to extracted code ported into the hooks. Every leftover triaged (fix / done / park with a reason), and four parity commits on top: MeshCore remote role and read-only password, telemetry subscription card and login hints; Auto Welcome advert and channels by name, byte counters, event-driven Auto Traceroute and the rule-test parts; Insert image, Mark all read scroll and LXMF send failures; MQTT overlap banners after a save, Virtual Node discovery and bootloader on Info. Rulings LG–LZ are in `workspace-final-report.md` under "Finalize pass".
+Then the owner's four low-risk calls (rulings MA–MD): MeshCore built-ins in the Workspace's Meshtastic order, cache-only MQTT badges on Server › Devices, Activity's first visit starts at zero unseen, and a note that Reticulum rate charts show Dashboard favourites.
+
+## Third rebase pass
+
+Rebased onto upstream cc23bcf; migrations moved to 262/263; the MeshCore daily automatic-flood budget (#6748) is on the Workspace Auto-pathfinding page; Reticulum blocking (#6743) is known open. Rulings ME–MH are in `workspace-final-report.md` under "Third rebase pass". The six finalize commits were then squashed into two (parity code, docs); the four approved commits are unchanged (ruling MI).

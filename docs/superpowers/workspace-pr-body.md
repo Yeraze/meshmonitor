@@ -21,10 +21,16 @@ Design spec: `docs/superpowers/specs/2026-11-13-workspace-redesign-design.md`. B
 - **Classic entry points** (`src/components/WorkspaceBanner/`): the user-menu item and the opt-in banner.
 - **Shared extractions:** Classic logic the Workspace reuses moved into hooks and helpers (device config state and saves, message and node actions, the source form, map models, and others). Classic consumes the same code, so both layouts behave alike.
 - **Backend (small, additive):**
-  - Migration 256 `user_preferences`: a per-user key/value store, global per user, deleted with the user. In system backup.
-  - Migration 257 `notify_on_reply` on `user_notification_preferences`: opt-in push for replies to your own Meshtastic messages. Meshtastic `@!id` mentions use the existing `notifyOnMention`.
+  - Migration 262 `user_preferences`: a per-user key/value store, global per user, deleted with the user. In system backup.
+  - Migration 263 `notify_on_reply` on `user_notification_preferences`: opt-in push for replies to your own Meshtastic messages. Meshtastic `@!id` mentions use the existing `notifyOnMention`.
   - `GET/PUT/DELETE /api/user/preferences/:key`, the read-only Activity feed (`/api/sources/:id/activity`), and the `defaultLayout` / `offerWorkspaceBanner` settings.
-- **Up to date with main:** rebased onto upstream `5b77284` as four commits (api, refactor, workspace, docs). The branch's migrations are 256/257, after upstream's 233–255. The Workspace follows the security fixes #6647–#6652: Server › Backup & maintenance, the global retention inputs and MeshCore key export are admins only, and changing or setting a password asks first because it revokes API tokens, as in Classic. MeshCore room and repeater passwords keep password managers out (#6673). Where upstream changed code the branch had extracted, the change was ported into the extracted hook. Workspace pages follow upstream's new models: Open-Meteo solar settings, MQTT bridge rewrite lists, per-source firmware channel, the room password label, and the repeaters-only map filter (now a Layers switch on both Workspace maps).
+- **Up to date with main:** rebased onto upstream `cc23bcf` as four commits (api, refactor, workspace, docs), plus two on top: one with every Workspace parity fix since the approval, one with their docs. The branch's migrations are 262/263, after upstream's 233–261. The Workspace follows the security fixes #6647–#6652: Server › Backup & maintenance, the global retention inputs and MeshCore key export are admins only, and changing or setting a password asks first because it revokes API tokens, as in Classic. MeshCore room and repeater passwords keep password managers out (#6673). Where upstream changed code the branch had extracted, the change was ported into the extracted hook. Workspace pages follow upstream's new models: Open-Meteo solar settings, MQTT bridge rewrite lists, per-source firmware channel, the room password label, and the repeaters-only map filter (now a Layers switch on both Workspace maps).
+- **Matched to upstream since the last rebase** (each calls the handler Classic calls; no new sender, timer or limit):
+  - MeshCore remote admin: a guest or read-only login (#6682) says so, offers "Log in as admin" and turns the CLI, Settings and the ACL off; the read-only password row on the local and remote Access pages; the Telemetry Subscription card on repeaters and sensors (#6695); the room guest-password hint (#6407).
+  - Automations: MeshCore Auto Welcome's flood advert switch and wait, and channels ticked by name (#6738, #6739); byte counters on both Auto Welcome messages (#6702); event-driven Auto Traceroute and the pick reason in its log (#6740); MeshCore Auto-pathfinding's daily automatic-flood budget (#6748); the rule test's "Sent by an automation" input, airtime-cutoff note and AI-summary sample.
+  - Chat: Insert image (MCOimg and Pixel Paint, #6586/#6691) in every Meshtastic and MeshCore composer; Mark all as Read scrolls the open channel thread to newest (#6644); LXMF sends that hit an unknown destination or the rate limit say so (#6710).
+  - Devices and Info: the MQTT overlap warnings after a bridge save or an Add device save (#5794 Phase 3); the MQTT direction and overlap badges on Server › Devices, from data already loaded (no poll of their own); the Virtual Node "Network discovery" line (#6010) and the bootloader version on Info.
+  - Also: the MeshCore built-ins follow the Workspace's Meshtastic order (#6703's intent); Activity's first visit starts at zero unseen; Reticulum's rate charts say they show Dashboard favourites.
 
 ## Mesh impact checklist
 
@@ -43,13 +49,13 @@ Relates to #6365.
 
 ## Testing
 
-All at 6a79a51 (the code tip; the docs commit changes only docs), locally (CI is off on the fork); each of the four commits type-checks on its own:
+All on the code gated as 6df9fa0, which the squashed parity commit holds unchanged, locally (CI is off on the fork); each commit also type-checks on its own:
 
 - [x] `npm run lint:ci`: no in-repo FAIL (`design-scratch/` is git-excluded).
 - [x] `tsc` client and server: exit 0.
-- [x] Full Vitest with PostgreSQL 16 (5433) and MySQL 8.0 (3307) running: 47,086 tests, `numPendingTests` 0 (nothing skipped, so both backends ran). One failure, the Classic chrome snapshot, was only upstream's new version string; refreshed, and its file re-run passes.
+- [x] Full Vitest with PostgreSQL 16 (5433) and MySQL 8.0 (3307) running: 47,901 tests, `numPendingTests` 0 (nothing skipped, so both backends ran). One failure, a known load flake in `meshcoreSettingsPages`, passed when its file was re-run alone.
 - [x] `npm run build` + `npm run check:bundle-size`: exit 0.
-- [x] `npm run test:workspace-e2e` (Playwright against every board): 398 passed (7.0 min).
+- [x] `npm run test:workspace-e2e` (Playwright against every board): 398 passed (6.1 min; the first run had one page-load timeout in `reportsPhone`, which passed on re-run).
 - [ ] Manual pass with `docs/superpowers/workspace-manual-test.md` on a real node.
 
 To try it:
@@ -59,27 +65,27 @@ To try it:
 
 ## Known open
 
-Nothing below blocks Classic users, and a Workspace user can switch to Classic for any of it.
+Nothing below blocks Classic users, and a Workspace user can switch to Classic for any of it. Every item, with the reason it waits, is in the final report's "Finalize pass" (ruling LZ).
 
-**Upstream features the Workspace screens don't show yet** (they came in with the merge; Classic has them all):
+**Upstream features the Workspace screens don't show yet** (Classic has them all):
 - Send over MQTT with no radio (#4305): MQTT sources stay receive-only in the Workspace.
 - Overview › Messages: no send composer, reply/react, delivery state or automation badge.
 - Script Secrets (#6477), and the Open-Meteo calls-per-grid estimate table (the free-tier warning is there).
 - Reports: Walkabout, Direct RF Contacts, Firmware Status. Coverage: imports and the walkabout view.
-- Reticulum: the Notifications view and LXMF DM mute.
-- MeshCore: remote OTA in the console, the room guest-password hint, and the MeshCore MQTT broker type in Add device.
-- Node page: battery chemistry and estimate, Direct RF section, public-view coarse times. LoRa: the read-only transparent-mode row. Info: bootloader version.
-- Security digest preview, the telemetry widget node picker, the MQTT direction badge, "Include replies", and per-source settings for anonymous viewers (#5156).
-- Automation rule test: the "Sent by an automation" input, the airtime-cutoff note and AI-summary sample output.
+- Reticulum: the Notifications view, LXMF DM mute, the destination type filter, starting a conversation, removing or deleting one, and blocking a destination (#6709, #6710, #6741, #6743).
+- MeshCore: remote OTA in the console, the MeshCore MQTT broker type in Add device, the composer's + menu for sharing a contact (#6370).
+- Node page: battery chemistry and estimate, Direct RF section, public-view coarse times. LoRa: the read-only transparent-mode row.
+- Security digest preview, the telemetry widget node picker, "Include replies", and per-source settings for anonymous viewers (#5156).
+- Mark all as Read scrolling the open chat from the DM inbox or the MeshCore sidebar (the channel thread does).
 
 **Carried from the earlier passes** (details in the final report):
 - DM mark-read can post twice when a DM opens (KE).
 - Browser Back out of settings drops queued edits; the in-app leave guard works (JP).
 - Enter in the MeshCore ACL manager does nothing (JI).
-- Reticulum rate history charts favourites only (JM).
-- Activity counts up to 50 items as unseen on the first visit; there are no settings-sidebar change dots.
+- There are no settings-sidebar change dots.
 - Translation coverage leaves out `workspace.*` keys while the layout is opt-in (BI).
 - Classic and server items listed as out of scope in `plans/2026-11-24-workspace-own-issues.md`.
+- After a room login, Room Sync's switch doesn't flip back on until the room is reopened, in both layouts: `useMeshCore`'s room logins don't pass the server's `syncReenabled` flag on (#6673 put it on the repeater admin login). The server re-enables sync either way (LE).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
