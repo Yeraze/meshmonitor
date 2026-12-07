@@ -43,7 +43,8 @@ export const MqttOverlapBanner: React.FC<MqttOverlapBannerProps> = ({ warnings, 
   const shown = showDismissed ? warnings : active;
   if (warnings.length === 0) return null;
 
-  const onlyInfo = shown.every((w) => w.severity === 'info');
+  // Dismissed items are accepted, so they do not raise the banner to a warning.
+  const onlyInfo = shown.every((w) => w.severity === 'info' || isDismissed(w));
 
   const toggle = async (w: MqttOverlapWarning) => {
     const key = overlapWarningKey(w);
