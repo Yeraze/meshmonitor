@@ -52,7 +52,7 @@
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
     "@tanstack/react-query": "^5.107.1",
-    "@tanstack/react-virtual": "^3.14.31",
+    "@tanstack/react-virtual": "^3.14.32",
     "@tmcw/togeojson": "^7.1.4",
     "@types/leaflet.heat": "^0.2.5",
     "@xmldom/xmldom": "^0.9.12",
