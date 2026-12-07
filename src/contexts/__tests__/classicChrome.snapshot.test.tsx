@@ -276,12 +276,15 @@ const PAGES: PageCase[] = [
   },
 ];
 
+/** The app version shown in the chrome: masked so a release bump does not break the snapshot. */
+const VERSION = /v\d+\.\d+\.\d+(-[\w.]+)?/g;
+
 /** outerHTML of each outermost chrome element, generic selectors plus the page's own. */
 function chromeSnapshot(c: HTMLElement, page: PageCase): string[] {
   const found = new Set<Element>([...c.querySelectorAll(CHROME), ...page.chrome(c)]);
   return [...found]
     .filter((el) => ![...found].some((other) => other !== el && other.contains(el)))
-    .map((el) => el.outerHTML);
+    .map((el) => el.outerHTML.replace(VERSION, 'vX.Y.Z'));
 }
 
 function renderPage(page: PageCase, embedded: boolean | null) {
