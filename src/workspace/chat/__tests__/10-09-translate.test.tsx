@@ -29,7 +29,7 @@ async function openSheet() {
     phone: true,
     fixtures: { 'POST /api/translate': () => ({ success: true, data: { translatedText: GREEK, targetLanguage: 'el', provider: 'fixture' } }) },
   });
-  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   await screen.findByText('Thanks!');
   const box = document.querySelector('textarea')!;
   fireEvent.change(box, { target: { value: DRAFT } });

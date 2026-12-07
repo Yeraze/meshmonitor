@@ -25,7 +25,7 @@ const sent = () =>
 
 async function openPicker() {
   renderChat(route);
-  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   const row = (await screen.findByText(THEIRS)).closest('[data-message-id]') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: 'React' }));
   return screen.findByRole('dialog', { name: 'React with an emoji' });

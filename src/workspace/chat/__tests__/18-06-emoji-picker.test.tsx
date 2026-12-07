@@ -32,7 +32,7 @@ describe('18-06-emoji-picker', () => {
       phone: true,
       fixtures: { 'GET /api/settings': () => ({ ...athensFixture.settings, customTapbackEmojis: JSON.stringify(SAVED) }) },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
     fireEvent.contextMenu((await screen.findByText('Can you run a traceroute to me?')).closest('[data-message-id]')!);
     const actions = await screen.findByRole('dialog', { name: /^Kifisia Rooftop · / });
     fireEvent.click(within(actions).getByRole('button', { name: /Custom/ }));

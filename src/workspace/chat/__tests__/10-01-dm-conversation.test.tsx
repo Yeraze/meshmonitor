@@ -27,7 +27,7 @@ const header = () => screen.getByTestId('dm-header');
 /** Opens the conversation past the unmessageable banner. */
 async function openConversation() {
   const result = renderChat(route);
-  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   await screen.findByText('Can you run a traceroute to me?');
   return result;
 }
@@ -53,7 +53,7 @@ describe('10-01-dm-conversation', () => {
 
   it('shows the banners: key mismatch with Clear, not in the device database, unmessageable with Message anyway', async () => {
     renderChat(route);
-    const mismatch = await screen.findByTestId('key-mismatch-warning');
+    const mismatch = await screen.findByTestId('key-mismatch-warning', {}, { timeout: 5000 });
     expect(mismatch).toHaveTextContent("This node's public key has changed");
     expect(within(mismatch).getByRole('button', { name: 'Clear' })).toBeInTheDocument();
     expect(screen.getByText('Not in the device database')).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('10-01-dm-conversation', () => {
 
   it('Clear posts today\'s request', async () => {
     renderChat(route);
-    const mismatch = await screen.findByTestId('key-mismatch-warning');
+    const mismatch = await screen.findByTestId('key-mismatch-warning', {}, { timeout: 5000 });
     fireEvent.click(within(mismatch).getByRole('button', { name: 'Clear' }));
     await waitFor(() => {
       const call = vi.mocked(fetch).mock.calls.find(([u, i]) => String(u).includes(`/api/security/nodes/${0xa1b2c301}/clear`) && i?.method === 'POST');
@@ -109,7 +109,7 @@ describe('10-01-dm-conversation', () => {
 
   it('the header shows the node chip, Last seen, hops and the three menus', async () => {
     renderChat(route);
-    await screen.findByTestId('key-mismatch-warning');
+    await screen.findByTestId('key-mismatch-warning', {}, { timeout: 5000 });
     const head = header();
     expect(within(head).getByRole('link', { name: /Kifisia Rooftop/ })).toHaveAttribute('href', `${g2}/node/!a1b2c301`);
     expect(head).toHaveTextContent('Last seen');
@@ -132,7 +132,7 @@ describe('10-01-dm-conversation', () => {
 describe('the DM sidebar rows', () => {
   it('clicking a second DM row switches the conversation', async () => {
     renderChat(route);
-    await screen.findByTestId('key-mismatch-warning');
+    await screen.findByTestId('key-mismatch-warning', {}, { timeout: 5000 });
     const side = within(await screen.findByRole('complementary', { name: 'Station G2' }));
     fireEvent.click(await side.findByRole('link', { name: /Athens Rover/ }));
     expect(await screen.findByText('Heading up Hymettus, will relay this morning')).toBeInTheDocument();

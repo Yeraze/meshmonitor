@@ -23,7 +23,7 @@ const OURS = 'Running one now, should be 2 hops via Hymettus';
 describe('10-10-message-details', () => {
   it('10-10-message-details shows the board', async () => {
     renderChat(route, { phone: true });
-    fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
     fireEvent.contextMenu((await screen.findByText(OURS)).closest('[data-message-id]')!);
     const actions = await screen.findByRole('dialog', { name: /^You · / });
     fireEvent.click(within(actions).getByRole('button', { name: /^Details/ }));

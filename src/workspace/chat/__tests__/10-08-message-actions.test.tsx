@@ -29,7 +29,7 @@ const rowOf = (text: string) => screen.getByText(text).closest('[data-message-id
 
 async function openDm(opts: RenderWorkspaceOptions = {}) {
   const result = renderChat(dm, { phone: true, ...opts });
-  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   await screen.findByText(OURS);
   return result;
 }

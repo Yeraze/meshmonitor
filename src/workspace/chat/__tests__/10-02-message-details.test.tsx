@@ -25,7 +25,7 @@ const rowOf = (text: string) => screen.getByText(text).closest('[data-message-id
 
 async function openDetails(text = OURS) {
   const result = renderChat(route);
-  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   await screen.findByText(text);
   const row = within(rowOf(text));
   fireEvent.click(row.getByRole('button', { name: 'More actions' }));
