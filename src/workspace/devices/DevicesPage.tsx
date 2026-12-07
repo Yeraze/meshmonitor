@@ -17,6 +17,9 @@
  * - A row's status line opens the device's Connection card (ds6, Task 6.7).
  *
  * Statuses ride the shell's existing device poll; this page adds no timer.
+ * MQTT badges (today's DashboardSidebar): the direction from the device list and
+ * those statuses, the overlap warnings only from the cache a save or Classic's
+ * dashboard filled. No read of their own.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,6 +32,13 @@ import { UiIcon } from '../../components/icons';
 import { useToast } from '../../components/ToastContainer';
 import { getStatusInfo } from '../../components/Dashboard/sourceStatusInfo';
 import { useDashboardSources, type DashboardSource, type SourceStatus } from '../../hooks/useDashboardData';
+import { MQTT_DIRECTION_TEXT, mqttDirectionTitle } from '../../components/Dashboard/mqttDirectionText';
+import { describeOverlapWarning } from '../../components/MQTT/mqttOverlapText';
+import { useAuth } from '../../contexts/AuthContext';
+import { MQTT_OVERLAP_QUERY_KEY } from '../../hooks/useMqttOverlapWarnings';
+import { getMqttDirection, resolveBridgeMode } from '../../utils/mqttDirection';
+import { warningsForSource, type MqttOverlapWarning } from '../../utils/mqttOverlap';
+import { useCachedQueryData } from '../dashboard/useCachedQueryData';
 import api, { ApiError } from '../../services/api';
 import { logger } from '../../utils/logger';
 import ConfirmSheet from '../patterns/ConfirmSheet';
@@ -46,6 +56,8 @@ import { connectSourceAndWait, useConnectInFlight } from './useSourceForm';
 import styles from './Devices.module.css';
 
 type ConfirmKind = 'delete' | 'prune' | 'disable' | 'resync';
+
+const NO_WARNINGS: MqttOverlapWarning[] = [];
 
 export default function DevicesPage() {
   const { t } = useTranslation();
@@ -90,6 +102,10 @@ function DevicesBody() {
   const [params] = useSearchParams();
   const { data: sources = [], isLoading } = useDashboardSources();
   const { sources: live } = useWorkspaceSources();
+  const { authStatus } = useAuth();
+  const isAdmin = authStatus?.user?.isAdmin === true;
+  // Read from the cache only: no request and no poll of this page's own.
+  const overlap = useCachedQueryData<MqttOverlapWarning[]>(MQTT_OVERLAP_QUERY_KEY) ?? NO_WARNINGS;
   const { data: settings } = useServerSettings();
   const [editId, setEditId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: ConfirmKind; source: DashboardSource } | null>(null);
@@ -275,6 +291,7 @@ function DevicesBody() {
                   key={s.id}
                   source={s}
                   shell={byId.get(s.id)}
+                  badges={<MqttBadges source={s} sources={sources} liveOf={(id) => byId.get(id)?.live ?? null} isAdmin={isAdmin} overlap={overlap} />}
                   primary={s.id === primaryId}
                   first={i === 0}
                   last={i === sources.length - 1}
@@ -314,6 +331,7 @@ function DevicesBody() {
 interface RowProps {
   source: DashboardSource;
   shell: WorkspaceSource | undefined;
+  badges: ReactNode;
   primary: boolean;
   first: boolean;
   last: boolean;
@@ -326,7 +344,7 @@ interface RowProps {
   onConfirm(kind: ConfirmKind): void;
 }
 
-function DeviceRow({ source: s, shell, primary, first, last, connecting, onMove, onEnabled, onEdit, onConnect, onDisconnect, onConfirm }: RowProps) {
+function DeviceRow({ source: s, shell, badges, primary, first, last, connecting, onMove, onEnabled, onEdit, onConnect, onDisconnect, onConfirm }: RowProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: s.id });
@@ -372,6 +390,7 @@ function DeviceRow({ source: s, shell, primary, first, last, connecting, onMove,
         <span className={styles.rowName}>
           <span className={styles.ellipsis}>{s.name}</span>
           {primary && <span className={styles.chip}>{t('workspace.devices.primary')}</span>}
+          {badges}
         </span>
         <span className={styles.rowSub}>{[kind, endpoint].filter(Boolean).join(' · ')}</span>
       </span>
@@ -407,5 +426,43 @@ function DeviceRow({ source: s, shell, primary, first, last, connecting, onMove,
       <RowSwitch label={t('workspace.devices.enabled', { name: s.name })} checked={s.enabled} onChange={onEnabled} />
       <RowMenu label={t('workspace.devices.actions', { name: s.name })} items={items} />
     </li>
+  );
+}
+
+/** Today's MQTT direction and overlap badges (DashboardSidebar, #5794), each with its tooltip. */
+function MqttBadges({ source, sources, liveOf, isAdmin, overlap }: {
+  source: DashboardSource;
+  sources: readonly DashboardSource[];
+  liveOf(id: string): SourceStatus | null;
+  isAdmin: boolean;
+  overlap: readonly MqttOverlapWarning[];
+}) {
+  const { t } = useTranslation();
+  if (!source.enabled) return null;
+  const direction = getMqttDirection(source, sources, (b) => resolveBridgeMode(b, (liveOf(b.id) as { mode?: unknown } | null)?.mode, isAdmin));
+  const mine = warningsForSource(overlap, source.id);
+  const onlyInfo = mine.every((w) => w.severity === 'info');
+  const directionTitle = direction ? mqttDirectionTitle(t, direction, isAdmin) : '';
+  const overlapTitle = mine.map((w) => describeOverlapWarning(t, w)).join('\n');
+  return (
+    <>
+      {direction && (
+        <span
+          className={styles.mqttBadge}
+          data-tone={direction === 'downlink' || direction === 'both' ? 'warn' : undefined}
+          role="img"
+          title={directionTitle}
+          aria-label={directionTitle}
+          data-testid={`mqtt-direction-${source.id}`}
+        >
+          <UiIcon name={MQTT_DIRECTION_TEXT[direction].icon} size={14} />
+        </span>
+      )}
+      {mine.length > 0 && (
+        <span className={styles.mqttBadge} data-tone={onlyInfo ? 'info' : 'warn'} role="img" title={overlapTitle} aria-label={overlapTitle} data-testid={`mqtt-overlap-${source.id}`}>
+          <UiIcon name={onlyInfo ? 'info' : 'alert'} size={14} />
+        </span>
+      )}
+    </>
   );
 }

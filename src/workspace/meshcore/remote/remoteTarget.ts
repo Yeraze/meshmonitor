@@ -66,7 +66,7 @@ export function useMeshCoreTarget(): MeshCoreTarget | null {
 
 
 /** Today's label of each remote setting (meshcore.repeater.*), for the rows, the dock and the leave guard. */
-export const SETTING_LABELS: Record<DraftKey | 'guestPassword' | 'adminPassword', readonly [string, string]> = {
+export const SETTING_LABELS: Record<DraftKey | 'guestPassword' | 'roPassword' | 'adminPassword', readonly [string, string]> = {
   name: ['meshcore.repeater.remote_name', 'Name'],
   lat: ['meshcore.repeater.remote_lat', 'Latitude'],
   lon: ['meshcore.repeater.remote_lon', 'Longitude'],
@@ -81,6 +81,7 @@ export const SETTING_LABELS: Record<DraftKey | 'guestPassword' | 'adminPassword'
   directTxDelay: ['meshcore.repeater.direct_tx_delay', 'TX delay (direct)'],
   allowReadOnly: ['meshcore.repeater.allow_read_only', 'Allow read-only login'],
   guestPassword: ['meshcore.repeater.guest_password', 'Guest password'],
+  roPassword: ['meshcore.repeater.ro_password', 'Read-only password'],
   adminPassword: ['meshcore.repeater.admin_password', 'Admin password'],
 };
 

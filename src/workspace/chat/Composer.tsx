@@ -56,6 +56,10 @@ export interface ComposerProps {
   allowNewlines?: boolean;
   /** Reticulum (Task 7.6): LXMF has no per-message byte budget, so no counter. Default true. */
   showByteCounter?: boolean;
+  /** Today's "Insert image" (MCOimg, #6586): this conversation's byte limit. Unset: no entry. */
+  imageByteLimit?: number;
+  /** MeshCore channel: a picture leaves as group data under this node name (#6680). */
+  imageChannelDataSenderName?: string;
 }
 
 export default function Composer(props: ComposerProps) {
@@ -149,6 +153,8 @@ export default function Composer(props: ComposerProps) {
           buildMentionInsertion={props.buildMentionInsertion}
           allowNewlines={props.allowNewlines}
           showByteCounter={props.showByteCounter}
+          imageByteLimit={props.imageByteLimit}
+          imageChannelDataSenderName={props.imageChannelDataSenderName}
           disabled={off}
           disabledTitle={disabledReason}
           onFocus={scrollInputIntoView}

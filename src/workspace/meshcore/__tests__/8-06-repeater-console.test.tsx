@@ -273,4 +273,31 @@ describe('8-06-repeater-console', () => {
     expect(screen.getByText("This key is not a repeater or room server in this radio's contacts.")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the node page' })).toHaveAttribute('href', `${HELTEC}/node/${MC.glyfada}`);
   });
+  it('a read-only login (#6682) says so, turns the CLI off and offers the admin login', async () => {
+    const { log } = renderMeshCore(route, { meshcore: { loginRole: 'read_only' } });
+    expect(await screen.findByText(/Read-only password \(firmware 1\.19 and newer/)).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'readpw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByText('Session active (read-only)')).toBeInTheDocument();
+    expect(screen.getAllByText(/logged you in read-only/).length).toBeGreaterThan(0);
+    // No quick actions, and the input is off with today's words.
+    expect(screen.queryByRole('button', { name: 'reboot' })).toBeNull();
+    expect(screen.getByPlaceholderText('CLI commands need an admin login. Log in again with the admin password.')).toBeDisabled();
+    // Log in as admin opens the password again; nothing is sent until Log in.
+    const before = log.writes.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Log in as admin' }));
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(log.writes.length).toBe(before);
+    expect(cliWrites(log)).toHaveLength(0);
+  });
+
+  it('an admin login shows no role note and keeps the CLI on', async () => {
+    renderMeshCore(route, { meshcore: { loginRole: 'admin' } });
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'adminpw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    await screen.findAllByText('Logged in');
+    expect(screen.queryByText(/logged you in read-only/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Log in as admin' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'reboot' })).toBeInTheDocument();
+  });
 });

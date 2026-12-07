@@ -34,6 +34,15 @@ describe('8-03-room-login', () => {
     expect(within(card).getByRole('button', { name: 'Login' })).toBeEnabled();
   });
 
+  it('today\'s guest hint (#6407) fills the stock "hello" and sends nothing', async () => {
+    const { log } = renderMeshCore(route);
+    const field = await screen.findByLabelText('Password');
+    expect(screen.getByText(/Stock room servers use the guest password "hello"/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use "hello"' }));
+    expect(field).toHaveValue('hello');
+    expect(log.writes).toHaveLength(0);
+  });
+
   it('a login sends one request, and the password never reaches the URL or the page', async () => {
     const { log } = renderMeshCore(route, { meshcore: { login: 'no_reply' } });
     const field = await screen.findByLabelText('Password');

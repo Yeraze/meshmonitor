@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { meshcoreChannelDataAvailable } from '../../utils/mcoImage/imageBudget';
 import { useQueryClient } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
 import { useToast } from '../../components/ToastContainer';
@@ -397,6 +398,13 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
           disabledReason={gate.disabledReason ?? (!ch.connected ? t('meshcore.disconnected', 'Disconnected') : undefined)}
           sends={scopeSends}
           maxBytes={meshcoreChannelMaxBytes(meshCore.status?.localNode?.name)}
+          imageByteLimit={meshcoreChannelMaxBytes(meshCore.status?.localNode?.name)}
+          // A picture leaves as group data on a companion that can send it (#6680); no sender-name override here.
+          imageChannelDataSenderName={
+            meshcoreChannelDataAvailable({ isChannel: true, firmwareVer: meshCore.status?.localNode?.firmwareVer })
+              ? (meshCore.status?.localNode?.name ?? '')
+              : undefined
+          }
           sending={sending}
           allowNewlines={false}
           buildMentionInsertion={(c) => `@[${c.longName}] `}

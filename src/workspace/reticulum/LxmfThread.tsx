@@ -22,6 +22,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../../components/Reticulum/reticulumDestinationTypes';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { ComposeDraftContext, createComposeDraftStore } from '../../contexts/composeDraftStore';
@@ -85,6 +86,8 @@ export default function LxmfThread({ peer }: { peer: string }) {
   }, [peer, loadConversation]);
 
   const active = rns.activePeerHash === peer;
+  // The last send that failed, for this peer only (today's failureForActive).
+  const failure = rns.sendFailure?.peerHash === peer ? rns.sendFailure : null;
   const messages = active ? rns.messages : NO_MESSAGES;
   const name = peerName(peer, destinations);
   const destination = destinations.find((d) => d.destinationHash === peer) ?? null;
@@ -293,6 +296,24 @@ export default function LxmfThread({ peer }: { peer: string }) {
             {t(
               'reticulum.dms.identity_backup_note',
               "This source's LXMF identity lives on the bridge volume — back it up; a fresh bridge without it gets a new address.",
+            )}
+          </span>
+        </p>
+      )}
+      {/* Today's banners for a send that could not go out (#6710): explained here, not as a bare "failed". */}
+      {failure?.code === RETICULUM_RATE_LIMITED && (
+        <p className={styles.identityNote} role="status" data-testid="lxmf-rate-limited">
+          <UiIcon name="alert" size={16} />
+          <span>{t('reticulum.dms.rate_limited', 'Too many messages sent. Wait {{seconds}} s, then try again.', { seconds: failure.retryAfterSeconds ?? 60 })}</span>
+        </p>
+      )}
+      {failure?.code === RETICULUM_DESTINATION_UNKNOWN && (
+        <p className={styles.identityNote} role="status" data-testid="lxmf-waiting-for-path">
+          <UiIcon name="alert" size={16} />
+          <span>
+            {t(
+              'reticulum.dms.waiting_for_path',
+              'Destination unknown, waiting for a path. This source asked the network for a path; try again once the destination announces.',
             )}
           </span>
         </p>

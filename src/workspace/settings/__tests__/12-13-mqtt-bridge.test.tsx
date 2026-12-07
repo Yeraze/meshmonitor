@@ -74,6 +74,24 @@ describe('12-13-mqtt-bridge', () => {
     expect(body.config.relayOtherBridges).toBe(true);
   });
 
+  it('after a save, today\'s advisory overlap warnings show (#5794 Phase 3); one read, after the PUT', async () => {
+    renderSettings(route, {
+      fixtures: {
+        ...bridgeFixtures(),
+        'GET /api/mqtt/overlaps': () => ({
+          success: true,
+          data: { warnings: [{ kind: 'multiple_downlinks', severity: 'warning', sources: [{ id: BRIDGE, name: 'Athens bridge' }, { id: 'src-g2', name: 'Station G2' }] }] },
+        }),
+      },
+    });
+    const url = await editUrl();
+    fireEvent.blur(url);
+    expect(calls('GET /api/mqtt/overlaps')).toHaveLength(0);
+    fireEvent.click(within(await dock()).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByTestId('mqtt-overlap-banner', {}, T)).toHaveTextContent('Saved. Check these MQTT warnings:');
+    expect(calls('GET /api/mqtt/overlaps')).toHaveLength(1);
+  });
+
   it('Discard puts the saved values back and sends nothing', async () => {
     renderSettings(route, { fixtures: bridgeFixtures() });
     await editUrl();

@@ -14,6 +14,8 @@
  *   action) asks first in a ConfirmSheet with today's words and the
  *   contact's name to type (Ruling 7.3 HI); Enter there sends nothing (BH).
  *   The server keeps its own guard.
+ * - A guest or read-only login (#6682) keeps the status panel; the CLI and
+ *   quick actions are off with today's "needs an admin login" line.
  */
 import { useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,7 +64,7 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
       {s.loggedIn && <RemoteStatusPanel target={target} />}
       <div className={`${styles.columns} ${styles.consoleColumns}`} data-phone={isPhone || undefined}>
         <section className={styles.console} aria-label={t('workspace.meshcore.tab_console')}>
-          {s.loggedIn && (
+          {s.loggedIn && !s.nonAdmin && (
             <div className={styles.panelHead}>
               <h2 className={styles.heading}>{t('meshcore.remoteConsole.quick_actions', 'Quick actions')}</h2>
               {isPhone && hidden.length > 0 && (
@@ -77,9 +79,9 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
             targetId={publicKey}
             targetName={name}
             runCommand={(text, opts) => target.actions.sendCliCommand(publicKey, text, opts)}
-            actionCatalog={s.loggedIn ? shown : []}
-            disabled={!s.loggedIn || !!blocked}
-            disabledPlaceholder={blocked ?? undefined}
+            actionCatalog={s.loggedIn && !s.nonAdmin ? shown : []}
+            disabled={!s.loggedIn || !!blocked || s.nonAdmin}
+            disabledPlaceholder={blocked ?? (s.nonAdmin ? t('meshcore.remoteConsole.cli_needs_admin') : undefined)}
             timeoutHint={s.resumed ? t('meshcore.remoteConsole.resumed_timeout_hint') : undefined}
             onDangerCommand={(command, send) => setDanger({ command, send })}
           />

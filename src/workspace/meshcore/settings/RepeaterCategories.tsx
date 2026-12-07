@@ -220,6 +220,36 @@ function Access({ snapshot }: { snapshot: RepeaterSettingsSnapshot }) {
             />
           </SettingRow>
         )}
+        {/* Read-only password (firmware 1.19+, #6682): write-only, behind today's version gate. */}
+        {d.shows('roPassword') && (
+          <SettingRow
+            id="meshcore.repeater.roPassword"
+            label={t(...SETTING_LABELS.roPassword)}
+            help={
+              d.roHasError
+                ? <Warn tone="danger">{t('meshcore.repeater.password_invalid_ro')}</Warn>
+                : snapshot.roPasswordSet === true
+                  ? t('meshcore.repeater.ro_set')
+                  : snapshot.roPasswordSet === false
+                    ? t('meshcore.repeater.ro_unset')
+                    : t('meshcore.repeater.ro_hint')
+            }
+          >
+            <Secret value={d.roPassword} off={d.locked || d.clearRo} onChange={d.setRoPassword} />
+          </SettingRow>
+        )}
+        {d.shows('roPassword') && snapshot.roPasswordSet === true && (
+          <SettingRow id="meshcore-repeater.clearRo" label={t('meshcore.repeater.clear_ro')}>
+            <SettingToggle
+              checked={d.clearRo}
+              readOnly={d.locked}
+              onChange={(v) => {
+                d.setClearRo(v);
+                if (v) d.setRoPassword('');
+              }}
+            />
+          </SettingRow>
+        )}
         <Row draft={d} k="allowReadOnly">
           <SettingToggle checked={(d.draft.allowReadOnly ?? d.baseline.allowReadOnly) === true} readOnly={d.locked || d.baseline.allowReadOnly === undefined} onChange={(v) => d.setField('allowReadOnly', v)} />
         </Row>

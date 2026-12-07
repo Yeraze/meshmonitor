@@ -136,6 +136,10 @@ export interface MeshCoreFixtureOptions {
   adminSession?: boolean;
   /** The radio's role (Task 7.4): 1 Companion (default), 2 Repeater. */
   deviceType?: number;
+  /** Remote admin login: the role the node grants (#6682); unset answers as legacy firmware (no role). */
+  loginRole?: 'guest' | 'read_only' | 'read_write' | 'admin';
+  /** Remote settings read: the repeater's firmware (default v1.8.2; v1.19+ opens the read-only password, #6682). */
+  remoteFirmware?: string;
   /** Slot 0 holds a renamed Public channel, so Reset to Public shows (boards 8-09, 8-26; today hides it on a stock slot 0). */
   slot0Renamed?: boolean;
 }
@@ -302,7 +306,7 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     'GET /api/sources/:id/meshcore/admin/credentials-capability': only(() =>
       ok({ canRemember: true, rotatedCount: 0, rotated: [], stored: [{ publicKey: MC.lycabettus, name: 'Lycabettus Repeater' }] }),
     ),
-    'POST /api/sources/:id/meshcore/admin/login': only(write(() => ({ success: true, persisted: false }))),
+    'POST /api/sources/:id/meshcore/admin/login': only(write(() => ({ success: true, persisted: false, ...(opts.loginRole ? { role: opts.loginRole } : {}) }))),
     'POST /api/sources/:id/meshcore/admin/login-with-saved': only(write(() => ({ success: true, usedStored: true }))),
     'DELETE /api/sources/:id/meshcore/admin/session/:pk': only(write()),
     'DELETE /api/sources/:id/meshcore/admin/credentials/:pk': only(write()),
@@ -335,7 +339,7 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     'POST /api/sources/:id/meshcore/admin/settings/:pk/read': only(write((_u, b) => {
       const groups = ((b as { groups?: Array<keyof typeof lycabettusSettings> })?.groups ?? []);
       const values = Object.assign({}, ...groups.map((g) => lycabettusSettings[g]));
-      return ok({ values, guestPasswordSet: true, errors: {}, firmware: 'v1.8.2', deviceType: 'repeater', sent: Object.keys(values).length });
+      return ok({ values, guestPasswordSet: true, ...(opts.remoteFirmware ? { roPasswordSet: true } : {}), errors: {}, firmware: opts.remoteFirmware ?? 'v1.8.2', deviceType: 'repeater', sent: Object.keys(values).length });
     })),
     'PATCH /api/sources/:id/meshcore/admin/settings/:pk': only(write((_u, b) => {
       const patch = (b ?? {}) as Record<string, unknown>;
@@ -374,6 +378,11 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     )),
     'POST /api/sources/:id/meshcore/contacts/remove-non-favorites': only(write(() => ok({ removed: 38, kept: 3, failed: 0, total: 41 }))),
     'GET /api/sources/:id/meshcore/nodes/purge-non-favourites/preview': only(() => ok({ count: 12 })),
+    // Today's Telemetry Subscription card (#6695): off, none used on this source.
+    'GET /api/sources/:id/meshcore/nodes/:pk/telemetry-subscription': only(() => ok({
+      enabled: false, voltageDelta: 0.1, temperatureDelta: 1, active: false, expiresAt: null, scope: null,
+      lastPushAt: null, cooldownUntil: null, lastError: null, enabledCount: 0, maxPerSource: 10,
+    })),
     'POST /api/sources/:id/meshcore/nodes/purge-non-favourites': only(write(() => ok({ deleted: 12 }))),
     'PUT /api/channels/:idx': (u, init) => {
       const b = body(init) as { sourceId?: string } | undefined;

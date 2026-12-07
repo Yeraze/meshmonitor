@@ -35,9 +35,20 @@ describe('8-14-automations', () => {
 
   it('8-31-automations shows the board', async () => {
     const { container } = renderMeshCore(`${HELTEC}/automations`, { phone: true });
-    await screen.findByText('Auto-pathfinding');
+    await screen.findByText('Auto-ack');
     await screen.findByRole('link', { name: /New rule/ });
     expectBoard('8-31-automations', container);
+  });
+
+  it('lists the built-ins in the Workspace\'s Meshtastic order (#6703\'s intent)', async () => {
+    renderMeshCore(`${HELTEC}/automations`);
+    await screen.findByText('Remote Telemetry');
+    const titles = ['Auto-ack', 'Auto-responder', 'Auto Welcome', 'Auto Ping', 'Forwarding', 'Auto-announce', 'Timer triggers',
+      'Time Sync', 'Remote Telemetry', 'Auto Favorite', 'Auto-pathfinding', 'Auto Delete by Distance'];
+    const at = titles.map((title) => screen.getAllByText(title, { exact: true })[0]);
+    for (let i = 1; i < at.length; i++) {
+      expect(at[i - 1].compareDocumentPosition(at[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it('counts On and Sends on the mesh, and filters by them', async () => {
@@ -61,7 +72,8 @@ describe('8-14-automations', () => {
     fireEvent.click(await enabledButton('Save'));
     await waitFor(() => expect(posts(log, '/automation/auto-welcome')).toHaveLength(1));
     expect(posts(log, '/automation/auto-welcome')[0].body).toEqual({
-      enabled: true, message: 'Welcome to the Athens mesh, {NAME}!', target: 'dm', waitForName: true, maxHops: 3, delaySeconds: 30, maxPerHour: 4,
+      enabled: true, message: 'Welcome to the Athens mesh, {NAME}!', target: 'dm', channelNames: [], waitForName: true, maxHops: 3, delaySeconds: 30, maxPerHour: 4,
+      advertBeforeWelcome: true, advertWaitSeconds: 60,
     });
     await settle();
     expect(log.writes).toHaveLength(1);
@@ -170,6 +182,25 @@ describe('8-14-automations', () => {
     expect(empty).toHaveLength(0);
   });
 
+  it('Auto Welcome (#6738, #6739): today\'s advert switch and wait, channels ticked by name, and the byte count', async () => {
+    const { log } = renderMeshCore(`${HELTEC}/automations/auto-welcome`);
+    expect(await screen.findByRole('switch', { name: 'Send a flood advert before each welcome' })).toBeChecked();
+    expect(screen.getByLabelText('Wait after advert (seconds)')).toHaveValue(60);
+    // {NAME} counts at 31 bytes for a DM.
+    expect(screen.getByText(/^60 \/ 160 bytes \(\{NAME\} counted at 31 bytes\)$/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Send as'), { target: { value: 'channel' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: '#athens' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Send a flood advert before each welcome' }));
+    expect(screen.queryByLabelText('Wait after advert (seconds)')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(log, '/automation/auto-welcome')).toHaveLength(1));
+    expect(posts(log, '/automation/auto-welcome')[0].body).toMatchObject({
+      target: 'channel', channelNames: ['#athens'], advertBeforeWelcome: false, advertWaitSeconds: 60,
+    });
+    await settle();
+    expect(log.writes).toHaveLength(1);
+  });
+
   it('every built-in has a page on the kit', async () => {
     for (const id of ['auto-pathfinding', 'auto-ack', 'auto-responder', 'auto-ping', 'forwarding', 'timer-triggers', 'delete-by-distance', 'time-sync', 'remote-telemetry', 'auto-welcome']) {
       const { unmount } = renderMeshCore(`${HELTEC}/automations/${id}`);
@@ -189,9 +220,26 @@ describe('8-14-automations', () => {
     expect(await screen.findByText('Saving queues a run within 5 minutes and restarts the cycle')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(posts(log, '/automation/pathfinding')).toHaveLength(1));
-    expect(posts(log, '/automation/pathfinding')[0].body).toEqual({ enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 12 });
+    expect(posts(log, '/automation/pathfinding')[0].body).toEqual({ enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 12, autoFloodBudgetPerDay: 12 });
     await settle();
     expect(posts(log, '/pathfinding/filter')).toHaveLength(0);
+    expect(log.writes).toHaveLength(1);
+  });
+
+  it('Auto-pathfinding carries today\'s daily automatic-flood budget (#6748): the input, its warning above 24 and the last-24 h counters', async () => {
+    const { log } = renderMeshCore(`${HELTEC}/automations/auto-pathfinding`);
+    const budget = await screen.findByLabelText('Daily automatic-flood budget');
+    expect(budget).toHaveValue(12);
+    expect(screen.getByText(/Floods sent: 5 · Discoveries answered: 2/)).toBeInTheDocument();
+    expect(screen.getByTestId('flood-budget-estimate')).toHaveTextContent('4 companions with no known path');
+    expect(screen.queryByText(/shared, often solar-powered infrastructure/)).toBeNull();
+    fireEvent.change(budget, { target: { value: '30' } });
+    fireEvent.blur(budget);
+    expect(await screen.findByText(/shared, often solar-powered infrastructure/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(log, '/automation/pathfinding')).toHaveLength(1));
+    expect(posts(log, '/automation/pathfinding')[0].body).toMatchObject({ autoFloodBudgetPerDay: 30 });
+    await settle();
     expect(log.writes).toHaveLength(1);
   });
 

@@ -11,7 +11,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
-import { prefsFixture } from '../../__fixtures__/prefsFixture';
+import { prefsFixture, withoutActivity } from '../../__fixtures__/prefsFixture';
 import { renderChat } from '../../chat/__tests__/renderChat';
 import { withRowLayout } from './rowLayout';
 import { sourcePollQueryKey } from '../../../hooks/pollQueryKey';
@@ -58,7 +58,7 @@ describe('f3-nodes', () => {
     await within(await table()).findByText('Kifisia Rooftop');
     fireEvent.click(screen.getByRole('button', { name: /Columns/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Firmware' }));
-    await waitFor(() => expect(prefs.puts).toEqual([
+    await waitFor(() => expect(withoutActivity(prefs.puts)).toEqual([
       ['workspace.nodes.columns', ['hops', 'snr', 'rssi', 'battery', 'lastHeard', 'distance', 'hardware', 'firmware']],
     ]));
     expect(await headers()).toContain('Firmware');
@@ -72,9 +72,9 @@ describe('f3-nodes', () => {
     const item = (name: string) => screen.getByRole('checkbox', { name }).closest('li')!;
     fireEvent.dragStart(item('Hops'));
     fireEvent.drop(item('Hardware'));
-    await waitFor(() => expect(prefs.puts.at(-1)).toEqual(['workspace.nodes.columns', ['hops', 'hardware']]));
+    await waitFor(() => expect(withoutActivity(prefs.puts).at(-1)).toEqual(['workspace.nodes.columns', ['hops', 'hardware']]));
     fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Hops' }), { key: 'ArrowDown', altKey: true });
-    await waitFor(() => expect(prefs.puts.at(-1)).toEqual(['workspace.nodes.columns', ['hardware', 'hops']]));
+    await waitFor(() => expect(withoutActivity(prefs.puts).at(-1)).toEqual(['workspace.nodes.columns', ['hardware', 'hops']]));
   });
 
   it('a sortable header sorts by today\'s sort field', async () => {
@@ -102,7 +102,7 @@ describe('f3-nodes', () => {
     const firmware = screen.getByRole('checkbox', { name: 'Firmware' });
     expect(firmware).not.toBeChecked();
     fireEvent.keyDown(firmware, { key: 'ArrowUp', altKey: true });
-    expect(prefs.puts).toEqual([]);
+    expect(withoutActivity(prefs.puts)).toEqual([]);
     expect(firmware.closest('li')).toHaveAttribute('draggable', 'false');
     expect(firmware.closest('li')!.querySelector('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('checkbox', { name: 'Hops' }).closest('li')).toHaveAttribute('draggable', 'true');

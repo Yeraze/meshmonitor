@@ -108,6 +108,18 @@ describe('useActivity', () => {
     await waitFor(() => expect(api.unseenCount).toBe(0));
   });
 
+  it('a first visit (no mark stored) counts nothing as unseen and stores the mark once at the newest item (C16/Q7)', async () => {
+    const prefs = prefsFixture();
+    renderWorkspace(<Probe />, {
+      route: `/source/${G2}/activity`,
+      fixtures: { ...prefs.fixtures, ...pages({ '': { items: [item('a', 300), item('b', 200)], nextBefore: null } }) },
+    });
+    await waitFor(() => expect(prefs.puts).toEqual([[`workspace.activity.${G2}`, 300]]));
+    expect(api.unseenCount).toBe(0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(prefs.puts).toHaveLength(1);
+  });
+
   it('an anonymous viewer has no unseen count and markSeen writes nothing', async () => {
     const prefs = prefsFixture();
     renderWorkspace(<Probe />, {

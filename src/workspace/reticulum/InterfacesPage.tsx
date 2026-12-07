@@ -206,6 +206,8 @@ function RateHistory({ interfaces, sourceId }: { interfaces: ReticulumInterfaceR
         <SeriesSource key={n} name={n} sourceId={sourceId} onData={onData} />
       ))}
       <h2 className={styles.sectionTitle}>{t('workspace.reticulum.rate_history')}</h2>
+      {/* JM: as today, only the interfaces on this device's Dashboard are charted. */}
+      <p className={styles.muted}>{t('workspace.reticulum.rate_history_favorites')}</p>
       <div className={styles.cardGrid}>
         {([RX, TX] as const).map((type) => {
           const on = names.length > 0 && names.every((n) => favs(n).has(type));

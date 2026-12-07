@@ -117,6 +117,7 @@ export default function RoomPosts({ room, name, roomKey, readOnly = false }: { r
         sends={t('workspace.meshcore.sends_post', { room: name })}
         placeholder={t('workspace.meshcore.post_to', { room: name })}
         maxBytes={MESHCORE_MAX_MESSAGE_BYTES_DM}
+        imageByteLimit={MESHCORE_MAX_MESSAGE_BYTES_DM}
         sending={sending}
         allowNewlines={false}
         buildMentionInsertion={(c) => `@[${c.longName}] `}

@@ -77,6 +77,8 @@ describe('9-03-interfaces', () => {
     // Athens LoRa, Athens Hub and Default Interface have charts; Backup Hub does not.
     expect(telemetryPaths()).toEqual(['rns:iface:Athens Hub', 'rns:iface:Athens LoRa', 'rns:iface:Default Interface']);
     expect(telemetryReads()).toBe(3);
+    // JM: the page says only Dashboard favourites are charted.
+    expect(screen.getByText('Charts show your Dashboard favourites. Add an interface to the Dashboard to chart it here.')).toBeInTheDocument();
   });
 
   it('Add to Dashboard saves the chart for each interface that lacks it, once each, and sends nothing on the network', async () => {

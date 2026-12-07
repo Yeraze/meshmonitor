@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
-import { prefsFixture } from '../../__fixtures__/prefsFixture';
+import { prefsFixture, withoutActivity } from '../../__fixtures__/prefsFixture';
 import { g2, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -36,7 +36,7 @@ describe('pins', () => {
     const star = screen.getByRole('button', { name: 'Pin Node Display' });
     expect(star).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(star);
-    await waitFor(() => expect(prefs.puts).toEqual([['settings.pins', ['node-display']]]));
+    await waitFor(() => expect(withoutActivity(prefs.puts)).toEqual([['settings.pins', ['node-display']]]));
     await waitFor(() => expect(pinnedList()).not.toBeNull());
     expect(within(pinnedList()!).getByRole('link', { name: 'Node Display' })).toHaveAttribute('href', `${g2}/settings/node-display`);
     expect(screen.getByRole('button', { name: 'Pin Node Display' })).toHaveAttribute('aria-pressed', 'true');
@@ -47,7 +47,7 @@ describe('pins', () => {
 
     goTo(`${mqtt}/settings/node-display`);
     fireEvent.click(await screen.findByRole('button', { name: 'Pin Node Display', pressed: true }));
-    await waitFor(() => expect(prefs.puts.at(-1)).toEqual(['settings.pins', []]));
+    await waitFor(() => expect(withoutActivity(prefs.puts).at(-1)).toEqual(['settings.pins', []]));
     await waitFor(() => expect(pinnedList()).toBeNull());
   });
 
@@ -64,7 +64,7 @@ describe('pins', () => {
     const prefs = prefsFixture({ 'settings.pins': ['lora'] });
     renderSettings(`${g2}/settings/node-display`, { phone: true, fixtures: prefs.fixtures });
     fireEvent.click(await screen.findByRole('button', { name: 'Pin Node Display' }, { timeout: 5000 }));
-    await waitFor(() => expect(prefs.puts).toEqual([['settings.pins', ['lora', 'node-display']]]));
+    await waitFor(() => expect(withoutActivity(prefs.puts)).toEqual([['settings.pins', ['lora', 'node-display']]]));
   });
 
   it('an anonymous viewer has no ☆ (no preferences to write)', async () => {

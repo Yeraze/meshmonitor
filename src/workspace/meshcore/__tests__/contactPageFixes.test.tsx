@@ -83,6 +83,17 @@ describe('ContactPage review fixes', () => {
     expect(screen.queryByText('Not logged in')).toBeNull();
   });
 
+  it('a repeater\'s Admin tab carries today\'s Telemetry Subscription card (#6695)', async () => {
+    renderMeshCore(`${HELTEC}/node/${MC.lycabettus}/admin`);
+    expect(await screen.findByText('Telemetry Subscription')).toBeInTheDocument();
+  });
+
+  it('a companion contact shows no Telemetry Subscription card', async () => {
+    renderMeshCore(`${HELTEC}/node/${MC.glyfada}/admin`);
+    await screen.findByText('Telemetry Retrieval');
+    expect(screen.queryByText('Telemetry Subscription')).toBeNull();
+  });
+
   it('M9: on a device that is not a Companion, Export says why it is off', async () => {
     const repeater = { ...mcStatus, deviceType: 2, deviceTypeName: 'Repeater' };
     const gly = { publicKey: MC.glyfada, advName: 'Glyfada Beach', advType: 1 };

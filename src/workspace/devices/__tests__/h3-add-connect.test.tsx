@@ -6,7 +6,7 @@
  * device's status once; Try again is today's Connect (one POST per press and
  * today's re-poll, stopped when the flow closes). Nothing retries on its own.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { NEW_ID } from '../../__fixtures__/devices';
@@ -63,6 +63,21 @@ describe('h3 / i3 name and connect', () => {
     expect(posts(log, `/api/sources/${NEW_ID}/connect`)).toBe(0);
     expect(log.reads.filter((r) => r === `/api/sources/${NEW_ID}/channels`)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Open Station G2' })).toBeInTheDocument();
+  });
+
+  it('after the save, today\'s advisory MQTT overlap warnings for the new device show on the saved step (#5794 Phase 3)', async () => {
+    const { log } = renderDevices(ADD, {
+      fixtures: {
+        'GET /api/mqtt/overlaps': () => ({
+          success: true,
+          data: { available: true, warnings: [{ kind: 'node_direct', severity: 'warning', sources: [{ id: NEW_ID, name: 'Station G2' }, { id: 'src-brk', name: 'Athens MQTT' }], topic: 'msh/EU_868/#' }] },
+        }),
+      },
+    });
+    await addMeshtastic(false);
+    expect(await screen.findByTestId('mqtt-overlap-banner')).toHaveTextContent('Saved. Check these MQTT warnings:');
+    expect(posts(log, '/api/sources')).toBe(1);
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => new URL(String(u), 'http://x').pathname === '/api/mqtt/overlaps')).toHaveLength(1);
   });
 
   it('failed: Try again is one POST /connect and today\'s re-poll until connected', async () => {

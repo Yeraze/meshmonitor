@@ -716,6 +716,22 @@
   font-weight: 600;
 }
 
+/* Today's MQTT direction and overlap badges (#5794). */
+.mqttBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-subtle);
+}
+
+.mqttBadge[data-tone='warn'] {
+  color: var(--color-warning);
+}
+
+.mqttBadge[data-tone='info'] {
+  color: var(--color-info);
+}
+
 .rowSub {
   overflow: hidden;
   text-overflow: ellipsis;

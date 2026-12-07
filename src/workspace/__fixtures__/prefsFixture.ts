@@ -19,3 +19,6 @@ export function prefsFixture(initial: Record<string, unknown> = {}) {
   };
   return { prefs, puts, fixtures };
 }
+
+/** `puts` without the Activity mark the shell's bell stores once per device on a first visit (ruling MC). */
+export const withoutActivity = (puts: Array<[string, unknown]>) => puts.filter(([key]) => !key.startsWith('workspace.activity.'));

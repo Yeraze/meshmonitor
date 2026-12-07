@@ -41,6 +41,9 @@ import {
 import { finalizeTimerTrigger, firstTimerError, hasTimerErrors, newTimerTrigger, validateTimerTrigger } from '../../components/timer-triggers/timerTriggerModel';
 import type { AutoResponderTrigger, GeofenceTrigger, TimerTrigger } from '../../components/auto-responder/types';
 import { builtinIsOn, builtinSends, SENDS_NOTHING, type BuiltinId } from './builtinSends';
+import { autoWelcomeSampleMessage } from '../../utils/autoAckSample';
+import { MESHTASTIC_MAX_TEXT_BYTES } from '../../utils/messageSplitLimits';
+import { TRACEROUTE_EVENT_COOLDOWN_HOURS, clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven';
 
 export type Group = 'replies' | 'scheduled' | 'care' | 'data';
 export const GROUPS: Group[] = ['replies', 'scheduled', 'care', 'data'];
@@ -357,7 +360,9 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
       sends: sends('auto-welcome'),
       saveEffect: nothing,
       fields: () => [
-        { kind: 'textarea', key: 'autoWelcomeMessage', label: t('automation.auto_welcome.message_label'), help: t('automation.auto_welcome.tokens_info') },
+        { kind: 'textarea', key: 'autoWelcomeMessage', label: t('automation.auto_welcome.message_label'), help: t('automation.auto_welcome.tokens_info'),
+          // Today's counter (#6702): the sample message against one Meshtastic packet.
+          bytes: (x) => ({ text: autoWelcomeSampleMessage(str(x, 'autoWelcomeMessage')), max: MESHTASTIC_MAX_TEXT_BYTES, note: t('automation.auto_welcome.bytes_note') }) },
         { kind: 'select', key: 'autoWelcomeTarget', label: t('automation.auto_welcome.broadcast_target'), help: t('automation.auto_welcome.broadcast_target_description'),
           options: [{ value: 'dm', label: t('automation.auto_welcome.dm_to_new_node') }, ...channelOptions] },
         { kind: 'toggle', key: 'autoWelcomeWaitForName', label: t('automation.auto_welcome.wait_for_name'), help: t('automation.auto_welcome.wait_for_name_description') },
@@ -880,12 +885,22 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           enabled: !isNaN(interval) && interval > 0, intervalMinutes: !isNaN(interval) && interval > 0 ? interval : defInterval,
           scheduleEnabled: s[`${p}ScheduleEnabled`] === 'true', scheduleStart: str(s, `${p}ScheduleStart`) || '00:00', scheduleEnd: str(s, `${p}ScheduleEnd`) || '00:00',
           filter,
+          // Event-driven mode (#6740): per-source settings, merged in as today's section does.
+          ...(tr ? {
+            eventDrivenEnabled: s.tracerouteEventDrivenEnabled === 'true',
+            eventDrivenCooldownHours: clampTracerouteEventCooldownHours(s.tracerouteEventDrivenCooldownHours),
+          } : {}),
         };
       },
       save: async (sourceId, v) => {
         const interval = b(v, 'enabled') ? n(v, 'intervalMinutes') : 0;
         await postSettings(sourceId, {
           [`${p}IntervalMinutes`]: interval, [`${p}ScheduleEnabled`]: String(v.scheduleEnabled), [`${p}ScheduleStart`]: v.scheduleStart, [`${p}ScheduleEnd`]: v.scheduleEnd,
+          // Today's event-driven keys, the cooldown clamped as today (1–24 h).
+          ...(tr ? {
+            tracerouteEventDrivenEnabled: String(b(v, 'eventDrivenEnabled')),
+            tracerouteEventDrivenCooldownHours: String(clampTracerouteEventCooldownHours(v.eventDrivenCooldownHours)),
+          } : {}),
         });
         await apiService.post(`/api/settings/${filterPath}${q(sourceId)}`, v.filter);
         // Today's SettingsContext setter, which every save calls: it re-arms this source's scheduler.
@@ -901,6 +916,15 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         { kind: 'number', key: 'intervalMinutes', label: t(`${k}.interval`, t('workspace.automations.interval_minutes')), min: tr ? 3 : 5, max: tr ? 60 : 1440 },
         ...scheduleFields(t(`${k}.schedule_window_description`, '')),
         ...(tr ? [{ kind: 'number' as const, key: 'filter.expirationHours', label: t('automation.auto_traceroute.expiration_hours', 'Skip nodes traced in the last (hours)'), min: 0, max: 168 }] : []),
+        // Event-driven mode (#6740): spends the same one-per-interval traceroute on changed or unknown routes first.
+        ...(tr ? [
+          { kind: 'toggle' as const, key: 'eventDrivenEnabled', label: t('automation.auto_traceroute.event_driven'),
+            help: t('automation.auto_traceroute.event_driven_description'), showIf: (v: Values) => b(v, 'enabled') },
+          { kind: 'number' as const, key: 'eventDrivenCooldownHours', label: t('automation.auto_traceroute.event_driven_cooldown'),
+            help: t('automation.auto_traceroute.event_driven_cooldown_description', { min: TRACEROUTE_EVENT_COOLDOWN_HOURS.min, max: TRACEROUTE_EVENT_COOLDOWN_HOURS.max }),
+            min: TRACEROUTE_EVENT_COOLDOWN_HOURS.min, max: TRACEROUTE_EVENT_COOLDOWN_HOURS.max,
+            showIf: (v: Values) => b(v, 'enabled') && b(v, 'eventDrivenEnabled') },
+        ] : []),
         { kind: 'heading', key: 'h.filter', label: t('workspace.automations.node_filter') },
         { kind: 'toggle', key: 'filter.enabled', label: t('workspace.automations.limit_nodes') },
         ...filterRow('filter.nodeNums', t('workspace.automations.filter_nodes'), 'filter.filterNodesEnabled', tr ? 'filter.filterNodesMode' : null, { options: nodeOptions, numeric: true }),

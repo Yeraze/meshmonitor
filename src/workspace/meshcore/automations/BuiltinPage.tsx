@@ -20,6 +20,9 @@ import apiService from '../../../services/api';
 import { UiIcon } from '../../../components/icons';
 import { useToast } from '../../../components/ToastContainer';
 import { isTxDisabledBody } from '../../../utils/txDisabled';
+import { getUtf8ByteLength } from '../../../utils/text';
+import { estimateAutoPathfindingFloodsPerDay } from '../../../utils/meshcoreAutoFloodBudget';
+import type { AutoFloodStatsView } from '../../../components/MeshCore/MeshCoreAutoFloodBudget';
 import { FORWARDED_MARKER, FORWARDING_MAX_PER_WINDOW, FORWARDING_MAX_TEXT_CHARS } from '../../../types/forwarding';
 import { LEGACY_MESHCORE_ADVERT_MODE } from '../../../types/meshcoreAdvert';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
@@ -281,8 +284,25 @@ export function FieldRow({ field: f, id, values, readOnly, onChange, savedItems 
   return (
     <SettingRow id={id} label={f.label} help={f.help} stacked={f.kind === 'textarea' || f.kind === 'multi'}>
       {control}
+      {f.bytes && <ByteCount {...f.bytes(values)} />}
       {f.warn && (!f.warnIf || f.warnIf(values)) && <Warn>{f.warn}</Warn>}
     </SettingRow>
+  );
+}
+
+/** Today's message byte counter (#6702): the count, how tokens were counted, and a warning once over. */
+function ByteCount({ text, max, note }: { text: string; max: number; note?: string }) {
+  const { t } = useTranslation();
+  const bytes = getUtf8ByteLength(text);
+  const over = bytes > max;
+  return (
+    <Warn tone={over ? 'danger' : 'note'}>
+      <span aria-live="polite">
+        {t('automation.message_bytes', '{{bytes}} / {{max}} bytes', { bytes, max })}
+        {note ? ` (${note})` : ''}
+        {over ? ` — ${t('automation.message_bytes_over', 'too long: the end will be cut off')}` : ''}
+      </span>
+    </Warn>
   );
 }
 
@@ -428,6 +448,7 @@ function ExtraPart(props: ExtraProps) {
     case 'timeSync': return <NodeRows {...props} kind="time-sync" />;
     case 'remoteTelemetry': return <NodeRows {...props} kind="telemetry" />;
     case 'forwarding': return <ForwardingLimits />;
+    case 'floodBudget': return <FloodBudgetStats {...props} />;
     default: return null;
   }
 }
@@ -756,6 +777,44 @@ function NodeRows({ saved, canWrite, reload, kind }: ExtraProps & { kind: 'time-
 }
 
 /** Today's fixed forwarding limits, stated (no setting). */
+/** Today's flood-budget estimate and last-24 h counters (MeshCoreAutoFloodBudget, #6748), from the page's one read. */
+function FloodBudgetStats({ values, saved }: ExtraProps) {
+  const { t } = useTranslation();
+  const stats = saved.floodStats as AutoFloodStatsView | null | undefined;
+  const estimate = values.pathDiscoveryEnabled === true && stats
+    ? estimateAutoPathfindingFloodsPerDay({
+      floodCandidates: stats.floodCandidates,
+      intervalMinutes: Number(values.intervalMinutes),
+      repeatHours: Number(values.repeatHours),
+      budget: Number(values.autoFloodBudgetPerDay),
+    })
+    : null;
+  return (
+    <section className={styles.section} aria-label={t('meshcore.automation.flood_budget.stats_title', 'Last 24 hours')}>
+      {estimate !== null && (
+        <p className={styles.note} data-testid="flood-budget-estimate">
+          {t('meshcore.automation.flood_budget.estimate', { count: estimate, candidates: stats?.floodCandidates ?? 0 })}
+        </p>
+      )}
+      {stats && (
+        <>
+          <p className={styles.note}>
+            {[
+              `${t('meshcore.automation.flood_budget.stat_sent', 'Floods sent')}: ${stats.sent.total}`,
+              `${t('meshcore.automation.flood_budget.stat_answered', 'Discoveries answered')}: ${stats.answered}`,
+              `${t('meshcore.automation.flood_budget.stat_skipped_path_known', 'Skipped: path known')}: ${stats.skipped.pathKnown}`,
+              `${t('meshcore.automation.flood_budget.stat_skipped_gave_up', 'Skipped: gave up')}: ${stats.skipped.gaveUp}`,
+              `${t('meshcore.automation.flood_budget.stat_skipped_budget', 'Skipped: budget spent')}: ${stats.skipped.budget}`,
+            ].join(' · ')}
+          </p>
+          <p className={styles.note}>{t('meshcore.automation.flood_budget.stats_note', { gaveUp: stats.gaveUpContacts })}</p>
+        </>
+      )}
+      <p className={styles.note}>{t('meshcore.automation.flood_budget.passive_tip')}</p>
+    </section>
+  );
+}
+
 function ForwardingLimits() {
   const { t } = useTranslation();
   return <p className={styles.note}>{t('forwarding.limits', { max: FORWARDING_MAX_PER_WINDOW, chars: FORWARDING_MAX_TEXT_CHARS, marker: FORWARDED_MARKER })}</p>;

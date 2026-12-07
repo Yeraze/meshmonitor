@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
+import { MESHTASTIC_MAX_TEXT_BYTES } from '../../utils/messageSplitLimits';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUI } from '../../contexts/UIContext';
 import { useData } from '../../contexts/DataContext';
@@ -333,6 +334,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
                 target={{ kind: 'dm', nodeId, name }}
                 disabledReason={gate.disabledReason}
                 onSend={(text, replyTo) => void actions.sendDirectMessage(nodeId, text, replyIdOf(replyTo))}
+                imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
                 onBell={(text) => void actions.sendBell({ nodeId, text })}
                 hopLimit={hopLimit}
                 replyName={replyingTo ? nodeName(replyingTo.from) : undefined}

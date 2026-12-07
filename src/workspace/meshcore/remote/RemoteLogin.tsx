@@ -8,6 +8,9 @@
  * Forget stored password. Each login runs today's attempts (up to 3) with the
  * progress line and Cancel; nothing logs in on its own.
  *
+ * A guest or read-only login (#6682) says so, with today's note, and offers
+ * today's "Log in as admin": the node ignores CLI text from anyone else.
+ *
  * The password lives only in the session hook's state while typed, as today;
  * it never reaches the URL, a toast, the page text or browser storage.
  */
@@ -16,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { PasswordField } from '../../../components/shared/config/PasswordField';
 import { MeshCoreLoginProgress } from '../../../components/MeshCore/MeshCoreLoginProgress';
+import { MeshCoreRoomGuestHint } from '../../../components/MeshCore/MeshCoreRoomGuestHint';
+import { isMeshcoreNonAdminRole } from '../../../utils/meshcoreLoginRole';
 import SendsLine from '../../patterns/SendsLine';
 import { useIsPhone } from '../../shell/useIsPhone';
 import type { MeshCoreTarget } from './remoteTarget';
@@ -39,11 +44,21 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
     if (guest) s.setRememberPassword(false);
   };
 
+  // Today's role chip words for a login that granted less than admin (#6682).
+  const roleText =
+    s.role === 'read_only'
+      ? t('meshcore.remoteConsole.session_active_read_only', 'Session active (read-only)')
+      : s.role === 'guest'
+        ? t('meshcore.remoteConsole.session_active_guest', 'Session active (guest)')
+        : s.role === 'read_write'
+          ? t('meshcore.remoteConsole.session_active_not_admin', 'Session active (not admin)')
+          : null;
+
   const status = s.loggedIn ? (
     <span className={styles.ok}>
       <UiIcon name="check" size={16} />
-      <span>{t('workspace.meshcore.remote.logged_in')}</span>
-      {s.session?.isAdmin && <span>{` · ${t('workspace.meshcore.remote.as_admin')}`}</span>}
+      <span>{roleText ?? t('workspace.meshcore.remote.logged_in')}</span>
+      {!s.nonAdmin && s.session?.isAdmin && <span>{` · ${t('workspace.meshcore.remote.as_admin')}`}</span>}
       {s.hasSavedCredential && <span>{` · ${t('workspace.meshcore.remote.password_saved')}`}</span>}
     </span>
   ) : (
@@ -102,6 +117,22 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
                 {s.loginBusy ? busyLabel : t('meshcore.remoteConsole.login_again_button')}
               </button>
             )}
+            {/* A non-admin login (#6682): today's admin login. It asks for the password even when one is
+                saved, which may be the very one that granted less. */}
+            {s.nonAdmin && (
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={off}
+                title={blocked ?? undefined}
+                onClick={() => {
+                  s.setLoginError(null);
+                  s.setShowLogin(true);
+                }}
+              >
+                {t('meshcore.remoteConsole.login_as_admin', 'Log in as admin')}
+              </button>
+            )}
             {/* On the desktop Console they sit in the page header (8-06). */}
             {!headerActions && <SessionButtons target={target} />}
           </span>
@@ -126,6 +157,20 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
               />
             </span>
           )}
+          {/* Today's login hints: the three password tiers on a repeater; the stock guest password on a room. */}
+          {mode === 'admin' && target.isRepeater && (
+            <p className={styles.note}>{t('meshcore.remoteConsole.password_hint_tiers')}</p>
+          )}
+          {!target.isRepeater && (
+            <MeshCoreRoomGuestHint
+              className={styles.note}
+              disabled={off}
+              onUseDefault={(password) => {
+                setMode('admin');
+                s.setLoginPassword(password);
+              }}
+            />
+          )}
           <span className={styles.buttons}>
             <button type="button" className={styles.primary} disabled={off} title={blocked ?? undefined} onClick={() => void s.handleLogin()}>
               {s.loginBusy ? busyLabel : t('meshcore.remoteConsole.login_confirm', 'Log in')}
@@ -143,8 +188,8 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
           </span>
         </div>
       )}
-      {s.loggedIn && s.showLogin && s.resumed && (
-        // "Log in again" without a saved password: today's login form, here inline.
+      {s.loggedIn && s.showLogin && (s.resumed || s.nonAdmin) && (
+        // "Log in again" without a saved password, or "Log in as admin": today's login form, here inline.
         <div className={styles.loginRow}>
           <span className={styles.field}>
             <label htmlFor={`${id}-again`} className={styles.label}>
@@ -159,6 +204,9 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
         </div>
       )}
 
+      {s.loggedIn && isMeshcoreNonAdminRole(s.role) && (
+        <p className={styles.note} role="status">{s.roleNoteText(s.role)}</p>
+      )}
       {s.canResume && (
         <p className={styles.note}>
           {s.sessionWhen ? t('meshcore.remoteConsole.session_note', { when: s.sessionWhen }) : t('meshcore.remoteConsole.session_note_no_time')}

@@ -31,7 +31,8 @@ function eventFields(t: TFunction, kind: string, ev: EventState): F[] {
   switch (kind) {
     case 'message':
       return [{ key: 'text', label: t('workspace.automations.test.message_text') }, n('from', t('workspace.automations.test.from_node')), n('channel', t('workspace.automations.test.channel')), { key: 'channelName', label: t('workspace.automations.test.channel_name') },
-        n('hopStart', t('workspace.automations.test.hop_start')), n('hopLimit', t('workspace.automations.test.hop_limit')), n('snr', t('node_popup.snr')), n('rssi', t('packet_monitor.column.rssi')), { key: 'viaMqtt', label: t('node_details.via_mqtt'), type: 'check' }];
+        n('hopStart', t('workspace.automations.test.hop_start')), n('hopLimit', t('workspace.automations.test.hop_limit')), n('snr', t('node_popup.snr')), n('rssi', t('packet_monitor.column.rssi')), { key: 'viaMqtt', label: t('node_details.via_mqtt'), type: 'check' },
+        { key: 'isAutomation', label: t('workspace.rules.test.is_automation'), type: 'check' }];
     case 'telemetry':
       return [n('nodeNum', t('workspace.automations.test.node')), { key: 'telemetryType', label: t('telemetry_outliers.metric_label'), options: TELEMETRY_METRIC_OPTIONS }, n('value', t('common.value'))];
     case 'meshBeacon':
@@ -50,6 +51,20 @@ function eventFields(t: TFunction, kind: string, ev: EventState): F[] {
     default:
       return [];
   }
+}
+
+/** Today's percentage rounding in the airtime note (AutomationTester's roundPct). */
+const roundPct = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 10) / 10) : '?');
+
+/** Today's airtime-cutoff note (#6627): the targets a live run would skip now, or null. */
+function airtimeSkipNote(t: TFunction, resolved: unknown): string | null {
+  const skips = (Array.isArray(resolved) ? resolved : [resolved]).filter(
+    (r): r is Record<string, unknown> => r != null && typeof r === 'object' && (r as Record<string, unknown>).airtimeCutoff === true,
+  );
+  if (skips.length === 0) return null;
+  return skips
+    .map((r) => t('workspace.rules.test.airtime_skip', { source: String(r.sourceId ?? ''), now: roundPct(r.channelUtilization), max: roundPct(r.threshold) }))
+    .join('; ');
 }
 
 const factFields = (t: TFunction): F[] => [
@@ -189,14 +204,26 @@ export default function RuleTest({ getConfig, draft, onTokens }: RuleTestProps) 
               {stepWord(s.type)}: {BLOCK_BY_TYPE[s.type]?.label ?? s.type}{s.error ? ` — ${s.error}` : ''}
             </p>
           ))}
-          {result.matched && result.actions.filter((a) => a.type === 'action.sendMessage' || a.type === 'action.tapback' || a.type === 'action.notify').map((a, i) => {
+          {result.matched && result.actions.filter((a) => a.type === 'action.aiSummarize').map((a, i) => {
+            // #6566: a test never calls the AI endpoint; today's sample output stands in.
             const p = (a.resolvedParams ?? {}) as Record<string, unknown>;
+            return (
+              <div key={`ai${i}`}>
+                <p className={styles.muted}>{t('workspace.rules.test.ai_not_called')}</p>
+                {typeof p.summary === 'string' && <p className={own.sentBox}>{p.summary}</p>}
+              </div>
+            );
+          })}
+          {result.matched && result.actions.filter((a) => a.type === 'action.sendMessage' || a.type === 'action.tapback' || a.type === 'action.notify').map((a, i) => {
+            const airtime = airtimeSkipNote(t, a.resolvedParams);
+            const p = (Array.isArray(a.resolvedParams) ? a.resolvedParams[0] ?? {} : a.resolvedParams ?? {}) as Record<string, unknown>;
             const where = p.destination != null ? t('workspace.rules.test.to_dm', { to: String(p.destination) }) : t('workspace.rules.test.to_channel', { channel: String(p.channel ?? 0) });
             const text = a.type === 'action.tapback' ? String(p.emoji ?? '') : a.type === 'action.notify' ? [p.title, p.body].filter(Boolean).join(' — ') : String(p.text ?? '');
             return (
               <div key={i}>
                 <p className={styles.muted}>{a.type === 'action.notify' ? t('workspace.rules.test.would_notify') : t('workspace.rules.test.would_send', { where })}</p>
                 <p className={own.sentBox}>{text}</p>
+                {airtime && <p className={styles.muted} role="note">{airtime}</p>}
               </div>
             );
           })}

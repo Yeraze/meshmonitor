@@ -7,8 +7,8 @@
  * Resync (with what it sends), Prune Outside ROI and Delete (today's words).
  * Admins only.
  */
-import { describe, it, expect } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { renderDevices } from './devicesHarness';
 import { grants } from '../../server/__tests__/serverHarness';
@@ -44,6 +44,22 @@ describe('h4 server devices', () => {
     // The stored upstream URL carries `meshdev:large4cats@`; the row shows only its host and port.
     expect(row('Old bridge')).toHaveTextContent('MQTT bridge · mqtt.meshtastic.org:1883');
     expect(row('Old bridge').textContent).not.toMatch(/meshdev|large4cats/);
+  });
+
+  it('today\'s MQTT badges: the direction from the list and statuses, the overlap warnings only from the cache; no read of their own', async () => {
+    const { queryClient } = renderDevices();
+    await screen.findAllByTestId('device-row');
+    // The broker relays locally: today's direction badge, from data already loaded.
+    expect(await within(row('Athens MQTT')).findByTestId('mqtt-direction-src-mqtt')).toHaveAttribute('aria-label', expect.stringContaining('Local only'));
+    expect(screen.queryByTestId('mqtt-overlap-src-g2')).toBeNull();
+    // A save (or Classic's dashboard) fills the overlap cache; the list shows it with no request.
+    act(() => {
+      queryClient.setQueryData(['mqtt', 'overlaps'], [
+        { kind: 'multiple_downlinks', severity: 'warning', sources: [{ id: 'src-g2', name: 'Station G2' }, { id: 'src-mqtt', name: 'Athens MQTT' }] },
+      ]);
+    });
+    expect(await within(row('Station G2')).findByTestId('mqtt-overlap-src-g2')).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/mqtt/overlaps'))).toBe(false);
   });
 
   it('↑ and ↓ save today\'s order with one POST each', async () => {

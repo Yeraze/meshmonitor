@@ -79,7 +79,13 @@ export const mcTelemetry = [
 
 /** Built-in automations, 10 on (8-14). */
 export const mcAutomations = {
-  pathfinding: { enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 24, schedulerRunning: true, lastRunAt: NOW - 3_600_000 },
+  pathfinding: {
+    enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 24, schedulerRunning: true, lastRunAt: NOW - 3_600_000,
+    // #6748: today's budget and its last-24 h counters.
+    autoFloodBudgetPerDay: 12,
+    floodStats: { budget: 12, sent: { total: 5, pathDiscovery: 3, neighbours: 2, telemetry: 0 }, answered: 2, gaveUpContacts: 1,
+      skipped: { pathKnown: 7, gaveUp: 1, budget: 0 }, floodCandidates: 4 },
+  },
   filter: { enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*', lastHeardEnabled: false, lastHeardHours: 168,
     hopsEnabled: false, hopsMin: 0, hopsMax: 10, signalEnabled: false, rssiMin: -200, snrMin: -100 },
   autoack: { enabled: true, regex: '^(test|ping)', message: 'Copy, {NODE_NAME}! {HOPS} hops @ {TIME}', channels: [1], directMessages: false, useDM: false,
@@ -108,7 +114,7 @@ export const mcAutomations = {
     { publicKey: MC.weather, name: 'Kifisia Weather', intervalMinutes: 360, lastRequestAt: null, lastSuccessAt: null },
   ] },
   favorite: { settings: { enabled: true, intervalHours: 6, staleHours: 72, trackedCount: 3 }, running: true },
-  welcome: { settings: { enabled: false, message: 'Welcome to the Athens mesh, {NAME}!', target: 'dm', waitForName: true, maxHops: 3, delaySeconds: 30, maxPerHour: 4 } },
+  welcome: { settings: { enabled: false, message: 'Welcome to the Athens mesh, {NAME}!', target: 'dm', channelNames: [], waitForName: true, maxHops: 3, delaySeconds: 30, maxPerHour: 4, advertBeforeWelcome: true, advertWaitSeconds: 60 } },
 };
 
 /** The Automation Engine's rules: one names Heltec MeshCore, one has no source filter (all devices), one is G2's only. */

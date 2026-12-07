@@ -18,6 +18,8 @@
 import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { formatBootloaderVersion } from '../../utils/bootloaderVersion';
+import { virtualNodeDiscoveryText, type VirtualNodeMdnsState } from '../../utils/virtualNodeDiscoveryText';
 import { version } from '../../../package.json';
 import { UiIcon } from '../../components/icons';
 import DeviceCounterNote from '../../components/DeviceCounterNote';
@@ -124,7 +126,7 @@ function Info({ sourceId, source, group }: { sourceId: string; source: Dashboard
   const virtual = useMemo(() => {
     const list = Array.isArray(d.virtualNodeStatus?.sources) ? d.virtualNodeStatus.sources : [];
     return (list.find((s: { sourceId?: string }) => s.sourceId === sourceId) ?? null) as
-      | { enabled: boolean; isRunning?: boolean; allowAdminCommands?: boolean; clientCount?: number; clients?: Array<{ id: string; ip: string; connectedAt: number; lastActivity: number }> }
+      | { enabled: boolean; isRunning?: boolean; allowAdminCommands?: boolean; clientCount?: number; clients?: Array<{ id: string; ip: string; connectedAt: number; lastActivity: number }>; mdns?: VirtualNodeMdnsState }
       | null;
   }, [d.virtualNodeStatus, sourceId]);
   // App's getAvailableChannels and InfoTab's Recent Activity, from the same helpers (infoTabCharts).
@@ -297,6 +299,8 @@ function Info({ sourceId, source, group }: { sourceId: string; source: Dashboard
                   [label('info.uses_tls'), yesNo(deviceInfo?.meshtasticUseTls)],
                   ...(deviceInfo?.deviceMetadata?.rebootCount !== undefined ? [[label('info.reboot_count'), deviceInfo.deviceMetadata.rebootCount] as Row] : []),
                   ...(typeof deviceInfo?.deviceMetadata?.bleAddress === 'string' && deviceInfo.deviceMetadata.bleAddress ? [[label('info.ble_address'), deviceInfo.deviceMetadata.bleAddress] as Row] : []),
+                  // Today's bootloader line (#6578), only when the device reports one.
+                  ...(formatBootloaderVersion(deviceInfo?.deviceMetadata?.bootloaderVersion) ? [[label('info.bootloader_version'), formatBootloaderVersion(deviceInfo?.deviceMetadata?.bootloaderVersion)] as Row] : []),
                 ]} />
               </>
             ), 'conn')}
@@ -312,6 +316,8 @@ function Info({ sourceId, source, group }: { sourceId: string; source: Dashboard
                           [label('info.server_running'), yesNo(virtual.isRunning)],
                           [label('info.virtual_node_admin_commands'), virtual.allowAdminCommands ? t('info.virtual_node_admin_allowed') : t('info.virtual_node_admin_blocked')],
                           [label('info.connected_clients'), virtual.clientCount ?? 0],
+                          // Today's network discovery line (#6010); absent on older servers.
+                          ...(virtual.mdns ? [[label('info.virtual_node_discovery'), virtualNodeDiscoveryText(t, virtual.mdns)] as Row] : []),
                         ] as Row[])
                       : []),
                     ...(virtual.enabled ? (virtual.clients ?? []).map((c) => [

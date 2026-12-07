@@ -59,6 +59,19 @@ describe('o2-info', () => {
     expect(screen.getByTestId('telemetry-graphs')).toBeInTheDocument();
   });
 
+  it('Connection shows today\'s Virtual Node network discovery line (#6010) when the server reports it', async () => {
+    renderTools(`${G2}/info/connection`, {
+      fixtures: {
+        'GET /api/virtual-node/status': () => ({
+          sources: [{ sourceId: 'src-g2', enabled: true, isRunning: true, allowAdminCommands: false, clientCount: 0, clients: [],
+            mdns: { state: 'announced', serviceName: 'Station G2 (MM Virtual Node)' } }],
+        }),
+      },
+    });
+    expect(await screen.findByText('Network discovery', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText('Announced as "Station G2 (MM Virtual Node)"')).toBeInTheDocument();
+  });
+
   it('Radio, MQTT, Connection and Server show today\'s rows', async () => {
     renderTools(`${G2}/info/radio`);
     // A cold deep link: the group page must wait for the first poll, not bounce to Info (Ruling JB).

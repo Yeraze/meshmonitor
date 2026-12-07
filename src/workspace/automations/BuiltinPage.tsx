@@ -32,6 +32,7 @@ import GeofenceMapEditor from '../../components/GeofenceMapEditor';
 import { AUTOACK_CELLS, type AutoAckCellId, type AutoAckMatrix } from '../../utils/autoAckMatrix';
 import { autoAckSampleMessage, autoWelcomeSampleMessage } from '../../utils/autoAckSample';
 import { matchTracerouteNodes, type TracerouteMatchFilter } from '../../utils/tracerouteNodeMatch';
+import { formatPickReason } from '../../utils/traceroutePickReason';
 import { scriptTestEnvironment } from '../../utils/scriptTestEnvironment';
 import { COMMAND_EXAMPLES, PATTERN_GROUPS } from '../../components/auto-responder/PatternExamples';
 import { ROLE_NAMES, DeviceRole } from '../../constants';
@@ -1176,6 +1177,8 @@ function LogCard({ sourceId, p, path, kind }: ExtraProps & { path: string; kind:
               <span className={styles.rowTitle}>{String(e.nodeName ?? e.toNodeName ?? `!${Number(e.nodeNum ?? e.toNodeNum ?? 0).toString(16)}`)}</span>
               <span className={styles.rowSub}>
                 {[when(Number(e.timestamp ?? 0), '—'), kind === 'key' && e.action ? t(`automation.auto_key_management.action_${String(e.action)}`, String(e.action)) : null,
+                  // Why the node was picked (#6740), on rows that say.
+                  kind === 'traceroute' && e.reason ? formatPickReason(String(e.reason), t) : null,
                   e.success === true ? t('workspace.automations.log_ok') : e.success === false ? t('workspace.automations.log_failed') : t('workspace.automations.log_pending')].filter(Boolean).join(' · ')}
               </span>
             </li>

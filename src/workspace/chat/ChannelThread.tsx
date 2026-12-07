@@ -45,6 +45,7 @@ import { CHANNEL_DB_OFFSET, canReadChannel } from '../../utils/channelReadAccess
 import { buildResponseIndex, repliedMessageFor, tapbacksFor } from '../../components/messages/messageRowSupport';
 import { getMessageDateSeparator, shouldShowDateSeparator } from '../../utils/datetime';
 import { mentionCandidatesFromNodes } from '../../utils/mentionCandidates';
+import { MESHTASTIC_MAX_TEXT_BYTES } from '../../utils/messageSplitLimits';
 import { isMqttBridgeMessage } from '../../utils/messageFilters';
 import { isTapbackMessage } from '../../utils/messageReplies';
 import { getMessageSortTime } from '../../utils/messageSort';
@@ -251,12 +252,18 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
 
   const beaconsPending = beacons.totalCount > 0 || beacons.countUnknown ? beacons.pendingCount : null;
   const muted = isChannelMuted(channel);
+  // Today's scrollToBottom (ChannelsTab): the open list to its newest message.
+  const scrollToNewest = () => {
+    const list = view.channelMessagesContainerRef.current;
+    list?.scrollTo?.({ top: list.scrollHeight, behavior: 'smooth' });
+  };
   const menuActions = {
     muted,
     onMute: (until: number | null) => void muteChannel(channel, until),
     onUnmute: () => void unmuteChannel(channel),
     unreadCount: unreadCounts[channel] ?? 0,
-    onMarkAll: () => void markMessagesAsRead(undefined, channel),
+    // Then the open thread scrolls to its newest message, as today (#6644); not after a failure.
+    onMarkAll: () => void Promise.resolve(markMessagesAsRead(undefined, channel)).then(scrollToNewest, () => {}),
     showMqtt: isBridge ? null : showMqttMessages,
     onToggleMqtt: () => {
       setShowMqttMessages(!showMqttMessages);
@@ -392,6 +399,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
             target={{ kind: 'channel', channel, name }}
             disabledReason={gate.disabledReason}
             onSend={(text, replyTo) => void actions.sendChannelMessage(channel, text, replyIdOf(replyTo))}
+            imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
             onBell={(text) => void actions.sendBell({ channel, text })}
             onSendPosition={() => void actions.sendPosition(channel)}
             hopLimit={hopLimit}

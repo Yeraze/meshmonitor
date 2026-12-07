@@ -24,6 +24,17 @@ import {
 } from '../../../components/MeshCore/meshcoreTimerModel';
 import { newTriggerId } from '../../../components/shared/automation/triggerList';
 import { DEFAULT_MESHCORE_ADVERT_MODE, isMeshCoreAdvertMode, LEGACY_MESHCORE_ADVERT_MODE } from '../../../types/meshcoreAdvert';
+import { AUTO_FLOOD_BUDGET_MAX, AUTO_FLOOD_BUDGET_MIN, AUTO_FLOOD_BUDGET_WARN_ABOVE, clampAutoFloodBudget } from '../../../utils/meshcoreAutoFloodBudget';
+import {
+  MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
+  MESHCORE_MAX_MESSAGE_BYTES_DM,
+  MESHCORE_MAX_NODE_NAME_BYTES,
+} from '../../../utils/meshcoreMessageLimits';
+
+/** A target saved before #6739 as a bare channel index. */
+const isLegacyIndexTarget = (target: unknown) => typeof target === 'string' && /^\d+$/.test(target);
+/** {NAME} expands to the new node's name, at most 31 bytes: count the worst case (#6702). */
+const WORST_CASE_NAME = 'x'.repeat(MESHCORE_MAX_NODE_NAME_BYTES);
 
 export type Values = Record<string, unknown>;
 
@@ -76,9 +87,11 @@ export interface Field {
   itemFilter?: { label: string; options: Option[]; match(item: Values, value: string): boolean };
   /** The value the input shows when it is not the stored one (a distance in the user's unit); `set` stores it back. */
   read?(v: Values): unknown;
+  /** textarea: today's byte counter (#6702), over the text a send would carry (tokens expanded). */
+  bytes?(v: Values): { text: string; max: number; note?: string };
 }
 
-export type Extra = 'announce' | 'timers' | 'distance' | 'favorite' | 'autoPing' | 'timeSync' | 'remoteTelemetry' | 'forwarding';
+export type Extra = 'announce' | 'timers' | 'distance' | 'favorite' | 'autoPing' | 'timeSync' | 'remoteTelemetry' | 'forwarding' | 'floodBudget';
 
 export interface Builtin {
   id: string;
@@ -154,6 +167,12 @@ function regexError(pattern: string): string | null {
 
 // ── the table ─────────────────────────────────────────────────────────────────
 
+/** Display order: the Workspace's Meshtastic list (Acknowledge, Responder, Welcome, Ping, Forwarding, Announce, Timers, Time Sync, Favorite, Distance). */
+export const BUILTIN_ORDER = [
+  'auto-ack', 'auto-responder', 'auto-welcome', 'auto-ping', 'forwarding', 'auto-announce', 'timer-triggers',
+  'time-sync', 'remote-telemetry', 'auto-favorite', 'auto-pathfinding', 'delete-by-distance',
+];
+
 export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
   const saveNothing = () => t('workspace.meshcore.auto.save_nothing');
   const channelOptions: Option[] = ctx.channels.map((c) => ({ value: String(c.id), label: c.name || t('forwarding.channel_n', { index: c.id }) }));
@@ -179,13 +198,14 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
     { value: 'flood', label: t('meshcore.advert.mode_flood', 'Flood (whole mesh, costly)') },
   ];
 
-  const pathfindingKeys = ['enabled', 'pathDiscoveryEnabled', 'neighborsEnabled', 'intervalMinutes', 'repeatHours'];
+  const pathfindingKeys = ['enabled', 'pathDiscoveryEnabled', 'neighborsEnabled', 'intervalMinutes', 'repeatHours', 'autoFloodBudgetPerDay'];
   const ackKeys = ['enabled', 'regex', 'message', 'channels', 'directMessages', 'useDM', 'cooldownSeconds', 'preSendDelaySeconds', 'testMessages', 'ignoredNodes', 'splitLongMessages', 'scopeMode', 'scopeName'];
   const announceKeys = ['enabled', 'intervalHours', 'message', 'channelIndexes', 'splitLongMessages', 'announceOnStart', 'useSchedule', 'schedule', 'advertEnabled', 'advertDelaySeconds', 'advertMode', 'scopeMode', 'scopeName'];
 
-  return [
+  const table: Builtin[] = [
     {
       id: 'auto-pathfinding',
+      extra: 'floodBudget',
       title: t('workspace.meshcore.auto.pathfinding', 'Auto-pathfinding'),
       description: t('meshcore.automation.pathfinding.description', 'Automatically discover paths and collect neighbor information from your MeshCore contacts on a recurring schedule.'),
       transmits: true,
@@ -195,6 +215,8 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         return {
           enabled: core.enabled ?? false, pathDiscoveryEnabled: core.pathDiscoveryEnabled ?? true, neighborsEnabled: core.neighborsEnabled ?? true,
           intervalMinutes: core.intervalMinutes ?? 5, repeatHours: core.repeatHours ?? 24, schedulerRunning: core.schedulerRunning ?? false, lastRunAt: core.lastRunAt ?? null,
+          // Today's daily automatic-flood budget and its last-24 h counters (#6748), from the same read.
+          autoFloodBudgetPerDay: clampAutoFloodBudget(core.autoFloodBudgetPerDay), floodStats: core.floodStats ?? null,
           filter: {
             enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*', lastHeardEnabled: false, lastHeardHours: 168,
             hopsEnabled: false, hopsMin: 0, hopsMax: 10, signalEnabled: false, rssiMin: -200, snrMin: -100, ...filter,
@@ -222,6 +244,11 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
           help: t('meshcore.automation.pathfinding.interval_desc', 'Delay between each individual path discovery or neighbor request to avoid flooding the mesh.') },
         { kind: 'number', key: 'repeatHours', label: t('meshcore.automation.pathfinding.repeat', 'Repeat every (hours)'), min: 1, max: 168,
           help: t('meshcore.automation.pathfinding.repeat_desc', 'How often the full cycle runs. All eligible contacts are processed in each cycle.') },
+        // Today's daily automatic-flood budget (#6748): the cap and its warning are upstream's.
+        { kind: 'number', key: 'autoFloodBudgetPerDay', label: t('meshcore.automation.flood_budget.title', 'Daily automatic-flood budget'),
+          min: AUTO_FLOOD_BUDGET_MIN, max: AUTO_FLOOD_BUDGET_MAX,
+          help: t('meshcore.automation.flood_budget.description'),
+          warn: t('meshcore.automation.flood_budget.warning'), warnIf: (v) => n(v, 'autoFloodBudgetPerDay') > AUTO_FLOOD_BUDGET_WARN_ABOVE },
         { kind: 'heading', key: 'filter', label: t('meshcore.automation.pathfinding.filter.title', 'Target Filter'),
           help: t('meshcore.automation.pathfinding.filter.description', 'Optionally narrow which contacts Auto-Pathfinding targets, instead of every Companion and Repeater contact.') },
         { kind: 'toggle', key: 'filter.enabled', label: t('meshcore.automation.pathfinding.filter.master_toggle', 'Filter target contacts') },
@@ -658,23 +685,65 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
       enabledKey: 'enabled',
       load: async (sourceId) => {
         const d = await data<{ settings?: Values }>(auto(sourceId, 'auto-welcome'));
-        return { enabled: false, message: 'Welcome {NAME} to the mesh!', target: 'dm', waitForName: true, maxHops: 3, delaySeconds: 30, maxPerHour: 6, ...(d.settings ?? {}) };
+        const v: Values = {
+          enabled: false, message: 'Welcome {NAME} to the mesh!', target: 'dm', waitForName: true, maxHops: 3, delaySeconds: 10, maxPerHour: 6,
+          channelNames: [], advertBeforeWelcome: true, advertWaitSeconds: 60, ...(d.settings ?? {}),
+        };
+        // A legacy index target ticks the channel now in that slot, as today; the first tick change saves it as names (#6739).
+        if (isLegacyIndexTarget(v.target)) {
+          const name = ctx.channels.find((c) => c.id === Number(v.target))?.name?.trim();
+          v.channelNames = name ? [name] : [];
+        }
+        return v;
       },
       save: async (sourceId, v) => {
-        await apiService.post(auto(sourceId, 'auto-welcome'), pick(v, ['enabled', 'message', 'target', 'waitForName', 'maxHops', 'delaySeconds', 'maxPerHour']));
+        await apiService.post(auto(sourceId, 'auto-welcome'), pick(v, ['enabled', 'message', 'target', 'channelNames', 'waitForName', 'maxHops', 'delaySeconds', 'maxPerHour', 'advertBeforeWelcome', 'advertWaitSeconds']));
       },
       isOn: (v) => b(v, 'enabled'),
-      summary: (v) => (s(v, 'target') === 'dm' ? t('workspace.meshcore.auto.welcome_dm') : t('workspace.meshcore.auto.welcome_channel', { channel: channelName(n(v, 'target')) })),
+      summary: (v) =>
+        s(v, 'target') === 'dm'
+          ? t('workspace.meshcore.auto.welcome_dm')
+          : t('workspace.meshcore.auto.welcome_channel', {
+            channel: isLegacyIndexTarget(v.target) ? channelName(n(v, 'target')) : (Array.isArray(v.channelNames) ? (v.channelNames as string[]).join(', ') : ''),
+          }),
       saveEffect: saveNothing,
-      sends: (v) => t('workspace.meshcore.auto.welcome_sends', { max: n(v, 'maxPerHour') }),
-      fields: () => [
+      sends: (v) =>
+        b(v, 'advertBeforeWelcome')
+          ? `${t('workspace.meshcore.auto.welcome_advert_sends')} · ${t('workspace.meshcore.auto.welcome_sends', { max: n(v, 'maxPerHour') })}`
+          : t('workspace.meshcore.auto.welcome_sends', { max: n(v, 'maxPerHour') }),
+      fields: (v) => {
+        // Today's tick boxes: this node's named channels, then saved names no slot carries now (skipped at send time).
+        const named = ctx.channels.map((c) => (c.name ?? '').trim()).filter((name) => name !== '');
+        const ticked = Array.isArray(v.channelNames) ? (v.channelNames as string[]) : [];
+        const missing = ticked.filter((name) => !named.includes(name));
+        const resolved = ticked.length - missing.length;
+        const dm = s(v, 'target') === 'dm';
+        return [
         { kind: 'toggle', key: 'enabled', label: t('meshcore.automation.auto_welcome.title', 'Auto Welcome') },
         { kind: 'textarea', key: 'message', label: t('meshcore.automation.auto_welcome.message', 'Welcome message'), maxLength: 200,
-          help: t('meshcore.automation.auto_welcome.message_description') },
+          help: t('meshcore.automation.auto_welcome.message_description'),
+          bytes: (x) => ({
+            text: s(x, 'message').replace(/\{name\}/gi, WORST_CASE_NAME),
+            max: s(x, 'target') === 'dm' ? MESHCORE_MAX_MESSAGE_BYTES_DM : MESHCORE_MAX_MESSAGE_BYTES_CHANNEL_WORST_CASE,
+            note: s(x, 'target') === 'dm' ? t('meshcore.automation.auto_welcome.bytes_note_dm') : t('meshcore.automation.auto_welcome.bytes_note_channel'),
+          }) },
         { kind: 'select', key: 'target', label: t('meshcore.automation.auto_welcome.target', 'Send as'), help: t('meshcore.automation.auto_welcome.target_description'),
           options: [{ value: 'dm', label: t('meshcore.automation.auto_welcome.target_dm', 'Direct message to the new node') },
-            ...channelOptions.map((o) => ({ value: o.value, label: `${t('meshcore.automation.auto_welcome.target_channel', 'Channel post')} · ${o.label}` }))],
-          warn: t('forwarding.channel_airtime_warning') },
+            { value: 'channel', label: t('meshcore.automation.auto_welcome.target_channel', 'Channel post') }],
+          // A legacy index target reads as a channel post; it stays as saved until a tick box changes.
+          read: (x) => (s(x, 'target') === 'dm' ? 'dm' : 'channel'),
+          set: (x, value) => (value === 'dm' ? { ...x, target: 'dm' } : isLegacyIndexTarget(x.target) ? x : { ...x, target: 'channel' }),
+          warn: t('forwarding.channel_airtime_warning'), warnIf: () => !dm },
+        { kind: 'multi', key: 'channelNames', label: t('meshcore.automation.auto_welcome.channels', 'Channels'),
+          help: missing.length > 0 ? missing.map((name) => t('meshcore.automation.auto_welcome.channel_missing', { name })).join(' · ') : t('meshcore.automation.auto_welcome.channels_description'),
+          options: [...named, ...missing].map((name) => ({ value: name, label: name })),
+          set: (x, names) => ({ ...x, target: 'channel', channelNames: names }),
+          showIf: () => !dm,
+          warn: t('meshcore.automation.auto_welcome.channels_over_cap', { count: resolved, max: n(v, 'maxPerHour') }),
+          warnIf: (x) => {
+            const tk = Array.isArray(x.channelNames) ? (x.channelNames as string[]) : [];
+            return tk.filter((name) => named.includes(name)).length > n(x, 'maxPerHour');
+          } },
         { kind: 'toggle', key: 'waitForName', label: t('meshcore.automation.auto_welcome.wait_for_name', 'Wait for the node’s name before greeting'),
           help: t('meshcore.automation.auto_welcome.wait_for_name_description') },
         { kind: 'number', key: 'maxPerHour', label: t('meshcore.automation.auto_welcome.max_per_hour', 'Max welcomes per hour'), min: 1, max: 60,
@@ -683,9 +752,17 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
           help: t('meshcore.automation.auto_welcome.max_hops_description') },
         { kind: 'number', key: 'delaySeconds', label: t('meshcore.automation.auto_welcome.delay', 'Pre-send delay (seconds)'), min: 0, max: 600,
           help: t('meshcore.automation.auto_welcome.delay_description') },
-      ],
+        // Today's advert before each welcome (#6738): it shares the hourly cap above.
+        { kind: 'toggle', key: 'advertBeforeWelcome', label: t('meshcore.automation.auto_welcome.advert'),
+          help: t('meshcore.automation.auto_welcome.advert_description') },
+        { kind: 'number', key: 'advertWaitSeconds', label: t('meshcore.automation.auto_welcome.advert_wait'), min: 10, max: 300,
+          help: t('meshcore.automation.auto_welcome.advert_wait_description'), showIf: (x) => b(x, 'advertBeforeWelcome') },
+        ];
+      },
     },
   ];
+  // The same order as the Workspace's Meshtastic built-ins (#6703's intent): MeshCore-only ones sit by their closest sibling.
+  return table.sort((a, c) => BUILTIN_ORDER.indexOf(a.id) - BUILTIN_ORDER.indexOf(c.id));
 }
 
 /** The fields, flattened, that differ between two values: the dock's change list. */

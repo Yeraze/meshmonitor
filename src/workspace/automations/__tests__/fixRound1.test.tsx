@@ -38,6 +38,27 @@ describe('I1: the controls the canvas notes name', () => {
     expect(nonGet()).toEqual([]);
   });
 
+  it('Auto Traceroute: today\'s event-driven switch and cooldown (#6740) save with the schedule, clamped; the log says why a node was picked', async () => {
+    const { log } = renderAutomations(`${AUTO}/auto-traceroute`, {
+      fixtures: {
+        'GET /api/settings/traceroute-log': () => ({ log: [{ id: 1, timestamp: Date.now(), toNodeNum: 1, toNodeName: 'Kifisia BBS', success: true, reason: 'queued: hops 2→4' }] }),
+      },
+    });
+    expect(screen.queryByRole('switch', { name: 'Event-driven: prioritize changed routes' })).toBeNull();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Auto Traceroute' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Event-driven: prioritize changed routes' }));
+    expect(screen.getByLabelText('Per-node cooldown (hours)')).toHaveValue(3);
+    fireEvent.click(await enabled('Save'));
+    await waitFor(() => expect(writes(log, '/api/settings/traceroute-interval')).toHaveLength(1));
+    expect(writes(log, '/api/settings')[0].body).toMatchObject({ tracerouteEventDrivenEnabled: 'true', tracerouteEventDrivenCooldownHours: '3' });
+    expect(await screen.findByText(/Queued: hops 2 → 4/)).toBeInTheDocument();
+  });
+
+  it('Auto Welcome counts the sample message\'s bytes against one packet (#6702)', async () => {
+    renderAutomations(`${AUTO}/auto-welcome`);
+    expect(await screen.findByText(/^\d+ \/ 200 bytes \(with the sample values below\)$/)).toBeInTheDocument();
+  });
+
   it('Airtime cutoff lists the contributors and the skipped nodes today\'s status names', async () => {
     renderAutomations(`${AUTO}/airtime-cutoff`, {
       fixtures: {

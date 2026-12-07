@@ -60,10 +60,13 @@ export default function RepeaterSettingsCategory(_props: CategoryProps) {
   useTargetHeader(target);
   const [aclOpen, setAclOpen] = useState(false);
   if (!target) return <StateView kind="noPermission" />;
-  if (!target.session.loggedIn) {
+  // A guest or read-only login (#6682) cannot change settings or the ACL: the node ignores its writes.
+  if (!target.session.loggedIn || target.session.nonAdmin) {
     return (
       <div className={styles.page} data-phone={isPhone || undefined}>
-        <p className={styles.note} role="note">{t('meshcore.repeater.remote_err_session')}</p>
+        <p className={styles.note} role="note">
+          {target.session.nonAdmin ? t('meshcore.remoteConsole.cli_needs_admin') : t('meshcore.repeater.remote_err_session')}
+        </p>
         <RemoteLogin target={target} />
       </div>
     );
@@ -167,12 +170,13 @@ export default function RepeaterSettingsCategory(_props: CategoryProps) {
 }
 
 /** One row of the draft: its label, help (+ today's warning and the last save's result) and "was …". */
-function Row({ target, k, children, help }: { target: MeshCoreTarget; k: DraftKey | 'guestPassword'; children: ReactNode; help?: ReactNode }) {
+function Row({ target, k, children, help }: { target: MeshCoreTarget; k: DraftKey | 'guestPassword' | 'roPassword'; children: ReactNode; help?: ReactNode }) {
   const { t } = useTranslation();
   const d = target.draft;
   const [labelKey, fallback] = SETTING_LABELS[k];
-  const before = k === 'guestPassword' ? undefined : d.baseline[k];
-  const now = k === 'guestPassword' ? undefined : d.draft[k];
+  const secret = k === 'guestPassword' || k === 'roPassword';
+  const before = secret ? undefined : d.baseline[k];
+  const now = secret ? undefined : d.draft[k];
   const changed = before !== undefined && now !== undefined && !repeaterValuesEqual(k as DraftKey, now, before);
   return (
     <SettingRow
@@ -286,7 +290,7 @@ function Access({ target }: { target: MeshCoreTarget }) {
               : t('meshcore.repeater.guest_unset')
         }
       >
-        <GuestPassword target={target} disabled={d.locked || d.clearGuest || !read} />
+        <Secret value={d.guestPassword} onChange={d.setGuestPassword} disabled={d.locked || d.clearGuest || !read} />
       </Row>
       {set && read && (
         <SettingRow id="meshcore-remote.clearGuest" label={t('meshcore.repeater.clear_guest')}>
@@ -296,6 +300,36 @@ function Access({ target }: { target: MeshCoreTarget }) {
             onChange={(v) => {
               d.setClearGuest(v);
               if (v) d.setGuestPassword('');
+            }}
+          />
+        </SettingRow>
+      )}
+      {/* Read-only password (firmware 1.19+, #6682): write-only, behind today's version gate. */}
+      {d.shows('roPassword') && (
+        <Row
+          target={target}
+          k="roPassword"
+          help={
+            d.roHasError
+              ? <Warn tone="danger">{t('meshcore.repeater.password_invalid_ro')}</Warn>
+              : target.settings.roPasswordSet === true
+                ? t('meshcore.repeater.ro_set')
+                : target.settings.roPasswordSet === false
+                  ? t('meshcore.repeater.ro_unset')
+                  : t('meshcore.repeater.ro_hint')
+          }
+        >
+          <Secret value={d.roPassword} onChange={d.setRoPassword} disabled={d.locked || d.clearRo || !read} />
+        </Row>
+      )}
+      {d.shows('roPassword') && target.settings.roPasswordSet === true && read && (
+        <SettingRow id="meshcore-remote.clearRo" label={t('meshcore.repeater.clear_ro')}>
+          <SettingToggle
+            checked={d.clearRo}
+            readOnly={d.locked}
+            onChange={(v) => {
+              d.setClearRo(v);
+              if (v) d.setRoPassword('');
             }}
           />
         </SettingRow>
@@ -313,20 +347,19 @@ function Access({ target }: { target: MeshCoreTarget }) {
 }
 
 /** Write-only, as today: blank keeps the stored value; nothing is read back. */
-function GuestPassword({ target, disabled }: { target: MeshCoreTarget; disabled: boolean }) {
+function Secret({ value, onChange, disabled }: { value: string; onChange(v: string): void; disabled: boolean }) {
   const { t } = useTranslation();
   const row = useSettingRow();
-  const d = target.draft;
   return (
     <PasswordField
       id={row?.inputId}
       aria-describedby={row?.helpId}
       noAutofill
       className={styles.input}
-      value={d.guestPassword}
+      value={value}
       placeholder={t('meshcore.repeater.leave_blank')}
       disabled={disabled}
-      onChange={(e) => d.setGuestPassword(e.target.value)}
+      onChange={(e) => onChange(e.target.value)}
     />
   );
 }

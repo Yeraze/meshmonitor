@@ -94,6 +94,27 @@ describe('8-07-repeater-settings', () => {
     expect(log.writes).toHaveLength(2);
   });
 
+  it('firmware 1.19+: the read-only password is write-only, sent only when typed, and can be turned off (#6682)', async () => {
+    const { log } = renderMeshCore(route, { meshcore: { adminSession: true, remoteFirmware: 'v1.19.0' } });
+    fireEvent.click(await resume());
+    await screen.findByRole('button', { name: /Read again/ });
+    expect(screen.getByText('A read-only password is set. It must differ from the admin and guest passwords.')).toBeInTheDocument();
+    const field = screen.getByLabelText('Read-only password');
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: 'viewer1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to node' }));
+    await waitFor(() => expect(log.writes.filter((w) => w.method === 'PATCH')).toHaveLength(1));
+    expect(log.writes.find((w) => w.method === 'PATCH')!.body).toEqual({ roPassword: 'viewer1' });
+    expect(screen.getByRole('switch', { name: 'Turn read-only login off' })).toBeInTheDocument();
+  });
+
+  it('older firmware shows no read-only password row', async () => {
+    renderMeshCore(route, { meshcore: { adminSession: true } });
+    fireEvent.click(await resume());
+    await screen.findByRole('button', { name: /Read again/ });
+    expect(screen.queryByLabelText('Read-only password')).toBeNull();
+  });
+
   it('the hop limit is a stepper; Discard changes puts the read value back and sends nothing', async () => {
     const { log } = renderMeshCore(route, { meshcore: { adminSession: true } });
     await readAll();

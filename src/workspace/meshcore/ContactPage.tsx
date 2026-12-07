@@ -29,6 +29,8 @@ import { MeshCoreCompanionRemoteConsole } from '../../components/MeshCore/MeshCo
 import { MeshCoreNodeNeighboursConfig } from '../../components/MeshCore/MeshCoreNodeNeighboursConfig';
 import { MeshCoreNodeTelemetryConfig } from '../../components/MeshCore/MeshCoreNodeTelemetryConfig';
 import { MeshCoreNodeTimeSyncConfig } from '../../components/MeshCore/MeshCoreNodeTimeSyncConfig';
+import { MeshCoreTelemetrySubscription } from '../../components/MeshCore/MeshCoreTelemetrySubscription';
+import { SUBSCRIBABLE_ADV_TYPES } from '../../utils/meshcoreTelemetrySubscription';
 import { MeshCoreTracePathMap } from '../../components/MeshCore/MeshCoreTracePathMap';
 import { MeshCoreTraceSnrCard } from '../../components/MeshCore/MeshCoreTraceSnrCard';
 import { MeshCoreTraceSnrCharts } from '../../components/MeshCore/MeshCoreTraceSnrCharts';
@@ -90,7 +92,8 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
+  const signedInForSubscription = authStatus?.authenticated === true;
   const { timeFormat, dateFormat } = useSettings();
   const { sourceId, meshCore, receiveOnly } = useMeshCoreRuntime();
   const { contacts, nodes, status, actions, hasLoadedOnce } = meshCore;
@@ -397,6 +400,10 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
     body = (
       <div className={styles.stack}>
         <MeshCoreNodeTelemetryConfig baseUrl={appBasename} sourceId={sourceId} publicKey={pk} receiveOnly={receiveOnly} />
+        {/* Today's telemetry subscription card (#6695), for v1.19 repeaters and sensors, signed in only. */}
+        {signedInForSubscription && SUBSCRIBABLE_ADV_TYPES.includes(advType ?? -1) && (
+          <MeshCoreTelemetrySubscription baseUrl={appBasename} sourceId={sourceId} publicKey={pk} receiveOnly={receiveOnly} />
+        )}
         <MeshCoreNodeNeighboursConfig baseUrl={appBasename} sourceId={sourceId} publicKey={pk} receiveOnly={receiveOnly} />
         <MeshCoreNodeTimeSyncConfig baseUrl={appBasename} sourceId={sourceId} publicKey={pk} receiveOnly={receiveOnly} />
         {advType === 1 && localNativeCli && !remoteAdminReason && (

@@ -15,6 +15,7 @@ import { version } from '../../package.json';
 import { type RouteSegmentRecords, type RouteSegmentView } from '../services/api';
 import { getDeviceRoleName } from '../utils/deviceRole';
 import { formatBootloaderVersion } from '../utils/bootloaderVersion';
+import { virtualNodeDiscoveryText } from '../utils/virtualNodeDiscoveryText';
 import PacketStatsChart from './PacketStatsChart';
 import { useSource } from '../contexts/SourceContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -379,19 +380,7 @@ const InfoTab: React.FC<InfoTabProps> = React.memo(({
                     {source.mdns && (
                       <p>
                         <strong>{t('info.virtual_node_discovery', 'Network discovery:')}</strong>{' '}
-                        {source.mdns.state === 'announced'
-                          ? t('info.virtual_node_discovery_announced', 'Announced as "{{name}}"', { name: source.mdns.serviceName ?? '' })
-                          : source.mdns.state === 'unavailable'
-                            ? t('info.virtual_node_discovery_unavailable', 'Could not announce; see the server log')
-                            : source.mdns.reason === 'source-disabled'
-                              ? t('info.virtual_node_discovery_off_source', 'Off for this source')
-                              : source.mdns.reason === 'process-disabled'
-                                ? t('info.virtual_node_discovery_off_process', 'Off (MDNS_ANNOUNCE=false)')
-                                : source.mdns.reason === 'not-running'
-                                  ? t('info.virtual_node_discovery_not_running', 'Off; the Virtual Node is not running (see the server log)')
-                                : source.mdns.reason === 'container'
-                                  ? t('info.virtual_node_discovery_off_container', 'Off in a container; see the Virtual Node docs')
-                                  : t('info.virtual_node_discovery_pending', 'Starting')}
+                        {virtualNodeDiscoveryText(t, source.mdns)}
                       </p>
                     )}
                     {/* MeshCore-only PKI export/import flags live on the MeshCore

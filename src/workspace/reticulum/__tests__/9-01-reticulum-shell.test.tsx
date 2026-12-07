@@ -57,6 +57,22 @@ describe('9-01-reticulum-shell', () => {
     expect(sends).toEqual([{ method: 'POST', path: `/api/sources/src-rns/reticulum/messages`, body: { to: RNS.kifisia, content: 'See you at 3' } }]);
   });
 
+  it('an unknown destination or a rate limit says why the send did not go (#6710), for this peer only', async () => {
+    renderReticulum(KIFISIA, {
+      fixtures: {
+        'POST /api/sources/:id/reticulum/messages': () =>
+          new Response(JSON.stringify({ success: false, error: 'no path', code: 'RETICULUM_DESTINATION_UNKNOWN' }), { status: 409 }),
+      },
+    });
+    await screen.findByText('Bringing water either way');
+    expect(screen.queryByTestId('lxmf-waiting-for-path')).toBeNull();
+    const box = screen.getByPlaceholderText('Type a message…');
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.change(box, { target: { value: 'Hello?' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByTestId('lxmf-waiting-for-path')).toHaveTextContent('Destination unknown, waiting for a path.');
+  });
+
   it('a failed send shows Failed and is not retried', async () => {
     const { log } = renderReticulum(KIFISIA, {
       fixtures: { 'POST /api/sources/:id/reticulum/messages': () => new Response(JSON.stringify({ success: false, error: 'Not connected' }), { status: 409 }) },

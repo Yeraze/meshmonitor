@@ -51,6 +51,29 @@ describe('10-03-channel-menu', () => {
     expect(items.getByRole('menuitem', { name: /Beacons/ })).toHaveTextContent('2');
   });
 
+  it('Mark all as Read scrolls the open thread to its newest message once the mark is done (#6644)', async () => {
+    const scrollTo = vi.fn();
+    const had = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo');
+    HTMLElement.prototype.scrollTo = scrollTo as unknown as typeof HTMLElement.prototype.scrollTo;
+    onTestFinished(() => {
+      if (had) Object.defineProperty(HTMLElement.prototype, 'scrollTo', had);
+      else delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Mark all as Read' }));
+    const log = screen.getAllByRole('log').find((el) => el.getAttribute('aria-label')?.startsWith('# '))!;
+    await waitFor(() => expect(scrollTo.mock.contexts).toContain(log));
+    expect(scrollTo).toHaveBeenCalledWith({ top: log.scrollHeight, behavior: 'smooth' });
+  });
+
+  it('the composer offers today\'s Insert image (#6586)', async () => {
+    renderChat(route);
+    await screen.findByText('Glyfada Beach checking in');
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+    expect(await screen.findByRole('menuitem', { name: /Insert image/ })).toBeInTheDocument();
+  });
+
   it("Show MQTT with no map preferences loaded still flips the shell's unread key", async () => {
     onTestFinished(() => localStorage.clear());
     const menu = await openMenu({ fixtures: { 'GET /api/user/map-preferences': () => new Response('{}', { status: 500 }) } });

@@ -9,7 +9,9 @@
  * - Last seen: the user preference `workspace.activity.<sourceId>` (ms).
  *   `unseenCount` counts loaded items newer than it; `markSeen` writes the
  *   newest item's time and rejects when the write fails (`useMarkSeen` toasts).
- *   An anonymous viewer has no preferences: no count, no write.
+ *   An anonymous viewer has no preferences: no count, no write. On a first
+ *   visit (no mark stored) nothing counts as unseen, and the mark is written
+ *   once at the newest loaded item (C16/Q7): one preference write per device.
  * - Fresh data (Ruling N), with no timer of its own: `message:new` on the
  *   source's socket where a WebSocketProvider is above; elsewhere (the shell's
  *   bell and tab bar) a change in the unread counts the shell already polls
@@ -100,10 +102,21 @@ export function useActivity(sourceId: string | null | undefined, { enabled = tru
   }, [unread, socket, on, refresh]);
 
   const { prefs, isSuccess, setPref } = useUserPreferences({ enabled: signedIn });
-  const lastSeen = signedIn && isSuccess && sourceId ? Number(prefs[activityPrefKey(sourceId)] ?? 0) : null;
+  const prefKey = sourceId ? activityPrefKey(sourceId) : null;
+  const ready = signedIn && isSuccess && prefKey !== null;
+  const stored = prefKey ? prefs[prefKey] : undefined;
+  // No mark yet (first visit): everything already there reads as seen.
+  const lastSeen = ready ? (stored === undefined || stored === null ? Number.POSITIVE_INFINITY : Number(stored)) : null;
   const unseenCount = lastSeen === null ? 0 : items.filter((i) => i.timestamp > lastSeen).length;
 
   const newest = items[0]?.timestamp;
+  // Seed the first visit's mark once per device; a failed write just tries again on a later visit.
+  const seeded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !prefKey || (stored !== undefined && stored !== null) || newest === undefined || seeded.current === prefKey) return;
+    seeded.current = prefKey;
+    setPref(prefKey, newest).catch(() => {});
+  }, [ready, prefKey, stored, newest, setPref]);
   const markSeen = useCallback(async () => {
     if (lastSeen === null || !sourceId || newest === undefined || newest <= lastSeen) return;
     // A failed write rolls the pref back (the badge stays) and rejects, for the caller's toast.

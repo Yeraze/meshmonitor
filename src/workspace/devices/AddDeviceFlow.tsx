@@ -31,6 +31,7 @@ import { ConnectResult, NameFields } from './ConnectStep';
 import { autoConnectOf, useConnectResult } from './connectResult';
 import TypeStep from './TypeStep';
 import { connectSourceAndWait, useSourceForm, type SourceForm } from './useSourceForm';
+import { MqttOverlapBanner } from '../../components/MQTT/MqttOverlapBanner';
 import styles from './Devices.module.css';
 
 type Step = 1 | 2 | 3;
@@ -93,7 +94,10 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
   };
   const save = async () => {
     const result = await form.submit();
-    if (result) setSaved(result);
+    if (!result) return;
+    setSaved(result);
+    // Today's advisory overlap check after the save (#5794 Phase 3): one read, shown on the saved step.
+    if (result.id) void form.checkOverlap(result.id);
   };
   const tryAgain = async () => {
     if (!saved || retrying) return;
@@ -209,11 +213,13 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
 }
 
 function NameStep({ form, sources, saved, retrying }: { form: SourceForm; sources: DashboardSource[]; saved: DashboardSource | null; retrying: boolean }) {
+  const { t } = useTranslation();
   const isPhone = useIsPhone();
   return (
     <div className={styles.nameStep} data-phone={isPhone || undefined}>
       <NameFields form={form} sources={sources} locked={!!saved} />
       {saved && <SavedResult saved={saved} autoConnect={autoConnectOf(form)?.checked ?? true} retrying={retrying} />}
+      {saved && <MqttOverlapBanner warnings={form.formSavedWarnings} title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')} />}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { BRANCHED_RULE, RULES } from '../../__fixtures__/rules';
 import { READ_ONLY, gets, nonGet, renderRules, settle } from './renderRules';
+import { TEST_RESULT } from '../../__fixtures__/rules';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => (await import('./socketMock')).socketMock(orig));
 
@@ -192,6 +193,30 @@ describe('m2-rule', () => {
     await within(test).findByText('Athens 18 °C, wind 12 km/h NW, clear');
     expect(nonGet()).toHaveLength(1);
     expect(nonGet()[0]).toMatchObject({ method: 'POST', path: '/api/automations/test', body: { event: { kind: 'message', text: '!wx athens' } } });
+  });
+
+  it('Test shows today\'s "Sent by an automation" input, the airtime-cutoff note and the AI sample output (#6627, #6566)', async () => {
+    renderRules(WEATHER, {
+      fixtures: {
+        'POST /api/automations/test': () => ({
+          ...TEST_RESULT,
+          actions: [
+            { nodeId: 'a0', type: 'action.aiSummarize', ok: true, resolvedParams: { summary: 'Quiet morning on LongFast.' } },
+            { nodeId: 'a1', type: 'action.sendMessage', ok: true, resolvedParams: { channel: 0, text: 'Athens 18 °C', airtimeCutoff: true, sourceId: 'src-g2', channelUtilization: 41.26, threshold: 30 } },
+          ],
+        }),
+      },
+    });
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    const test = await screen.findByRole('region', { name: 'Test run' });
+    fireEvent.click(within(test).getByRole('button', { name: 'More event fields' }));
+    const flag = await within(test).findByRole('checkbox', { name: /Sent by an automation/ });
+    fireEvent.click(flag);
+    fireEvent.click(within(test).getByRole('button', { name: 'Run test' }));
+    expect(await within(test).findByText('Quiet morning on LongFast.')).toBeInTheDocument();
+    expect(within(test).getByText('Summarize channels (AI not called in a test):')).toBeInTheDocument();
+    expect(within(test).getByText('Would be skipped now on src-g2: airtime 41.3% > 30%')).toBeInTheDocument();
   });
 
   it('Run now asks first with today\'s words, lists what the saved rule would send per device, and sends once', async () => {

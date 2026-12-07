@@ -16,6 +16,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { PasswordField } from '../../components/shared/config/PasswordField';
+import { MeshCoreRoomGuestHint } from '../../components/MeshCore/MeshCoreRoomGuestHint';
 import { MeshCoreLoginProgress } from '../../components/MeshCore/MeshCoreLoginProgress';
 import SendsLine from '../patterns/SendsLine';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -65,6 +66,8 @@ export default function RoomLogin({ room, name }: { room: Room; name: string }) 
           disabled={off}
           title={offReason}
         />
+        {/* Today's guest-password hint (#6407): stock room servers use "hello". */}
+        <MeshCoreRoomGuestHint className={styles.cardSub} onUseDefault={login.setPassword} disabled={off} />
         {room.canRemember && (
           <label className={styles.check}>
             <input type="checkbox" checked={login.remember} onChange={(e) => login.setRemember(e.target.checked)} />

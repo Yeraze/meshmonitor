@@ -2088,7 +2088,7 @@ export const BOARDS: Board[] = [
   { id: '8-13-info', size: 'desktop', path: '/source/src-heltec/info', fixtures: MESHCORE(), setup: (page) => page.getByText('Heltec V3').waitFor() },
   { id: '8-30-info', size: 'phone', path: '/source/src-heltec/info', fixtures: MESHCORE(), setup: (page) => page.getByText(/Heltec V3/).waitFor() },
   { id: '8-14-automations', size: 'desktop', path: '/source/src-heltec/automations', fixtures: MESHCORE(), setup: (page) => page.getByText('Welcome new nodes', { exact: true }).waitFor() },
-  { id: '8-31-automations', size: 'phone', path: '/source/src-heltec/automations', fixtures: MESHCORE(), setup: (page) => page.getByText('Auto-pathfinding', { exact: true }).waitFor() },
+  { id: '8-31-automations', size: 'phone', path: '/source/src-heltec/automations', fixtures: MESHCORE(), setup: (page) => page.getByText('Auto-ack', { exact: true }).waitFor() },
   { id: '8-15-mqtt-region-feed', size: 'desktop', path: '/source/src-af', fixtures: REGION_FEED(), setup: feedTabsVisible },
   { id: '8-23-region-feed', size: 'phone', path: '/source/src-af', fixtures: REGION_FEED(), setup: (page) => page.getByText('Lycabettus Repeater').first().waitFor() },
   // Task 7.6: Reticulum node, every view native.

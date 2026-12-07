@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { HOP_FILTER_MAX, LAST_HEARD_FILTER_HOURS_MAX } from './automationInputLimits';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import { useToast } from './ToastContainer';
 import { useCsrfFetch } from '../hooks/useCsrfFetch';
 import { useSourceQuery } from '../hooks/useSourceQuery';
 import { DEVICE_ROLES } from '../utils/deviceRole';
 import { getHardwareModelName } from '../utils/hardwareModel';
 import { matchTracerouteNodes } from '../utils/tracerouteNodeMatch';
+import { formatPickReason } from '../utils/traceroutePickReason';
 import { useSaveBar } from '../hooks/useSaveBar';
 import { UiIcon } from './icons';
 import { NumberInput } from './common/NumberInput';
@@ -101,23 +101,6 @@ interface TracerouteLogEntry {
   /** #6740: why the node was picked; null on rows from before the column. */
   reason?: string | null;
 }
-
-/**
- * Label for an auto-traceroute log row's pick reason (#6740). The server
- * stores `scheduled`, `queued: no route` or `queued: hops 2→4`; rows from
- * before the column have none.
- */
-const formatPickReason = (
-  reason: string | null | undefined,
-  t: TFunction,
-): string => {
-  if (!reason) return '-';
-  if (reason === 'scheduled') return t('automation.auto_traceroute.reason_scheduled');
-  if (reason === 'queued: no route') return t('automation.auto_traceroute.reason_no_route');
-  const hops = /^queued: hops (\d+)→(\d+)$/.exec(reason);
-  if (hops) return t('automation.auto_traceroute.reason_hops', { from: hops[1], to: hops[2] });
-  return reason;
-};
 
 /**
  * Per-filter AND/OR switch (#5230).
