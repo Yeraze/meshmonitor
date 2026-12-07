@@ -9478,5 +9478,6 @@
   "mqtt_overlap.hide_dismissed": "Hide",
   "mqtt_overlap.dismiss_failed": "Could not save. Try again.",
   "meshcore.automation.pathfinding.impact_title": "Mesh impact",
-  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low."
+  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low.",
+  "mqtt_overlap.dismissed_badge": "{{count}} dismissed"
 }

@@ -33,10 +33,19 @@ describe('MqttOverlapBadge', () => {
     expect(onCard).not.toHaveBeenCalled();
   });
 
-  it('is hidden when every warning is dismissed', () => {
+  it('is hidden when every warning is dismissed and the viewer cannot restore', () => {
     const { container } = render(
-      <MqttOverlapBadge sourceId="a" warnings={[{ ...shared, dismissed: true }]} canDismiss />,
+      <MqttOverlapBadge sourceId="a" warnings={[{ ...shared, dismissed: true }]} canDismiss={false} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shrinks to an "N dismissed" link that opens straight to Restore', () => {
+    render(<MqttOverlapBadge sourceId="a" warnings={[{ ...shared, dismissed: true }]} canDismiss />);
+    const link = screen.getByTestId('mqtt-overlap-a');
+    expect(link).toHaveAttribute('data-severity', 'dismissed');
+    expect(link.textContent).toMatch(/dismissed_badge|1 dismissed/);
+    fireEvent.click(link);
+    expect(screen.getByRole('button', { name: /restore$/i })).toBeInTheDocument();
   });
 });

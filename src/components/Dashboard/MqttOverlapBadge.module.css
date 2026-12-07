@@ -22,3 +22,20 @@
   order: 1;
   cursor: default;
 }
+
+/* Every warning dismissed (#6753): a quiet text link, only for sources:write. */
+.dismissedLink {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.dismissedLink:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

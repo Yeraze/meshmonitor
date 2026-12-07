@@ -25,13 +25,15 @@ interface MqttOverlapBannerProps {
   title?: string;
   /** The viewer holds sources:write, so may dismiss and restore warnings. */
   canDismiss?: boolean;
+  /** Start with dismissed warnings listed (opened from an "N dismissed" link). */
+  initiallyShowDismissed?: boolean;
 }
 
-export const MqttOverlapBanner: React.FC<MqttOverlapBannerProps> = ({ warnings, title, canDismiss = false }) => {
+export const MqttOverlapBanner: React.FC<MqttOverlapBannerProps> = ({ warnings, title, canDismiss = false, initiallyShowDismissed = false }) => {
   const { t } = useTranslation();
   // Local result of a dismiss/restore, so the banner updates before a refetch.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
-  const [showDismissed, setShowDismissed] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(initiallyShowDismissed);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
