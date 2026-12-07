@@ -7,6 +7,7 @@ import {
   AUTO_FLOOD_BUDGET_MIN,
   AUTO_FLOOD_BUDGET_WARN_ABOVE,
   estimateAutoPathfindingFloodsPerDay,
+  estimateAutoPathfindingPeakHourFloods,
 } from '../../utils/meshcoreAutoFloodBudget';
 import styles from './MeshCoreAutoFloodBudget.module.css';
 
@@ -39,9 +40,17 @@ export const MeshCoreAutoFloodBudget: React.FC<Props> = ({
   budget, onBudgetChange, canWrite, intervalMinutes, repeatHours, pathDiscoveryEnabled, stats,
 }) => {
   const { t } = useTranslation();
-  const estimate = pathDiscoveryEnabled && stats
-    ? estimateAutoPathfindingFloodsPerDay({ floodCandidates: stats.floodCandidates, intervalMinutes, repeatHours, budget })
-    : null;
+  // Recomputed on every render, so it tracks unsaved edits to the interval,
+  // repeat and budget inputs.
+  const estimate = stats ? (() => {
+    const candidates = pathDiscoveryEnabled ? stats.floodCandidates : 0;
+    const perDay = estimateAutoPathfindingFloodsPerDay({ floodCandidates: candidates, intervalMinutes, repeatHours, budget });
+    return {
+      perDay,
+      perHour: Number((perDay / 24).toPrecision(2)),
+      peakHour: estimateAutoPathfindingPeakHourFloods({ floodCandidates: candidates, intervalMinutes, budget }),
+    };
+  })() : null;
 
   const statItems: Array<{ key: string; value: number; label: string }> = stats ? [
     { key: 'sent', value: stats.sent.total, label: t('meshcore.automation.flood_budget.stat_sent', 'Floods sent') },
@@ -82,10 +91,20 @@ export const MeshCoreAutoFloodBudget: React.FC<Props> = ({
       )}
 
       {estimate !== null && (
-        <div className={styles.estimate} data-testid="meshcore-auto-flood-estimate">
-          {t('meshcore.automation.flood_budget.estimate',
-            'Estimate: up to {{count}} path-discovery floods per day with the current settings ({{candidates}} companions with no known path).',
-            { count: estimate, candidates: stats?.floodCandidates ?? 0 })}
+        <div className={styles.estimate} data-testid="meshcore-auto-flood-estimate" aria-live="polite">
+          <strong>
+            {t('meshcore.automation.flood_budget.estimate_per_hour',
+              'Approximately {{perHour}} floods per hour',
+              { perHour: estimate.perHour })}
+          </strong>
+          {' '}
+          {pathDiscoveryEnabled
+            ? t('meshcore.automation.flood_budget.estimate_detail',
+              '({{perDay}} per day, up to {{peakHour}} in the busiest hour) from path discovery with these settings, for {{candidates}} companions with no known path. Neighbour and telemetry requests to nodes with no known path add more, within the same budget of {{budget}} per day.',
+              { perDay: estimate.perDay, peakHour: estimate.peakHour, candidates: stats?.floodCandidates ?? 0, budget })
+            : t('meshcore.automation.flood_budget.estimate_detail_no_discovery',
+              'from path discovery, which is off. Neighbour and telemetry requests to nodes with no known path can still flood, up to the budget of {{budget}} per day.',
+              { budget })}
         </div>
       )}
 
@@ -111,6 +130,26 @@ export const MeshCoreAutoFloodBudget: React.FC<Props> = ({
         {t('meshcore.automation.flood_budget.passive_tip',
           'Path discovery only targets companions with no known path. Passive traffic (adverts, messages) and MQTT observers give most of the same data without any floods.')}
       </p>
+    </div>
+  );
+};
+
+/**
+ * Mesh-impact disclaimer for Auto-Pathfinding. Shown above the settings, outside
+ * the dimmed body, so it is readable before the feature is turned on.
+ */
+export const MeshCoreAutoPathfindingImpactWarning: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.impactWarning} role="note" data-testid="meshcore-pathfinding-impact-warning">
+      <UiIcon name="alert" size={16} />
+      <div>
+        <strong>{t('meshcore.automation.pathfinding.impact_title', 'Mesh impact')}</strong>
+        <p>
+          {t('meshcore.automation.pathfinding.impact_body',
+            'Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low.')}
+        </p>
+      </div>
     </div>
   );
 };
