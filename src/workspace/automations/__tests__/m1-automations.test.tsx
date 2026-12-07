@@ -63,6 +63,18 @@ describe('m1-automations', () => {
     expect(more).toHaveAttribute('href', `${AUTO}/builtins`);
   });
 
+  it('switching Auto Traceroute on asks first (#6765); Cancel leaves it off and queues nothing', async () => {
+    renderAutomations();
+    await loaded();
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto Traceroute' }));
+    expect(await screen.findByText('Auto Traceroute causes a significant amount of flood traffic on the mesh.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText(/significant amount of flood traffic/)).toBeNull());
+    expect(screen.getByRole('switch', { name: 'Auto Traceroute' })).not.toBeChecked();
+    expect(screen.queryByText(/changes? in Automations/)).toBeNull();
+    expect(nonGet()).toHaveLength(0);
+  });
+
   it('opening and re-rendering sends nothing; a switch queues, and Save sends today\'s one request with today\'s body', async () => {
     const { log, rerenderWorkspace } = renderAutomations();
     await loaded();
@@ -70,6 +82,8 @@ describe('m1-automations', () => {
     await settle();
     expect(nonGet()).toHaveLength(0);
     fireEvent.click(screen.getByRole('switch', { name: 'Auto Traceroute' }));
+    // #6765: turning it on asks first, as Classic's AutoTracerouteSection does.
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable anyway' }));
     expect(await screen.findByText('1 change in Automations')).toBeInTheDocument();
     expect(nonGet()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

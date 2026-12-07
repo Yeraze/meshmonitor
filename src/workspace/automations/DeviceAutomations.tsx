@@ -40,6 +40,7 @@ import { ENGINE, ENGINE_NEW, ENGINE_TEMPLATES, readRule, ruleUrl, rulesQuery, TR
 import { GROUPS, transmits, type Group, type MeshtasticBuiltin } from './builtins';
 import { useBuiltins } from './useBuiltins';
 import BuiltinPage from './BuiltinPage';
+import { FloodFeatureConfirmDialog } from '../../components/FloodFeatureConfirmDialog';
 import kit from '../settings/kit/kit.module.css';
 import styles from '../meshcore/McTools.module.css';
 import own from '../meshcore/automations/Automations.module.css';
@@ -113,6 +114,8 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState(false);
+  // A flood-heavy built-in being switched on, waiting for its confirm (#6765).
+  const [confirmOn, setConfirmOn] = useState<MeshtasticBuiltin | null>(null);
 
   const { data: rules = [] } = useQuery({
     ...rulesQuery,
@@ -194,7 +197,7 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
             aria-label={b.title}
             checked={v[b.enabledKey] === true}
             disabled={!canWrite || saving}
-            onChange={(e) => setEdits((x) => ({ ...x, [b.id]: e.target.checked }))}
+            onChange={(e) => (e.target.checked && b.confirmEnable ? setConfirmOn(b) : setEdits((x) => ({ ...x, [b.id]: e.target.checked })))}
           />
         ) : (
           <span className={own.state}>{v ? (value ?? (on ? t('workspace.meshcore.auto.on') : t('workspace.meshcore.auto.off'))) : null}</span>
@@ -344,6 +347,9 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
           {shown.length === 0 && !moreRow && <li className={`${own.row} ${styles.muted}`}>{t('workspace.automations.none_here')}</li>}
         </ul>
       )}
+      <FloodFeatureConfirmDialog isOpen={confirmOn !== null} featureName={confirmOn?.title ?? ''}
+        onConfirm={() => { if (confirmOn) setEdits((x) => ({ ...x, [confirmOn.id]: true })); setConfirmOn(null); }}
+        onCancel={() => setConfirmOn(null)} />
     </section>
   );
   const rulesSection: ReactNode = (

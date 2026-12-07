@@ -53,6 +53,8 @@ export interface MeshtasticBuiltin extends Builtin {
   group: Group;
   /** A short value shown in place of a switch (Airtime cutoff's threshold, the ignored count). */
   value?(v: Values): string | null;
+  /** Turning it on asks first with today's flood confirm (FloodFeatureConfirmDialog, #6765). */
+  confirmEnable?: boolean;
 }
 
 export interface MeshtasticCtx {
@@ -857,7 +859,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
     const defInterval = tr ? 15 : 60;
     const k = tr ? 'automation.auto_traceroute' : 'automation.auto_localstats';
     return {
-      id, group: 'data', transmits: true, enabledKey: 'enabled',
+      id, group: 'data', transmits: true, enabledKey: 'enabled', confirmEnable: tr,
       title: tr ? t('automation.auto_traceroute.title', 'Auto Traceroute') : t('automation.auto_localstats.title', 'Auto Remote LocalStats'),
       description: t(`${k}.description`, ''),
       load: async (sourceId) => {

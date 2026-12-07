@@ -43,6 +43,7 @@ import { FORWARDED_MARKER, FORWARDING_MAX_PER_WINDOW, FORWARDING_MAX_TEXT_CHARS 
 import { matchAutoResponderTrigger, renderSampleResponse, finalizeTrigger } from '../../components/auto-responder/triggerModel';
 import type { AutoResponderTrigger, GeofenceShape, GeofenceTrigger } from '../../components/auto-responder/types';
 import ConfirmSheet from '../patterns/ConfirmSheet';
+import { FloodFeatureConfirmDialog } from '../../components/FloodFeatureConfirmDialog';
 import SendsLine from '../patterns/SendsLine';
 import Sheet from '../patterns/Sheet';
 import SettingSegmented from '../settings/kit/SettingSegmented';
@@ -116,12 +117,16 @@ export default function BuiltinPage({ b, sourceId, source, result, channels, nod
 
 function HeadSwitch({ b, p }: { b: MeshtasticBuiltin; p: BuiltinPartProps }) {
   const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
   const on = p.values[b.enabledKey!] === true;
+  const setOn = (next: boolean) => p.set({ ...p.values, [b.enabledKey!]: next });
   return (
     <label className={mine.headSwitch}>
       <input type="checkbox" role="switch" className={kit.switch} aria-label={b.title} checked={on} disabled={p.readOnly}
-        onChange={(e) => p.set({ ...p.values, [b.enabledKey!]: e.target.checked })} />
+        onChange={(e) => (e.target.checked && b.confirmEnable ? setConfirming(true) : setOn(e.target.checked))} />
       <span>{on ? t('workspace.meshcore.auto.on') : t('workspace.meshcore.auto.off')}</span>
+      <FloodFeatureConfirmDialog isOpen={confirming} featureName={b.title}
+        onConfirm={() => { setOn(true); setConfirming(false); }} onCancel={() => setConfirming(false)} />
     </label>
   );
 }

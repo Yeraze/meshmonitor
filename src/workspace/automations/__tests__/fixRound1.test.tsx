@@ -46,6 +46,8 @@ describe('I1: the controls the canvas notes name', () => {
     });
     expect(screen.queryByRole('switch', { name: 'Event-driven: prioritize changed routes' })).toBeNull();
     fireEvent.click(await screen.findByRole('switch', { name: 'Auto Traceroute' }));
+    // #6765: the page's switch asks first too.
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable anyway' }));
     fireEvent.click(await screen.findByRole('switch', { name: 'Event-driven: prioritize changed routes' }));
     expect(screen.getByLabelText('Per-node cooldown (hours)')).toHaveValue(3);
     fireEvent.click(await enabled('Save'));
