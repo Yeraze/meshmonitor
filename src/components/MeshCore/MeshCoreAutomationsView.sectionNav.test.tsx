@@ -76,7 +76,7 @@ describe('MeshCore Automations section nav', () => {
     expect(chipIds()).toEqual([
       'meshcore-automation-auto-welcome',
       'meshcore-automation-auto-favorite',
-      'meshcore-automation-pathfinding',
+      'meshcore-automation-flood-budget',
       'meshcore-automation-remote-telemetry',
       'meshcore-automation-time-sync',
       'meshcore-automation-auto-ack',
@@ -110,12 +110,12 @@ describe('MeshCore Automations section nav', () => {
 
   it('filters chips and hides the sections that do not match', () => {
     renderView();
-    fireEvent.change(within(nav()).getByRole('searchbox'), { target: { value: 'pathfinding' } });
-    expect(chipIds()).toEqual(['meshcore-automation-pathfinding']);
+    fireEvent.change(within(nav()).getByRole('searchbox'), { target: { value: 'flood budget' } });
+    expect(chipIds()).toEqual(['meshcore-automation-flood-budget']);
     expect(hiddenIds().sort()).toEqual(
       meshcoreAutomationNavItems(t)
         .map((item) => item.id)
-        .filter((id) => id !== 'meshcore-automation-pathfinding')
+        .filter((id) => id !== 'meshcore-automation-flood-budget')
         .sort(),
     );
   });

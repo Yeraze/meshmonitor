@@ -730,7 +730,6 @@ export async function buildFakeManagers(db: Db): Promise<Record<keyof typeof SOU
       (await db.meshcore.getRoomMessages(publicKey, limit, SOURCES.mc, offset, keyAccess as never)).reverse().map(toMessage),
     getRoomServers: () => [{ publicKey: MC_KEYS.neighbor, advName: NAMES.mcNeighbor, name: NAMES.mcNeighbor, advType: 3 }],
     getAutoAddConfig: async () => ({ ok: false, error: 'not available in the audit' }),
-    getAutoPathfindingStatus: () => ({ enabled: false, lastRunAt: 0 }),
     canTransmit: () => false,
     getContacts: () => [mcContact],
     getDmPeers: async () => [{ publicKey: MC_KEYS.contact, lastMessageAt: tsMs(2) }],
