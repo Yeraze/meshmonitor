@@ -14,6 +14,7 @@ import { MeshCoreAutoResponderSection } from './MeshCoreAutoResponderSection';
 import { MeshCoreAutoPingSection } from './MeshCoreAutoPingSection';
 import { MeshCoreForwardingSection } from './MeshCoreForwardingSection';
 import { MeshCoreTimerTriggersSection } from './MeshCoreTimerTriggersSection';
+import { AutomationMeshWarning } from '../AutomationMeshWarning';
 import { MeshCorePathfindingFilterSection } from './MeshCorePathfindingFilterSection';
 import { MeshCoreAutoDeleteByDistanceSection } from './MeshCoreAutoDeleteByDistanceSection';
 import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
@@ -198,6 +199,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
         items={meshcoreAutomationNavItems(t, { includeAutoPing: isCompanionSource })}
       />
       <div className={sectionNavLayout.body}>
+
+      <AutomationMeshWarning />
 
       {/* Single source-of-truth token reference for the whole page. */}
       <AutomationTokenReference
