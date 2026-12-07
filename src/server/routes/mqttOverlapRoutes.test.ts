@@ -3,7 +3,7 @@
  * sources a warning may name. Real session + permission rows via the harness.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import mqttOverlapRoutes from './mqttOverlapRoutes.js';
+import mqttOverlapRoutes, { MQTT_OVERLAP_DISMISSED_SETTING_KEY } from './mqttOverlapRoutes.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 import databaseService from '../../services/database.js';
 
@@ -24,6 +24,7 @@ interface Warning {
   severity: string;
   sources: Array<{ id: string; name: string }>;
   reason?: string;
+  topic?: string;
 }
 
 function setNodeMqtt(sourceId: string, mqtt: Record<string, unknown>) {
@@ -163,4 +164,86 @@ describe('GET /api/mqtt/overlaps', () => {
       expect(named(after)).not.toContain(harness.sourceB);
     });
   });
+
+  describe('dismissals (#6753)', () => {
+    const SHARED_KEY = `shared_broker|${BRIDGE_1},${BRIDGE_2}|msh/US/#`;
+
+    beforeEach(async () => {
+      await databaseService.settings.deleteSetting(MQTT_OVERLAP_DISMISSED_SETTING_KEY);
+    });
+
+    const sharedOf = (body: { data: { warnings: Warning[] } }) =>
+      warningsOf(body).find((w) => w.kind === 'shared_broker') as Warning & { dismissed?: boolean };
+
+    it('marks a dismissed warning for every viewer, and restores it', async () => {
+      const admin = await harness.loginAs(harness.admin);
+      expect(sharedOf((await admin.get('/overlaps')).body).dismissed).toBeUndefined();
+
+      const res = await admin.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: true });
+      expect(res.status).toBe(200);
+      expect(sharedOf((await admin.get('/overlaps')).body).dismissed).toBe(true);
+
+      await harness.grant(harness.limited.id, 'sources', 'read');
+      await harness.grant(harness.limited.id, 'nodes', 'read', BRIDGE_1);
+      await harness.grant(harness.limited.id, 'nodes', 'read', BRIDGE_2);
+      const viewer = await harness.loginAs(harness.limited);
+      expect(sharedOf((await viewer.get('/overlaps')).body).dismissed).toBe(true);
+
+      await admin.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: false });
+      expect(sharedOf((await admin.get('/overlaps')).body).dismissed).toBeUndefined();
+    });
+
+    it('stores hashes only: no source id or topic in the public setting', async () => {
+      const admin = await harness.loginAs(harness.admin);
+      await admin.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: true });
+      const raw = (await databaseService.settings.getSetting(MQTT_OVERLAP_DISMISSED_SETTING_KEY)) ?? '';
+      expect(JSON.parse(raw)).toHaveLength(1);
+      for (const leak of [BRIDGE_1, BRIDGE_2, 'msh/US']) expect(raw).not.toContain(leak);
+    });
+
+    it('brings the warning back when the topic changes', async () => {
+      const admin = await harness.loginAs(harness.admin);
+      await admin.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: true });
+      for (const id of [BRIDGE_1, BRIDGE_2]) {
+        await databaseService.sources.updateSource(id, {
+          config: { upstream: { url: UPSTREAM, password: 'pw-secret' }, subscriptions: ['msh/EU/#'] },
+        });
+      }
+      const shared = sharedOf((await admin.get('/overlaps')).body);
+      expect(shared.topic).toBe('msh/EU/#');
+      expect(shared.dismissed).toBeUndefined();
+    });
+
+    it('needs sources:write', async () => {
+      await harness.grant(harness.limited.id, 'sources', 'read');
+      await harness.grant(harness.limited.id, 'nodes', 'read', BRIDGE_1);
+      await harness.grant(harness.limited.id, 'nodes', 'read', BRIDGE_2);
+      const viewer = await harness.loginAs(harness.limited);
+      const res = await viewer.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: true });
+      expect(res.status).toBe(403);
+      expect(await databaseService.settings.getSetting(MQTT_OVERLAP_DISMISSED_SETTING_KEY)).toBeNull();
+    });
+
+    it('refuses a key the caller cannot see, a "could not check" warning, and a bad body', async () => {
+      await harness.grant(harness.limited.id, 'sources', 'read');
+      await harness.grant(harness.limited.id, 'sources', 'write');
+      await harness.grant(harness.limited.id, 'nodes', 'read', BRIDGE_1);
+      const writer = await harness.loginAs(harness.limited);
+      expect((await writer.post('/overlaps/dismissals').send({ key: SHARED_KEY, dismissed: true })).status).toBe(404);
+
+      await databaseService.channels.upsertChannel(
+        { id: 0, name: 'LongFast', role: 1, uplinkEnabled: true, downlinkEnabled: false },
+        harness.sourceA,
+      );
+      const admin = await harness.loginAs(harness.admin);
+      const unverified = warningsOf((await admin.get('/overlaps')).body).find((w) => w.kind === 'node_unverified');
+      expect(unverified).toBeDefined();
+      const key = `node_unverified|${harness.sourceA}|`;
+      expect((await admin.post('/overlaps/dismissals').send({ key, dismissed: true })).status).toBe(404);
+
+      expect((await admin.post('/overlaps/dismissals').send({ key: SHARED_KEY })).status).toBe(400);
+      expect((await admin.post('/overlaps/dismissals').send({ key: 42, dismissed: true })).status).toBe(400);
+    });
+  });
 });
+

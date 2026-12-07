@@ -111,7 +111,7 @@ const MQTT_OVERLAP_FORM_TYPES: ReadonlySet<string> = new Set([
 
 function DashboardInner() {
   const { t } = useTranslation();
-  const { authStatus } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const { mapTileset, customTilesets, defaultMapCenterLat, defaultMapCenterLon, defaultLandingPage } = useSettings();
   const navigate = useNavigate();
@@ -1032,7 +1032,8 @@ function DashboardInner() {
       // warning only keeps the modal open long enough to be read.
       if (savedId && MQTT_OVERLAP_FORM_TYPES.has(formType)) {
         const mine = warningsForSource(await refreshMqttOverlapWarnings(queryClient), savedId);
-        if (mine.length > 0) {
+        // Dismissed warnings (#6753) do not hold the modal open on their own.
+        if (mine.some((w) => !w.dismissed)) {
           // A second Save must edit the new source, not create another.
           setEditingSourceId(savedId);
           setFormSavedWarnings(mine);
@@ -2325,6 +2326,7 @@ function DashboardInner() {
               <MqttOverlapBanner
                 warnings={formSavedWarnings}
                 title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')}
+                canDismiss={hasPermission('sources', 'write')}
               />
             )}
 

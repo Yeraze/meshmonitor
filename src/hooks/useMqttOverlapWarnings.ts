@@ -47,3 +47,16 @@ export function useMqttOverlapWarnings(enabled: boolean): MqttOverlapWarning[] {
   });
   return enabled ? query.data ?? [] : [];
 }
+
+/**
+ * Dismiss or restore one warning for everyone (#6753; needs sources:write),
+ * then refresh the shared copy so the dashboard badges follow.
+ */
+export async function setMqttOverlapDismissed(
+  queryClient: QueryClient,
+  key: string,
+  dismissed: boolean,
+): Promise<void> {
+  await api.post('/api/mqtt/overlaps/dismissals', { key, dismissed });
+  await queryClient.invalidateQueries({ queryKey: MQTT_OVERLAP_QUERY_KEY });
+}

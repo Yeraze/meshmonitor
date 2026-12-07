@@ -8779,7 +8779,7 @@
   "mqtt_overlap.advisory": "These are warnings only. Nothing was blocked.",
   "mqtt_overlap.bridge_loop": "Possible forwarding loop through {{names}}: traffic one bridge sends can come back to where it started.",
   "mqtt_overlap.learn_more": "What these mean",
-  "mqtt_overlap.multiple_downlinks": "{{broker}} gets downlink from both {{a}} and {{b}} on overlapping topics ({{topic}}). A packet both servers carry reaches your radios twice.",
+  "mqtt_overlap.multiple_downlinks": "{{broker}} gets downlink from both {{a}} and {{b}} on overlapping topics ({{topic}}). A packet both servers carry arrives twice, which doubles that traffic on the bridges, the broker and your nodes' WiFi. Radios drop the second copy, but one that arrives with more hops left can be relayed again.",
   "mqtt_overlap.multiple_downlinks_nodes": "{{nodes}} have Downlink Enabled and are all linked to {{target}}. If they are in radio range of each other, keep Downlink Enabled on only one.",
   "mqtt_overlap.node_direct": "{{node}}'s own MQTT module connects to the same broker as {{bridge}}, on overlapping topics ({{topic}}). Its traffic reaches the broker twice: directly and through the bridge. Use one MQTT path per node.",
   "mqtt_overlap.node_unverified_no_permission": "Could not check {{node}} for MQTT overlaps: you cannot read its device configuration. This is not a clean result.",
@@ -9471,6 +9471,13 @@
   "meshcore.telemetry_sub.err_refused": "The node refused the subscription.",
   "meshcore.telemetry_sub.err_no_reply": "No reply from the node. It may run firmware older than 1.19.",
   "meshcore.telemetry_sub.save_error": "Failed to save",
+  "mqtt_overlap.dismiss": "Dismiss",
+  "mqtt_overlap.restore": "Restore",
+  "mqtt_overlap.dismissed_count": "{{count}} dismissed.",
+  "mqtt_overlap.show_dismissed": "Show",
+  "mqtt_overlap.hide_dismissed": "Hide",
+  "mqtt_overlap.dismiss_failed": "Could not save. Try again.",
   "meshcore.automation.pathfinding.impact_title": "Mesh impact",
-  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low."
+  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low.",
+  "mqtt_overlap.dismissed_badge": "{{count}} dismissed"
 }
