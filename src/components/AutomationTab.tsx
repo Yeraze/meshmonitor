@@ -10,6 +10,7 @@ import SectionNav from './SectionNav';
 import { UiIcon } from './icons';
 import sectionNavLayout from './SectionNav.module.css';
 import { automationNavItems } from './search/configSections';
+import { AutomationMeshWarning } from './AutomationMeshWarning';
 import { AutomationTokenReference } from './AutomationTokenReference';
 import { buildMeshtasticTokenGroups } from './meshtasticAutomationTokens';
 import AirtimeCutoffSection from './AirtimeCutoffSection';
@@ -144,6 +145,7 @@ const AutomationTab: React.FC<AutomationTabProps> = ({ baseUrl, channels, nodes,
           items={automationNavItems(t)}
         />
         <div className={`settings-content ${sectionNavLayout.body}`}>
+          <AutomationMeshWarning />
           <AutomationTokenReference
             title={t('automation.tokens.title', 'Available message tokens')}
             intro={t(

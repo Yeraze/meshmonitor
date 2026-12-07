@@ -9472,5 +9472,7 @@
   "meshcore.telemetry_sub.err_no_reply": "No reply from the node. It may run firmware older than 1.19.",
   "meshcore.telemetry_sub.save_error": "Failed to save",
   "meshcore.automation.pathfinding.impact_title": "Mesh impact",
-  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low."
+  "meshcore.automation.pathfinding.impact_body": "Path discovery, and requests to nodes with no known path, are sent as floods. Every repeater that hears a flood re-broadcasts it, so one flood can use airtime across the whole mesh and drain the battery of repeaters other people run, many of them on solar. Some regions run firmware that drops this traffic. Turn this on only if you need it, and keep the budget low.",
+  "automation.mesh_warning.title": "Warning",
+  "automation.mesh_warning.body": "Be careful and responsible with the features on this page. They broadcast over the mesh, where other users can see them as spam. They can also drain the batteries of solar-powered equipment and drown out other important traffic, making the mesh worse for everyone else. Use these features responsibly."
 }
