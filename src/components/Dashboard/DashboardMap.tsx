@@ -87,6 +87,8 @@ import { useMap3DToggle } from '../../hooks/useMap3DToggle';
 import { MapLoadingOverlay } from '../map/MapLoadingOverlay';
 import { TraceroutePathsLayer } from '../map/layers/TraceroutePathsLayer';
 import { NeighborLinksLayer, type NeighborLinkDescriptor } from '../map/layers/NeighborLinksLayer';
+import { MeshCorePathLinksLayer } from '../map/layers/MeshCorePathLinksLayer';
+import type { MeshCorePathLinkDto } from '../../utils/meshcorePathLinks';
 import { CrossSourceLinksLayer } from '../map/layers/CrossSourceLinksLayer';
 import { PacketFlightsLayer } from '../map/layers/PacketFlightsLayer';
 import { PacketFlightsControl } from '../map/PacketFlightsControl';
@@ -118,6 +120,12 @@ export interface DashboardMapProps {
    * "Show Neighbors" toggle is on. Empty for non-MeshCore sources.
    */
   meshcoreNeighbors?: any[];
+  /**
+   * MeshCore path segments learned passively from received relay paths
+   * (`/api/sources/:id/meshcore/path-links`), drawn under "Show Paths".
+   * Empty for non-MeshCore sources.
+   */
+  meshcorePathLinks?: MeshCorePathLinkDto[];
   traceroutes: any[];
   channels: any[];
   tilesetId: string;
@@ -224,6 +232,7 @@ export default function DashboardMap({
   nodes,
   neighborInfo,
   meshcoreNeighbors = [],
+  meshcorePathLinks = [],
   traceroutes,
   tilesetId,
   customTilesets,
@@ -669,6 +678,20 @@ export default function DashboardMap({
       }
     }
     return map;
+  }, [nodesWithPosition]);
+
+  // Lower-case key maps for the MeshCore path segments (Show Paths).
+  const meshcorePathEnds = useMemo(() => {
+    const pos = new Map<string, [number, number]>();
+    const names = new Map<string, string>();
+    for (const { node, pos: p } of nodesWithPosition) {
+      if (!node.isMeshCore || typeof node.publicKey !== 'string' || node.publicKey.length === 0) continue;
+      const k = node.publicKey.toLowerCase();
+      pos.set(k, [p.lat, p.lng]);
+      const name = node.longName || node.name || node.user?.longName;
+      if (typeof name === 'string' && name) names.set(k, name);
+    }
+    return { pos, names };
   }, [nodesWithPosition]);
 
   // MeshCore neighbor links: one Polyline per edge whose BOTH endpoints resolve
@@ -1140,6 +1163,15 @@ export default function DashboardMap({
             weight={4}
             opacity={0.6}
             dashMode="never"
+          />
+        )}
+
+        {/* MeshCore path segments learned from received relay paths. */}
+        {showPaths && meshcorePathLinks.length > 0 && (
+          <MeshCorePathLinksLayer
+            links={meshcorePathLinks}
+            positionByKey={meshcorePathEnds.pos}
+            nameByKey={meshcorePathEnds.names}
           />
         )}
 

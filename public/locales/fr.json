@@ -5828,6 +5828,7 @@
     "delivery_details.field.relay_path": "",
     "analysis.coverage.summary_interval_default": "",
     "map.cross_source.toggle_hint": "",
+    "map.meshcore_paths.heard_tooltip": "Entendu {{times}} fois, dernière fois il y a {{age}}",
     "meshcore.channels.reorder.confirm_rollback": "",
     "age_window.all": "",
     "device_actions.dfu.button": "",

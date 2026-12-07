@@ -29,6 +29,7 @@ import ingestReadRoutes from './meshcoreIngestReadRoutes.js';
 import filterRoutes from './meshcoreFilterRoutes.js';
 import traceRoutes from './meshcoreTraceRoutes.js';
 import estimatedPositionRoutes from './meshcoreEstimatedPositionRoutes.js';
+import pathLinksRoutes from './meshcorePathLinksRoutes.js';
 import hopCandidatesRoutes from './meshcoreHopCandidatesRoutes.js';
 import { perSourceCliHistoryRouter } from './meshcoreCliHistoryRoutes.js';
 import positionOverrideRoutes from './meshcorePositionOverrideRoutes.js';
@@ -50,6 +51,8 @@ router.use(filterRoutes);
 router.use(traceRoutes);
 // Estimated positions (#6260): computed on read, never stored.
 router.use(estimatedPositionRoutes);
+// Path links learned passively from received relay paths: stored data, read-only.
+router.use(pathLinksRoutes);
 // Cross-source hop names (#5909): stored data, read-only, off by default.
 router.use(hopCandidatesRoutes);
 // CLI command history (#5892): stored data, readable while disconnected.

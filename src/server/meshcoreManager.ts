@@ -190,6 +190,7 @@ import { maybeRecordMeshCoreCoverageReception } from './utils/coverageMeshCore.j
 import { maybeRecordMeshCoreLink } from './services/crossSourceLinkRecorder.js';
 import { maybeRecordMeshCoreDirectRf } from './services/directRfContactRecorder.js';
 import { walkaboutService } from './services/walkaboutService.js';
+import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { parsePathHops, pathHashBytesOf, resolveRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
@@ -2647,6 +2648,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
     // Stop the periodic local-node RTC sync (#3954).
     this.stopDeviceTimeSync();
+    // Write the path links gathered since the last flush. Never throws.
+    void meshcorePathLinkRecorder.flushSource(this.sourceId);
 
     // Stop the Repeater neighbours poll and drop any half-paired RAW line (#5500).
     this.stopRepeaterNeighborsPoll();
@@ -3575,6 +3578,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       localPubKey: this.getLocalTelemetryNodeId(),
       event: data ?? {},
     });
+    // Path links: the relay chain of every packet our radio heard becomes
+    // undirected links (hop↔hop, last hop↔us, advertiser↔first hop). The ONE
+    // hook for native packets (companion LogRxData and repeater RAW both land
+    // here; adverts too, so `contact_advertised` is not hooked). Synchronous,
+    // in-memory only; flushed in batches. Receive-only: sends nothing.
+    recordMeshCorePathLinks(this.sourceId, data ?? {}, this.getLocalTelemetryNodeId());
     // Live packet traffic on the map (#4835), BEFORE the packet-log gate: it
     // works with the monitor off and stores nothing. A no-op while no map
     // watches this source.

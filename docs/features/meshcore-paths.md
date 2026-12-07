@@ -11,7 +11,24 @@ The MeshCore map can render **route lines** between your local node and each con
 - **Orange** — 3 or more hops, drawn dashed
 - **Grey** — hop count unknown
 
-Toggle path visibility with **Show Paths** in the map's **Map controls** panel. Paths are populated by the **Discover Path** button in the contact-detail panel (sends firmware CMD 52) or automatically by the [Auto-Pathfinding](#auto-pathfinding) scheduler. When the firmware responds with path discovery results (push code 0x8D), the route is stored and rendered immediately.
+Toggle path visibility with **Show Paths** in the map's **Map controls** panel. A contact's route comes from the **Discover Path** button in the contact-detail panel (sends firmware CMD 52), or from the firmware itself, which learns a route when a flood message to that contact is acknowledged. When the firmware reports a path discovery result (push code 0x8D), the route is stored and drawn at once.
+
+### Path segments from received packets
+
+**Show Paths** also draws thin dotted lines between nodes that relayed the packets your source heard. Every flood packet carries the short hash of each repeater that passed it on, in order. MeshMonitor turns that chain into path segments:
+
+- each pair of consecutive repeaters;
+- the last repeater and your own radio, for packets your radio heard;
+- the sender and the first repeater, when the packet names its sender in full (adverts);
+- the sender and your radio, for an advert heard with no hops.
+
+A MeshCore MQTT source adds segments too, minus the link to your radio (the observer that heard the packet is not your radio). A packet heard more than once (by your radio twice, or by several observers) counts each segment once.
+
+A hop hash is only 1 to 3 bytes of a public key, so two repeaters can share one. A hop counts only when its hash matches **exactly one** known repeater or room server on that source. When it matches none, or more than one, every segment that touches it is dropped. MeshMonitor never guesses.
+
+Lines grow thicker and brighter the more often a segment was heard. Hover a line to see how many times it was heard and when it was last heard. A segment shows only when you may see both of its nodes on the map. Segments not heard for 30 days are deleted. The map shows the last 7 days.
+
+This feature sends nothing. It reads packets your source already received.
 
 ### Map markers
 

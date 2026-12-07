@@ -146,6 +146,9 @@ import {
   meshcorePathfindingStateSqlite, meshcorePathfindingStatePostgres, meshcorePathfindingStateMysql,
 } from './schema/meshcorePathfindingState.js';
 import {
+  meshcorePathLinksSqlite, meshcorePathLinksPostgres, meshcorePathLinksMysql,
+} from './schema/meshcorePathLinks.js';
+import {
   meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
 } from './schema/meshcoreDmPathAttempts.js';
 import {
@@ -417,6 +420,8 @@ export interface ActiveSchema {
   meshcoreTelemetrySubscriptions: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6748 same untyped table map as every sibling entry
   meshcorePathfindingState: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6766 same untyped table map as every sibling entry
+  meshcorePathLinks: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
   meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
@@ -636,6 +641,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsSqlite,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsSqlite,
     meshcorePathfindingState: meshcorePathfindingStateSqlite,
+    meshcorePathLinks: meshcorePathLinksSqlite,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
@@ -746,6 +752,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsPostgres,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsPostgres,
     meshcorePathfindingState: meshcorePathfindingStatePostgres,
+    meshcorePathLinks: meshcorePathLinksPostgres,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
@@ -856,6 +863,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsMysql,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsMysql,
     meshcorePathfindingState: meshcorePathfindingStateMysql,
+    meshcorePathLinks: meshcorePathLinksMysql,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,

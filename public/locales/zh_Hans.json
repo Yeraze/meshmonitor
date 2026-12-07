@@ -5821,6 +5821,7 @@
     "delivery_details.field.relay_path": "",
     "analysis.coverage.summary_interval_default": "",
     "map.cross_source.toggle_hint": "",
+    "map.meshcore_paths.heard_tooltip": "已听到 {{times}} 次，最近一次在 {{age}} 前",
     "meshcore.channels.reorder.confirm_rollback": "",
     "age_window.all": "",
     "device_actions.dfu.button": "",

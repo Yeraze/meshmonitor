@@ -281,6 +281,7 @@ import { migration as isAutomationFlagMigration, runMigration239Postgres, runMig
 import { migration as scriptSecretsMigration, runMigration240Postgres, runMigration240Mysql } from '../server/migrations/240_add_script_secrets.js';
 import { migration as refileMeshcoreMqttSlotChannelsMigration, runMigration228Postgres, runMigration228Mysql } from '../server/migrations/228_refile_meshcore_mqtt_slot_channels.js';
 import { migration as meshcoreNeighborWatchMigration, runMigration230Postgres, runMigration230Mysql } from '../server/migrations/230_add_meshcore_neighbor_watch.js';
+import { migration as meshcorePathLinksMigration, runMigration263Postgres, runMigration263Mysql } from '../server/migrations/263_create_meshcore_path_links.js';
 
 // =====================================================================
 // Registry
@@ -4194,4 +4195,18 @@ registry.register({
   sqlite: (db) => forceOffFloodAutomationsMigration.up(db),
   postgres: (client) => runMigration262Postgres(client),
   mysql: (pool) => runMigration262Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 263: per-source MeshCore path links, learned passively from the
+// relay paths of received packets.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 263,
+  name: 'create_meshcore_path_links',
+  settingsKey: 'migration_263_create_meshcore_path_links',
+  sqlite: (db) => meshcorePathLinksMigration.up(db),
+  postgres: (client) => runMigration263Postgres(client),
+  mysql: (pool) => runMigration263Mysql(pool),
 });

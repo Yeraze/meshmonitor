@@ -6835,6 +6835,7 @@
   "map.ducting.caveat": "GFS pressure levels sit 200-500 m apart near the ground, so sharp ducts can read weaker than they are.",
   "map.ducting.attribution": "Data: NOAA GFS",
   "map.cross_source.toggle_hint": "One-way edges: one of your sources was heard by another. Dotted = likely relay (inferred). Dashed = heard by an MQTT gateway.",
+  "map.meshcore_paths.heard_tooltip": "Heard {{times}} times, last {{age}} ago",
   "map.cross_source.popup_origin": "{{tx}} heard by {{rx}}",
   "map.cross_source.popup_relay": "{{tx}} likely relayed to {{rx}}",
   "map.cross_source.inferred": "Inferred from the relay hash; not proven.",

@@ -84,6 +84,7 @@ import {
   MeshCoreTraceRunsRepository,
   MeshCoreTelemetrySubscriptionsRepository,
   MeshCorePathfindingStateRepository,
+  MeshCorePathLinksRepository,
   MeshCoreDmPathAttemptsRepository,
   NodeNameHistoryRepository,
   MeshCoreCliHistoryRepository,
@@ -140,6 +141,7 @@ import type { MeshIssueFinding } from '../server/services/meshIssues/types.js';
 import type { ConversationReadStateMap, AircraftFlightMatchRow, FlightMatchLookupWrite, FlightMatchRecheckWrite, AssetNode, AssetNodeSettings } from '../db/repositories/index.js';
 import type { MeshCoreIgnoredNodeRow, MeshCoreMessageFilterRow, MeshCoreMessageFilterInput, MeshCoreFilterMode } from '../db/repositories/index.js';
 import type { MessageSourceScope } from '../db/repositories/index.js';
+import type { MeshCorePathLinkRow, MeshCorePathLinkDelta } from '../db/repositories/index.js';
 import type { PasskeySummary, DbPasskey, CreatePasskeyInput } from '../db/repositories/index.js';
 import { assetRetentionCutoff } from '../utils/assetTracking.js';
 import type { ConversationKind } from '../db/schema/conversationReadState.js';
@@ -661,6 +663,7 @@ class DatabaseService {
   public meshcoreTraceRunsRepo: MeshCoreTraceRunsRepository | null = null;
   public meshcoreTelemetrySubscriptionsRepo: MeshCoreTelemetrySubscriptionsRepository | null = null;
   public meshcorePathfindingStateRepo: MeshCorePathfindingStateRepository | null = null;
+  public meshcorePathLinksRepo: MeshCorePathLinksRepository | null = null;
   public meshcoreDmPathAttemptsRepo: MeshCoreDmPathAttemptsRepository | null = null;
   public nodeNameHistoryRepo: NodeNameHistoryRepository | null = null;
   public meshcoreCliHistoryRepo: MeshCoreCliHistoryRepository | null = null;
@@ -798,6 +801,28 @@ class DatabaseService {
   get meshcorePathfindingState(): MeshCorePathfindingStateRepository {
     if (!this.meshcorePathfindingStateRepo) throw new Error('Database not initialized');
     return this.meshcorePathfindingStateRepo;
+  }
+
+  /** MeshCore path links learned passively from received relay paths (per source). */
+  get meshcorePathLinks(): MeshCorePathLinksRepository {
+    if (!this.meshcorePathLinksRepo) throw new Error('Database not initialized');
+    return this.meshcorePathLinksRepo;
+  }
+
+  async upsertMeshCorePathLinksAsync(sourceId: string, deltas: MeshCorePathLinkDelta[]): Promise<void> {
+    return this.meshcorePathLinks.upsertPathLinks(sourceId, deltas);
+  }
+
+  async getMeshCorePathLinksAsync(sourceId: string, opts: { sinceMs?: number } = {}): Promise<MeshCorePathLinkRow[]> {
+    return this.meshcorePathLinks.getPathLinks(sourceId, opts);
+  }
+
+  async pruneMeshCorePathLinksAsync(sourceId: string, cutoffMs: number): Promise<void> {
+    return this.meshcorePathLinks.pruneOlderThan(sourceId, cutoffMs);
+  }
+
+  async deleteMeshCorePathLinksBySourceAsync(sourceId: string): Promise<void> {
+    return this.meshcorePathLinks.deleteBySourceId(sourceId);
   }
 
   get meshcoreDmPathAttempts(): MeshCoreDmPathAttemptsRepository {
@@ -1358,6 +1383,7 @@ class DatabaseService {
       this.meshcoreTraceRunsRepo = new MeshCoreTraceRunsRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTelemetrySubscriptionsRepo = new MeshCoreTelemetrySubscriptionsRepository(drizzleDb, this.drizzleDbType);
       this.meshcorePathfindingStateRepo = new MeshCorePathfindingStateRepository(drizzleDb, this.drizzleDbType);
+      this.meshcorePathLinksRepo = new MeshCorePathLinksRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreDmPathAttemptsRepo = new MeshCoreDmPathAttemptsRepository(drizzleDb, this.drizzleDbType);
       this.nodeNameHistoryRepo = new NodeNameHistoryRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreCliHistoryRepo = new MeshCoreCliHistoryRepository(drizzleDb, this.drizzleDbType);
