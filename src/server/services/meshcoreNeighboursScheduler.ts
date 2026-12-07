@@ -186,8 +186,18 @@ export class MeshCoreNeighboursScheduler {
     const nodes = await this.database.meshcore.getNeighborsEnabledNodes(manager.sourceId);
     if (nodes.length === 0) return;
 
-    const target = pickMostOverdue(nodes, now);
+    let target = pickMostOverdue(nodes, now);
     if (!target) return;
+    // #6748: a target with no known path floods, and floods share a daily
+    // budget. Unless what is left covers the fetch's minimum (a login when no
+    // session is open, plus the request), poll only targets reachable direct,
+    // so a login never floods without its request.
+    if (!(await manager.autoFloodMinCostCovered(target.publicKey, now))) {
+      manager.noteAutoFloodSkip('budget', now);
+      logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Flood budget left does not cover login + request; skipping targets with no known path`);
+      target = pickMostOverdue(nodes.filter((n) => manager.hasKnownOutPath(n.publicKey)), now);
+      if (!target) return;
+    }
 
     const keyShort = target.publicKey.substring(0, 16);
     logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Requesting neighbours from ${keyShort}…`);
@@ -202,7 +212,11 @@ export class MeshCoreNeighboursScheduler {
     await this.database.meshcore.markNeighborsRequested(manager.sourceId, target.publicKey, now);
 
     try {
-      const result = await manager.pollNeighborsAndStore(target.publicKey);
+      // #6748: every flooded packet of the fetch (login attempts, each page,
+      // a stale-session retry) claims its own slot of the daily budget.
+      const result = await manager.pollNeighborsAndStore(target.publicKey, {
+        floodGate: manager.automaticFloodGate(target.publicKey, 'neighbours'),
+      });
       if (result) {
         logger.debug(
           `[MeshCoreNeighbours:${manager.sourceId}] ${keyShort}… → ${result.total} reported, ${result.written} stored`,

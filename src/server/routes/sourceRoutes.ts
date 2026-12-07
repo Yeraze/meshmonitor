@@ -2050,6 +2050,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore telemetry subscriptions for deleted source ${req.params.id}:`, subsError);
     }
 
+    // #6748: the source's Auto-Pathfinding miss counters.
+    try {
+      await databaseService.meshcorePathfindingState.deleteBySourceId(req.params.id);
+    } catch (pfStateError) {
+      logger.warn(`Failed to purge MeshCore pathfinding state for deleted source ${req.params.id}:`, pfStateError);
+    }
+
     // #6634: the source's MeshCore DM path-attempt log (path suggester learning).
     try {
       await databaseService.meshcoreDmPathAttempts.deleteBySourceId(req.params.id);

@@ -134,8 +134,19 @@ export class MeshCoreTelemetrySubscriptionService {
       .sort((a, b) => (a.expiresAt ?? 0) - (b.expiresAt ?? 0));
     if (due.length === 0) return;
     if (manager.hasManualMeshReservation()) return;
+    // #6748: a node with no known path means floods, which draw on the daily
+    // budget. Unless what is left covers the renewal's minimum (a login when
+    // no session is open, plus the subscribe), renew only nodes reachable
+    // direct, so a login never floods without its subscribe.
+    let next: MeshCoreTelemetrySubscriptionRow | undefined = due[0];
+    if (!(await manager.autoFloodMinCostCovered(next.publicKey, now))) {
+      manager.noteAutoFloodSkip('budget', now);
+      logger.debug(`[MeshCoreTelemSub:${manager.sourceId}] Flood budget left does not cover login + subscribe; skipping nodes with no known path`);
+      next = due.find((s) => manager.hasKnownOutPath(s.publicKey));
+      if (!next) return;
+    }
     if (!manager.tryClaimMeshTxSlot(now)) return;
-    await this.subscribeOne(manager, due[0], retry, now);
+    await this.subscribeOne(manager, next, retry, now);
   }
 
   /** Point the backend (and our tag map) at the enabled subscriptions' tags. */
@@ -168,17 +179,35 @@ export class MeshCoreTelemetrySubscriptionService {
       logger.info(`[MeshCoreTelemSub:${sourceId}] subscribe to ${keyShort}… failed (${code}); miss ${next.missCount}`);
     };
 
+    // #6748: the login attempts and subscribe requests are not known up
+    // front, so each flooded packet claims its own slot of the daily budget.
+    // Running out stops the renewal without counting a miss.
+    const gate = manager.automaticFloodGate(pk, 'telemetry');
+    let budgetSpent = false;
+    const gated = async (): Promise<boolean> => {
+      if (await gate()) return true;
+      budgetSpent = true;
+      return false;
+    };
+    const budgetStop = (): void => {
+      logger.debug(`[MeshCoreTelemSub:${sourceId}] subscribe to ${keyShort}… stopped: daily flood budget spent`);
+    };
+
     try {
-      const login = await manager.ensureSavedLoginDetailed(pk);
+      const login = await manager.ensureSavedLoginDetailed(pk, { floodGate: gated });
+      if (budgetSpent) return budgetStop();
       if (login === 'failed') return fail('no_credential');
       if (manager.getLoginRole(pk) === 'guest') return fail('guest_role');
 
       const request = buildSubscribeRequest(tag, SUBSCRIBE_REQUEST_SECS, encodeMinDeltas(sub.voltageDelta, sub.temperatureDelta));
+      if (!(await gated())) return budgetStop();
       let reply = await manager.subscribeTelemetry(pk, tag, request);
-      if (reply === null && login === 'resumed' && (await manager.retryLoginAfterStaleSession(pk))) {
+      if (reply === null && login === 'resumed' && (await manager.retryLoginAfterStaleSession(pk, gated))) {
         if (manager.getLoginRole(pk) === 'guest') return fail('guest_role');
+        if (!(await gated())) return budgetStop();
         reply = await manager.subscribeTelemetry(pk, tag, request);
       }
+      if (budgetSpent) return budgetStop();
       if (reply === null) return fail('no_reply');
 
       const { expirySecs, scope } = parseSubscribeReply(reply);

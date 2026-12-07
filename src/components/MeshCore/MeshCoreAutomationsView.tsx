@@ -20,6 +20,8 @@ import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
 import { MeshCoreRemoteTelemetrySection } from './MeshCoreRemoteTelemetrySection';
 import { MeshCoreAutoFavoriteSection } from './MeshCoreAutoFavoriteSection';
 import { MeshCoreAutoWelcomeSection } from './MeshCoreAutoWelcomeSection';
+import { MeshCoreAutoFloodBudget, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { AUTO_FLOOD_BUDGET_DEFAULT, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget';
 import { AutomationTokenReference } from '../AutomationTokenReference';
 import { buildMeshCoreTokenGroups } from './meshcoreAutomationTokens';
 import { UiIcon } from '../icons';
@@ -47,6 +49,8 @@ interface PathfindingSettings {
   neighborsEnabled: boolean;
   intervalMinutes: number;
   repeatHours: number;
+  /** #6748: automatic floods per rolling 24 h (0-48, 0 = none). */
+  autoFloodBudgetPerDay: number;
   schedulerRunning: boolean;
   lastRunAt: number | null;
 }
@@ -57,6 +61,7 @@ const DEFAULTS: PathfindingSettings = {
   neighborsEnabled: true,
   intervalMinutes: 5,
   repeatHours: 24,
+  autoFloodBudgetPerDay: AUTO_FLOOD_BUDGET_DEFAULT,
   schedulerRunning: false,
   lastRunAt: null,
 };
@@ -73,6 +78,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [floodStats, setFloodStats] = useState<AutoFloodStatsView | null>(null);
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -86,11 +92,13 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
             neighborsEnabled: json.data.neighborsEnabled ?? true,
             intervalMinutes: json.data.intervalMinutes ?? 5,
             repeatHours: json.data.repeatHours ?? 24,
+            autoFloodBudgetPerDay: clampAutoFloodBudget(json.data.autoFloodBudgetPerDay),
             schedulerRunning: json.data.schedulerRunning ?? false,
             lastRunAt: json.data.lastRunAt ?? null,
           };
           setSettings(s);
           setInitial(s);
+          setFloodStats(json.data.floodStats ?? null);
           setLoaded(true);
         }
       }
@@ -110,7 +118,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
       settings.pathDiscoveryEnabled !== initial.pathDiscoveryEnabled ||
       settings.neighborsEnabled !== initial.neighborsEnabled ||
       settings.intervalMinutes !== initial.intervalMinutes ||
-      settings.repeatHours !== initial.repeatHours;
+      settings.repeatHours !== initial.repeatHours ||
+      settings.autoFloodBudgetPerDay !== initial.autoFloodBudgetPerDay;
     setHasChanges(changed);
   }, [settings, initial, loaded]);
 
@@ -126,6 +135,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
           neighborsEnabled: settings.neighborsEnabled,
           intervalMinutes: settings.intervalMinutes,
           repeatHours: settings.repeatHours,
+          autoFloodBudgetPerDay: clampAutoFloodBudget(settings.autoFloodBudgetPerDay),
         }),
       });
       if (!res.ok) {
@@ -289,7 +299,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
                 <strong>{t('meshcore.automation.pathfinding.path_discovery', 'Path Discovery for Companions')}</strong>
                 <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-subtle)' }}>
                   {t('meshcore.automation.pathfinding.path_discovery_desc',
-                    'Sends a path discovery request to each Companion contact. The device learns the forwarding route via its normal path return mechanism.')}
+                    'Sends a path discovery request (a flood) to each Companion contact with no known path. A contact that ignores one request gets no more until it is heard again.')}
                 </p>
               </div>
             </label>
@@ -364,6 +374,17 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
               style={{ width: '100px', marginTop: '0.5rem' }}
             />
           </div>
+
+          {/* Daily automatic-flood budget (#6748) */}
+          <MeshCoreAutoFloodBudget
+            budget={settings.autoFloodBudgetPerDay}
+            onBudgetChange={(v) => update('autoFloodBudgetPerDay', v)}
+            canWrite={canWrite}
+            intervalMinutes={settings.intervalMinutes}
+            repeatHours={settings.repeatHours}
+            pathDiscoveryEnabled={settings.pathDiscoveryEnabled}
+            stats={floodStats}
+          />
 
           {/* Last run info */}
           {settings.lastRunAt ? (

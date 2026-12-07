@@ -468,8 +468,16 @@ export class MeshCoreRemoteTelemetryScheduler {
     if (nodes.length === 0) return;
 
     const retry = await this.resolveRetryConfig(manager.sourceId);
-    const target = pickMostOverdue(nodes, now, retry);
+    let target = pickMostOverdue(nodes, now, retry);
     if (!target) return;
+    // #6748: a target with no known path floods, and floods share a daily
+    // budget. When it is spent, poll only targets reachable direct.
+    if (!manager.hasKnownOutPath(target.publicKey) && (await manager.getAutoFloodBudgetRemaining(now)) <= 0) {
+      manager.noteAutoFloodSkip('budget', now);
+      logger.debug(`[MeshCoreRemoteTelem:${manager.sourceId}] Daily flood budget spent; skipping targets with no known path`);
+      target = pickMostOverdue(nodes.filter((n) => manager.hasKnownOutPath(n.publicKey)), now, retry);
+      if (!target) return;
+    }
 
     const isRepeaterLike = typeof target.advType === 'number' && REPEATER_ADV_TYPES.has(target.advType);
     const keyShort = target.publicKey.substring(0, 16);
@@ -487,6 +495,11 @@ export class MeshCoreRemoteTelemetryScheduler {
     // appeared during the awaits above, and a skipped tick must change
     // neither rotation nor the stored request time (#6493).
     if (!manager.tryClaimMeshTxSlot(now, this.minIntervalMs)) return;
+    // #6748: claim every flood packet of this poll up front when it floods
+    // (no known path): a repeater sends status + LPP, plus a guest login
+    // when no session is open; a companion sends LPP only.
+    const floodPackets = 1 + (isRepeaterLike ? 1 : 0) + (isRepeaterLike && !manager.hasGuestSession(target.publicKey) ? 1 : 0);
+    if (!(await manager.claimAutomaticFloodSlot(target.publicKey, 'telemetry', floodPackets, now)).allowed) return;
     await this.database.meshcore.markTelemetryRequested(manager.sourceId, target.publicKey, now);
 
     // For repeater-like targets, request both the status blob and LPP;
