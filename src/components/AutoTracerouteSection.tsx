@@ -11,6 +11,7 @@ import { useSaveBar } from '../hooks/useSaveBar';
 import { UiIcon } from './icons';
 import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
+import { FloodFeatureConfirmDialog } from './FloodFeatureConfirmDialog';
 import { useNumberInputScope } from './common/numberInputScopeContext';
 import {
   TRACEROUTE_EVENT_COOLDOWN_HOURS,
@@ -170,6 +171,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
   const sourceQuery = useSourceQuery();
   const { showToast } = useToast();
   const [localEnabled, setLocalEnabled] = useState(intervalMinutes > 0);
+  const [confirmEnable, setConfirmEnable] = useState(false);
   const [localInterval, setLocalInterval] = useState(intervalMinutes > 0 ? intervalMinutes : 15);
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -939,7 +941,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           <input
             type="checkbox"
             checked={localEnabled}
-            onChange={(e) => setLocalEnabled(e.target.checked)}
+            // Turning it on asks first: it floods the mesh.
+            onChange={(e) => (e.target.checked ? setConfirmEnable(true) : setLocalEnabled(false))}
             style={{ width: 'auto', margin: 0, cursor: 'pointer' }}
           />
           {t('automation.auto_traceroute.title')}
@@ -1709,6 +1712,15 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           </div>
         )}
       </div>
+      <FloodFeatureConfirmDialog
+        isOpen={confirmEnable}
+        featureName={t('automation.auto_traceroute.title')}
+        onConfirm={() => {
+          setLocalEnabled(true);
+          setConfirmEnable(false);
+        }}
+        onCancel={() => setConfirmEnable(false)}
+      />
     </>
     </NumberInputScope>
   );

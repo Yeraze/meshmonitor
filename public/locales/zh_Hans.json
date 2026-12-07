@@ -7625,5 +7625,15 @@
     "reticulum.block.list_title": "已屏蔽的目标",
     "reticulum.block.list_help": "来自这些目标的消息在到达时即被丢弃，适用于此来源的所有用户。屏蔽基于目标哈希，因此更换身份的发送者不会被屏蔽。",
     "reticulum.block.list_empty": "没有已屏蔽的目标。",
-    "reticulum.block.blocked_at": "屏蔽于 {{when}}"
+    "reticulum.block.blocked_at": "屏蔽于 {{when}}",
+    "automation.flood_confirm.title": "启用{{feature}}？",
+    "automation.flood_confirm.confirm": "仍然启用",
+    "automation.flood_confirm.impact": "{{feature}}会在网状网络上产生大量泛洪流量。",
+    "automation.flood_confirm.body": "每个收到泛洪的中继都会再次转发，因此这些流量会占用整个网状网络的空中时间。它会让所有人的网络体验变差：拖慢其他消息、耗尽太阳能中继的电池，还可能让你的节点被视为垃圾信息来源。",
+    "automation.flood_confirm.question": "仅在确有需要并接受这种影响时才启用。确定要启用{{feature}}吗？",
+    "automation.mesh_warning.title": "警告",
+    "automation.mesh_warning.body": "请谨慎、负责地使用本页功能。它们会在网状网络上广播，其他用户可能视之为垃圾信息。它们还可能耗尽太阳能设备的电池，并淹没其他重要流量，让所有人的网络体验变差。",
+    "automation.mesh_warning.responsibly": "请负责任地使用这些功能。",
+    "meshcore.automation.pathfinding.low_value_title": "你可能并不需要此功能",
+    "meshcore.automation.pathfinding.low_value_body": "MeshMonitor 已经通过普通网状流量和广播被动收集并显示相同的路径和邻居数据。启用 Auto-Pathfinding 几乎不会带来额外价值，却会显著加剧网状网络拥塞。"
 }
