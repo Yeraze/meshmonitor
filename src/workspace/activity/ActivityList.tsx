@@ -127,8 +127,10 @@ export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate
             <h2 className={styles.day}>{g.day}</h2>
             <ul className={styles.group}>
               {g.items.map((item) => {
-                const others = new Set((item.reactions ?? []).flatMap((r) => r.fromNames));
-                others.delete(item.fromName);
+                // A public instance nulls names (and empties fromNames) for anonymous viewers.
+                const name = item.fromName ?? item.fromId;
+                const others = new Set((item.reactions ?? []).flatMap((r) => r.fromNames ?? []));
+                others.delete(name);
                 const unseen = lastSeen !== null && item.timestamp > lastSeen;
                 const quote = item.kind === 'reply' ? item.targetText : item.kind === 'reaction' ? item.text : undefined;
                 return (
@@ -140,7 +142,7 @@ export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate
                           <span className={styles.dot} aria-hidden="true" />
                           <span className={styles.avatar}>
                             <span className={rowStyles.avatar} style={{ background: avatarToken(item.fromId) }} aria-hidden="true">
-                              {abbrevOf(item.fromName)}
+                              {abbrevOf(name)}
                             </span>
                             <span className={styles.kind} data-kind={item.kind} aria-hidden="true">
                               <UiIcon name={KIND_ICON[item.kind]} size={12} />
@@ -152,8 +154,8 @@ export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate
                         <span className={styles.headline}>
                           <strong>
                             {others.size > 0
-                              ? t('workspace.activity.name_and_others', { name: item.fromName, count: others.size })
-                              : item.fromName}
+                              ? t('workspace.activity.name_and_others', { name, count: others.size })
+                              : name}
                           </strong>{' '}
                           {where(item)}
                           {unseen && <span className={styles.unread}>{t('workspace.activity.unread')}</span>}
@@ -165,7 +167,7 @@ export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate
                           {item.reactions && (
                             <span className={rowStyles.reactions}>
                               {item.reactions.map((r) => (
-                                <span key={r.emoji} className={rowStyles.chip} title={r.fromNames.join(', ')}>
+                                <span key={r.emoji} className={rowStyles.chip} title={(r.fromNames ?? []).join(', ') || undefined}>
                                   {r.emoji} {r.count}
                                 </span>
                               ))}
