@@ -1,0 +1,41 @@
+/* Source-card MQTT overlap badge (#6753). The look comes from the card's
+   badge classes; this only makes the button behave like one. */
+
+.badge {
+  border: 1px solid transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.badge:hover {
+  border-color: currentColor;
+}
+
+.badge:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Full-width line under the status row's other items. */
+.detail {
+  flex-basis: 100%;
+  order: 1;
+  cursor: default;
+}
+
+/* Every warning dismissed (#6753): a quiet text link, only for sources:write. */
+.dismissedLink {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.dismissedLink:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
