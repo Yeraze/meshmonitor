@@ -1882,3 +1882,7 @@ The four CodeQL alerts on the PR: the two in the dev scripts are fixed (contact-
 ## Upstream merge pass
 
 Merged upstream b3a602a (#6762, #6763, #6764) instead of rebasing. One conflict, Classic's source save in `DashboardPage`, resolved onto `useSourceForm` with #6753's dismissed filter ported. The three upstream features are known open in the Workspace (owner's call). Rulings ML–MN, with the verification, are in `workspace-final-report.md` under "Upstream merge pass".
+
+## Second upstream merge pass
+
+Merged upstream 7d01a0b (#6765, #6766, dependency bumps). Migrations moved to 263/264; the Workspace's MeshCore Auto-pathfinding page becomes Automatic Flood Budget (owner's call); Auto Traceroute asks upstream's mesh-impact confirm before it turns on (owner's call). Rulings MO–MQ, with the verification, are in `workspace-final-report.md` under "Second upstream merge pass".

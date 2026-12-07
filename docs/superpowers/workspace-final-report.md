@@ -3157,3 +3157,16 @@ At 5d4f28f, PostgreSQL and MySQL not running (no schema or query change in this 
 | `tsc` client / server | Exit 0 / exit 0. |
 | Vitest `--maxWorkers=4`, whole repo, at a333f16 (the merge alone) | 47,921 total · 1 failed: `8-14-automations`, the removed estimate key (MN). |
 | Vitest `--maxWorkers=4`, whole repo, at 5d4f28f | 47,921 total · 45,813 passed · 0 failed · `numPendingTests` 2,108 (the PostgreSQL/MySQL suites, skipped without their containers) · 3,371 files. |
+
+## Second upstream merge pass
+
+Upstream main moved to 7d01a0b (6 commits: #6765 Auto-Pathfinding and Auto Traceroute forced off with a mesh-impact confirm on enable, #6766 Auto-Pathfinding removed, and four dependency bumps). Merged, as in the previous pass. Rulings MO–MQ.
+
+### Rulings
+
+- **MO.** Upstream took migration 262 (`force_off_flood_automations`), so the branch's move again, to 263 (`migration_263_add_user_preferences`) and 264 (`migration_264_add_notify_on_reply`); files, functions, labels and the PR body follow. Idempotent as before (KI, LA, LH, ME).
+  - Cost if wrong: a test install of the earlier branch logs two migrations that do nothing.
+- **MP.** Owner's call. #6766 removed MeshCore Auto-Pathfinding (its routes, settings, target filter and estimate helpers), so the Workspace page no longer compiled. The Workspace built-in becomes "Automatic Flood Budget", as upstream's `MeshCoreFloodBudgetSection`: the daily budget (its warning above 24, 0 turns automatic floods off), the last-24 h counters (floods sent, neighbour and telemetry requests, skipped for budget) and the passive tip, read and saved through `/automation/flood-budget`. It sends nothing; the overview shows "N floods per day", or Off at 0. The Auto-pathfinding-only Workspace strings go; the 8-14 board check is now hand-written (`"source": "written"`, as R8) so the port script cannot bring "Auto-pathfinding" back. MM's open #6762 items are moot. Tests: `8-14-automations`.
+  - Cost if wrong: none found.
+- **MQ.** Owner's call (mesh impact). #6765 makes Classic ask `FloodFeatureConfirmDialog` before Auto Traceroute turns on. The Workspace asks the same dialog from both of its switches, the built-in page's head switch and the overview row; turning it off does not ask, and Cancel leaves it off with nothing queued. A `confirmEnable` flag on the Meshtastic built-in carries it (Auto Traceroute only, as upstream; Remote LocalStats does not ask). No new sends, timers or notifications. Tests: `m1-automations`, `fixRound1`.
+  - Cost if wrong: none found.
