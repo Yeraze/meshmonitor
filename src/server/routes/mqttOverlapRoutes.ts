@@ -1,7 +1,8 @@
 /**
  * MQTT overlap and loop warnings (#5794 Phase 3).
  *
- *   GET /api/mqtt/overlaps   { available, warnings }
+ *   GET  /api/mqtt/overlaps              { available, warnings }
+ *   POST /api/mqtt/overlaps/dismissals   { key, dismissed }   (#6753)
  *
  * Advisory only. The rules live in `src/utils/mqttOverlap.ts`; this route
  * gathers their inputs and applies the viewer's permissions:
@@ -21,10 +22,17 @@
  * A warning holds source ids, names and at most one topic filter: no host,
  * URL or credential.
  *
+ * Dismissals (#6753) are global: someone who may edit sources accepts an
+ * overlap for the whole instance. They are stored as SHA-256 hashes of
+ * `overlapWarningKey`, because global settings are readable by anyone and the
+ * key holds source ids and a topic. Only a warning the caller can currently
+ * see may be dismissed.
+ *
  * Mesh impact: none. It reads the database and in-memory device state; it
  * sends nothing to a radio or a broker and arms no timer.
  */
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import databaseService from '../../services/database.js';
 import { requirePermission } from '../auth/authMiddleware.js';
@@ -36,6 +44,9 @@ import { isMeshtasticManager } from '../sourceManagerTypes.js';
 import { logger } from '../../utils/logger.js';
 import {
   detectMqttOverlaps,
+  isDismissableOverlapWarning,
+  overlapWarningKey,
+  type MqttOverlapWarning,
   type NodeMqttState,
   type NodeMqttUnavailable,
 } from '../../utils/mqttOverlap.js';
@@ -63,38 +74,93 @@ async function readNodeMqtt(sourceId: string): Promise<NodeMqttState | NodeMqttU
   };
 }
 
+/** Global setting holding the dismissed warnings' key hashes (JSON array). */
+export const MQTT_OVERLAP_DISMISSED_SETTING_KEY = 'mqttOverlapDismissed';
+/** Oldest hashes drop off past this, so the setting cannot grow without end. */
+const MAX_DISMISSED = 500;
+const MAX_KEY_LENGTH = 4096;
+
+function hashKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+async function readDismissed(): Promise<string[]> {
+  const raw = await databaseService.settings.getSetting(MQTT_OVERLAP_DISMISSED_SETTING_KEY);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((h): h is string => typeof h === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The warnings the caller may see, or null when they may see none. */
+async function visibleWarnings(user: User | undefined): Promise<MqttOverlapWarning[] | null> {
+  const permissions = await loadSourcePermissions(user);
+  if (!mayViewSourceEndpointWith(user, permissions)) return null;
+  const canReadSource = (id: string) => permissions.isAdmin || holdsAnyGrantOn(permissions, id);
+  const sources = (await databaseService.sources.getAllSources()).filter((s) => canReadSource(s.id));
+
+  const nodeStates = new Map<string, NodeMqttState | NodeMqttUnavailable>();
+  for (const s of sources) {
+    if (s.type !== 'meshtastic_tcp' || s.enabled === false) continue;
+    nodeStates.set(
+      s.id,
+      permissions.can('configuration', 'read', s.id) ? await readNodeMqtt(s.id) : 'no_permission',
+    );
+  }
+
+  return detectMqttOverlaps({
+    sources,
+    canReadSource,
+    nodeMqtt: (id) => nodeStates.get(id) ?? 'not_loaded',
+    localHosts: [os.hostname()],
+  });
+}
+
 export function createMqttOverlapRouter(): Router {
   const router = Router();
 
   router.get('/', requirePermission('sources', 'read'), async (req: Request, res: Response) => {
     try {
-      const user = req.user as User | undefined;
-      const permissions = await loadSourcePermissions(user);
-      if (!mayViewSourceEndpointWith(user, permissions)) {
-        return ok(res, { available: false, warnings: [] });
-      }
-      const canReadSource = (id: string) => permissions.isAdmin || holdsAnyGrantOn(permissions, id);
-      const sources = (await databaseService.sources.getAllSources()).filter((s) => canReadSource(s.id));
-
-      const nodeStates = new Map<string, NodeMqttState | NodeMqttUnavailable>();
-      for (const s of sources) {
-        if (s.type !== 'meshtastic_tcp' || s.enabled === false) continue;
-        nodeStates.set(
-          s.id,
-          permissions.can('configuration', 'read', s.id) ? await readNodeMqtt(s.id) : 'no_permission',
-        );
-      }
-
-      const warnings = detectMqttOverlaps({
-        sources,
-        canReadSource,
-        nodeMqtt: (id) => nodeStates.get(id) ?? 'not_loaded',
-        localHosts: [os.hostname()],
+      const warnings = await visibleWarnings(req.user as User | undefined);
+      if (!warnings) return ok(res, { available: false, warnings: [] });
+      const dismissed = new Set(await readDismissed());
+      return ok(res, {
+        available: true,
+        warnings: warnings.map((w) =>
+          isDismissableOverlapWarning(w) && dismissed.has(hashKey(overlapWarningKey(w))) ? { ...w, dismissed: true } : w,
+        ),
       });
-      return ok(res, { available: true, warnings });
     } catch (error) {
       logger.error('Error checking MQTT overlaps:', error);
       return fail(res, 500, 'INTERNAL_ERROR', 'Failed to check MQTT overlaps');
+    }
+  });
+
+  router.post('/dismissals', requirePermission('sources', 'write'), async (req: Request, res: Response) => {
+    try {
+      const { key, dismissed } = (req.body ?? {}) as { key?: unknown; dismissed?: unknown };
+      if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH || typeof dismissed !== 'boolean') {
+        return fail(res, 400, 'INVALID_REQUEST', 'key (string) and dismissed (boolean) are required');
+      }
+      const warnings = await visibleWarnings(req.user as User | undefined);
+      const target = warnings?.find((w) => overlapWarningKey(w) === key);
+      if (!target || !isDismissableOverlapWarning(target)) {
+        return fail(res, 404, 'NOT_FOUND', 'No such MQTT overlap warning');
+      }
+      const hash = hashKey(key);
+      const current = (await readDismissed()).filter((h) => h !== hash);
+      if (dismissed) current.push(hash);
+      await databaseService.settings.setSetting(
+        MQTT_OVERLAP_DISMISSED_SETTING_KEY,
+        JSON.stringify(current.slice(-MAX_DISMISSED)),
+      );
+      return ok(res, { key, dismissed });
+    } catch (error) {
+      logger.error('Error saving MQTT overlap dismissal:', error);
+      return fail(res, 500, 'INTERNAL_ERROR', 'Failed to save MQTT overlap dismissal');
     }
   });
 

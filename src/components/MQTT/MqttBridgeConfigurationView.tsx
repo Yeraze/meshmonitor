@@ -1045,6 +1045,7 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
       <MqttOverlapBanner
         warnings={overlapWarnings}
         title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')}
+        canDismiss={canWrite}
       />
       </div>
     </div>

@@ -58,3 +58,35 @@
 .footer a {
   color: var(--color-accent);
 }
+
+/* #6753: dismiss / restore. */
+.itemDismissed {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.dismiss,
+.linkButton {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.dismiss {
+  margin-left: 6px;
+  text-decoration: none;
+}
+
+.dismiss:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.error {
+  margin: 6px 0 0;
+  color: var(--color-error);
+}
