@@ -42,7 +42,7 @@ export function MeshCorePathLinksLayer({ links, positionByKey, nameByKey }: Mesh
       const style = meshcorePathLinkStyle(l.observations);
       const nameA = nameByKey?.get(a) || a.substring(0, 8);
       const nameB = nameByKey?.get(b) || b.substring(0, 8);
-      const heard = t('map.meshcore_paths.heard_tooltip', 'Heard {{times}} times, last {{age}} ago', {
+      const heard = t('map.meshcore_paths.heard_tooltip', 'Times heard: {{times}}, last {{age}} ago', {
         times: l.observations,
         age: formatPathLinkAge(l.lastSeenAt, now),
       });

@@ -3,7 +3,7 @@
  *
  * MeshCore path segments (passive, from received relay paths): only segments
  * with both ends on the map are drawn, in the path class, scaled by count,
- * with a "Heard N times" tooltip. Plus the pure merge/style helpers.
+ * with a "Times heard: N" tooltip. Plus the pure merge/style helpers.
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -50,7 +50,7 @@ describe('MeshCorePathLinksLayer', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0].getAttribute('data-classname')).not.toBe('');
     expect(JSON.parse(lines[0].getAttribute('data-positions')!)).toEqual([[1, 2], [3, 4]]);
-    expect(screen.getByTestId('tooltip').textContent).toBe(`Alpha – ${KB.substring(0, 8)}: Heard 12 times, last 2 min ago`);
+    expect(screen.getByTestId('tooltip').textContent).toBe(`Alpha – ${KB.substring(0, 8)}: Times heard: 12, last 2 min ago`);
   });
 });
 
