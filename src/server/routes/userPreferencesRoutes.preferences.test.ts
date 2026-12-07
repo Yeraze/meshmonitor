@@ -63,6 +63,41 @@ describe('user preferences API', () => {
     expect([over.status, over.body.code]).toEqual([413, 'PREFERENCE_TOO_LARGE']);
   });
 
+  describe('per-user caps (200 keys, 1 MB total)', () => {
+    const clear = async (userId: number) => {
+      for (const k of Object.keys(await h.db.getUserPreferencesAsync(userId))) await h.db.deleteUserPreferenceAsync(userId, k);
+    };
+    beforeEach(() => clear(h.limited.id));
+    afterEach(() => clear(h.limited.id));
+
+    it('rejects a 201st key with 413 PREFERENCES_LIMIT but still updates an existing key', async () => {
+      for (let i = 0; i < 200; i++) await h.db.setUserPreferenceAsync(h.limited.id, `workspace.k${i}`, i);
+      const a = await h.loginAs(h.limited);
+      const extra = await a.put('/api/user/preferences/workspace.extra').send({ value: 1 });
+      expect([extra.status, extra.body.code]).toEqual([413, 'PREFERENCES_LIMIT']);
+      const update = await a.put('/api/user/preferences/workspace.k7').send({ value: 'changed' });
+      expect(update.status).toBe(200);
+      expect((await h.db.getUserPreferencesAsync(h.limited.id))['workspace.k7']).toBe('changed');
+    });
+
+    it('rejects a write past 1 MB total, counting an overwrite by its change in size', async () => {
+      const chunk = 'x'.repeat(65_000); // 65,002 bytes stored
+      for (let i = 0; i < 16; i++) await h.db.setUserPreferenceAsync(h.limited.id, `workspace.big${i}`, chunk); // 1,040,032
+      const a = await h.loginAs(h.limited);
+      const extra = await a.put('/api/user/preferences/workspace.more').send({ value: 'y'.repeat(10_000) });
+      expect([extra.status, extra.body.code]).toEqual([413, 'PREFERENCES_LIMIT']);
+      // Overwrite: only the change in size counts (+534 bytes → 1,040,566).
+      const grow = await a.put('/api/user/preferences/workspace.big0').send({ value: 'x'.repeat(65_534) });
+      expect(grow.status).toBe(200);
+      // New key: 8,002 bytes → 1,048,568, just under 1,048,576.
+      const fits = await a.put('/api/user/preferences/workspace.more').send({ value: 'y'.repeat(8_000) });
+      expect(fits.status).toBe(200);
+      // Growing it by 18 bytes crosses the cap.
+      const over = await a.put('/api/user/preferences/workspace.more').send({ value: 'y'.repeat(8_018) });
+      expect([over.status, over.body.code]).toEqual([413, 'PREFERENCES_LIMIT']);
+    });
+  });
+
   it('layout-usage is admin only and honours defaultLayout', async () => {
     expect((await (await h.loginAs(h.limited)).get('/api/admin/layout-usage')).status).toBe(403);
     const now = Date.now();

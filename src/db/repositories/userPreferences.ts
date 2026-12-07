@@ -33,6 +33,13 @@ export class UserPreferencesRepository extends BaseRepository {
     return out;
   }
 
+  /** Stored size (UTF-8 bytes of the JSON text) of each of the user's keys. */
+  async sizes(userId: number): Promise<Map<string, number>> {
+    const t = this.tables.userPreferences;
+    const rows = await this.db.select({ key: t.key, value: t.value }).from(t).where(eq(t.userId, userId));
+    return new Map((rows as PrefRow[]).map((r) => [r.key, Buffer.byteLength(r.value ?? '', 'utf8')]));
+  }
+
   async get(userId: number, key: string): Promise<unknown | undefined> {
     const t = this.tables.userPreferences;
     const rows = await this.db

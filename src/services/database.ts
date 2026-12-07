@@ -5978,6 +5978,11 @@ class DatabaseService {
     return this.userPreferences.get(userId, key);
   }
 
+  /** Stored byte size of each of the user's preference keys (quota checks, #6365). */
+  async getUserPreferenceSizesAsync(userId: number): Promise<Map<string, number>> {
+    return this.userPreferences.sizes(userId);
+  }
+
   async setUserPreferenceAsync(userId: number, key: string, value: unknown): Promise<void> {
     return this.userPreferences.set(userId, key, value);
   }

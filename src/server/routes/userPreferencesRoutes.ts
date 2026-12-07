@@ -15,7 +15,7 @@ import { logger } from '../../utils/logger.js';
 import { optionalAuth, requireAuth } from '../auth/authMiddleware.js';
 import { getMapTilesetValidationError, normalizeMapTilesetPayload } from '../utils/mapTilesetPreferences.js';
 import { ok, fail } from '../utils/apiResponse.js';
-import { isAllowedUserPreferenceKey, validateUserPreferenceValue } from '../constants/userPreferenceKeys.js';
+import { checkUserPreferenceQuota, isAllowedUserPreferenceKey, validateUserPreferenceValue } from '../constants/userPreferenceKeys.js';
 import { isAircraftDisplayMode } from '../../utils/aircraftClassification.js';
 
 const router = express.Router();
@@ -166,6 +166,8 @@ router.put('/preferences/:key', optionalAuth(), async (req, res) => {
     const err = validateUserPreferenceValue(key, value);
     if (err === 'too large') return fail(res, 413, 'PREFERENCE_TOO_LARGE', 'Preference value is too large');
     if (err) return fail(res, 400, 'INVALID_PREFERENCE_VALUE', err);
+    const quota = checkUserPreferenceQuota(await databaseService.getUserPreferenceSizesAsync(req.user.id), key, value);
+    if (quota) return fail(res, 413, 'PREFERENCES_LIMIT', quota);
     await databaseService.setUserPreferenceAsync(req.user.id, key, value);
     ok(res);
   } catch (error) {
