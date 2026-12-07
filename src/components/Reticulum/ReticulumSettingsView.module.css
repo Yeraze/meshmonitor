@@ -1,5 +1,6 @@
 /*
- * ReticulumSettingsView: a heading, one line and a pointer.
+ * ReticulumSettingsView: blocked destinations (#6743) and a pointer to the
+ * global retention cap.
  * Scoped as a CSS module (CLAUDE.md: new components style with CSS modules,
  * not the frozen global sheets).
  */
@@ -14,9 +15,96 @@
   color: var(--color-text);
 }
 
+.section {
+  margin: 1rem 0 1.5rem;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+.help {
+  margin: 0 0 0.75rem;
+  color: var(--color-text-subtle);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
 .empty {
   margin: 0 0 1rem;
   color: var(--color-text-subtle);
   font-size: 0.9rem;
   line-height: 1.4;
+}
+
+.blockedList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.blockedRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.blockedRow + .blockedRow {
+  border-top: 1px solid var(--color-border);
+}
+
+.blockedInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.blockedName {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.blockedHash {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8rem;
+  color: var(--color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blockedMeta {
+  font-size: 0.75rem;
+  color: var(--color-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.unblockBtn {
+  flex-shrink: 0;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.unblockBtn:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.unblockBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

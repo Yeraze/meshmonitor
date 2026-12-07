@@ -33,6 +33,15 @@ const RETICULUM_DESTINATIONS_MAX_SETTING_KEY = 'reticulum_destinations_max';
 /** Default cap on `reticulum_destinations` rows per source (attach spec §11 risk 4). */
 export const DEFAULT_RETICULUM_DESTINATIONS_MAX = 2000;
 
+/** One blocked destination for a source (#6743). */
+export interface ReticulumBlockedDestinationRow {
+  destinationHash: string;
+  /** ms epoch. */
+  blockedAt: number;
+  blockedBy: number | null;
+  note: string | null;
+}
+
 export interface ReticulumDestinationRow {
   id?: number;
   sourceId: string;
@@ -1116,9 +1125,12 @@ export class ReticulumRepository extends BaseRepository {
 
     // #6741: skip conversations removed from the list, unless a message was
     // stored after the hide (new traffic brings the conversation back).
+    // #6743: always skip blocked peers (rows stored before the block).
     const hidden = await this.getHiddenConversations(sourceId);
+    const blocked = await this.getBlockedDestinationHashes(sourceId);
     return Array.from(summaries.values())
       .filter((c) => {
+        if (blocked.has(c.peerHash.toLowerCase())) return false;
         const hiddenAt = hidden.get(c.peerHash.toLowerCase());
         return hiddenAt === undefined || (newestStored.get(c.peerHash) ?? 0) > hiddenAt;
       })
@@ -1239,12 +1251,92 @@ export class ReticulumRepository extends BaseRepository {
     }
     const {
       reticulumMessages, reticulumDestinations, reticulumInterfaces, reticulumPaths, reticulumHiddenConversations,
+      reticulumBlockedDestinations,
     } = this.tables;
     for (const table of [
       reticulumMessages, reticulumDestinations, reticulumInterfaces, reticulumPaths, reticulumHiddenConversations,
+      reticulumBlockedDestinations,
     ]) {
       await this.db.delete(table).where(this.withSourceScope(table, sourceId));
     }
+  }
+
+  // ============ Blocked destinations (#6743) ============
+
+  /**
+   * Block a destination on a source: its inbound LXMF messages are dropped at
+   * ingest. Idempotent: blocking a hash that is already blocked keeps the
+   * original row and returns `false`. Returns `true` when a row was added.
+   */
+  async blockDestination(
+    sourceId: string,
+    destinationHash: string,
+    opts: { blockedBy?: number | null; note?: string | null; blockedAt?: number } = {},
+  ): Promise<boolean> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.blockDestination requires a sourceId');
+    }
+    const { reticulumBlockedDestinations: table } = this.tables;
+    const hash = destinationHash.toLowerCase();
+    const existing = await this.db
+      .select({ id: table.id })
+      .from(table)
+      .where(and(this.withSourceScope(table, sourceId), eq(table.destinationHash, hash)))
+      .limit(1);
+    if (existing.length > 0) return false;
+    await this.insertIgnore(table, {
+      sourceId,
+      destinationHash: hash,
+      blockedAt: opts.blockedAt ?? this.now(),
+      blockedBy: opts.blockedBy ?? null,
+      note: opts.note ?? null,
+    });
+    return true;
+  }
+
+  /** Unblock a destination on a source. Returns `true` when a row was removed. */
+  async unblockDestination(sourceId: string, destinationHash: string): Promise<boolean> {
+    if (!sourceId) {
+      throw new Error('ReticulumRepository.unblockDestination requires a sourceId');
+    }
+    const { reticulumBlockedDestinations: table } = this.tables;
+    const where = and(this.withSourceScope(table, sourceId), eq(table.destinationHash, destinationHash.toLowerCase()));
+    const existing = await this.db.select({ id: table.id }).from(table).where(where).limit(1);
+    if (existing.length === 0) return false;
+    await this.db.delete(table).where(where);
+    return true;
+  }
+
+  /** Blocked destinations for a source, newest block first. */
+  async listBlockedDestinations(sourceId: string): Promise<ReticulumBlockedDestinationRow[]> {
+    const { reticulumBlockedDestinations: table } = this.tables;
+    const rows = await this.db
+      .select({
+        destinationHash: table.destinationHash,
+        blockedAt: table.blockedAt,
+        blockedBy: table.blockedBy,
+        note: table.note,
+      })
+      .from(table)
+      .where(this.withSourceScope(table, sourceId))
+      .orderBy(desc(table.blockedAt));
+    return (rows as Array<{ destinationHash: string; blockedAt: number | bigint; blockedBy: number | bigint | null; note: string | null }>)
+      .map((r) => ({
+        destinationHash: r.destinationHash.toLowerCase(),
+        blockedAt: Number(r.blockedAt),
+        blockedBy: r.blockedBy === null || r.blockedBy === undefined ? null : Number(r.blockedBy),
+        note: r.note ?? null,
+      }));
+  }
+
+  /** Lowercase blocked destination hashes for a source. */
+  async getBlockedDestinationHashes(sourceId: string): Promise<Set<string>> {
+    const { reticulumBlockedDestinations: table } = this.tables;
+    const rows = await this.db
+      .select({ destinationHash: table.destinationHash })
+      .from(table)
+      .where(this.withSourceScope(table, sourceId));
+    return new Set((rows as Array<{ destinationHash: string }>).map((r) => r.destinationHash.toLowerCase()));
   }
 
   // ============ Path Table Operations (Phase 4 WP1) ============

@@ -65,6 +65,7 @@ import { logger } from '../../utils/logger.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import type { ListDestinationsOptions } from '../../db/repositories/reticulum.js';
 import { sanitizeReticulumName } from '../../utils/reticulumName.js';
+import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
 import { FAILURE_CODE, type LxmfMethod } from '../reticulumProtocol.js';
 
 /**
@@ -840,6 +841,103 @@ router.post(
     } catch (err) {
       logger.error(`[Reticulum:${sourceId}] Error hiding conversation ${peerHash}: ${err instanceof Error ? err.message : String(err)}`);
       return fail(res, 500, 'RETICULUM_CONVERSATION_HIDE_FAILED', 'Failed to hide Reticulum conversation');
+    }
+  },
+);
+
+// ==========================================================================
+// Blocked destinations (#6743)
+//
+// A per-source list shared by every user. Inbound LXMF messages from a
+// blocked hash are dropped at ingest (see `reticulumBlocklist`). Database
+// only: works without a live bridge and sends nothing over RNS/LXMF.
+// ==========================================================================
+
+/** Longest note kept with a block. */
+const MAX_BLOCK_NOTE_LENGTH = 200;
+
+/**
+ * GET /blocked
+ * Blocked destinations for this source, newest first.
+ */
+router.get(
+  '/blocked',
+  requirePermission('messages', 'read', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    try {
+      const rows = await reticulumBlocklist.list(sourceId);
+      // Who blocked is kept for the audit trail, not shown to viewers.
+      return ok(res, rows.map(({ destinationHash, blockedAt, note }) => ({ destinationHash, blockedAt, note })));
+    } catch (err) {
+      logger.error(`[Reticulum:${sourceId}] Error listing blocked destinations: ${err instanceof Error ? err.message : String(err)}`);
+      return fail(res, 500, 'RETICULUM_BLOCKED_LIST_FAILED', 'Failed to list blocked Reticulum destinations');
+    }
+  },
+);
+
+/**
+ * POST /blocked/:hash
+ * Block a destination. Idempotent: blocking it again keeps the first row and
+ * answers 200 with `alreadyBlocked: true`. Optional body `{ note }`.
+ */
+router.post(
+  '/blocked/:hash',
+  requireAuth(),
+  requirePermission('messages', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    const hashResult = validateDestinationHashParam(req.params.hash);
+    if ('error' in hashResult) {
+      return fail(res, 400, 'INVALID_DESTINATION_HASH', hashResult.error);
+    }
+    const destinationHash = hashResult.hash;
+    const rawNote = (req.body as { note?: unknown } | undefined)?.note;
+    if (rawNote !== undefined && rawNote !== null && typeof rawNote !== 'string') {
+      return fail(res, 400, 'INVALID_NOTE', 'note must be a string');
+    }
+    const note = typeof rawNote === 'string' && rawNote.trim().length > 0
+      ? rawNote.trim().slice(0, MAX_BLOCK_NOTE_LENGTH)
+      : null;
+    const blockedBy = req.session?.userId ?? (req as Request & { user?: { id?: number } }).user?.id ?? null;
+    try {
+      const added = await reticulumBlocklist.block(sourceId, destinationHash, { blockedBy, note });
+      if (added) {
+        auditReticulumEvent(req, 'reticulum_destination_blocked', { sourceId, destinationHash });
+      }
+      return ok(res, { destinationHash, blocked: true, alreadyBlocked: !added });
+    } catch (err) {
+      logger.error(`[Reticulum:${sourceId}] Error blocking destination ${destinationHash}: ${err instanceof Error ? err.message : String(err)}`);
+      return fail(res, 500, 'RETICULUM_BLOCK_FAILED', 'Failed to block Reticulum destination');
+    }
+  },
+);
+
+/**
+ * DELETE /blocked/:hash
+ * Unblock a destination. Unblocking a hash that is not blocked answers 200
+ * with `wasBlocked: false`.
+ */
+router.delete(
+  '/blocked/:hash',
+  requireAuth(),
+  requirePermission('messages', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    const hashResult = validateDestinationHashParam(req.params.hash);
+    if ('error' in hashResult) {
+      return fail(res, 400, 'INVALID_DESTINATION_HASH', hashResult.error);
+    }
+    const destinationHash = hashResult.hash;
+    try {
+      const removed = await reticulumBlocklist.unblock(sourceId, destinationHash);
+      if (removed) {
+        auditReticulumEvent(req, 'reticulum_destination_unblocked', { sourceId, destinationHash });
+      }
+      return ok(res, { destinationHash, blocked: false, wasBlocked: removed });
+    } catch (err) {
+      logger.error(`[Reticulum:${sourceId}] Error unblocking destination ${destinationHash}: ${err instanceof Error ? err.message : String(err)}`);
+      return fail(res, 500, 'RETICULUM_UNBLOCK_FAILED', 'Failed to unblock Reticulum destination');
     }
   },
 );

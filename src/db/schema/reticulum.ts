@@ -25,6 +25,8 @@
  *    conversation removed from the Messages list (#6741, migration 258).
  *    `listConversations` skips a peer whose latest message is not newer than
  *    `hiddenAt`, so new traffic brings it back.
+ *  - `reticulum_blocked_destinations` — one row per (source, destination)
+ *    whose inbound LXMF messages are dropped at ingest (#6743, migration 261).
  *
  * See `docs/internal/dev-notes/RETICULUM_PHASE1A_BUILD_SPEC.md` §3.1/§3.2,
  * `docs/internal/dev-notes/RETICULUM_PHASE2_BUILD_SPEC.md` §4, and
@@ -486,6 +488,44 @@ export const reticulumHiddenConversationsMysql = mysqlTable('reticulum_hidden_co
   hiddenAt: myBigint('hiddenAt', { mode: 'number' }).notNull(),
 }, (t) => ({
   sourcePeerIdx: myUniqueIndex('reticulum_hidden_conv_source_peer_uq').on(t.sourceId, t.peerHash),
+}));
+
+// ============================================================================
+// reticulum_blocked_destinations (#6743, migration 261)
+// ============================================================================
+
+export const reticulumBlockedDestinationsSqlite = sqliteTable('reticulum_blocked_destinations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sourceId: text('sourceId').notNull(),
+  destinationHash: text('destinationHash').notNull(),
+  /** ms epoch of the block. */
+  blockedAt: integer('blockedAt').notNull(),
+  blockedBy: integer('blockedBy'),
+  note: text('note'),
+}, (t) => ({
+  sourceHashIdx: uniqueIndex('reticulum_blocked_dest_source_hash_uq').on(t.sourceId, t.destinationHash),
+}));
+
+export const reticulumBlockedDestinationsPostgres = pgTable('reticulum_blocked_destinations', {
+  id: pgSerial('id').primaryKey(),
+  sourceId: pgText('sourceId').notNull(),
+  destinationHash: pgText('destinationHash').notNull(),
+  blockedAt: pgBigint('blockedAt', { mode: 'number' }).notNull(),
+  blockedBy: pgInteger('blockedBy'),
+  note: pgText('note'),
+}, (t) => ({
+  sourceHashIdx: pgUniqueIndex('reticulum_blocked_dest_source_hash_uq').on(t.sourceId, t.destinationHash),
+}));
+
+export const reticulumBlockedDestinationsMysql = mysqlTable('reticulum_blocked_destinations', {
+  id: myInt('id').primaryKey().autoincrement(),
+  sourceId: myVarchar('sourceId', { length: 191 }).notNull(),
+  destinationHash: myVarchar('destinationHash', { length: 64 }).notNull(),
+  blockedAt: myBigint('blockedAt', { mode: 'number' }).notNull(),
+  blockedBy: myInt('blockedBy'),
+  note: myText('note'),
+}, (t) => ({
+  sourceHashIdx: myUniqueIndex('reticulum_blocked_dest_source_hash_uq').on(t.sourceId, t.destinationHash),
 }));
 
 // ============ TYPE INFERENCE ============

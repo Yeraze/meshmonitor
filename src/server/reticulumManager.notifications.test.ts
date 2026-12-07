@@ -17,7 +17,10 @@ const isOwn = vi.hoisted(() => vi.fn().mockReturnValue(false));
 
 vi.mock('../services/database.js', () => ({
   default: {
-    reticulum: { upsertDestination, upsertMessage, getMessage, getDestination },
+    reticulum: {
+      upsertDestination, upsertMessage, getMessage, getDestination,
+      getBlockedDestinationHashes: vi.fn().mockResolvedValue(new Set<string>()),
+    },
     settings: {
       getSettingForSource: vi.fn().mockResolvedValue(null),
       setSourceSetting: vi.fn().mockResolvedValue(undefined),

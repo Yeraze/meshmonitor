@@ -43,6 +43,7 @@ import { NewNodeAlertTracker } from './services/newNodeAlertTracker.js';
 import { maybeAlertReticulumNewDestination } from './services/reticulumNewDestinationAlert.js';
 import { sanitizeReticulumName, shortReticulumHash } from '../utils/reticulumName.js';
 import { ReticulumBridgeClient } from './reticulumBridgeClient.js';
+import { reticulumBlocklist } from './services/reticulumBlocklist.js';
 import type { ReticulumConfig } from './reticulumConfig.js';
 import type {
   AnnounceMessage,
@@ -276,6 +277,11 @@ export class ReticulumManager extends EventEmitter implements ISourceManager {
     this.cancelStartRetry();
     this.startRetryAttempts = 0;
     this.lastStartError = null;
+    // #6743: warm the blocklist so the ingest path never reads the DB. A
+    // failure here is retried lazily on the first inbound message.
+    reticulumBlocklist.load(this.sourceId).catch((err: unknown) => {
+      logger.warn(`[Reticulum:${this.sourceId}] failed to load blocklist: ${err instanceof Error ? err.message : String(err)}`);
+    });
     await this.attemptAutoConnect();
   }
 
@@ -1167,6 +1173,12 @@ export class ReticulumManager extends EventEmitter implements ISourceManager {
    * sends through the `sendMessage`/`delivery_state` flow instead.
    */
   private async handleLxmfMessage(msg: LxmfMessageEvent): Promise<void> {
+    // #6743: a blocked sender's message is dropped before it is stored, so it
+    // fires no event, notification or automation either.
+    if (msg.from && await reticulumBlocklist.isBlocked(this.sourceId, msg.from)) {
+      logger.debug(`[Reticulum:${this.sourceId}] dropped LXMF message from blocked destination ${shortReticulumHash(msg.from)}`);
+      return;
+    }
     const { row, inserted } = await this.persistLxmfMessage(msg);
     // A bridge re-delivery of a message we already stored must not notify or
     // fire automations a second time.

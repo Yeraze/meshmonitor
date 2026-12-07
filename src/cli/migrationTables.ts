@@ -123,6 +123,9 @@ export const TABLE_ORDER = [
   // #6741: per-source hidden Reticulum conversations. Unique on
   // (sourceId, peerHash), no FKs.
   'reticulum_hidden_conversations',
+  // #6743: per-source blocked Reticulum destinations. Unique on
+  // (sourceId, destinationHash), no FKs.
+  'reticulum_blocked_destinations',
   'backup_history',
   'custom_themes',
   'user_map_preferences',
@@ -257,6 +260,8 @@ export const SOURCE_SCOPED_TABLES = new Set([
   'reticulum_paths',
   // #6741: per-source hidden Reticulum conversations.
   'reticulum_hidden_conversations',
+  // #6743: per-source blocked Reticulum destinations.
+  'reticulum_blocked_destinations',
 ]);
 
 // Tables to skip entirely during migration (incompatible schemas or non-essential)

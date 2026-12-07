@@ -304,6 +304,7 @@ import {
   reticulumMessagesSqlite, reticulumMessagesPostgres, reticulumMessagesMysql,
   reticulumPathsSqlite, reticulumPathsPostgres, reticulumPathsMysql,
   reticulumHiddenConversationsSqlite, reticulumHiddenConversationsPostgres, reticulumHiddenConversationsMysql,
+  reticulumBlockedDestinationsSqlite, reticulumBlockedDestinationsPostgres, reticulumBlockedDestinationsMysql,
 } from './schema/reticulum.js';
 
 // Node identity-merge journal (#5032) — undo tape for the 2.8 renumber merge.
@@ -562,6 +563,8 @@ export interface ActiveSchema {
   reticulumPaths: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6741 matches the existing ActiveSchema per-dialect table pattern; typing burn-down is #3962 Phase 6
   reticulumHiddenConversations: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6743 matches the existing ActiveSchema per-dialect table pattern; typing burn-down is #3962 Phase 6
+  reticulumBlockedDestinations: any;
   /**
    * `unknown`, not `any`, unlike its neighbours: this entry is new and the
    * merge repository already narrows it at the point of use, so there is no
@@ -684,6 +687,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     reticulumMessages: reticulumMessagesSqlite,
     reticulumPaths: reticulumPathsSqlite,
     reticulumHiddenConversations: reticulumHiddenConversationsSqlite,
+    reticulumBlockedDestinations: reticulumBlockedDestinationsSqlite,
     nodeIdentityMerges: nodeIdentityMergesSqlite,
   },
   postgres: {
@@ -793,6 +797,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     reticulumMessages: reticulumMessagesPostgres,
     reticulumPaths: reticulumPathsPostgres,
     reticulumHiddenConversations: reticulumHiddenConversationsPostgres,
+    reticulumBlockedDestinations: reticulumBlockedDestinationsPostgres,
     nodeIdentityMerges: nodeIdentityMergesPostgres,
   },
   mysql: {
@@ -902,6 +907,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     reticulumMessages: reticulumMessagesMysql,
     reticulumPaths: reticulumPathsMysql,
     reticulumHiddenConversations: reticulumHiddenConversationsMysql,
+    reticulumBlockedDestinations: reticulumBlockedDestinationsMysql,
     nodeIdentityMerges: nodeIdentityMergesMysql,
   },
 };

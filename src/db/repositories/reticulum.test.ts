@@ -75,6 +75,12 @@ const SQLITE_CREATE = `
     sourceId TEXT NOT NULL, peerHash TEXT NOT NULL, hiddenAt INTEGER NOT NULL
   );
   CREATE UNIQUE INDEX reticulum_hidden_conv_source_peer_uq ON reticulum_hidden_conversations(sourceId, peerHash);
+  CREATE TABLE reticulum_blocked_destinations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sourceId TEXT NOT NULL, destinationHash TEXT NOT NULL, blockedAt INTEGER NOT NULL,
+    blockedBy INTEGER, note TEXT
+  );
+  CREATE UNIQUE INDEX reticulum_blocked_dest_source_hash_uq ON reticulum_blocked_destinations(sourceId, destinationHash);
   CREATE TABLE settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL,
     createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL
@@ -86,6 +92,7 @@ const POSTGRES_CREATE = `
   DROP TABLE IF EXISTS reticulum_interfaces CASCADE;
   DROP TABLE IF EXISTS reticulum_messages CASCADE;
   DROP TABLE IF EXISTS reticulum_hidden_conversations CASCADE;
+  DROP TABLE IF EXISTS reticulum_blocked_destinations CASCADE;
   DROP TABLE IF EXISTS settings CASCADE;
   CREATE TABLE reticulum_destinations (
     id SERIAL PRIMARY KEY,
@@ -132,6 +139,12 @@ const POSTGRES_CREATE = `
     "sourceId" TEXT NOT NULL, "peerHash" TEXT NOT NULL, "hiddenAt" BIGINT NOT NULL
   );
   CREATE UNIQUE INDEX reticulum_hidden_conv_source_peer_uq ON reticulum_hidden_conversations("sourceId", "peerHash");
+  CREATE TABLE reticulum_blocked_destinations (
+    id SERIAL PRIMARY KEY,
+    "sourceId" TEXT NOT NULL, "destinationHash" TEXT NOT NULL, "blockedAt" BIGINT NOT NULL,
+    "blockedBy" INTEGER, note TEXT
+  );
+  CREATE UNIQUE INDEX reticulum_blocked_dest_source_hash_uq ON reticulum_blocked_destinations("sourceId", "destinationHash");
   CREATE TABLE settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL,
     "createdAt" BIGINT NOT NULL, "updatedAt" BIGINT NOT NULL
@@ -143,6 +156,7 @@ const MYSQL_CREATE = `
   DROP TABLE IF EXISTS reticulum_interfaces;
   DROP TABLE IF EXISTS reticulum_messages;
   DROP TABLE IF EXISTS reticulum_hidden_conversations;
+  DROP TABLE IF EXISTS reticulum_blocked_destinations;
   DROP TABLE IF EXISTS settings;
   CREATE TABLE reticulum_destinations (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -185,6 +199,12 @@ const MYSQL_CREATE = `
     id INT AUTO_INCREMENT PRIMARY KEY,
     sourceId VARCHAR(191) NOT NULL, peerHash VARCHAR(64) NOT NULL, hiddenAt BIGINT NOT NULL,
     UNIQUE KEY reticulum_hidden_conv_source_peer_uq (sourceId, peerHash)
+  );
+  CREATE TABLE reticulum_blocked_destinations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sourceId VARCHAR(191) NOT NULL, destinationHash VARCHAR(64) NOT NULL, blockedAt BIGINT NOT NULL,
+    blockedBy INT NULL, note TEXT NULL,
+    UNIQUE KEY reticulum_blocked_dest_source_hash_uq (sourceId, destinationHash)
   );
   CREATE TABLE settings (
     \`key\` VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL,
@@ -897,6 +917,60 @@ function runReticulumTests(getBackend: () => TestBackend) {
       expect((await repo.getHiddenConversations(SRC_B)).size).toBe(1);
     });
   });
+
+  // #6743: blocked destinations, on every backend.
+  describe('blocked destinations (#6743)', () => {
+    const PEER = 'p'.repeat(32);
+    const OTHER = 'o'.repeat(32);
+    const SELF = 's'.repeat(32);
+    const msg = (id: string, fromHash: string, toHash: string) => ({
+      id, fromHash, toHash, content: id, timestamp: 1_700_000_000_000, state: 'delivered' as const,
+    });
+
+    it('block is idempotent, per source, and keeps the first row', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      expect(await repo.blockDestination(SRC_A, PEER.toUpperCase(), { blockedBy: 7, note: 'spam', blockedAt: 1_000 })).toBe(true);
+      expect(await repo.blockDestination(SRC_A, PEER, { blockedAt: 2_000 })).toBe(false);
+      expect(await repo.listBlockedDestinations(SRC_A)).toEqual([
+        { destinationHash: PEER, blockedAt: 1_000, blockedBy: 7, note: 'spam' },
+      ]);
+      expect(await repo.listBlockedDestinations(SRC_B)).toEqual([]);
+      expect([...(await repo.getBlockedDestinationHashes(SRC_A))]).toEqual([PEER]);
+      expect((await repo.getBlockedDestinationHashes(SRC_B)).size).toBe(0);
+    });
+
+    it('unblock removes only that source\'s row', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await repo.blockDestination(SRC_A, PEER);
+      await repo.blockDestination(SRC_B, PEER);
+      expect(await repo.unblockDestination(SRC_A, PEER)).toBe(true);
+      expect(await repo.unblockDestination(SRC_A, PEER)).toBe(false);
+      expect(await repo.listBlockedDestinations(SRC_A)).toEqual([]);
+      expect((await repo.listBlockedDestinations(SRC_B)).map(r => r.destinationHash)).toEqual([PEER]);
+    });
+
+    it('listConversations skips a blocked peer, including rows stored before the block', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_1`, PEER, SELF));
+      await repo.upsertMessage(SRC_A, msg(`${SRC_A}_2`, OTHER, SELF));
+      await repo.upsertMessage(SRC_B, msg(`${SRC_B}_1`, PEER, SELF));
+      await repo.blockDestination(SRC_A, PEER);
+      expect((await repo.listConversations(SRC_A, SELF)).map(c => c.peerHash)).toEqual([OTHER]);
+      expect((await repo.listConversations(SRC_B, SELF)).map(c => c.peerHash)).toEqual([PEER]);
+      await repo.unblockDestination(SRC_A, PEER);
+      expect((await repo.listConversations(SRC_A, SELF)).map(c => c.peerHash).sort()).toEqual([OTHER, PEER].sort());
+    });
+
+    it('block / unblock throw on an empty sourceId', async () => {
+      const backend = getBackend();
+      if (!backend.available) return;
+      await expect(repo.blockDestination('', PEER)).rejects.toThrow(/requires a sourceId/);
+      await expect(repo.unblockDestination('', PEER)).rejects.toThrow(/requires a sourceId/);
+    });
+  });
 }
 
 // --- SQLite Backend ---
@@ -939,6 +1013,7 @@ describe.skipIf(!postgresAvailable)('ReticulumRepository - PostgreSQL Backend', 
     await clearTable(backend, 'reticulum_interfaces');
     await clearTable(backend, 'reticulum_messages');
     await clearTable(backend, 'reticulum_hidden_conversations');
+    await clearTable(backend, 'reticulum_blocked_destinations');
     await clearTable(backend, 'settings');
   });
 
@@ -970,6 +1045,7 @@ describe.skipIf(!mysqlAvailable)('ReticulumRepository - MySQL Backend', () => {
     await clearTable(backend, 'reticulum_interfaces');
     await clearTable(backend, 'reticulum_messages');
     await clearTable(backend, 'reticulum_hidden_conversations');
+    await clearTable(backend, 'reticulum_blocked_destinations');
     await clearTable(backend, 'settings');
   });
 

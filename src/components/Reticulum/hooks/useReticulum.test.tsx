@@ -178,9 +178,18 @@ function mockSnapshot(
     .mockResolvedValueOnce({ success: true, data: paths });
 }
 
-/** Resolves the identity GET call (separate effect, fires alongside the snapshot poll). */
-function mockIdentity(identity: ReticulumIdentity = { destinationHash: 'selfHash', displayName: 'Me' }) {
-  mockedGet.mockResolvedValueOnce({ success: true, data: identity });
+/**
+ * Resolves the identity GET call, then the blocked-destinations GET (#6743).
+ * Both are one-shot effects that fire alongside the snapshot poll, in that
+ * order.
+ */
+function mockIdentity(
+  identity: ReticulumIdentity = { destinationHash: 'selfHash', displayName: 'Me' },
+  blocked: Array<{ destinationHash: string; blockedAt: number; note: string | null }> = [],
+) {
+  mockedGet
+    .mockResolvedValueOnce({ success: true, data: identity })
+    .mockResolvedValueOnce({ success: true, data: blocked });
 }
 
 describe('useReticulum', () => {
@@ -240,7 +249,8 @@ describe('useReticulum', () => {
       .mockResolvedValueOnce([baseInterface()])
       .mockResolvedValueOnce([baseConversation()])
       .mockResolvedValueOnce([basePath()])
-      .mockResolvedValueOnce({ destinationHash: null, displayName: null });
+      .mockResolvedValueOnce({ destinationHash: null, displayName: null })
+      .mockResolvedValueOnce([]);
 
     const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
 
@@ -274,7 +284,7 @@ describe('useReticulum', () => {
     const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
 
     await waitFor(() => expect(result.current.status?.destinationCount).toBe(2));
-    expect(mockedGet).toHaveBeenCalledTimes(6);
+    expect(mockedGet).toHaveBeenCalledTimes(7);
 
     await act(async () => {
       vi.advanceTimersByTime(30000);
@@ -364,6 +374,93 @@ describe('useReticulum', () => {
       expect(ok).toBe(false);
       expect(result.current.error).toBe('forbidden');
       expect(result.current.destinations[0].isFavorite).toBe(false);
+    });
+  });
+
+  describe('blockDestination / unblockDestination (#6743)', () => {
+    const mockedDelete = api.delete as unknown as ReturnType<typeof vi.fn>;
+    const blockedRow = { destinationHash: 'peerhasha', blockedAt: 5, note: null };
+    beforeEach(() => { mockedDelete.mockReset(); });
+
+    it('loads the blocked list on mount', async () => {
+      mockSnapshot();
+      mockIdentity(undefined, [blockedRow]);
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.blockedDestinations).toEqual([blockedRow]));
+      expect(mockedGet).toHaveBeenCalledWith('/api/sources/s1/reticulum/blocked');
+    });
+
+    it('block POSTs, drops the conversation, clears the selection and refetches the list', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedGet.mockResolvedValueOnce({ success: true, data: [baseMessage()] });
+      mockedPost.mockResolvedValueOnce({ success: true, data: { destinationHash: 'peerHashA', blocked: true } });
+      mockedGet.mockResolvedValueOnce({ success: true, data: [blockedRow] });
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+      await act(async () => { await result.current.loadConversation('peerHashA'); });
+
+      let ok = false;
+      await act(async () => { ok = await result.current.blockDestination('peerHashA'); });
+
+      expect(ok).toBe(true);
+      expect(mockedPost).toHaveBeenCalledWith('/api/sources/s1/reticulum/blocked/peerHashA');
+      expect(mockedDelete).not.toHaveBeenCalled();
+      expect(result.current.conversations).toEqual([]);
+      expect(result.current.activePeerHash).toBeNull();
+      await waitFor(() => expect(result.current.blockedDestinations).toEqual([blockedRow]));
+    });
+
+    it('block with deleteHistory also deletes the conversation', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedPost.mockResolvedValueOnce({ success: true, data: { destinationHash: 'peerHashA', blocked: true } });
+      mockedGet.mockResolvedValueOnce({ success: true, data: [blockedRow] });
+      mockedDelete.mockResolvedValueOnce({ success: true, data: { peerHash: 'peerHashA', deletedCount: 3 } });
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+
+      let ok = false;
+      await act(async () => { ok = await result.current.blockDestination('peerHashA', { deleteHistory: true }); });
+
+      expect(ok).toBe(true);
+      expect(mockedDelete).toHaveBeenCalledWith('/api/sources/s1/reticulum/messages/peerHashA');
+    });
+
+    it('a failed block keeps the conversation and sets error', async () => {
+      mockSnapshot();
+      mockIdentity();
+      mockedPost.mockRejectedValueOnce(new Error('denied'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+
+      let ok = true;
+      await act(async () => { ok = await result.current.blockDestination('peerHashA'); });
+
+      expect(ok).toBe(false);
+      expect(result.current.error).toBe('denied');
+      expect(result.current.conversations).toHaveLength(1);
+    });
+
+    it('unblock DELETEs and drops the row from the list', async () => {
+      mockSnapshot();
+      mockIdentity(undefined, [blockedRow]);
+      mockedDelete.mockResolvedValueOnce({ success: true, data: { destinationHash: 'peerhasha', blocked: false } });
+      mockedGet.mockResolvedValueOnce({ success: true, data: [] });
+
+      const { result } = renderHook(() => useReticulum({ sourceId: 's1' }));
+      await waitFor(() => expect(result.current.blockedDestinations).toHaveLength(1));
+
+      let ok = false;
+      await act(async () => { ok = await result.current.unblockDestination('peerhasha'); });
+
+      expect(ok).toBe(true);
+      expect(mockedDelete).toHaveBeenCalledWith('/api/sources/s1/reticulum/blocked/peerhasha');
+      expect(result.current.blockedDestinations).toEqual([]);
     });
   });
 
