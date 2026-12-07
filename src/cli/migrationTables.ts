@@ -141,6 +141,7 @@ export const TABLE_ORDER = [
   // #6276: attempt log of MeshCore traces sent (answered, timeout, failed).
   'meshcore_trace_runs',
   'meshcore_telemetry_subscriptions',
+  'meshcore_pathfinding_state',
   // #6634: route + outcome of each MeshCore DM attempt (path suggester learning).
   'meshcore_dm_path_attempts',
   // #6274: per-repeater first-seen ledger for the confirmed new-neighbour alert.

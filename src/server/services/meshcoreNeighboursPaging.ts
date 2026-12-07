@@ -77,7 +77,14 @@ export interface NeighbourPagingManager {
   getManualMeshTxStatus?(ownerKey: string, requestId: string): ManualMeshTxStatus | null;
   getNeighbours(
     publicKey: string,
-    opts: { count: number; offset: number; orderBy: number; skipLogin?: boolean },
+    opts: {
+      count: number;
+      offset: number;
+      orderBy: number;
+      skipLogin?: boolean;
+      floodGate?: () => Promise<boolean>;
+      firstAskClaimed?: boolean;
+    },
   ): Promise<NeighbourPage | null>;
 }
 
@@ -130,6 +137,12 @@ export interface FetchNeighbourPagesOptions {
     beforeClaim?: () => boolean;
   };
   signal?: AbortSignal;
+  /**
+   * #6748: automatic fetches claim one flood slot per page (and per login
+   * packet, inside `getNeighbours`). A refused page 1 fails; a refused later
+   * page stops paging with what arrived (`capped`).
+   */
+  floodGate?: () => Promise<boolean>;
   onProgress?: (event: NeighbourFetchProgressEvent) => void;
   now?: () => number;
   /** Abortable sleep; resolves false when aborted. Injected by tests. */
@@ -188,6 +201,12 @@ export async function fetchNeighbourPages(
   for (let page = 1; page <= maxPages; page++) {
     const planned = plannedPageCount(total, maxPages);
     if (opts.signal?.aborted) return result('cancelled');
+    // #6748: claim this page's flood slot (free on a known path) before
+    // taking the TX slot. Page 1 claims inside getNeighbours, after its
+    // login packets.
+    if (opts.floodGate && page > 1 && !(await opts.floodGate())) {
+      return result('capped', 'daily flood budget spent');
+    }
 
     // Wait the shared floor, then claim the slot. The check and the stamp run
     // in the same tick, so two waiters on one source cannot both send.
@@ -262,6 +281,7 @@ export async function fetchNeighbourPages(
         orderBy: opts.orderBy,
         // One login per fetch: the ACL entry outlives the fetch (see header).
         skipLogin: page > 1,
+        ...(opts.floodGate ? { floodGate: opts.floodGate, firstAskClaimed: page > 1 } : {}),
       });
     } catch (err) {
       return result('failed', err instanceof Error ? err.message : String(err));

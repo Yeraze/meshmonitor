@@ -132,6 +132,8 @@ export type { MeshCoreHopSnrRow } from './meshcoreHopSnr.js';
 export { MeshCoreTraceRunsRepository } from './meshcoreTraceRuns.js';
 export { MeshCoreTelemetrySubscriptionsRepository } from './meshcoreTelemetrySubscriptions.js';
 export type { MeshCoreTelemetrySubscriptionRow, MeshCoreTelemetrySubscriptionPatch } from './meshcoreTelemetrySubscriptions.js';
+export { MeshCorePathfindingStateRepository } from './meshcorePathfindingState.js';
+export type { MeshCorePathfindingStateRow } from './meshcorePathfindingState.js';
 export { MeshCoreDmPathAttemptsRepository } from './meshcoreDmPathAttempts.js';
 export type { MeshCoreDmPathAttemptRow, MeshCoreDmPathOutcome } from './meshcoreDmPathAttempts.js';
 export type { MeshCoreTraceRunRow, MeshCoreTraceRunStatus, MeshCoreTraceRunOrigin } from './meshcoreTraceRuns.js';

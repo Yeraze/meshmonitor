@@ -43,6 +43,7 @@ import {
   AUTO_WELCOME_MIN_ADVERT_WAIT_SECONDS,
   AUTO_WELCOME_MAX_ADVERT_WAIT_SECONDS,
 } from '../services/meshcoreAutoWelcome.js';
+import { AUTO_FLOOD_BUDGET_SETTING_KEY, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget.js';
 import { MESHCORE_ADVERT_MODES, isMeshCoreAdvertMode, resolveMeshCoreAdvertMode } from '../../types/meshcoreAdvert.js';
 import type { MeshcorePathfindingFilterSettings } from '../../services/database.js';
 import { auditMeshcoreEvent } from './meshcoreRouteShared.js';
@@ -78,6 +79,14 @@ router.get(
       const neighborsEnabled = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingNeighborsEnabled');
       const intervalMinutes = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingIntervalMinutes');
       const repeatHours = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingRepeatHours');
+      const budgetRaw = await databaseService.settings.getSettingForSource(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY);
+      // #6748: last-24 h counters. Best effort: a failure leaves them out.
+      let floodStats = null;
+      try {
+        floodStats = await mgr.getAutoFloodStats();
+      } catch (err) {
+        logger.debug('[API] auto-pathfinding flood stats unavailable:', err);
+      }
 
       res.json({
         success: true,
@@ -87,8 +96,10 @@ router.get(
           neighborsEnabled: neighborsEnabled === 'true',
           intervalMinutes: parseInt(intervalMinutes || '5', 10) || 5,
           repeatHours: parseInt(repeatHours || '24', 10) || 24,
+          autoFloodBudgetPerDay: clampAutoFloodBudget(budgetRaw),
           schedulerRunning: status.enabled,
           lastRunAt: status.lastRunAt || null,
+          floodStats,
         },
       });
     } catch (error) {
@@ -112,12 +123,14 @@ router.post(
         neighborsEnabled,
         intervalMinutes,
         repeatHours,
+        autoFloodBudgetPerDay,
       } = req.body as {
         enabled?: boolean;
         pathDiscoveryEnabled?: boolean;
         neighborsEnabled?: boolean;
         intervalMinutes?: number;
         repeatHours?: number;
+        autoFloodBudgetPerDay?: number;
       };
 
       if (enabled !== undefined) {
@@ -136,6 +149,11 @@ router.post(
       if (repeatHours !== undefined) {
         const clamped = Math.max(1, Math.min(168, repeatHours));
         await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingRepeatHours', String(clamped));
+      }
+      if (autoFloodBudgetPerDay !== undefined) {
+        // #6748: 0-48 per rolling 24 h, 0 = no automatic floods. Saving never
+        // clears the persisted send times, so it cannot reopen the window.
+        await databaseService.settings.setSourceSetting(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY, String(clampAutoFloodBudget(autoFloodBudgetPerDay)));
       }
 
       await mgr.startAutoPathfinding();

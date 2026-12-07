@@ -206,6 +206,14 @@ interface FakeManagerState {
   receiveOnly: boolean;
   /** A manual action holds the next mesh-TX slot (#6493). */
   reserved: boolean;
+  /** #6748: keys with a known out path (direct, no flood). */
+  knownPaths: string[];
+  /** #6748: automatic floods left in the daily budget. */
+  floodBudget: number;
+  /** #6748: flood slots claimed: [key, count]. */
+  floodClaims: Array<[string, number]>;
+  /** #6748: keys with an open guest session (no login packet needed). */
+  guestSessions: string[];
 }
 
 function makeFakeManager(init: Partial<FakeManagerState>): MeshCoreManager & { _state: FakeManagerState } {
@@ -221,10 +229,25 @@ function makeFakeManager(init: Partial<FakeManagerState>): MeshCoreManager & { _
     callOrder: [],
     receiveOnly: false,
     reserved: false,
+    knownPaths: [],
+    floodBudget: 100,
+    floodClaims: [],
+    guestSessions: [],
     ...init,
   };
   const m: any = {
     sourceId: state.sourceId,
+    hasKnownOutPath: (pk: string) => state.knownPaths.includes(pk),
+    hasGuestSession: (pk: string) => state.guestSessions.includes(pk),
+    getAutoFloodBudgetRemaining: async () => state.floodBudget,
+    noteAutoFloodSkip: () => undefined,
+    claimAutomaticFloodSlot: async (pk: string, _kind: string, count: number = 1) => {
+      if (state.knownPaths.includes(pk)) return { allowed: true, flood: false };
+      if (state.floodBudget < count) return { allowed: false, flood: true };
+      state.floodBudget -= count;
+      state.floodClaims.push([pk, count]);
+      return { allowed: true, flood: true };
+    },
     isConnected: () => state.connected,
     isReceiveOnly: () => state.receiveOnly,
     hasManualMeshReservation: () => state.reserved,
@@ -1291,5 +1314,79 @@ describe('MeshCoreRemoteTelemetryScheduler — manual reservation (#6493)', () =
     await scheduler.tickOneManager(manager);
     expect(markRequested).toHaveBeenCalledWith('src-a', 'a', now);
     expect((manager as any)._state.lastRequestedKey).toBe('a');
+  });
+});
+
+describe('MeshCoreRemoteTelemetryScheduler — flood budget (#6748)', () => {
+  const now = 10_000_000;
+  function setup(manager: any, nodes: DbMeshCoreNode[]) {
+    const markRequested = vi.fn();
+    const scheduler = new MeshCoreRemoteTelemetryScheduler({
+      registry: makeRegistry([manager]),
+      database: {
+        meshcore: { getTelemetryEnabledNodes: vi.fn().mockResolvedValue(nodes), markTelemetryRequested: markRequested, upsertNode: vi.fn().mockResolvedValue(undefined), markHeard: vi.fn().mockResolvedValue(undefined) },
+        telemetry: { insertTelemetryBatch: vi.fn().mockResolvedValue(1) },
+      },
+      now: () => now,
+    });
+    return { scheduler, markRequested };
+  }
+
+  it('claims one flood slot for a companion with no known path', async () => {
+    const manager = makeFakeManager({ floodBudget: 3 });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'a', telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([['a', 1]]);
+    expect((manager as any)._state.lastRequestedKey).toBe('a');
+  });
+
+  it('a direct-routed target is not counted', async () => {
+    const manager = makeFakeManager({ floodBudget: 3, knownPaths: ['a'] });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'a', telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([]);
+    expect((manager as any)._state.lastRequestedKey).toBe('a');
+  });
+
+  it('with the budget spent, polls a direct target instead of the flood one', async () => {
+    const manager = makeFakeManager({ floodBudget: 0, knownPaths: ['direct'] });
+    const { scheduler, markRequested } = setup(manager, [
+      makeNode({ publicKey: 'flood', telemetryEnabled: true, lastTelemetryRequestAt: null }),
+      makeNode({ publicKey: 'direct', telemetryEnabled: true, telemetryIntervalMinutes: 60, lastTelemetryRequestAt: now - 2 * 60 * 60_000 }),
+    ]);
+    await scheduler.tickOneManager(manager);
+    expect(markRequested).toHaveBeenCalledWith('src-a', 'direct', now);
+    expect((manager as any)._state.lastRequestedKey).toBe('direct');
+  });
+
+  it('sends nothing when only flood targets remain and the budget is spent', async () => {
+    const manager = makeFakeManager({ floodBudget: 0 });
+    const { scheduler, markRequested } = setup(manager, [makeNode({ publicKey: 'a', telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect(markRequested).not.toHaveBeenCalled();
+    expect((manager as any)._state.lastRequestedKey).toBeNull();
+    expect((manager as any)._state.lastMeshTxAt).toBe(0);
+  });
+
+  it('a repeater poll claims status + guest login + LPP up front (3)', async () => {
+    const manager = makeFakeManager({ floodBudget: 10 });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([['r', 3]]);
+  });
+
+  it('a repeater with an open guest session claims status + LPP (2)', async () => {
+    const manager = makeFakeManager({ floodBudget: 10, guestSessions: ['r'] });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([['r', 2]]);
+  });
+
+  it('sends nothing when the budget cannot cover the whole repeater poll', async () => {
+    const manager = makeFakeManager({ floodBudget: 2 });
+    const { scheduler, markRequested } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect(markRequested).not.toHaveBeenCalled();
+    expect((manager as any)._state.callOrder).toEqual([]);
   });
 });

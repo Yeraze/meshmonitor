@@ -367,3 +367,51 @@ describe('fetchNeighbourPages — page 1 through the manual queue (#6493)', () =
     }
   });
 });
+
+describe('fetchNeighbourPages flood budget (#6748)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-27T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('claims one slot per page 2+ and hands the gate to page 1 for its login + request', async () => {
+    const { m, calls } = fakeManager(table(25));
+    const floodGate = vi.fn(async () => true);
+    const p = fetchNeighbourPages(m, KEY, { maxPages: 5, orderBy: 0, minIntervalMs: FLOOR, floodGate });
+    await vi.advanceTimersByTimeAsync(3 * FLOOR);
+    const result = await p;
+    expect(result.outcome).toBe('complete');
+    expect(calls).toHaveLength(3);
+    // Pages 2 and 3 claimed here; page 1 claims inside getNeighbours.
+    expect(floodGate).toHaveBeenCalledTimes(2);
+    const getNeighbours = m.getNeighbours as ReturnType<typeof vi.fn>;
+    expect(getNeighbours.mock.calls.map((c) => c[1].firstAskClaimed)).toEqual([false, true, true]);
+    expect(getNeighbours.mock.calls.every((c) => c[1].floodGate === floodGate)).toBe(true);
+  });
+
+  it('stops paging when the budget runs out, keeping what arrived, and takes no TX slot', async () => {
+    const { m, calls, stamps } = fakeManager(table(37));
+    let left = 1;
+    const floodGate = vi.fn(async () => left-- > 0);
+    const p = fetchNeighbourPages(m, KEY, { maxPages: 5, orderBy: 0, minIntervalMs: FLOOR, floodGate });
+    await vi.advanceTimersByTimeAsync(5 * FLOOR);
+    const result = await p;
+    expect(result.outcome).toBe('capped');
+    expect(result.pagesFetched).toBe(2);
+    expect(result.neighbours).toHaveLength(20);
+    expect(calls).toHaveLength(2);
+    expect(stamps).toHaveLength(2);
+  });
+
+  it('without a gate (manual fetch) nothing is claimed', async () => {
+    const { m } = fakeManager(table(15));
+    const p = fetchNeighbourPages(m, KEY, { maxPages: 5, orderBy: 0, minIntervalMs: FLOOR });
+    await vi.advanceTimersByTimeAsync(2 * FLOOR);
+    await p;
+    const getNeighbours = m.getNeighbours as ReturnType<typeof vi.fn>;
+    expect(getNeighbours.mock.calls.every((c) => c[1].floodGate === undefined)).toBe(true);
+  });
+});
