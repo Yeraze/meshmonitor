@@ -3123,3 +3123,13 @@ CodeQL (github-advanced-security) left four High alerts on the PR. Two are fixed
   - Cost if wrong: a future phase name with punctuation needs the check widened.
 - **MK.** `scripts/workspace/port-board-checks.mjs` checked a board json with `existsSync` and then read and rewrote it (CodeQL file system race). It now reads in a `try`; ENOENT means no json yet, any other error is thrown as before. Tests: the existing `port-board-checks.node-test.mjs` cases for a missing board and a hand-written json.
   - Cost if wrong: none found.
+
+### Verification
+
+At 849d50b, PostgreSQL and MySQL not running (the change touches no schema or query):
+
+| Check | Result |
+|---|---|
+| `node --test scripts/workspace/*.node-test.mjs` | 5 / 5 passed; the new contact-sheet rejection test fails without MJ. |
+| `npm run lint:ci`, in-repo filter (also excluding `design-scratch`) | No FAIL. Unfiltered, the one FAIL is the git-ignored `design-scratch/render.mjs`. |
+| Vitest `--maxWorkers=4`, whole repo | 47,901 total · 45,793 passed · 0 failed · `numPendingTests` 2,108 (the PostgreSQL/MySQL suites, skipped without their containers) · 3,369 files. |
