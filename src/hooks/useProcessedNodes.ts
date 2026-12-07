@@ -14,6 +14,7 @@ import { useUI } from '../contexts/UIContext';
 import { useSettings } from '../contexts/SettingsContext';
 import type { DeviceInfo } from '../types/device';
 import type { SortField, SortDirection } from '../types/ui';
+import { BROADCAST_NODE_NUM } from '../utils/broadcastNode';
 
 /**
  * Node filter configuration
@@ -198,9 +199,14 @@ export function useProcessedNodes(options: UseProcessedNodesOptions = {}) {
     // maxNodeAgeHours of 0 = "never / show all" (#4947): keep every node
     // regardless of last-heard age, the same escape hatch searching provides.
     const ageUnlimited = maxNodeAgeHours <= 0;
+    // #6771: the broadcast address (!ffffffff) is stored as a node row so
+    // messages.toNodeNum has a valid FK target. It isn't a real node, so keep
+    // it out of every list here, including when it is (auto-)favorited, which
+    // would otherwise let it skip the age filter and show up in the DM picker.
+    const realNodes = nodes.filter(node => node.nodeNum !== BROADCAST_NODE_NUM);
     const ageFiltered = isSearching || ageUnlimited
-      ? nodes
-      : nodes.filter(node => {
+      ? realNodes
+      : realNodes.filter(node => {
           if (node.isFavorite) return true;
           // #5317: a node imported from a contact link has never been heard —
           // that is the point of importing it. Hiding it behind the age cutoff
