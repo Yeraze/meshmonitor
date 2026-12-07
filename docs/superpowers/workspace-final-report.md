@@ -3146,3 +3146,14 @@ Upstream main moved to b3a602a (3 commits: #6762 Auto-Pathfinding mesh-impact wa
   - Cost if wrong: Workspace users see the new warnings, and dismiss overlap warnings, from Classic.
 - **MN.** #6762 removed `meshcore.automation.flood_budget.estimate`, which the Workspace Auto-pathfinding estimate still used, so after the merge it showed the raw key (caught by `8-14-automations`). The Workspace now renders upstream's replacement wording with upstream's numbers: floods per hour, then per day and the busiest hour (`estimateAutoPathfindingPeakHourFloods`). It still shows only while path discovery is on; upstream's "discovery is off" line and the mesh-impact warning stay open under MM. No other locale key the branch uses was removed. Test: `8-14-automations`.
   - Cost if wrong: none found.
+
+### Verification
+
+At 5d4f28f, PostgreSQL and MySQL not running (no schema or query change in this pass):
+
+| Check | Result |
+|---|---|
+| `npm run lint:ci`, in-repo filter (also excluding `design-scratch`) | No FAIL. |
+| `tsc` client / server | Exit 0 / exit 0. |
+| Vitest `--maxWorkers=4`, whole repo, at a333f16 (the merge alone) | 47,921 total · 1 failed: `8-14-automations`, the removed estimate key (MN). |
+| Vitest `--maxWorkers=4`, whole repo, at 5d4f28f | 47,921 total · 45,813 passed · 0 failed · `numPendingTests` 2,108 (the PostgreSQL/MySQL suites, skipped without their containers) · 3,371 files. |
