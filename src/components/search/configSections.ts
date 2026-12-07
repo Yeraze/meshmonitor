@@ -440,7 +440,7 @@ export function meshcoreAutomationNavItems(t: Translate, opts: { includeAutoPing
   const items: NavItem[] = [
     { id: 'meshcore-automation-auto-welcome', label: t('meshcore.automation.auto_welcome.title', 'Auto Welcome'), keywords: ['welcome', 'greet', 'greeting', 'new node', 'hello', 'intro'] },
     { id: 'meshcore-automation-auto-favorite', label: t('meshcore.automation.auto_favorite.title', 'Auto Favorite'), keywords: ['favorite', 'favourite', 'star', 'pin', 'active', 'contact', 'sweep'] },
-    { id: 'meshcore-automation-pathfinding', label: t('meshcore.automation.pathfinding.title', 'Auto-Pathfinding'), keywords: ['path discovery', 'neighbors', 'neighbours', 'repeaters', 'schedule', 'target filter'] },
+    { id: 'meshcore-automation-flood-budget', label: t('meshcore.automation.flood_budget.section_title', 'Automatic Flood Budget'), keywords: ['flood', 'budget', 'neighbors', 'neighbours', 'telemetry', 'airtime'] },
     { id: 'meshcore-automation-remote-telemetry', label: t('meshcore.automation.remote_telemetry.title', 'Remote Telemetry'), keywords: ['telemetry', 'poll', 'battery', 'sensor', 'metrics', 'schedule'] },
     // Auto Ping (#5953) is Companion-only; the view passes includeAutoPing.
     ...(opts.includeAutoPing

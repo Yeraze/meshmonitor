@@ -118,8 +118,6 @@ function makeStubManager(sourceId: string) {
     syncDeviceTime: async () => ({ ok: true }),
 
     // ---- automation ----
-    getAutoPathfindingStatus: () => ({ enabled: false, lastRunAt: null }),
-    startAutoPathfinding: async () => {},
     getAutoAnnounceStatus: () => ({ lastRunAt: null }),
     runAutoAnnounceCycle: async (_trigger: string) => ({ sent: true }),
     startAutoAnnounce: async () => {},

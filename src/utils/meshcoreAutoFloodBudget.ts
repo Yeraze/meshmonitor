@@ -1,16 +1,15 @@
 /**
  * MeshCore automatic-flood budget: shared constants and pure helpers (#6748).
  *
- * Browser-safe (no Node globals): the settings UI imports the clamp and the
- * floods-per-day estimate from here, the server imports the rest.
+ * Browser-safe (no Node globals): the settings UI imports the clamp from
+ * here, the server imports the rest.
  *
  * Policy (maintainer decision on #6748): each source may send at most
  * `meshcoreAutoFloodBudgetPerDay` automatic floods in any rolling 24 h window,
- * default 12, range 0-48, 0 = none. The budget is shared by Auto-Pathfinding
- * path discovery and every automatic neighbour / telemetry request that has
- * to flood because the target has no known path. Direct-routed requests and
- * manual actions are not counted. A contact that ignores one discovery flood
- * gets no more until it is heard again.
+ * default 12, range 0-48, 0 = none. The budget is shared by every automatic
+ * neighbour / telemetry request that has to flood because the target has no
+ * known path. Direct-routed requests and manual actions are not counted.
+ * (Auto-Pathfinding, which also drew on it, was removed in 4.18.3.)
  */
 
 export const AUTO_FLOOD_BUDGET_SETTING_KEY = 'meshcoreAutoFloodBudgetPerDay';
@@ -25,11 +24,9 @@ export const AUTO_FLOOD_BUDGET_WARN_ABOVE = 24;
 export const AUTO_FLOOD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Unanswered automatic discoveries before Auto-Pathfinding gives up on a
- * contact (maintainer decision on #6750: one miss, until it is heard again).
+ * `path_discovery` is only read back: sends Auto-Pathfinding persisted before it
+ * was removed still count against the rolling window until they age out.
  */
-export const MESHCORE_PATHFINDING_MAX_MISSES = 1;
-
 export type AutoFloodKind = 'path_discovery' | 'neighbours' | 'telemetry';
 export const AUTO_FLOOD_KINDS: readonly AutoFloodKind[] = ['path_discovery', 'neighbours', 'telemetry'];
 
@@ -81,38 +78,4 @@ export function autoFloodsInWindow(sends: AutoFloodSend[], now: number): AutoFlo
 export function hasKnownOutPath(contact: { pathLen?: number | null } | null | undefined): boolean {
   const p = contact?.pathLen;
   return typeof p === 'number' && Number.isFinite(p) && p >= 0 && p < 64;
-}
-
-/**
- * Upper estimate of Auto-Pathfinding floods per day: every flood candidate once
- * per repeat cycle, but never faster than one target per interval and never
- * above the budget.
- */
-export function estimateAutoPathfindingFloodsPerDay(opts: {
-  floodCandidates: number;
-  intervalMinutes: number;
-  repeatHours: number;
-  budget: number;
-}): number {
-  const candidates = Math.max(0, Math.floor(opts.floodCandidates));
-  const interval = Math.max(1, opts.intervalMinutes);
-  const repeat = Math.max(1, opts.repeatHours);
-  const perDay = Math.ceil((candidates * 24) / repeat);
-  const maxByInterval = Math.floor((24 * 60) / interval);
-  return Math.min(clampAutoFloodBudget(opts.budget), perDay, maxByInterval);
-}
-
-/**
- * Most Auto-Pathfinding floods one clock hour can see: a cycle sends to every
- * candidate back to back, one per interval, so the first hour of a cycle is the
- * busiest. The rolling 24 h budget does not spread sends out, only caps them.
- */
-export function estimateAutoPathfindingPeakHourFloods(opts: {
-  floodCandidates: number;
-  intervalMinutes: number;
-  budget: number;
-}): number {
-  const candidates = Math.max(0, Math.floor(opts.floodCandidates));
-  const perHourByInterval = Math.floor(60 / Math.max(1, opts.intervalMinutes));
-  return Math.min(clampAutoFloodBudget(opts.budget), perHourByInterval, candidates);
 }

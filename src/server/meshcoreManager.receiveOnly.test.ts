@@ -309,7 +309,6 @@ describe('MeshCoreManager.connect() refreshes receive-only on every (re)connect 
     (m as any).refreshContacts = vi.fn().mockResolvedValue(undefined);
     (m as any).refreshKnownScopes = vi.fn().mockResolvedValue(undefined);
     (m as any).startVirtualNodeServer = vi.fn().mockResolvedValue(undefined);
-    (m as any).startAutoPathfinding = vi.fn().mockResolvedValue(undefined);
     (m as any).startAutoAnnounce = vi.fn().mockResolvedValue(undefined);
     (m as any).startTimerTriggers = vi.fn().mockResolvedValue(undefined);
     (m as any).distanceDeleteScheduler = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };

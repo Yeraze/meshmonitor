@@ -1,7 +1,6 @@
 /**
- * Confirm shown before a flood-heavy automation is turned on: MeshCore
- * Auto-Pathfinding and Meshtastic Auto Traceroute. One shared dialog for both
- * protocols. It only gates the checkbox; the setting is saved as usual.
+ * Confirm shown before a flood-heavy automation is turned on (Meshtastic Auto
+ * Traceroute). Shared so any protocol's flood-heavy feature can reuse it. It only gates the checkbox; the setting is saved as usual.
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +8,7 @@ import { TypedConfirmDialog } from './common/TypedConfirmDialog';
 
 interface FloodFeatureConfirmDialogProps {
   isOpen: boolean;
-  /** The feature's display name, e.g. "Auto-Pathfinding". */
+  /** The feature's display name, e.g. "Auto Traceroute". */
   featureName: string;
   onConfirm: () => void;
   onCancel: () => void;

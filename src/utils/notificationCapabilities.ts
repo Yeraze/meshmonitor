@@ -28,8 +28,8 @@ export interface NotificationCapabilities {
   mqtt: boolean;
   traceroute: boolean;
   /**
-   * Separate opt-in for AUTOMATIC traces and path discoveries (auto-pathfinding,
-   * scheduled traces, Automation Engine). MeshCore Companion only (M3).
+   * Separate opt-in for AUTOMATIC traces and path discoveries (scheduled
+   * traces, Automation Engine). MeshCore Companion only (M3).
    */
   autoTrace: boolean;
   newNode: 'on' | 'unsupported';
