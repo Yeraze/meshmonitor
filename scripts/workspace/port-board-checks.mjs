@@ -39,7 +39,9 @@ const missing = [];
 const partial = [];
 for (const board of order) {
   const file = path.join(out, `${board}.json`);
-  const existing = fs.existsSync(file) ? read(file) : null;
+  // read-or-null instead of existsSync-then-read: no gap between a check and the use (CodeQL js/file-system-race)
+  let existing = null;
+  try { existing = read(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   if (existing?.source === 'written') continue; // hand-written checks are never overwritten
   if (written[board]?.partial) partial.push(board);
   if (written[board]) fs.writeFileSync(file, JSON.stringify(written[board], null, 2) + '\n');

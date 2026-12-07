@@ -3112,3 +3112,14 @@ At 6df9fa0 (the code tip; the tip after it differs only in docs), PostgreSQL 16 
 | `npm run build` + `npm run check:bundle-size` | Exit 0 / exit 0. |
 | `npm run test:workspace-e2e` | First run 397 passed, 1 failed (`reportsPhone` Mesh Issues By node: a 30 s page-load timeout); its file then passed 10 / 10, and a second full run passed 398. |
 
+
+## Review pass
+
+CodeQL (github-advanced-security) left four High alerts on the PR. Two are fixed in the dev scripts below; the other two are false positives with no code change, answered in their threads: the MeshCore/Meshtastic branch in `useMeshtasticNodeActions` is moved unchanged from `App.tsx` and the server checks both endpoints, and the computed `[sourceId]` key in `ChannelThread` is an own property of a cache-only object, so it cannot reach a prototype. Rulings MJ–MK.
+
+### Rulings
+
+- **MJ.** `scripts/workspace/contact-sheet.mjs` puts the phase argument into a `RegExp` (CodeQL regular expression injection). A phase that is not a plain name (`^\w+$`, so P1–P9 and Phone still work) gets the usage error and exit 2. Test: `scripts/workspace/contact-sheet.node-test.mjs`.
+  - Cost if wrong: a future phase name with punctuation needs the check widened.
+- **MK.** `scripts/workspace/port-board-checks.mjs` checked a board json with `existsSync` and then read and rewrote it (CodeQL file system race). It now reads in a `try`; ENOENT means no json yet, any other error is thrown as before. Tests: the existing `port-board-checks.node-test.mjs` cases for a missing board and a hand-written json.
+  - Cost if wrong: none found.

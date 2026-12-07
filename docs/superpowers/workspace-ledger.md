@@ -1874,3 +1874,7 @@ Then the owner's four low-risk calls (rulings MA–MD): MeshCore built-ins in th
 ## Third rebase pass
 
 Rebased onto upstream cc23bcf; migrations moved to 262/263; the MeshCore daily automatic-flood budget (#6748) is on the Workspace Auto-pathfinding page; Reticulum blocking (#6743) is known open. Rulings ME–MH are in `workspace-final-report.md` under "Third rebase pass". The six finalize commits were then squashed into two (parity code, docs); the four approved commits are unchanged (ruling MI).
+
+## Review pass
+
+The four CodeQL alerts on the PR: the two in the dev scripts are fixed (contact-sheet phase check, port-board-checks read without a prior existence check), the two in app code are answered as false positives. Rulings MJ–MK, with the verification, are in `workspace-final-report.md` under "Review pass".
