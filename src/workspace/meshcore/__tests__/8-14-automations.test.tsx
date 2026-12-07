@@ -232,6 +232,8 @@ describe('8-14-automations', () => {
     expect(budget).toHaveValue(12);
     expect(screen.getByText(/Floods sent: 5 · Discoveries answered: 2/)).toBeInTheDocument();
     expect(screen.getByTestId('flood-budget-estimate')).toHaveTextContent('4 companions with no known path');
+    // #6762 wording: a per-hour headline, then per day and the busiest hour.
+    expect(screen.getByTestId('flood-budget-estimate')).toHaveTextContent(/Approximately [\d.]+ floods per hour \(\d+ per day, up to \d+ in the busiest hour\)/);
     expect(screen.queryByText(/shared, often solar-powered infrastructure/)).toBeNull();
     fireEvent.change(budget, { target: { value: '30' } });
     fireEvent.blur(budget);

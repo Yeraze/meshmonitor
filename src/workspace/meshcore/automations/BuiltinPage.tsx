@@ -21,7 +21,7 @@ import { UiIcon } from '../../../components/icons';
 import { useToast } from '../../../components/ToastContainer';
 import { isTxDisabledBody } from '../../../utils/txDisabled';
 import { getUtf8ByteLength } from '../../../utils/text';
-import { estimateAutoPathfindingFloodsPerDay } from '../../../utils/meshcoreAutoFloodBudget';
+import { estimateAutoPathfindingFloodsPerDay, estimateAutoPathfindingPeakHourFloods } from '../../../utils/meshcoreAutoFloodBudget';
 import type { AutoFloodStatsView } from '../../../components/MeshCore/MeshCoreAutoFloodBudget';
 import { FORWARDED_MARKER, FORWARDING_MAX_PER_WINDOW, FORWARDING_MAX_TEXT_CHARS } from '../../../types/forwarding';
 import { LEGACY_MESHCORE_ADVERT_MODE } from '../../../types/meshcoreAdvert';
@@ -781,19 +781,23 @@ function NodeRows({ saved, canWrite, reload, kind }: ExtraProps & { kind: 'time-
 function FloodBudgetStats({ values, saved }: ExtraProps) {
   const { t } = useTranslation();
   const stats = saved.floodStats as AutoFloodStatsView | null | undefined;
-  const estimate = values.pathDiscoveryEnabled === true && stats
-    ? estimateAutoPathfindingFloodsPerDay({
-      floodCandidates: stats.floodCandidates,
-      intervalMinutes: Number(values.intervalMinutes),
-      repeatHours: Number(values.repeatHours),
-      budget: Number(values.autoFloodBudgetPerDay),
-    })
+  const budget = Number(values.autoFloodBudgetPerDay);
+  const intervalMinutes = Number(values.intervalMinutes);
+  const perDay = values.pathDiscoveryEnabled === true && stats
+    ? estimateAutoPathfindingFloodsPerDay({ floodCandidates: stats.floodCandidates, intervalMinutes, repeatHours: Number(values.repeatHours), budget })
     : null;
+  // Upstream's wording since #6762 (the old one-line estimate key is gone).
+  const estimate = perDay === null ? null : {
+    perDay,
+    perHour: Number((perDay / 24).toPrecision(2)),
+    peakHour: estimateAutoPathfindingPeakHourFloods({ floodCandidates: stats?.floodCandidates ?? 0, intervalMinutes, budget }),
+  };
   return (
     <section className={styles.section} aria-label={t('meshcore.automation.flood_budget.stats_title', 'Last 24 hours')}>
       {estimate !== null && (
         <p className={styles.note} data-testid="flood-budget-estimate">
-          {t('meshcore.automation.flood_budget.estimate', { count: estimate, candidates: stats?.floodCandidates ?? 0 })}
+          {t('meshcore.automation.flood_budget.estimate_per_hour', { perHour: estimate.perHour })}{' '}
+          {t('meshcore.automation.flood_budget.estimate_detail', { perDay: estimate.perDay, peakHour: estimate.peakHour, candidates: stats?.floodCandidates ?? 0, budget })}
         </p>
       )}
       {stats && (

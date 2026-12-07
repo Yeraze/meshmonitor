@@ -3136,7 +3136,7 @@ At 849d50b, PostgreSQL and MySQL not running (the change touches no schema or qu
 
 ## Upstream merge pass
 
-Upstream main moved to b3a602a (3 commits: #6762 Auto-Pathfinding mesh-impact warning and live per-hour flood estimate, #6763 dismissable MQTT overlap warnings (#6753), #6764 mesh-etiquette warning on the source Automation pages). Merged, not rebased, so the pushed commits keep their hashes and nothing is force-pushed. Rulings ML–MM.
+Upstream main moved to b3a602a (3 commits: #6762 Auto-Pathfinding mesh-impact warning and live per-hour flood estimate, #6763 dismissable MQTT overlap warnings (#6753), #6764 mesh-etiquette warning on the source Automation pages). Merged, not rebased, so the pushed commits keep their hashes and nothing is force-pushed. Rulings ML–MN.
 
 ### Rulings
 
@@ -3144,3 +3144,5 @@ Upstream main moved to b3a602a (3 commits: #6762 Auto-Pathfinding mesh-impact wa
   - Cost if wrong: a dismissed warning holds the Classic modal open, as before #6753.
 - **MM.** Owner's call: conflict only. Known open in the Workspace, like Reticulum blocking (MH): the #6762 live per-hour estimate and mesh-impact warning on MeshCore Auto-pathfinding, the #6764 mesh-etiquette warning on the Automation pages, and #6753 dismiss controls on the Workspace's overlap banners (Add device, MQTT bridge settings) and Devices badges. Those banners show dismissed warnings only as the banner's "N dismissed" count, and the Add device flow still shows its banner when every warning is dismissed.
   - Cost if wrong: Workspace users see the new warnings, and dismiss overlap warnings, from Classic.
+- **MN.** #6762 removed `meshcore.automation.flood_budget.estimate`, which the Workspace Auto-pathfinding estimate still used, so after the merge it showed the raw key (caught by `8-14-automations`). The Workspace now renders upstream's replacement wording with upstream's numbers: floods per hour, then per day and the busiest hour (`estimateAutoPathfindingPeakHourFloods`). It still shows only while path discovery is on; upstream's "discovery is off" line and the mesh-impact warning stay open under MM. No other locale key the branch uses was removed. Test: `8-14-automations`.
+  - Cost if wrong: none found.
