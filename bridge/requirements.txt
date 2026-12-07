@@ -18,7 +18,7 @@
 #   - Held at 1.6.1 on purpose: it stamps outgoing announces but still accepts
 #     unstamped ones from older nodes. 1.6.2 drops unstamped announces; take it
 #     only once the network has moved to >=1.6.1.
-rns==1.6.1
+rns==1.6.2
 
 # websockets.sync.server (threaded, no asyncio) requires >=13.
 websockets>=17.4
@@ -30,7 +30,7 @@ websockets>=17.4
 # states/methods/constructor, LXMRouter methods and FIELD_* ids are unchanged;
 # LXMRouter.__init__ and register_delivery_identity() only gained optional
 # keyword arguments.
-lxmf==1.3.1
+lxmf==1.3.2
 
 # Pinned per Phase 3 WP0 spike evidence (docs/internal/dev-notes/
 # RETICULUM_WP0_PHASE3_SPIKE_EVIDENCE.md §1, build spec R4): Sideband's
