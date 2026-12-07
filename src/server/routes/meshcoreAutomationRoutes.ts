@@ -1,7 +1,7 @@
 /**
  * MeshCore API Routes — automation group
  *
- * Auto-pathfinding (+ target filter), auto-acknowledge, auto-announce
+ * Automatic-flood budget, auto-acknowledge, auto-announce
  * (+ preview/manual-send), timer triggers (+ manual run), and auto-
  * responder. Extracted verbatim from the former monolithic
  * `meshcoreRoutes.ts` (epic #3962 Task 4.3). The only group that uses the
@@ -17,7 +17,6 @@ import { validateResponderTrigger } from '../utils/autoResponderMatcher.js';
 import { isResponderSyntax, resolveResponderSyntax } from '../../utils/responderTrigger.js';
 import { meshcoreDeviceLimiter } from '../middleware/rateLimiters.js';
 import { resolveAutoAckPreSendDelaySeconds } from '../autoAckDelay.js';
-import { compileUserRegex } from '../../utils/safeRegex.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { findSplitTimerTooFrequent, findTimerTooManyChannels } from '../utils/timerSplitGuard.js';
 import { MESHCORE_TIMER_MAX_CHANNELS } from '../../utils/messageSplitLimits.js';
@@ -45,7 +44,6 @@ import {
 } from '../services/meshcoreAutoWelcome.js';
 import { AUTO_FLOOD_BUDGET_SETTING_KEY, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget.js';
 import { MESHCORE_ADVERT_MODES, isMeshCoreAdvertMode, resolveMeshCoreAdvertMode } from '../../types/meshcoreAdvert.js';
-import type { MeshcorePathfindingFilterSettings } from '../../services/database.js';
 import { auditMeshcoreEvent } from './meshcoreRouteShared.js';
 import { validateMeshcoreSenderName } from '../../utils/meshcoreSenderName.js';
 import { managerFor, requireMeshcoreTx, failIfTxDisabled } from './meshcoreRouteShared.js';
@@ -62,113 +60,54 @@ const MANUAL_AUTOMATION_RUN_TIMEOUT_MS = 180_000;
 
 const router = Router({ mergeParams: true });
 
-// ============ Auto-Pathfinding Automation ============
+// ============ Automatic-flood budget (#6748) ============
+//
+// The per-source daily cap shared by automatic neighbour and telemetry
+// requests that have to flood (Autopoll Neighbours, Remote Telemetry,
+// telemetry subscriptions). Saving never clears the persisted send times, so
+// it cannot reopen the window.
 
 router.get(
-  '/automation/pathfinding',
+  '/automation/flood-budget',
   optionalAuth(),
   requirePermission('automation', 'read', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {
       const mgr = managerFor(req, res);
       const sourceId = (req.params as { id?: string }).id!;
-      const status = mgr.getAutoPathfindingStatus();
-
-      const enabled = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingEnabled');
-      const pathDiscoveryEnabled = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingPathDiscoveryEnabled');
-      const neighborsEnabled = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingNeighborsEnabled');
-      const intervalMinutes = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingIntervalMinutes');
-      const repeatHours = await databaseService.settings.getSettingForSource(sourceId, 'meshcoreAutoPathfindingRepeatHours');
       const budgetRaw = await databaseService.settings.getSettingForSource(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY);
-      // #6748: last-24 h counters. Best effort: a failure leaves them out.
+      // Last-24 h counters. Best effort: a failure leaves them out.
       let floodStats = null;
       try {
         floodStats = await mgr.getAutoFloodStats();
       } catch (err) {
-        logger.debug('[API] auto-pathfinding flood stats unavailable:', err);
+        logger.debug('[API] automatic-flood stats unavailable:', err);
       }
-
-      res.json({
-        success: true,
-        data: {
-          enabled: enabled === 'true',
-          pathDiscoveryEnabled: pathDiscoveryEnabled === 'true',
-          neighborsEnabled: neighborsEnabled === 'true',
-          intervalMinutes: parseInt(intervalMinutes || '5', 10) || 5,
-          repeatHours: parseInt(repeatHours || '24', 10) || 24,
-          autoFloodBudgetPerDay: clampAutoFloodBudget(budgetRaw),
-          schedulerRunning: status.enabled,
-          lastRunAt: status.lastRunAt || null,
-          floodStats,
-        },
-      });
+      return ok(res, { autoFloodBudgetPerDay: clampAutoFloodBudget(budgetRaw), floodStats });
     } catch (error) {
-      logger.error('[API] Error reading auto-pathfinding settings:', error);
-      res.status(500).json({ success: false, error: 'Failed to read auto-pathfinding settings' });
+      logger.error('[API] Error reading automatic-flood budget:', error);
+      return fail(res, 500, 'INTERNAL_ERROR', 'Failed to read automatic-flood budget');
     }
   },
 );
 
 router.post(
-  '/automation/pathfinding',
+  '/automation/flood-budget',
   requireAuth(),
   requirePermission('automation', 'write', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {
-      const mgr = managerFor(req, res);
       const sourceId = (req.params as { id?: string }).id!;
-      const {
-        enabled,
-        pathDiscoveryEnabled,
-        neighborsEnabled,
-        intervalMinutes,
-        repeatHours,
-        autoFloodBudgetPerDay,
-      } = req.body as {
-        enabled?: boolean;
-        pathDiscoveryEnabled?: boolean;
-        neighborsEnabled?: boolean;
-        intervalMinutes?: number;
-        repeatHours?: number;
-        autoFloodBudgetPerDay?: number;
-      };
-
-      if (enabled !== undefined) {
-        await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingEnabled', String(enabled));
+      const { autoFloodBudgetPerDay } = (req.body ?? {}) as { autoFloodBudgetPerDay?: unknown };
+      if (typeof autoFloodBudgetPerDay !== 'number' || !Number.isFinite(autoFloodBudgetPerDay)) {
+        return fail(res, 400, 'INVALID_REQUEST', 'autoFloodBudgetPerDay must be a number');
       }
-      if (pathDiscoveryEnabled !== undefined) {
-        await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingPathDiscoveryEnabled', String(pathDiscoveryEnabled));
-      }
-      if (neighborsEnabled !== undefined) {
-        await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingNeighborsEnabled', String(neighborsEnabled));
-      }
-      if (intervalMinutes !== undefined) {
-        const clamped = Math.max(3, Math.min(60, intervalMinutes));
-        await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingIntervalMinutes', String(clamped));
-      }
-      if (repeatHours !== undefined) {
-        const clamped = Math.max(1, Math.min(168, repeatHours));
-        await databaseService.settings.setSourceSetting(sourceId, 'meshcoreAutoPathfindingRepeatHours', String(clamped));
-      }
-      if (autoFloodBudgetPerDay !== undefined) {
-        // #6748: 0-48 per rolling 24 h, 0 = no automatic floods. Saving never
-        // clears the persisted send times, so it cannot reopen the window.
-        await databaseService.settings.setSourceSetting(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY, String(clampAutoFloodBudget(autoFloodBudgetPerDay)));
-      }
-
-      await mgr.startAutoPathfinding();
-
-      const status = mgr.getAutoPathfindingStatus();
-      res.json({
-        success: true,
-        data: {
-          schedulerRunning: status.enabled,
-          lastRunAt: status.lastRunAt || null,
-        },
-      });
+      const budget = clampAutoFloodBudget(autoFloodBudgetPerDay);
+      await databaseService.settings.setSourceSetting(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY, String(budget));
+      return ok(res, { autoFloodBudgetPerDay: budget });
     } catch (error) {
-      logger.error('[API] Error saving auto-pathfinding settings:', error);
-      res.status(500).json({ success: false, error: 'Failed to save auto-pathfinding settings' });
+      logger.error('[API] Error saving automatic-flood budget:', error);
+      return fail(res, 500, 'INTERNAL_ERROR', 'Failed to save automatic-flood budget');
     }
   },
 );
@@ -744,134 +683,6 @@ router.post(
     } catch (error) {
       logger.error('[API] Error saving meshcore auto-welcome settings:', error);
       fail(res, 500, 'INTERNAL_ERROR', 'Failed to save auto-welcome settings');
-    }
-  },
-);
-
-// ============ Auto-Pathfinding Target Filter (#4024) ============
-//
-// Filter config for Auto-Pathfinding contact selection: AND pre-filters
-// (last-heard/hops/signal) narrow the pool, then OR-union identity filters
-// (allowlist/name-regex) select within it. See
-// docs/internal/dev-notes/PATHFINDING_FILTER_SPEC.md §0/§2.7/§3.
-//
-// Deliberately a SEPARATE endpoint from POST /automation/pathfinding above:
-// that handler calls mgr.startAutoPathfinding() to rebuild the scheduler
-// closure, but the filter config does not require a scheduler restart —
-// executeRun() reads it fresh on every tick (§3.2). Saving the filter here
-// must NOT call startAutoPathfinding().
-
-/** MeshCore public keys are hex strings; allow any length firmware might use up to the full 64-char (32-byte) key. */
-const PATHFINDING_TARGET_KEY_PATTERN = /^[0-9a-fA-F]{2,64}$/;
-
-router.get(
-  '/automation/pathfinding/filter',
-  optionalAuth(),
-  requirePermission('automation', 'read', { sourceIdFrom: 'params.id' }),
-  async (req: Request, res: Response) => {
-    try {
-      const sourceId = (req.params as { id?: string }).id!;
-      const settings = await databaseService.getMeshcorePathfindingFilterSettingsAsync(sourceId);
-      ok(res, settings);
-    } catch (error) {
-      logger.error('[API] Error reading auto-pathfinding filter settings:', error);
-      fail(res, 500, 'PATHFINDING_FILTER_READ_FAILED', 'Failed to read pathfinding filter');
-    }
-  },
-);
-
-router.post(
-  '/automation/pathfinding/filter',
-  requireAuth(),
-  requirePermission('automation', 'write', { sourceIdFrom: 'params.id' }),
-  async (req: Request, res: Response) => {
-    try {
-      const sourceId = (req.params as { id?: string }).id!;
-      const body = (req.body ?? {}) as Record<string, unknown>;
-
-      // ---- boolean fields ----
-      const booleanFieldNames = [
-        'enabled', 'contactsEnabled', 'regexEnabled', 'lastHeardEnabled', 'hopsEnabled', 'signalEnabled',
-      ] as const;
-      for (const field of booleanFieldNames) {
-        if (body[field] !== undefined && typeof body[field] !== 'boolean') {
-          return fail(res, 400, 'PATHFINDING_FILTER_INVALID', `${field} must be a boolean`);
-        }
-      }
-
-      // ---- targetKeys allowlist ----
-      let targetKeys: string[] = [];
-      if (body.targetKeys !== undefined) {
-        const raw = body.targetKeys;
-        const valid =
-          Array.isArray(raw) &&
-          raw.every((k): k is string => typeof k === 'string' && PATHFINDING_TARGET_KEY_PATTERN.test(k));
-        if (!valid) {
-          return fail(res, 400, 'PATHFINDING_FILTER_INVALID', 'targetKeys must be an array of hex-string public keys');
-        }
-        targetKeys = raw as string[];
-      }
-
-      // ---- nameRegex: type + RE2-safe compile check ----
-      if (body.nameRegex !== undefined) {
-        if (typeof body.nameRegex !== 'string') {
-          return fail(res, 400, 'PATHFINDING_FILTER_INVALID', 'nameRegex must be a string');
-        }
-        if (body.nameRegex.length > 512) {
-          return fail(res, 400, 'PATHFINDING_FILTER_INVALID', 'nameRegex too long (max 512 characters)');
-        }
-        try {
-          compileUserRegex(body.nameRegex, 'i');
-        } catch {
-          return fail(res, 400, 'PATHFINDING_FILTER_BAD_REGEX', 'Invalid name filter regex');
-        }
-      }
-
-      // ---- integer range fields ----
-      const intFieldBounds: Array<{ key: string; min: number; max: number }> = [
-        { key: 'lastHeardHours', min: 1, max: 8760 },
-        { key: 'hopsMin', min: 0, max: 10 },
-        { key: 'hopsMax', min: 0, max: 10 },
-        { key: 'rssiMin', min: -200, max: 0 },
-        { key: 'snrMin', min: -100, max: 100 },
-      ];
-      for (const { key, min, max } of intFieldBounds) {
-        const value = body[key];
-        if (value !== undefined && (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)) {
-          return fail(res, 400, 'PATHFINDING_FILTER_INVALID', `${key} must be an integer between ${min} and ${max}`);
-        }
-      }
-      if (
-        typeof body.hopsMin === 'number' &&
-        typeof body.hopsMax === 'number' &&
-        body.hopsMax < body.hopsMin
-      ) {
-        return fail(res, 400, 'PATHFINDING_FILTER_INVALID', 'hopsMax must be >= hopsMin');
-      }
-
-      const validated: Partial<MeshcorePathfindingFilterSettings> & { targetKeys: string[] } = { targetKeys };
-      if (typeof body.enabled === 'boolean') validated.enabled = body.enabled;
-      if (typeof body.contactsEnabled === 'boolean') validated.contactsEnabled = body.contactsEnabled;
-      if (typeof body.regexEnabled === 'boolean') validated.regexEnabled = body.regexEnabled;
-      if (typeof body.nameRegex === 'string') validated.nameRegex = body.nameRegex;
-      if (typeof body.lastHeardEnabled === 'boolean') validated.lastHeardEnabled = body.lastHeardEnabled;
-      if (typeof body.lastHeardHours === 'number') validated.lastHeardHours = body.lastHeardHours;
-      if (typeof body.hopsEnabled === 'boolean') validated.hopsEnabled = body.hopsEnabled;
-      if (typeof body.hopsMin === 'number') validated.hopsMin = body.hopsMin;
-      if (typeof body.hopsMax === 'number') validated.hopsMax = body.hopsMax;
-      if (typeof body.signalEnabled === 'boolean') validated.signalEnabled = body.signalEnabled;
-      if (typeof body.rssiMin === 'number') validated.rssiMin = body.rssiMin;
-      if (typeof body.snrMin === 'number') validated.snrMin = body.snrMin;
-
-      // Filter is read fresh every executeRun() tick — do NOT call
-      // mgr.startAutoPathfinding() here (see block comment above).
-      await databaseService.setMeshcorePathfindingFilterSettingsAsync(sourceId, validated);
-
-      const persisted = await databaseService.getMeshcorePathfindingFilterSettingsAsync(sourceId);
-      ok(res, persisted);
-    } catch (error) {
-      logger.error('[API] Error saving auto-pathfinding filter settings:', error);
-      fail(res, 500, 'PATHFINDING_FILTER_SAVE_FAILED', 'Failed to save pathfinding filter');
     }
   },
 );

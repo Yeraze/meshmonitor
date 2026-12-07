@@ -186,7 +186,7 @@ Run the copy with the same MeshMonitor version that wrote your SQLite database. 
 6. **Switch over:** add `DATABASE_URL` to the `meshmonitor` service and run `docker compose up -d`. Keep the same `SESSION_SECRET`.
 7. **Check:** `docker compose logs meshmonitor | grep -i database` should show `Database: PostgreSQL`, and you should log in with your old account.
 
-The tool skips a few tables of logs and per-user state: the packet log, backup history, auto-traceroute and auto key-repair logs and state, the Auto-Pathfinding target list, and saved map preferences. Everything else, including users, sources, nodes, messages and telemetry, comes across.
+The tool skips a few tables of logs and per-user state: the packet log, backup history, auto-traceroute and auto key-repair logs and state, the target list of the removed Auto-Pathfinding feature, and saved map preferences. Everything else, including users, sources, nodes, messages and telemetry, comes across.
 
 Your SQLite file stays in `/data`. To go back, remove `DATABASE_URL` and restart; anything recorded while on PostgreSQL or MySQL stays there.
 

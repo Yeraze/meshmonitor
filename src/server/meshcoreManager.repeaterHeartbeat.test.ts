@@ -109,7 +109,6 @@ function makeManager() {
   a.refreshContacts = vi.fn().mockResolvedValue(undefined);
   a.startVirtualNodeServer = vi.fn().mockResolvedValue(undefined);
   a.startObserver = vi.fn().mockResolvedValue(undefined);
-  a.startAutoPathfinding = vi.fn().mockResolvedValue(undefined);
   a.startAutoAnnounce = vi.fn().mockResolvedValue(undefined);
   a.startTimerTriggers = vi.fn().mockResolvedValue(undefined);
   a.applyDefaultPathHashSize = vi.fn().mockResolvedValue(undefined);

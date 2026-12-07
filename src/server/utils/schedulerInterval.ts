@@ -41,10 +41,6 @@ export const MESHCORE_AUTO_ANNOUNCE_HOURS: IntervalRange = { min: 1, max: 168 };
  * by the caller; the Configuration page offers 1–24.
  */
 export const RETICULUM_ANNOUNCE_HOURS: IntervalRange = { min: 1, max: 24 };
-/** MeshCore Auto-Pathfinding gap between targets, minutes (matches its save route). */
-export const MESHCORE_PATHFINDING_INTERVAL_MINUTES: IntervalRange = { min: 3, max: 60 };
-/** MeshCore Auto-Pathfinding repeat, hours (matches its save route). */
-export const MESHCORE_PATHFINDING_REPEAT_HOURS: IntervalRange = { min: 1, max: 168 };
 
 /**
  * Clamp a user-set interval into `range`, logging a warning when it moves.

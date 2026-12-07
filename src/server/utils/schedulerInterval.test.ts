@@ -10,8 +10,6 @@ import {
   GEOFENCE_WHILE_INSIDE_MINUTES,
   MAX_TIMER_DELAY_MS,
   MESHCORE_AUTO_ANNOUNCE_HOURS,
-  MESHCORE_PATHFINDING_INTERVAL_MINUTES,
-  MESHCORE_PATHFINDING_REPEAT_HOURS,
   NODEINFO_BROADCAST_DELAY_SECONDS,
   REMOTE_ADMIN_SCANNER_MINUTES,
   TIME_SYNC_MINUTES,
@@ -51,8 +49,6 @@ describe('clampIntervalSetting', () => {
     ['time sync minutes', TIME_SYNC_MINUTES, MIN],
     ['distance delete hours', DISTANCE_DELETE_HOURS, HOUR],
     ['meshcore announce hours', MESHCORE_AUTO_ANNOUNCE_HOURS, HOUR],
-    ['meshcore pathfinding minutes', MESHCORE_PATHFINDING_INTERVAL_MINUTES, MIN],
-    ['meshcore pathfinding hours', MESHCORE_PATHFINDING_REPEAT_HOURS, HOUR],
   ])('%s ceiling stays under the timer limit', (_name, range, unit) => {
     expect(range.min).toBeGreaterThan(0);
     expect(range.max * unit).toBeLessThanOrEqual(MAX_TIMER_DELAY_MS);
