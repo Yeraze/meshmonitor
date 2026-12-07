@@ -133,9 +133,9 @@ Requests on a known path go direct and are not counted, and neither are manual a
 
 ## Autopoll Neighbours
 
-Beyond the periodic **Auto-Pathfinding** neighbours cycle (see above), MeshMonitor also runs a **per-node retrieval scheduler** that keeps a specific repeater's neighbour list fresh on its own schedule instead of waiting for the next global cycle. This is helpful when you care about one link's health more than the full mesh and want its neighbours refreshed every few minutes.
+MeshMonitor runs a **per-node retrieval scheduler** that keeps a specific repeater's neighbour list fresh on its own schedule. This is helpful when you care about one link's health more than the full mesh and want its neighbours refreshed every few minutes.
 
-The scheduler shares the global 60-second minimum spacing between mesh operations on the same source, so a per-node autopoll never overlaps a hand-triggered send or an Auto-Pathfinding cycle. Enable it per contact from the contact detail panel.
+The scheduler shares the global 60-second minimum spacing between mesh operations on the same source, so a per-node autopoll never overlaps a hand-triggered send or another scheduled request. Enable it per contact from the contact detail panel.
 
 A request to a repeater with no known path goes out as a flood and counts against the source's [daily automatic-flood budget](#daily-automatic-flood-budget). When the budget is spent, the scheduler polls only repeaters it can reach direct.
 
