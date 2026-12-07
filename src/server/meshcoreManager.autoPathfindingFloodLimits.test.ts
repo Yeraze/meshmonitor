@@ -299,3 +299,68 @@ describe('Per-packet flood accounting (#6748)', () => {
     expect(typeof getNeighbours.mock.calls[0][1].floodGate).toBe('function');
   });
 });
+
+describe('Minimum flood cost before a login-gated job (#6748)', () => {
+  let sourceId: string;
+
+  beforeEach(() => {
+    sourceId = `pf-mincost-${++sourceSeq}`;
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('costs 0 on a known path, 1 with a session open, 2 without', async () => {
+    const m = new MeshCoreManager(sourceId);
+    (m as any).contacts.set(key(30), { publicKey: key(30), pathLen: 1 });
+    const session = vi.spyOn(m, 'getAdminSession');
+    expect(await m.minAutoFloodCost(key(30))).toBe(0);
+    session.mockResolvedValue({ active: true, loggedInAt: 1, isAdmin: false });
+    expect(await m.minAutoFloodCost(key(31))).toBe(1);
+    session.mockResolvedValue({ active: false, loggedInAt: null, isAdmin: null, reason: 'none' });
+    expect(await m.minAutoFloodCost(key(31))).toBe(2);
+  });
+
+  it('is covered only when the remaining budget pays for login + request', async () => {
+    await setupSettings(sourceId, { [AUTO_FLOOD_BUDGET_SETTING_KEY]: '1' });
+    const m = new MeshCoreManager(sourceId);
+    vi.spyOn(m, 'getAdminSession').mockResolvedValue({ active: false, loggedInAt: null, isAdmin: null, reason: 'none' });
+    expect(await m.autoFloodMinCostCovered(key(32))).toBe(false);
+    await databaseService.settings.setSourceSetting(sourceId, AUTO_FLOOD_BUDGET_SETTING_KEY, '2');
+    expect(await m.autoFloodMinCostCovered(key(32))).toBe(true);
+  });
+
+  it('Auto-Pathfinding skips a neighbour request up front, sending nothing, when only one slot is left and no session is open', async () => {
+    await setupSettings(sourceId, {
+      meshcoreAutoPathfindingPathDiscoveryEnabled: 'false',
+      meshcoreAutoPathfindingNeighborsEnabled: 'true',
+      [AUTO_FLOOD_BUDGET_SETTING_KEY]: '1',
+    });
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.spyOn(databaseService, 'getMeshcorePathfindingFilterSettingsAsync').mockResolvedValue({
+      enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*',
+      lastHeardEnabled: false, lastHeardHours: 168, hopsEnabled: false, hopsMin: 0, hopsMax: 10,
+      signalEnabled: false, rssiMin: -200, snrMin: -100,
+    });
+    const m = new MeshCoreManager(sourceId);
+    (m as any).connected = true;
+    (m as any).canTransmit = vi.fn().mockReturnValue(true);
+    vi.spyOn(m, 'getAdminSession').mockResolvedValue({ active: false, loggedInAt: null, isAdmin: null, reason: 'none' });
+    (m as any).contacts.set(key(33), { publicKey: key(33), advType: MeshCoreDeviceType.REPEATER, pathLen: null });
+    const getNeighbours = vi.fn().mockResolvedValue(null);
+    (m as any).getNeighbours = getNeighbours;
+    const claimTx = vi.spyOn(m, 'tryClaimMeshTxSlot');
+    await m.startAutoPathfinding();
+    await vi.advanceTimersByTimeAsync(0);
+    m.stopAutoPathfinding();
+    expect(getNeighbours).not.toHaveBeenCalled();
+    expect(claimTx).not.toHaveBeenCalled();
+    expect((await m.getAutoFloodStats()).skipped.budget).toBe(1);
+  });
+});

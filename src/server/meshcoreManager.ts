@@ -8590,6 +8590,29 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   }
 
   /**
+   * #6748: the fewest flood packets a saved-login request to `publicKey`
+   * sends: 0 on a known path (direct), else the request plus one login when
+   * no remembered session is open.
+   */
+  async minAutoFloodCost(publicKey: string): Promise<number> {
+    if (this.hasKnownOutPath(publicKey)) return 0;
+    const sessionOpen = await this.getAdminSession(publicKey).then((r) => r.active, () => false);
+    return sessionOpen ? 1 : 2;
+  }
+
+  /**
+   * #6748: true when today's remaining budget covers the minimum flood cost of
+   * a saved-login request (login if needed + the request), so a job never
+   * sends a login flood and then runs out before its request. Read-only:
+   * the per-packet gate still authorises each send.
+   */
+  async autoFloodMinCostCovered(publicKey: string, now: number = Date.now()): Promise<boolean> {
+    const cost = await this.minAutoFloodCost(publicKey);
+    if (cost === 0) return true;
+    return (await this.getAutoFloodBudgetRemaining(now)) >= cost;
+  }
+
+  /**
    * #6748: a gate an automatic job hands to every send of one operation, so
    * each flooded packet (login attempt, request, page, retry) takes its own
    * slot. A packet on a known path passes free; the path is re-read per packet.
@@ -14798,6 +14821,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           budgetSpent = true;
           this.noteAutoFloodSkip('budget');
           logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip ${t.op} ${t.name}: daily flood budget spent`);
+          continue;
+        }
+        // A neighbour request may need a login first: skip it up front unless
+        // the budget covers login + request, so no login floods in vain.
+        if (floods && t.op === 'get_neighbours' && !(await this.autoFloodMinCostCovered(t.key))) {
+          this.noteAutoFloodSkip('budget');
+          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip get_neighbours ${t.name}: budget left does not cover login + request`);
           continue;
         }
         // Per-source 60 s TX floor + manual queue (#6500): claim BEFORE any

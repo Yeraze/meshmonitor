@@ -134,12 +134,14 @@ export class MeshCoreTelemetrySubscriptionService {
       .sort((a, b) => (a.expiresAt ?? 0) - (b.expiresAt ?? 0));
     if (due.length === 0) return;
     if (manager.hasManualMeshReservation()) return;
-    // #6748: a node with no known path means a flood, which draws on the
-    // daily budget. When it is spent, renew only nodes reachable direct.
+    // #6748: a node with no known path means floods, which draw on the daily
+    // budget. Unless what is left covers the renewal's minimum (a login when
+    // no session is open, plus the subscribe), renew only nodes reachable
+    // direct, so a login never floods without its subscribe.
     let next: MeshCoreTelemetrySubscriptionRow | undefined = due[0];
-    if (!manager.hasKnownOutPath(next.publicKey) && (await manager.getAutoFloodBudgetRemaining(now)) <= 0) {
+    if (!(await manager.autoFloodMinCostCovered(next.publicKey, now))) {
       manager.noteAutoFloodSkip('budget', now);
-      logger.debug(`[MeshCoreTelemSub:${manager.sourceId}] Daily flood budget spent; skipping nodes with no known path`);
+      logger.debug(`[MeshCoreTelemSub:${manager.sourceId}] Flood budget left does not cover login + subscribe; skipping nodes with no known path`);
       next = due.find((s) => manager.hasKnownOutPath(s.publicKey));
       if (!next) return;
     }

@@ -86,6 +86,8 @@ interface FakeState {
   floodClaims: string[];
   /** #6748: flooded packets one fetch sends (login attempts + pages). */
   packets: number;
+  /** #6748: keys with a remembered login session (no login packet needed). */
+  sessions: string[];
 }
 
 function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: FakeState } {
@@ -101,6 +103,7 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
     floodBudget: 100,
     floodClaims: [],
     packets: 1,
+    sessions: [],
     ...init,
   };
   const m: any = {
@@ -118,6 +121,8 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
     getLastMeshTxAt: () => state.lastMeshTxAt,
     hasKnownOutPath: (pk: string) => state.knownPaths.includes(pk),
     getAutoFloodBudgetRemaining: async () => state.floodBudget,
+    autoFloodMinCostCovered: async (pk: string) =>
+      state.knownPaths.includes(pk) || state.floodBudget >= (state.sessions.includes(pk) ? 1 : 2),
     noteAutoFloodSkip: () => undefined,
     claimAutomaticFloodSlot: async (pk: string) => {
       if (state.knownPaths.includes(pk)) return { allowed: true, flood: false };
@@ -372,8 +377,28 @@ describe('MeshCoreNeighboursScheduler flood budget (#6748)', () => {
     expect(manager._state.floodBudget).toBe(3);
   });
 
-  it('stops the fetch when the budget runs out part-way', async () => {
-    const manager = makeFakeManager({ floodBudget: 1, packets: 3 });
+  it('skips a fetch up front when the budget cannot cover login + request', async () => {
+    const manager = makeFakeManager({ floodBudget: 1, packets: 2 });
+    const { db, mark } = makeDb([overdue('pk-flood', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.floodClaims).toEqual([]);
+    expect(manager._state.polledFor).toEqual([]);
+    expect(mark).not.toHaveBeenCalled();
+    expect(manager._state.lastMeshTxAt).toBe(0);
+  });
+
+  it('with a session open, one slot covers the request', async () => {
+    const manager = makeFakeManager({ floodBudget: 1, packets: 1, sessions: ['pk-flood'] });
+    const { db } = makeDb([overdue('pk-flood', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.polledFor).toEqual(['pk-flood']);
+    expect(manager._state.floodBudget).toBe(0);
+  });
+
+  it('a retry can still stop part-way', async () => {
+    const manager = makeFakeManager({ floodBudget: 1, packets: 3, sessions: ['pk-flood'] });
     const { db } = makeDb([overdue('pk-flood', 120)]);
     const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
     await scheduler.tickOneManager(manager);

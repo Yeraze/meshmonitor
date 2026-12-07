@@ -189,10 +189,12 @@ export class MeshCoreNeighboursScheduler {
     let target = pickMostOverdue(nodes, now);
     if (!target) return;
     // #6748: a target with no known path floods, and floods share a daily
-    // budget. When it is spent, poll only targets reachable direct.
-    if (!manager.hasKnownOutPath(target.publicKey) && (await manager.getAutoFloodBudgetRemaining(now)) <= 0) {
+    // budget. Unless what is left covers the fetch's minimum (a login when no
+    // session is open, plus the request), poll only targets reachable direct,
+    // so a login never floods without its request.
+    if (!(await manager.autoFloodMinCostCovered(target.publicKey, now))) {
       manager.noteAutoFloodSkip('budget', now);
-      logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Daily flood budget spent; skipping targets with no known path`);
+      logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Flood budget left does not cover login + request; skipping targets with no known path`);
       target = pickMostOverdue(nodes.filter((n) => manager.hasKnownOutPath(n.publicKey)), now);
       if (!target) return;
     }

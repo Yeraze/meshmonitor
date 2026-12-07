@@ -54,6 +54,7 @@ function fakeManager(o: Record<string, unknown> = {}) {
     // #6748 flood budget: no known path, budget available.
     hasKnownOutPath: vi.fn(() => false),
     getAutoFloodBudgetRemaining: vi.fn(async () => 12),
+    autoFloodMinCostCovered: vi.fn(async () => true),
     noteAutoFloodSkip: vi.fn(),
     floodGate: vi.fn(async () => true),
     automaticFloodGate: vi.fn(function (this: { floodGate: () => Promise<boolean> }) { return () => this.floodGate(); }),
@@ -166,12 +167,15 @@ describe('MeshCoreTelemetrySubscriptionService (#6695)', () => {
     expect(rows.get(KEY)!.missCount).toBe(0);
   });
 
-  it('sends nothing and takes no TX slot when the flood budget is spent (#6748)', async () => {
+  it('skips up front, nothing sent and no TX slot, when the budget cannot cover login + subscribe (#6748)', async () => {
     const { db } = fakeDb([row()]);
-    const m = fakeManager({ getAutoFloodBudgetRemaining: vi.fn(async () => 0) });
+    const m = fakeManager({ autoFloodMinCostCovered: vi.fn(async () => false) });
     await service(db, m).tickOneManager(m as never);
+    expect(m.autoFloodMinCostCovered).toHaveBeenCalledWith(KEY, NOW);
     expect(m.tryClaimMeshTxSlot).not.toHaveBeenCalled();
+    expect(m.ensureSavedLoginDetailed).not.toHaveBeenCalled();
     expect(m.subscribeTelemetry).not.toHaveBeenCalled();
+    expect(m.floodGate).not.toHaveBeenCalled();
     expect(m.noteAutoFloodSkip).toHaveBeenCalledWith('budget', NOW);
   });
 
