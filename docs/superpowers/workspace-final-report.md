@@ -3192,3 +3192,14 @@ Upstream main moved to 45c707e (2 commits: #6755 `@tanstack/react-query-devtools
   - Cost if wrong: none found.
 - **MS.** With the merged lock installed (`npm ci`), `lucide-react` is 1.87.0 (#6758, merged in the second upstream merge pass). Its icons draw different SVG paths, so the seven Classic chrome snapshots (`classicChrome.snapshot.test.tsx`, a branch-only file) are regenerated; old and new are identical once icon shapes are set aside. Correction to the second pass's verification: that run used the `node_modules` from before it (lucide-react 1.81.0 and the other #6757–#6760 versions), because nothing was reinstalled after the merge; this pass's run is the first on the merged dependencies.
   - Cost if wrong: none found.
+
+### Verification
+
+At ec42d8e, after `npm ci` from the merged lock; PostgreSQL and MySQL not running (no schema or query change in this pass):
+
+| Check | Result |
+|---|---|
+| `npm run lint:ci`, in-repo filter (also excluding `design-scratch`) | No FAIL. |
+| `tsc` client / server | Exit 0 / exit 0. |
+| Vitest `--maxWorkers=4`, whole repo, before MS | 8 failed: the seven Classic chrome snapshots (MS) and `10-08-message-actions` "shows the board" (a "Message anyway" lookup under load; its file passed 29 / 29 alone and the chat folder 159 / 159 twice). |
+| Vitest `--maxWorkers=4`, whole repo, at ec42d8e | 47,851 total · 45,741 passed · 0 failed · `numPendingTests` 2,110 (1,056 PostgreSQL, 1,054 MySQL, skipped without their containers) · 3,367 files. |
