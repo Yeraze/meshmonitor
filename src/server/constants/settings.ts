@@ -460,6 +460,8 @@ export const VALID_SETTINGS_KEYS = [
   'meshcoreAutoPathfindingNeighborsEnabled',
   'meshcoreAutoPathfindingIntervalMinutes',
   'meshcoreAutoPathfindingRepeatHours',
+  // MeshCore automatic-flood budget (#6748) — per source
+  'meshcoreAutoFloodBudgetPerDay',
   // MeshCore Auto-Pathfinding target filter (#4024) — the allowlist itself is
   // table-backed (meshcore_pathfinding_targets); these are the attribute
   // filter KV keys.
@@ -797,6 +799,9 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   'meshcoreAutoPathfindingNeighborsEnabled',
   'meshcoreAutoPathfindingIntervalMinutes',
   'meshcoreAutoPathfindingRepeatHours',
+  // MeshCore automatic-flood budget (#6748) — per source
+  'meshcoreAutoFloodBudgetPerDay',
+  'meshcoreAutoFloodSendTimes',
   // MeshCore Auto-Pathfinding target filter (#4024) — per source (per node)
   'meshcorePathfindingFilterEnabled',
   'meshcorePathfindingFilterContactsEnabled',
@@ -1234,6 +1239,7 @@ export const PER_SOURCE_KEYS_NOT_POSTABLE = new Set<string>([
   'localNodeNum',           // meshtasticManager.ts:4688,4748
   'transportTrafficCheckpoint', // transportTrafficService.ts checkpointAll/restoreAndRecover (#5101 P3 WP3)
   'meshcoreLastFloodAdvertAt', // meshcoreManager.ts recordFloodAdvert (automated flood-advert floor)
+  'meshcoreAutoFloodSendTimes', // meshcoreAutoFloodBudget.ts claimAutoFloodSlot (#6748; persisted rolling 24 h flood budget, so a restart or save cannot reset it)
   'reticulumLastAnnounceAt', // reticulumManager.ts recordAnnounce (#6011; announce cooldown + periodic timer, persisted so a restart or save cannot reset them)
   'autoFavoriteAircraftStrikes', // favoritesService.ts autoFavoriteSweep (#5364/#5365 D19 two-strike rule)
   'aircraftAgeOutLastRunAt',  // aircraftAgeOutService.ts runSweep (#5364/#5365 Phase 2; persisted so a restart is not a run)

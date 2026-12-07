@@ -182,7 +182,8 @@ describe('per-source settings key allowlist invariants', () => {
     // PUT /api/sources/:id/mqtt/native, which clamps the limits).
     // Auto Traceroute added autoTracerouteLastSentAt (persisted last send).
     // Auto Remote LocalStats added remoteLocalStatsLastSentAt (same reason).
-    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(48);
+    // #6748 added meshcoreAutoFloodSendTimes (persisted rolling flood budget).
+    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(49);
   });
 
   // A POST that cleared the last auto-traceroute time would let the next

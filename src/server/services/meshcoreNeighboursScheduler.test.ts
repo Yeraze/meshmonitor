@@ -78,6 +78,12 @@ interface FakeState {
   lastMeshTxAt: number;
   polledFor: string[];
   pollResult: { total: number; written: number } | null;
+  /** #6748: keys with a known out path (direct, no flood). */
+  knownPaths: string[];
+  /** #6748: automatic floods left in the daily budget. */
+  floodBudget: number;
+  /** #6748: flood slots claimed, by key. */
+  floodClaims: string[];
 }
 
 function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: FakeState } {
@@ -89,6 +95,9 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
     lastMeshTxAt: 0,
     polledFor: [],
     pollResult: { total: 2, written: 2 },
+    knownPaths: [],
+    floodBudget: 100,
+    floodClaims: [],
     ...init,
   };
   const m: any = {
@@ -104,6 +113,16 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
       return true;
     },
     getLastMeshTxAt: () => state.lastMeshTxAt,
+    hasKnownOutPath: (pk: string) => state.knownPaths.includes(pk),
+    getAutoFloodBudgetRemaining: async () => state.floodBudget,
+    noteAutoFloodSkip: () => undefined,
+    claimAutomaticFloodSlot: async (pk: string) => {
+      if (state.knownPaths.includes(pk)) return { allowed: true, flood: false };
+      if (state.floodBudget <= 0) return { allowed: false, flood: true };
+      state.floodBudget--;
+      state.floodClaims.push(pk);
+      return { allowed: true, flood: true };
+    },
     recordMeshTx: (when: number = Date.now()) => { state.lastMeshTxAt = when; },
     pollNeighborsAndStore: async (publicKey: string) => {
       state.polledFor.push(publicKey);
@@ -289,6 +308,50 @@ describe('MeshCoreNeighboursScheduler — manual reservation (#6493)', () => {
     await (mk(manager, db) as any).tickOneManager(manager);
     expect(mark).not.toHaveBeenCalled();
     expect(manager._state.polledFor).toEqual([]);
+    expect(manager._state.lastMeshTxAt).toBe(0);
+  });
+});
+
+describe('MeshCoreNeighboursScheduler flood budget (#6748)', () => {
+  const now = 100_000_000;
+  const overdue = (pk: string, minsAgo: number) => node({ publicKey: pk, lastNeighborsRequestAt: now - minsAgo * 60_000 });
+
+  it('claims a flood slot for a target with no known path', async () => {
+    const manager = makeFakeManager({ floodBudget: 5 });
+    const { db } = makeDb([overdue('pk-flood', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.polledFor).toEqual(['pk-flood']);
+    expect(manager._state.floodClaims).toEqual(['pk-flood']);
+    expect(manager._state.floodBudget).toBe(4);
+  });
+
+  it('does not count a direct-routed target against the budget', async () => {
+    const manager = makeFakeManager({ floodBudget: 5, knownPaths: ['pk-direct'] });
+    const { db } = makeDb([overdue('pk-direct', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.polledFor).toEqual(['pk-direct']);
+    expect(manager._state.floodClaims).toEqual([]);
+    expect(manager._state.floodBudget).toBe(5);
+  });
+
+  it('when the budget is spent, skips flood targets and polls a direct one instead', async () => {
+    const manager = makeFakeManager({ floodBudget: 0, knownPaths: ['pk-direct'] });
+    const { db, mark } = makeDb([overdue('pk-flood', 300), overdue('pk-direct', 90)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.polledFor).toEqual(['pk-direct']);
+    expect(mark).toHaveBeenCalledWith('src-a', 'pk-direct', now);
+  });
+
+  it('sends nothing and takes no TX slot when only flood targets remain and the budget is 0', async () => {
+    const manager = makeFakeManager({ floodBudget: 0 });
+    const { db, mark } = makeDb([overdue('pk-flood', 300)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.polledFor).toEqual([]);
+    expect(mark).not.toHaveBeenCalled();
     expect(manager._state.lastMeshTxAt).toBe(0);
   });
 });

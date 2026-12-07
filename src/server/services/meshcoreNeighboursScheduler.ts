@@ -186,8 +186,16 @@ export class MeshCoreNeighboursScheduler {
     const nodes = await this.database.meshcore.getNeighborsEnabledNodes(manager.sourceId);
     if (nodes.length === 0) return;
 
-    const target = pickMostOverdue(nodes, now);
+    let target = pickMostOverdue(nodes, now);
     if (!target) return;
+    // #6748: a target with no known path floods, and floods share a daily
+    // budget. When it is spent, poll only targets reachable direct.
+    if (!manager.hasKnownOutPath(target.publicKey) && (await manager.getAutoFloodBudgetRemaining(now)) <= 0) {
+      manager.noteAutoFloodSkip('budget', now);
+      logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Daily flood budget spent; skipping targets with no known path`);
+      target = pickMostOverdue(nodes.filter((n) => manager.hasKnownOutPath(n.publicKey)), now);
+      if (!target) return;
+    }
 
     const keyShort = target.publicKey.substring(0, 16);
     logger.debug(`[MeshCoreNeighbours:${manager.sourceId}] Requesting neighbours from ${keyShort}…`);
@@ -199,6 +207,8 @@ export class MeshCoreNeighboursScheduler {
     // appeared during the awaits above, and a skipped tick must change
     // neither rotation nor the stored request time (#6493).
     if (!manager.tryClaimMeshTxSlot(now, this.minIntervalMs)) return;
+    // #6748: claim a flood slot when this goes out as a flood (no known path).
+    if (!(await manager.claimAutomaticFloodSlot(target.publicKey, 'neighbours', 1, now)).allowed) return;
     await this.database.meshcore.markNeighborsRequested(manager.sourceId, target.publicKey, now);
 
     try {

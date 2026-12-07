@@ -134,8 +134,18 @@ export class MeshCoreTelemetrySubscriptionService {
       .sort((a, b) => (a.expiresAt ?? 0) - (b.expiresAt ?? 0));
     if (due.length === 0) return;
     if (manager.hasManualMeshReservation()) return;
+    // #6748: a node with no known path means a flood, which draws on the
+    // daily budget. When it is spent, renew only nodes reachable direct.
+    let next: MeshCoreTelemetrySubscriptionRow | undefined = due[0];
+    if (!manager.hasKnownOutPath(next.publicKey) && (await manager.getAutoFloodBudgetRemaining(now)) <= 0) {
+      manager.noteAutoFloodSkip('budget', now);
+      logger.debug(`[MeshCoreTelemSub:${manager.sourceId}] Daily flood budget spent; skipping nodes with no known path`);
+      next = due.find((s) => manager.hasKnownOutPath(s.publicKey));
+      if (!next) return;
+    }
     if (!manager.tryClaimMeshTxSlot(now)) return;
-    await this.subscribeOne(manager, due[0], retry, now);
+    if (!(await manager.claimAutomaticFloodSlot(next.publicKey, 'telemetry', 1, now)).allowed) return;
+    await this.subscribeOne(manager, next, retry, now);
   }
 
   /** Point the backend (and our tag map) at the enabled subscriptions' tags. */

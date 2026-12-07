@@ -51,6 +51,11 @@ function fakeManager(o: Record<string, unknown> = {}) {
     isReceiveOnly: () => false,
     hasManualMeshReservation: () => false,
     tryClaimMeshTxSlot: vi.fn(() => true),
+    // #6748 flood budget: no known path, budget available.
+    hasKnownOutPath: vi.fn(() => false),
+    getAutoFloodBudgetRemaining: vi.fn(async () => 12),
+    noteAutoFloodSkip: vi.fn(),
+    claimAutomaticFloodSlot: vi.fn(async () => ({ allowed: true, flood: true })),
     syncTelemetryPushTags: vi.fn(async () => {}),
     ensureSavedLoginDetailed: vi.fn(async () => 'logged_in'),
     getLoginRole: vi.fn(() => 'read_only'),
@@ -114,6 +119,30 @@ describe('MeshCoreTelemetrySubscriptionService (#6695)', () => {
     const r = rows.get(KEY)!;
     expect(r.pushTag).toBe(tag);
     expect(r).toMatchObject({ expiresAt: NOW + 3_600_000, scope: 'de', lastSuccessAt: NOW, missCount: 0, lastError: null });
+  });
+
+  it('claims a flood slot for a node with no known path (#6748)', async () => {
+    const { db } = fakeDb([row()]);
+    const m = fakeManager();
+    await service(db, m).tickOneManager(m as never);
+    expect(m.claimAutomaticFloodSlot).toHaveBeenCalledWith(KEY, 'telemetry', 1, NOW);
+    expect(m.subscribeTelemetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing and takes no TX slot when the flood budget is spent (#6748)', async () => {
+    const { db } = fakeDb([row()]);
+    const m = fakeManager({ getAutoFloodBudgetRemaining: vi.fn(async () => 0) });
+    await service(db, m).tickOneManager(m as never);
+    expect(m.tryClaimMeshTxSlot).not.toHaveBeenCalled();
+    expect(m.subscribeTelemetry).not.toHaveBeenCalled();
+    expect(m.noteAutoFloodSkip).toHaveBeenCalledWith('budget', NOW);
+  });
+
+  it('a refused budget claim after the TX claim sends nothing (#6748)', async () => {
+    const { db } = fakeDb([row()]);
+    const m = fakeManager({ claimAutomaticFloodSlot: vi.fn(async () => ({ allowed: false, flood: true })) });
+    await service(db, m).tickOneManager(m as never);
+    expect(m.subscribeTelemetry).not.toHaveBeenCalled();
   });
 
   it('sends nothing when the slot is taken or nothing is due', async () => {

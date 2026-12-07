@@ -101,15 +101,36 @@ Suggest Path needs `nodes:write` on the source, the same as editing a path by ha
 
 ## Auto-Pathfinding
 
+::: tip Prefer passive data first
+Every automatic flood is re-broadcast by every repeater in range. Those repeaters are shared, often solar-powered, and run by other people. Most of what Auto-Pathfinding learns also arrives passively: adverts, messages, and the paths the firmware learns from them. If your region runs MQTT observers, use their data rather than sweeping the mesh. Auto-Pathfinding is off by default; turn it on only when you need it.
+:::
+
 The **Automations** view (in the MeshCore page sidebar) provides scheduled path discovery and neighbor collection:
 
-- **Path Discovery** — periodically sends Discover Path requests to all companion contacts to keep route information fresh.
-- **Neighbors for Repeaters** — periodically queries the neighbor list from all repeater contacts and persists results to the database for map rendering.
-- **Configurable schedule** — set the delay between individual requests (3 to 60 minutes, default 5) and how often the full cycle repeats (1 to 168 hours, default 24).
-- **Independent toggles** — enable/disable path discovery and neighbor collection independently.
-- **RF-aware throttling** — requests are spaced by the configured interval to avoid flooding the mesh. A global 60-second minimum spacing between any two scheduled mesh operations on the same source is also enforced.
+- **Path Discovery**: sends a Discover Path request (always a flood) to each companion contact that has **no known path**. A contact that already has a route is skipped: passive traffic and the firmware's own path reset keep known routes current.
+- **Neighbors for Repeaters**: periodically queries the neighbor list from repeater contacts and stores the results for map rendering. A repeater with a known path is queried direct; one without a path is queried by flood, which counts against the daily budget.
+- **Configurable schedule**: set the delay between individual requests (3 to 60 minutes, default 5) and how often the full cycle repeats (1 to 168 hours, default 24).
+- **Independent toggles**: enable or disable path discovery and neighbor collection independently.
+- **RF-aware throttling**: requests are spaced by the configured interval, and a 60-second minimum spacing between any two scheduled mesh operations on the same source also applies.
 
 Retrieved neighbor data is automatically resolved (pubkey prefixes mapped to full contact records) and persisted to `meshcore_neighbor_info` for map rendering and the Map Analysis inspector panel.
+
+### Stop after 3 misses
+
+A path discovery with no reply before its timeout counts as a miss; a reply resets the count to 0. After **3 misses in a row**, Auto-Pathfinding sends that contact no more discovery floods until it is heard again: a new advert, a DM from it, or a newly learned path clears the count. The counts are stored per source in the database, so a restart or a settings save does not reset them.
+
+### Daily automatic-flood budget
+
+Each source has a **daily automatic-flood budget** (default **12**, range 0 to 48, 0 = no automatic floods). It caps the automatic floods sent in any rolling 24 hours, shared by:
+
+- Auto-Pathfinding path discovery,
+- Auto-Pathfinding neighbor requests to repeaters with no known path,
+- [Autopoll Neighbours](#autopoll-neighbours) requests to repeaters with no known path,
+- scheduled remote telemetry polls and telemetry subscription renewals to nodes with no known path (a repeater telemetry poll sends a status and a telemetry request, so it counts as 2).
+
+Requests on a known path go direct and are not counted, and neither are manual actions. When the budget is spent, flood requests are skipped (and logged) until the oldest send leaves the 24-hour window; direct requests carry on. The send times are stored in the database, so a restart or a save does not reset the budget. The settings panel warns above 24 per day.
+
+The panel also shows an estimate of path-discovery floods per day for the current settings and, for the last 24 hours, floods sent, discoveries answered, and requests skipped because the path was known, the contact had been given up on, or the budget was spent. Skip counts are kept in memory and start again after a restart.
 
 ### Target filtering
 
@@ -120,7 +141,7 @@ The filter combines several optional controls, each independently toggleable:
 - **Limit to selected contacts** — a searchable checklist (with Select All / Deselect All and a running count) of the specific contacts to include.
 - **Filter by name (regex)** — include contacts whose name matches a regular expression.
 - **Limit by last heard** — only contacts heard within the last N hours.
-- **Limit by hop range** — only contacts whose cached route hop-count falls within a min–max range. Contacts with an unknown route (i.e. the next send would flood) are excluded while this is on.
+- **Limit by hop range** — only contacts whose cached route hop-count falls within a min–max range. Contacts with an unknown route (i.e. the next send would flood) are excluded while this is on. Path discovery only targets contacts with no known route, so with this on it sends no discovery floods at all.
 - **Limit by signal quality** — only contacts at or above a minimum RSSI (dBm) and/or SNR (dB). Leave a threshold at its floor value to ignore it.
 
 The controls combine intuitively: **last heard**, **hop range** and **signal quality** first *narrow* the pool of contacts, then the **selected-contacts** list and **name regex** *include* any contact matching either of them. If you turn the filter on without configuring a selected-contacts list or a name regex, every contact surviving the narrowing filters is targeted. A live **matching targets** preview shows how many contacts the current settings would target, updating as you edit. All settings are per-source and saved from the shared MeshCore Automations save bar.
@@ -130,6 +151,8 @@ The controls combine intuitively: **last heard**, **hop range** and **signal qua
 Beyond the periodic **Auto-Pathfinding** neighbours cycle (see above), MeshMonitor also runs a **per-node retrieval scheduler** that keeps a specific repeater's neighbour list fresh on its own schedule instead of waiting for the next global cycle. This is helpful when you care about one link's health more than the full mesh and want its neighbours refreshed every few minutes.
 
 The scheduler shares the global 60-second minimum spacing between mesh operations on the same source, so a per-node autopoll never overlaps a hand-triggered send or an Auto-Pathfinding cycle. Enable it per contact from the contact detail panel.
+
+A request to a repeater with no known path goes out as a flood and counts against the source's [daily automatic-flood budget](#daily-automatic-flood-budget). When the budget is spent, the scheduler polls only repeaters it can reach direct.
 
 ## Adverts
 
