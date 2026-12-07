@@ -1886,3 +1886,7 @@ Merged upstream b3a602a (#6762, #6763, #6764) instead of rebasing. One conflict,
 ## Second upstream merge pass
 
 Merged upstream 7d01a0b (#6765, #6766, dependency bumps). Migrations moved to 263/264; the Workspace's MeshCore Auto-pathfinding page becomes Automatic Flood Budget (owner's call); Auto Traceroute asks upstream's mesh-impact confirm before it turns on (owner's call). Rulings MO–MQ, with the verification, are in `workspace-final-report.md` under "Second upstream merge pass".
+
+## Third upstream merge pass
+
+Merged upstream 45c707e (two dependency bumps). The conflicts were `package.json` and `package-lock.json`: upstream's lock plus the branch's Playwright entries. The Classic chrome snapshots follow lucide-react 1.87.0. Rulings MR–MS, with the verification, is in `workspace-final-report.md` under "Third upstream merge pass".

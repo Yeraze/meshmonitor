@@ -3181,3 +3181,14 @@ At a567387, PostgreSQL 16 and MySQL 8.4 running:
 | `tsc` client / server | Exit 0 / exit 0. |
 | Vitest `--maxWorkers=4`, whole repo | 47,851 total · 46,802 passed · 0 failed · `numPendingTests` 1,049, all MySQL: the container's `caching_sha2_password` refused the probe's plain-TCP login (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`), so `mysqlAvailable` was false. PostgreSQL ran. |
 | Vitest, the 192 files that skipped, MySQL restarted with `--mysql-native-password=ON` and `test`/`root` on `mysql_native_password` | 3,140 total · 3,140 passed · 0 failed · `numPendingTests` 0. |
+
+## Third upstream merge pass
+
+Upstream main moved to 45c707e (2 commits: #6755 `@tanstack/react-query-devtools`, #6767 `@tanstack/react-virtual` and `i18next`). Merged, as in the previous passes. Rulings MR–MS.
+
+### Rulings
+
+- **MR.** Both conflicts were dependency lines. `package.json` keeps the branch's `@playwright/test` (the Workspace e2e) beside upstream's devtools bump. `package-lock.json` is upstream's file with only the branch's three Playwright entries (`@playwright/test`, `playwright`, `playwright-core` 1.63.0) inserted in npm's order, so the diff from upstream is 46 added lines; `npm install --package-lock-only` here would also have dropped upstream's `libc` fields (an older npm), so it was not used. `npm ci` installs from the merged lock.
+  - Cost if wrong: none found.
+- **MS.** With the merged lock installed (`npm ci`), `lucide-react` is 1.87.0 (#6758, merged in the second upstream merge pass). Its icons draw different SVG paths, so the seven Classic chrome snapshots (`classicChrome.snapshot.test.tsx`, a branch-only file) are regenerated; old and new are identical once icon shapes are set aside. Correction to the second pass's verification: that run used the `node_modules` from before it (lucide-react 1.81.0 and the other #6757–#6760 versions), because nothing was reinstalled after the merge; this pass's run is the first on the merged dependencies.
+  - Cost if wrong: none found.
