@@ -1878,3 +1878,7 @@ Rebased onto upstream cc23bcf; migrations moved to 262/263; the MeshCore daily a
 ## Review pass
 
 The four CodeQL alerts on the PR: the two in the dev scripts are fixed (contact-sheet phase check, port-board-checks read without a prior existence check), the two in app code are answered as false positives. Rulings MJ–MK, with the verification, are in `workspace-final-report.md` under "Review pass".
+
+## Upstream merge pass
+
+Merged upstream b3a602a (#6762, #6763, #6764) instead of rebasing. One conflict, Classic's source save in `DashboardPage`, resolved onto `useSourceForm` with #6753's dismissed filter ported. The three upstream features are known open in the Workspace (owner's call). Rulings ML–MM, with the verification, are in `workspace-final-report.md` under "Upstream merge pass".

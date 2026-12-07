@@ -4,10 +4,13 @@
  * Advisory MQTT overlap banner (#5794 Phase 3). The test i18n mock returns
  * keys, so these tests check structure; mqttOverlapText.test.ts checks text.
  */
-import { describe, it, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { MqttOverlapBanner } from './MqttOverlapBanner';
 import type { MqttOverlapWarning } from '../../utils/mqttOverlap';
+
+const { setDismissed } = vi.hoisted(() => ({ setDismissed: vi.fn() }));
+vi.mock('../../hooks/useMqttOverlapWarnings', () => ({ setMqttOverlapDismissed: setDismissed }));
 
 const shared: MqttOverlapWarning = {
   kind: 'shared_broker',
@@ -57,5 +60,50 @@ describe('MqttOverlapBanner', () => {
     const link = screen.getByRole('link');
     expect(link).toHaveAttribute('href', expect.stringContaining('/features/mqtt-setups#overlap-warnings'));
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+  });
+});
+
+describe('MqttOverlapBanner dismissals (#6753)', () => {
+  const SHARED_KEY = 'shared_broker|a,b|msh/US/#';
+
+  beforeEach(() => {
+    setDismissed.mockReset();
+    setDismissed.mockResolvedValue(undefined);
+  });
+
+  it('offers no dismiss button without sources:write', () => {
+    render(<MqttOverlapBanner warnings={[shared]} />);
+    expect(screen.queryByRole('button', { name: 'mqtt_overlap.dismiss' })).toBeNull();
+  });
+
+  it('never offers to dismiss a "could not check" warning', () => {
+    render(<MqttOverlapBanner warnings={[shared, unverified]} canDismiss />);
+    expect(screen.getAllByRole('button', { name: 'mqtt_overlap.dismiss' })).toHaveLength(1);
+  });
+
+  it('dismisses by key, hides the item, and can show and restore it', async () => {
+    render(<MqttOverlapBanner warnings={[shared, unverified]} canDismiss />);
+    fireEvent.click(screen.getByRole('button', { name: 'mqtt_overlap.dismiss' }));
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    expect(setDismissed).toHaveBeenCalledWith(expect.anything(), SHARED_KEY, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mqtt_overlap.show_dismissed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'mqtt_overlap.restore' }));
+    await waitFor(() => expect(setDismissed).toHaveBeenLastCalledWith(expect.anything(), SHARED_KEY, false));
+    expect(screen.getByRole('button', { name: 'mqtt_overlap.dismiss' })).toBeInTheDocument();
+  });
+
+  it('starts with server-dismissed warnings folded away', () => {
+    render(<MqttOverlapBanner warnings={[{ ...shared, dismissed: true }, unverified]} canDismiss />);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['mqtt_overlap.node_unverified_not_loaded']);
+    expect(screen.getByText(/mqtt_overlap\.dismissed_count/)).toBeInTheDocument();
+  });
+
+  it('keeps the item and says so when the save fails', async () => {
+    setDismissed.mockRejectedValueOnce(new Error('403'));
+    render(<MqttOverlapBanner warnings={[shared]} canDismiss />);
+    fireEvent.click(screen.getByRole('button', { name: 'mqtt_overlap.dismiss' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('mqtt_overlap.dismiss_failed');
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 });

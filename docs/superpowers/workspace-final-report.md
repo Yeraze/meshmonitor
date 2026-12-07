@@ -3133,3 +3133,14 @@ At 849d50b, PostgreSQL and MySQL not running (the change touches no schema or qu
 | `node --test scripts/workspace/*.node-test.mjs` | 5 / 5 passed; the new contact-sheet rejection test fails without MJ. |
 | `npm run lint:ci`, in-repo filter (also excluding `design-scratch`) | No FAIL. Unfiltered, the one FAIL is the git-ignored `design-scratch/render.mjs`. |
 | Vitest `--maxWorkers=4`, whole repo | 47,901 total · 45,793 passed · 0 failed · `numPendingTests` 2,108 (the PostgreSQL/MySQL suites, skipped without their containers) · 3,369 files. |
+
+## Upstream merge pass
+
+Upstream main moved to b3a602a (3 commits: #6762 Auto-Pathfinding mesh-impact warning and live per-hour flood estimate, #6763 dismissable MQTT overlap warnings (#6753), #6764 mesh-etiquette warning on the source Automation pages). Merged, not rebased, so the pushed commits keep their hashes and nothing is force-pushed. Rulings ML–MM.
+
+### Rulings
+
+- **ML.** The one conflict was Classic's `onSaveSource` in `DashboardPage`, which the branch moved into `useSourceForm`. Kept the branch's version and ported upstream's one change to it: only a warning that is not dismissed keeps the modal open (`checkOverlap(...).some((w) => !w.dismissed)`). Upstream's `canDismiss` on the Classic saved banner and the Dashboard sidebar badge merged cleanly. Test: `DashboardPage.meshcoreMqttFieldset` "closes when the only warning naming the saved source is dismissed".
+  - Cost if wrong: a dismissed warning holds the Classic modal open, as before #6753.
+- **MM.** Owner's call: conflict only. Known open in the Workspace, like Reticulum blocking (MH): the #6762 live per-hour estimate and mesh-impact warning on MeshCore Auto-pathfinding, the #6764 mesh-etiquette warning on the Automation pages, and #6753 dismiss controls on the Workspace's overlap banners (Add device, MQTT bridge settings) and Devices badges. Those banners show dismissed warnings only as the banner's "N dismissed" count, and the Add device flow still shows its banner when every warning is dismissed.
+  - Cost if wrong: Workspace users see the new warnings, and dismiss overlap warnings, from Classic.

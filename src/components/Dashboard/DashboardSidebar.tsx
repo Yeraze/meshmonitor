@@ -32,11 +32,11 @@ import SidebarFooter from '../SidebarFooter';
 import { MarkAllReadButton } from '../messages/MarkAllReadButton';
 import styles from './DashboardSidebar.module.css';
 import MqttProxyWarning from './MqttProxyWarning';
+import MqttOverlapBadge from './MqttOverlapBadge';
 import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory';
 import { getMqttDirection, resolveBridgeMode } from '../../utils/mqttDirection';
 import { MQTT_DIRECTION_TEXT, mqttDirectionTitle } from './mqttDirectionText';
 import { warningsForSource, type MqttOverlapWarning } from '../../utils/mqttOverlap';
-import { describeOverlapWarning } from '../MQTT/mqttOverlapText';
 import type { TranslateFn } from '../../types/translate';
 
 // Narrow, LOCAL slices of `source.config` / the status poll for the compact
@@ -919,21 +919,16 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               })()}
               {!isUnified && source.enabled && mqttOverlapWarnings && (() => {
                 // Overlap / loop warnings that name this source (#5794
-                // Phase 3). Advisory: the tooltip lists each one.
+                // Phase 3). #6753: click to read, and dismiss with sources:write.
                 const mine = warningsForSource(mqttOverlapWarnings, source.id);
-                if (mine.length === 0) return null;
-                const onlyInfo = mine.every((w) => w.severity === 'info');
-                const title = mine.map((w) => describeOverlapWarning(t, w)).join('\n');
+                const onlyInfo = mine.filter((w) => !w.dismissed).every((w) => w.severity === 'info');
                 return (
-                  <span
+                  <MqttOverlapBadge
+                    sourceId={source.id}
+                    warnings={mine}
+                    canDismiss={hasPermission('sources', 'write')}
                     className={`dashboard-source-card-badge ${styles.mqttDir} ${onlyInfo ? styles.mqttOverlapInfo : styles.mqttOverlap}`}
-                    role="img"
-                    title={title}
-                    aria-label={title}
-                    data-testid={`mqtt-overlap-${source.id}`}
-                  >
-                    <UiIcon name={onlyInfo ? 'info' : 'alert'} size={12} />
-                  </span>
+                  />
                 );
               })()}
               {!isUnified && source.type === 'meshtastic_tcp' && status?.mqttProxyUnlinked === true && (

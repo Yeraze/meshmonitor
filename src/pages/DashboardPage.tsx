@@ -71,7 +71,7 @@ const DASHBOARD_DATA_OPTIONS: DashboardDataOptions = { ageWindow: true };
 
 function DashboardInner() {
   const { t } = useTranslation();
-  const { authStatus } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const { mapTileset, customTilesets, defaultMapCenterLat, defaultMapCenterLon, defaultLandingPage } = useSettings();
   const navigate = useNavigate();
@@ -325,7 +325,8 @@ function DashboardInner() {
     const saved = await sourceForm.submit();
     if (saved === null) return;
     // #5794 Phase 3: a warning for the source just saved keeps the modal open.
-    if (saved.id && (await sourceForm.checkOverlap(saved.id)).length > 0) return;
+    // Dismissed warnings (#6753) do not hold the modal open on their own.
+    if (saved.id && (await sourceForm.checkOverlap(saved.id)).some((w) => !w.dismissed)) return;
     setShowSourceModal(false);
   };
 
@@ -1587,6 +1588,7 @@ function DashboardInner() {
               <MqttOverlapBanner
                 warnings={formSavedWarnings}
                 title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')}
+                canDismiss={hasPermission('sources', 'write')}
               />
             )}
 

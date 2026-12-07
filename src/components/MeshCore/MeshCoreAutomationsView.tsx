@@ -14,13 +14,14 @@ import { MeshCoreAutoResponderSection } from './MeshCoreAutoResponderSection';
 import { MeshCoreAutoPingSection } from './MeshCoreAutoPingSection';
 import { MeshCoreForwardingSection } from './MeshCoreForwardingSection';
 import { MeshCoreTimerTriggersSection } from './MeshCoreTimerTriggersSection';
+import { AutomationMeshWarning } from '../AutomationMeshWarning';
 import { MeshCorePathfindingFilterSection } from './MeshCorePathfindingFilterSection';
 import { MeshCoreAutoDeleteByDistanceSection } from './MeshCoreAutoDeleteByDistanceSection';
 import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
 import { MeshCoreRemoteTelemetrySection } from './MeshCoreRemoteTelemetrySection';
 import { MeshCoreAutoFavoriteSection } from './MeshCoreAutoFavoriteSection';
 import { MeshCoreAutoWelcomeSection } from './MeshCoreAutoWelcomeSection';
-import { MeshCoreAutoFloodBudget, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 import { AUTO_FLOOD_BUDGET_DEFAULT, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget';
 import { AutomationTokenReference } from '../AutomationTokenReference';
 import { buildMeshCoreTokenGroups } from './meshcoreAutomationTokens';
@@ -199,6 +200,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
       />
       <div className={sectionNavLayout.body}>
 
+      <AutomationMeshWarning />
+
       {/* Single source-of-truth token reference for the whole page. */}
       <AutomationTokenReference
         title={t('meshcore.automation.tokens.title', 'Available message tokens')}
@@ -268,6 +271,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
             </span>
           )}
         </div>
+
+        <MeshCoreAutoPathfindingImpactWarning />
 
         <div className="settings-section" style={{
           opacity: settings.enabled ? 1 : 0.5,
