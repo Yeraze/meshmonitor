@@ -48,4 +48,10 @@ describe('MqttOverlapBadge', () => {
     fireEvent.click(link);
     expect(screen.getByRole('button', { name: /restore$/i })).toBeInTheDocument();
   });
+
+  it('stays a warning badge while any warning on the source is not dismissed', () => {
+    const loop: MqttOverlapWarning = { kind: 'bridge_loop', severity: 'warning', sources: [{ id: 'a', name: 'Bridge A' }] };
+    render(<MqttOverlapBadge sourceId="a" warnings={[{ ...shared, dismissed: true }, loop]} canDismiss />);
+    expect(screen.getByTestId('mqtt-overlap-a')).toHaveAttribute('data-severity', 'warning');
+  });
 });
