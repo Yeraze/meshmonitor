@@ -138,7 +138,7 @@ const defaults: Record<string, FixtureHandler> = {
   // Activity (c-home-e4 / e5 / e6): one page per device; Station G2 has five items, the rest none.
   'GET /api/sources/:id/activity': (url) => ({
     success: true,
-    data: { items: url.searchParams.has('before') ? [] : (A.activity[url.pathname.split('/')[3]] ?? []), nextBefore: null },
+    data: { items: url.searchParams.has('before') ? [] : (A.activity[url.pathname.split('/')[3]] ?? []), nextBefore: null, nextBeforeId: null },
   }),
   // The device map (Main, f2-layers, 15-09): Station G2's neighbour links; no GeoJSON layers.
   'GET /api/sources/:id/neighbor-info': (url) => (url.pathname.split('/')[3] === SOURCE_IDS.g2 ? A.neighborInfo : []),

@@ -20,5 +20,11 @@ export interface ActivityItem {
 
 export interface ActivityPage {
   items: ActivityItem[];
+  /** Time of the cursor row: pass as `before`. Null on the last page. */
   nextBefore: number | null;
+  /**
+   * Id of the cursor row: pass as `beforeId` with `before` so items that share
+   * `nextBefore`'s timestamp are not skipped. Null on the last page.
+   */
+  nextBeforeId: string | null;
 }

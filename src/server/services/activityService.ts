@@ -16,18 +16,19 @@ import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory.js';
 import { nodeIdFromNum } from '../../utils/mentions.js';
 import { getOwnNodeNums, getOwnPublicKeys } from '../utils/ownNodes.js';
 import { resolveReadableMeshtasticChannels, resolveReadableMeshcoreScope } from '../utils/messageSourceAccess.js';
+import { loadMqttConsentHiddenSet } from '../utils/mqttConsentVisibility.js';
 
 export type ActivityResult =
   | { status: 'not_found' }
   | { status: 'forbidden' }
   | { status: 'ok'; page: ActivityPage };
 
-const EMPTY: ActivityResult = { status: 'ok', page: { items: [], nextBefore: null } };
+const EMPTY: ActivityResult = { status: 'ok', page: { items: [], nextBefore: null, nextBeforeId: null } };
 
 export async function getSourceActivity(
   user: User | null | undefined,
   sourceId: string,
-  opts: { before?: number; limit: number },
+  opts: { before?: number; beforeId?: string; limit: number },
 ): Promise<ActivityResult> {
   const source = await databaseService.sources.getSource(sourceId);
   if (!source) return { status: 'not_found' };
@@ -56,12 +57,20 @@ export async function getSourceActivity(
   const local = manager && isMeshtasticManager(manager) ? manager.getLocalNodeInfo() : null;
   if (local?.nodeNum == null) return EMPTY;
   const ownNodeNum = Number(local.nodeNum);
+  // Anonymous MQTT-consent filter (#5156), as `GET /api/messages` applies it:
+  // a node that declined ok_to_mqtt yields no item (its text and name stay
+  // hidden). Every item's sender is the other end of its conversation, so
+  // dropping the sender's rows covers the DM peer too. MeshCore carries no
+  // ok_to_mqtt bit, so the filter is Meshtastic-only.
+  const hidden = await loadMqttConsentHiddenSet(user, [sourceId]);
+  if (hidden.blocksAll(sourceId)) return EMPTY;
   const page = await databaseService.getActivityAsync({
     protocol: 'meshtastic',
     sourceId,
     ownNodeNum,
     ownNodeId: nodeIdFromNum(ownNodeNum),
     otherOwnNodeNums: getOwnNodeNums(),
+    hiddenNodeNums: hidden.active ? hidden.nodeNumsFor(sourceId) : [],
     scopes,
     ...opts,
   });

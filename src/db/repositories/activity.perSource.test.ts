@@ -179,7 +179,39 @@ function suite(getCtx: () => Ctx) {
     const page = await getCtx().activity.listMeshtastic({
       sourceId: A, ownNodeNum: 0x12345678, ownNodeId: '!12345678', scopes: 'all', limit: 50,
     });
-    expect(page).toEqual({ items: [], nextBefore: null });
+    expect(page).toEqual({ items: [], nextBefore: null, nextBeforeId: null });
+  });
+
+  it('pages by the (before, beforeId) cursor without skipping rows that share a timestamp', async () => {
+    await msg(A, OWN, P_OWN_CH, { text: 'hello mesh', timestamp: NOW - 30 * MIN });
+    const tied = NOW - 5 * MIN;
+    for (let n = 1; n <= 5; n++) await msg(A, ALICE, 0x70000000 + n, { text: `tie ${n}`, replyId: P_OWN_CH, timestamp: tied });
+    const seen: string[] = [];
+    let cursor: { before?: number; beforeId?: string } = {};
+    for (let guard = 0; guard < 10; guard++) {
+      const page = await listA({ limit: 2, ...cursor });
+      seen.push(...page.items.map((i) => i.text));
+      if (page.nextBefore === null) break;
+      expect(page.nextBefore).toBe(tied);
+      expect(page.nextBeforeId).toEqual(expect.any(String));
+      cursor = { before: page.nextBefore, beforeId: page.nextBeforeId! };
+    }
+    expect(seen.sort()).toEqual(['tie 1', 'tie 2', 'tie 3', 'tie 4', 'tie 5']);
+    // A bare timestamp still works: strictly older (the old contract).
+    expect((await listA({ before: tied })).items).toEqual([]);
+    // A rounded `before` still pages exactly: the row id carries the time.
+    const first = await listA({ limit: 2 });
+    const rounded = await listA({ limit: 10, before: Math.floor(tied / 3_600_000) * 3_600_000, beforeId: first.nextBeforeId! });
+    expect(rounded.items).toHaveLength(3);
+  });
+
+  it('drops hidden senders entirely (anonymous MQTT-consent filter)', async () => {
+    await seedMeshtastic();
+    const page = await listA({ hiddenNodeNums: [BOB] });
+    expect(page.items.some((i) => i.fromId === hex(BOB))).toBe(false);
+    const names = page.items.flatMap((i) => (i.reactions ?? []).flatMap((r) => r.fromNames));
+    expect(names).not.toContain('BOB');
+    expect(page.items.map((i) => i.text)).not.toContain('ping @!80000001 there');
   });
 
   async function seedMeshcore() {

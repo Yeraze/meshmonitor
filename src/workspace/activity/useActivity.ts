@@ -55,14 +55,18 @@ export function useActivity(sourceId: string | null | undefined, { enabled = tru
   const query = useInfiniteQuery({
     queryKey: ['workspace', 'activity', sourceId],
     enabled: on,
-    initialPageParam: null as number | null,
+    initialPageParam: null as { before: number; beforeId: string | null } | null,
     queryFn: async ({ pageParam }) => {
       const qs = new URLSearchParams({ limit: String(PAGE_SIZE) });
-      if (pageParam !== null) qs.set('before', String(pageParam));
+      if (pageParam !== null) {
+        qs.set('before', String(pageParam.before));
+        if (pageParam.beforeId) qs.set('beforeId', pageParam.beforeId);
+      }
       const res = await apiService.get<{ data: ActivityPage }>(`/api/sources/${encodeURIComponent(sourceId!)}/activity?${qs}`);
       return res.data;
     },
-    getNextPageParam: (last) => last.nextBefore,
+    getNextPageParam: (last) =>
+      last.nextBefore === null ? null : { before: last.nextBefore, beforeId: last.nextBeforeId ?? null },
   });
   const { data, refetch, fetchNextPage } = query;
   const items = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);

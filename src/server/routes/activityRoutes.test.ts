@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import activityRoutes from './activityRoutes.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 import { PortNum } from '../constants/meshtastic.js';
+import { ANON_HIDE_MQTT_NO_CONSENT_SETTING } from '../utils/mqttConsentVisibility.js';
 
 const OWN = 0x80000001;
 const OWN_ID = '!80000001';
@@ -140,6 +141,80 @@ describe('GET /api/sources/:id/activity', () => {
     const agent = await harness.loginAs(harness.admin);
     const res = await agent.get(url(harness.sourceA));
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ items: [], nextBefore: null });
+    expect(res.body.data).toEqual({ items: [], nextBefore: null, nextBeforeId: null });
+  });
+
+  it('pages through rows sharing a timestamp with the (before, beforeId) cursor', async () => {
+    const tied = NOW - 10 * MIN;
+    for (let n = 10; n < 14; n++) await insert(ALICE, n, { text: `tie ${n}`, replyId: P_CH0, timestamp: tied });
+    const agent = await harness.loginAs(harness.admin);
+    const seen: string[] = [];
+    let q = '?limit=2';
+    for (let guard = 0; guard < 10; guard++) {
+      const res = await agent.get(url(harness.sourceA, q));
+      expect(res.status).toBe(200);
+      seen.push(...res.body.data.items.map((i: { text: string }) => i.text));
+      if (res.body.data.nextBefore === null) break;
+      q = `?limit=2&before=${res.body.data.nextBefore}&beforeId=${encodeURIComponent(res.body.data.nextBeforeId)}`;
+    }
+    expect(seen.filter((t) => t.startsWith('tie')).sort()).toEqual(['tie 10', 'tie 11', 'tie 12', 'tie 13']);
+    expect(seen).toHaveLength(8);
+  });
+
+  it('rejects beforeId without before', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.get(url(harness.sourceA, '?beforeId=x'));
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_INPUT');
+  });
+
+  describe('anonymous MQTT-consent filter (#5156)', () => {
+    const HIDDEN = 0xf0000002;
+
+    beforeEach(async () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      await harness.db.nodes.upsertNode(
+        { nodeNum: HIDDEN, nodeId: hex(HIDDEN), longName: 'Hidden Hal', mqttOkToMqtt: false, mqttOkToMqttAt: nowSec, viaMqtt: true },
+        harness.sourceA,
+      );
+      await insert(HIDDEN, 20, { text: 'hidden reply', replyId: P_CH0, timestamp: NOW - 5 * MIN });
+      await insert(HIDDEN, 21, { text: `hidden @${OWN_ID}`, timestamp: NOW - 6 * MIN });
+      await insert(HIDDEN, 22, { text: '👍', emoji: 1, replyId: P_CH0, timestamp: NOW - 7 * MIN });
+      await insert(HIDDEN, 23, { text: 'hidden dm', channel: -1, replyId: P_DM, toNodeNum: OWN, toNodeId: OWN_ID, timestamp: NOW - 8 * MIN });
+      await harness.grant(harness.anonymous.id, 'messages', 'read', harness.sourceA);
+      await harness.grant(harness.anonymous.id, 'channel_0', 'read', harness.sourceA);
+    });
+
+    afterEach(async () => {
+      await harness.db.settings.setSourceSetting(harness.sourceA, ANON_HIDE_MQTT_NO_CONSENT_SETTING, '0');
+      await harness.revokeAll(harness.anonymous.id);
+    });
+
+    const fromIds = (body: { data: { items: Array<{ fromId: string; fromName: string | null; reactions?: Array<{ fromNames: unknown[] }> }> } }) =>
+      body.data.items.map((i) => i.fromId);
+
+    it('flag on: anonymous gets no item from the node that declined ok_to_mqtt', async () => {
+      await harness.db.settings.setSourceSetting(harness.sourceA, ANON_HIDE_MQTT_NO_CONSENT_SETTING, '1');
+      const anon = await harness.loginAs(null);
+      const res = await anon.get(url(harness.sourceA));
+      expect(res.status).toBe(200);
+      expect(fromIds(res.body)).not.toContain(hex(HIDDEN));
+      expect(res.body.data.items.some((i: { kind: string }) => i.kind === 'reaction')).toBe(false);
+      expect(JSON.stringify(res.body)).not.toContain('Hidden Hal');
+      expect(fromIds(res.body)).toContain(hex(ALICE));
+    });
+
+    it('flag on: a signed-in user still sees it', async () => {
+      await harness.db.settings.setSourceSetting(harness.sourceA, ANON_HIDE_MQTT_NO_CONSENT_SETTING, '1');
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.get(url(harness.sourceA));
+      expect(fromIds(res.body)).toContain(hex(HIDDEN));
+    });
+
+    it('flag off: anonymous sees it', async () => {
+      const anon = await harness.loginAs(null);
+      const res = await anon.get(url(harness.sourceA));
+      expect(fromIds(res.body)).toContain(hex(HIDDEN));
+    });
   });
 });
