@@ -3170,3 +3170,14 @@ Upstream main moved to 7d01a0b (6 commits: #6765 Auto-Pathfinding and Auto Trace
   - Cost if wrong: none found.
 - **MQ.** Owner's call (mesh impact). #6765 makes Classic ask `FloodFeatureConfirmDialog` before Auto Traceroute turns on. The Workspace asks the same dialog from both of its switches, the built-in page's head switch and the overview row; turning it off does not ask, and Cancel leaves it off with nothing queued. A `confirmEnable` flag on the Meshtastic built-in carries it (Auto Traceroute only, as upstream; Remote LocalStats does not ask). No new sends, timers or notifications. Tests: `m1-automations`, `fixRound1`.
   - Cost if wrong: none found.
+
+### Verification
+
+At a567387, PostgreSQL 16 and MySQL 8.4 running:
+
+| Check | Result |
+|---|---|
+| `npm run lint:ci`, in-repo filter (also excluding `design-scratch`) | No FAIL. |
+| `tsc` client / server | Exit 0 / exit 0. |
+| Vitest `--maxWorkers=4`, whole repo | 47,851 total · 46,802 passed · 0 failed · `numPendingTests` 1,049, all MySQL: the container's `caching_sha2_password` refused the probe's plain-TCP login (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`), so `mysqlAvailable` was false. PostgreSQL ran. |
+| Vitest, the 192 files that skipped, MySQL restarted with `--mysql-native-password=ON` and `test`/`root` on `mysql_native_password` | 3,140 total · 3,140 passed · 0 failed · `numPendingTests` 0. |
