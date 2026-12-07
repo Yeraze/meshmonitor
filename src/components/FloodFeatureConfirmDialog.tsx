@@ -8,7 +8,7 @@ import { TypedConfirmDialog } from './common/TypedConfirmDialog';
 
 interface FloodFeatureConfirmDialogProps {
   isOpen: boolean;
-  /** The feature's display name, e.g. "Auto-Pathfinding". */
+  /** The feature's display name, e.g. "Auto Traceroute". */
   featureName: string;
   onConfirm: () => void;
   onCancel: () => void;
