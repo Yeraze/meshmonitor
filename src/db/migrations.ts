@@ -199,6 +199,7 @@ import { migration as reticulumHiddenConversationsMigration, runMigration258Post
 import { migration as autoTracerouteLogReasonMigration, runMigration259Postgres, runMigration259Mysql } from '../server/migrations/259_add_auto_traceroute_log_reason.js';
 import { migration as meshcorePathfindingStateMigration, runMigration260Postgres, runMigration260Mysql } from '../server/migrations/260_create_meshcore_pathfinding_state.js';
 import { migration as reticulumBlockedDestinationsMigration, runMigration261Postgres, runMigration261Mysql } from '../server/migrations/261_create_reticulum_blocked_destinations.js';
+import { migration as forceOffFloodAutomationsMigration, runMigration262Postgres, runMigration262Mysql } from '../server/migrations/262_force_off_flood_automations.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -280,8 +281,8 @@ import { migration as isAutomationFlagMigration, runMigration239Postgres, runMig
 import { migration as scriptSecretsMigration, runMigration240Postgres, runMigration240Mysql } from '../server/migrations/240_add_script_secrets.js';
 import { migration as refileMeshcoreMqttSlotChannelsMigration, runMigration228Postgres, runMigration228Mysql } from '../server/migrations/228_refile_meshcore_mqtt_slot_channels.js';
 import { migration as meshcoreNeighborWatchMigration, runMigration230Postgres, runMigration230Mysql } from '../server/migrations/230_add_meshcore_neighbor_watch.js';
-import { migration as addUserPreferencesMigration, runMigration262Postgres, runMigration262Mysql } from '../server/migrations/262_add_user_preferences.js';
-import { migration as addNotifyOnReplyMigration, runMigration263Postgres, runMigration263Mysql } from '../server/migrations/263_add_notify_on_reply.js';
+import { migration as addUserPreferencesMigration, runMigration263Postgres, runMigration263Mysql } from '../server/migrations/263_add_user_preferences.js';
+import { migration as addNotifyOnReplyMigration, runMigration264Postgres, runMigration264Mysql } from '../server/migrations/264_add_notify_on_reply.js';
 
 // =====================================================================
 // Registry
@@ -4184,29 +4185,43 @@ registry.register({
 });
 
 // ---------------------------------------------------------------------------
-// Migration 262: user_preferences (#6365). Per-user key/value store for the
-// Workspace layout. GLOBAL per user (no sourceId); cascades with the user.
+// Migration 262: switch Auto-Pathfinding and Auto Traceroute off once, so each
+// owner re-enables them through the new mesh-impact confirm.
 // ---------------------------------------------------------------------------
 
 registry.register({
   number: 262,
-  name: 'add_user_preferences',
-  settingsKey: 'migration_262_add_user_preferences',
-  sqlite: (db) => addUserPreferencesMigration.up(db),
+  name: 'force_off_flood_automations',
+  settingsKey: 'migration_262_force_off_flood_automations',
+  sqlite: (db) => forceOffFloodAutomationsMigration.up(db),
   postgres: (client) => runMigration262Postgres(client),
   mysql: (pool) => runMigration262Mysql(pool),
 });
 
 // ---------------------------------------------------------------------------
-// Migration 263: notify_on_reply (#6365). PER-SOURCE (user_notification_preferences
-// row). Opt-in push for a reply to one of the source's own Meshtastic messages.
+// Migration 263: user_preferences (#6365). Per-user key/value store for the
+// Workspace layout. GLOBAL per user (no sourceId); cascades with the user.
 // ---------------------------------------------------------------------------
 
 registry.register({
   number: 263,
-  name: 'add_notify_on_reply',
-  settingsKey: 'migration_263_add_notify_on_reply',
-  sqlite: (db) => addNotifyOnReplyMigration.up(db),
+  name: 'add_user_preferences',
+  settingsKey: 'migration_263_add_user_preferences',
+  sqlite: (db) => addUserPreferencesMigration.up(db),
   postgres: (client) => runMigration263Postgres(client),
   mysql: (pool) => runMigration263Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 264: notify_on_reply (#6365). PER-SOURCE (user_notification_preferences
+// row). Opt-in push for a reply to one of the source's own Meshtastic messages.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 264,
+  name: 'add_notify_on_reply',
+  settingsKey: 'migration_264_add_notify_on_reply',
+  sqlite: (db) => addNotifyOnReplyMigration.up(db),
+  postgres: (client) => runMigration264Postgres(client),
+  mysql: (pool) => runMigration264Mysql(pool),
 });

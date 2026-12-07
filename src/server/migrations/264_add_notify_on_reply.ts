@@ -1,5 +1,5 @@
 /**
- * Migration 263: `notify_on_reply` on `user_notification_preferences` (#6365).
+ * Migration 264: `notify_on_reply` on `user_notification_preferences` (#6365).
  *
  * The per-(user, source) opt-in for a push when someone replies to one of the
  * source's own Meshtastic messages (Workspace D13). Defaults FALSE, so an
@@ -16,7 +16,7 @@ import {
   addColumnIfMissingMysql,
 } from './helpers.js';
 
-const LABEL = 'Migration 263';
+const LABEL = 'Migration 264';
 const TABLE = 'user_notification_preferences';
 
 // ============ SQLite ============
@@ -35,7 +35,7 @@ export const migration = {
 
 // ============ PostgreSQL ============
 
-export async function runMigration263Postgres(client: import('pg').PoolClient): Promise<void> {
+export async function runMigration264Postgres(client: import('pg').PoolClient): Promise<void> {
   logger.info(`${LABEL} (PostgreSQL): adding notifyOnReply to ${TABLE}...`);
   await addColumnIfMissingPostgres(client, TABLE, 'notifyOnReply', '"notifyOnReply" BOOLEAN DEFAULT FALSE');
   logger.info(`${LABEL} complete (PostgreSQL)`);
@@ -43,7 +43,7 @@ export async function runMigration263Postgres(client: import('pg').PoolClient): 
 
 // ============ MySQL ============
 
-export async function runMigration263Mysql(pool: import('mysql2/promise').Pool): Promise<void> {
+export async function runMigration264Mysql(pool: import('mysql2/promise').Pool): Promise<void> {
   logger.info(`${LABEL} (MySQL): adding notifyOnReply to ${TABLE}...`);
   await addColumnIfMissingMysql(pool, TABLE, 'notifyOnReply', 'notifyOnReply BOOLEAN DEFAULT FALSE');
   logger.info(`${LABEL} complete (MySQL)`);

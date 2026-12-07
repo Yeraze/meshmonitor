@@ -79,15 +79,8 @@ export const mcTelemetry = [
 
 /** Built-in automations, 10 on (8-14). */
 export const mcAutomations = {
-  pathfinding: {
-    enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 24, schedulerRunning: true, lastRunAt: NOW - 3_600_000,
-    // #6748: today's budget and its last-24 h counters.
-    autoFloodBudgetPerDay: 12,
-    floodStats: { budget: 12, sent: { total: 5, pathDiscovery: 3, neighbours: 2, telemetry: 0 }, answered: 2, gaveUpContacts: 1,
-      skipped: { pathKnown: 7, gaveUp: 1, budget: 0 }, floodCandidates: 4 },
-  },
-  filter: { enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*', lastHeardEnabled: false, lastHeardHours: 168,
-    hopsEnabled: false, hopsMin: 0, hopsMax: 10, signalEnabled: false, rssiMin: -200, snrMin: -100 },
+  // #6766: Auto-Pathfinding is gone; the daily automatic-flood budget (#6748) and its last-24 h counters stay.
+  floodBudget: { autoFloodBudgetPerDay: 12, floodStats: { budget: 12, sent: { total: 5, neighbours: 2, telemetry: 3 }, skipped: { budget: 0 } } },
   autoack: { enabled: true, regex: '^(test|ping)', message: 'Copy, {NODE_NAME}! {HOPS} hops @ {TIME}', channels: [1], directMessages: false, useDM: false,
     cooldownSeconds: 60, preSendDelaySeconds: 0, testMessages: 'test\nping', ignoredNodes: '', splitLongMessages: false, scopeMode: 'inherit', scopeName: '' },
   announce: { enabled: true, intervalHours: 6, message: 'MeshMonitor {VERSION} online', channelIndexes: [0], splitLongMessages: false, announceOnStart: false,
@@ -169,10 +162,8 @@ export function meshcoreToolFixtures(log: MeshCoreLog): Record<string, FixtureHa
     'DELETE /api/sources/:id/meshcore/packets': write(),
     'POST /api/sources/:id/meshcore/config/sync-time': write(),
     // Built-in automations (8-14, 8-31) and their saves.
-    [`GET ${auto('pathfinding')}`]: only(() => ok(A.pathfinding)),
-    [`POST ${auto('pathfinding')}`]: write(() => ok({ schedulerRunning: true, lastRunAt: A.pathfinding.lastRunAt })),
-    [`GET ${auto('pathfinding/filter')}`]: only(() => ok(A.filter)),
-    [`POST ${auto('pathfinding/filter')}`]: write((b) => ok(b)),
+    [`GET ${auto('flood-budget')}`]: only(() => ok(A.floodBudget)),
+    [`POST ${auto('flood-budget')}`]: write((b) => ok(b)),
     [`GET ${auto('autoack')}`]: only(() => ok(A.autoack)),
     [`POST ${auto('autoack')}`]: write(),
     [`GET ${auto('announce')}`]: only(() => ok(A.announce)),

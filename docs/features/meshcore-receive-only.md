@@ -47,7 +47,7 @@ Anything that puts a packet on the air from this node:
 - Node and region discovery
 - Contact sharing
 - Discovery auto-responses (the node no longer answers other nodes' discovery requests)
-- Every automation that transmits: auto-acknowledge, the auto-responder, auto-announce, auto-pathfinding, and timer triggers
+- Every automation that transmits: auto-acknowledge, the auto-responder, auto-announce, and timer triggers
 
 Automation settings are **preserved, not cleared**. Each affected automation section shows a "Paused — receive-only mode" note; the configuration stays exactly as you left it and resumes on its own configured schedule the moment you turn receive-only off. Turning it on never discards a saved automation.
 

@@ -17,8 +17,6 @@ import {
   AUTO_FLOOD_WINDOW_MS,
   autoFloodsInWindow,
   clampAutoFloodBudget,
-  estimateAutoPathfindingFloodsPerDay,
-  estimateAutoPathfindingPeakHourFloods,
   hasKnownOutPath,
   parseAutoFloodSends,
 } from '../../utils/meshcoreAutoFloodBudget.js';
@@ -52,20 +50,6 @@ describe('pure helpers', () => {
     expect(hasKnownOutPath({ pathLen: 0 })).toBe(true);
     expect(hasKnownOutPath({ pathLen: 3 })).toBe(true);
     expect(hasKnownOutPath({ pathLen: -1 })).toBe(false);
-  });
-
-  it('estimates floods per day, capped by interval and budget', () => {
-    expect(estimateAutoPathfindingFloodsPerDay({ floodCandidates: 5, intervalMinutes: 5, repeatHours: 24, budget: 12 })).toBe(5);
-    expect(estimateAutoPathfindingFloodsPerDay({ floodCandidates: 175, intervalMinutes: 5, repeatHours: 24, budget: 12 })).toBe(12);
-    expect(estimateAutoPathfindingFloodsPerDay({ floodCandidates: 10, intervalMinutes: 60, repeatHours: 1, budget: 48 })).toBe(24);
-    expect(estimateAutoPathfindingFloodsPerDay({ floodCandidates: 10, intervalMinutes: 5, repeatHours: 24, budget: 0 })).toBe(0);
-  });
-
-  it('estimates the busiest hour: one per interval, capped by candidates and budget', () => {
-    expect(estimateAutoPathfindingPeakHourFloods({ floodCandidates: 30, intervalMinutes: 5, budget: 12 })).toBe(12);
-    expect(estimateAutoPathfindingPeakHourFloods({ floodCandidates: 30, intervalMinutes: 10, budget: 12 })).toBe(6);
-    expect(estimateAutoPathfindingPeakHourFloods({ floodCandidates: 3, intervalMinutes: 5, budget: 12 })).toBe(3);
-    expect(estimateAutoPathfindingPeakHourFloods({ floodCandidates: 30, intervalMinutes: 5, budget: 0 })).toBe(0);
   });
 });
 

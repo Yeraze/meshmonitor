@@ -1,11 +1,11 @@
 /**
- * Migration 263 — PostgreSQL / MySQL container behaviour (isolated DBs).
+ * Migration 264 — PostgreSQL / MySQL container behaviour (isolated DBs).
  * A silent skip still reports success; confirm via `numPendingTests`.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import mysql from 'mysql2/promise';
-import { runMigration263Postgres, runMigration263Mysql } from './263_add_notify_on_reply.js';
+import { runMigration264Postgres, runMigration264Mysql } from './264_add_notify_on_reply.js';
 import {
   postgresAvailable,
   mysqlAvailable,
@@ -37,8 +37,8 @@ describe.skipIf(!postgresAvailable)('migration 263 — PostgreSQL (container)', 
   it('adds a BOOLEAN DEFAULT FALSE column, is idempotent, and an existing row reads off', async () => {
     const client = await pool.connect();
     try {
-      await runMigration263Postgres(client);
-      await expect(runMigration263Postgres(client)).resolves.toBeUndefined();
+      await runMigration264Postgres(client);
+      await expect(runMigration264Postgres(client)).resolves.toBeUndefined();
     } finally {
       client.release();
     }
@@ -73,8 +73,8 @@ describe.skipIf(!mysqlAvailable)('migration 263 — MySQL (container)', () => {
   });
 
   it('adds a BOOLEAN DEFAULT FALSE column, is idempotent, and an existing row reads off', async () => {
-    await runMigration263Mysql(pool);
-    await expect(runMigration263Mysql(pool)).resolves.toBeUndefined();
+    await runMigration264Mysql(pool);
+    await expect(runMigration264Mysql(pool)).resolves.toBeUndefined();
     const [rows] = await pool.query(`SELECT notifyOnReply FROM user_notification_preferences WHERE userId = 1`);
     expect(Number((rows as any[])[0].notifyOnReply)).toBe(0);
   });

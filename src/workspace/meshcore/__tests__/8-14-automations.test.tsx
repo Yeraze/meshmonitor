@@ -44,7 +44,7 @@ describe('8-14-automations', () => {
     renderMeshCore(`${HELTEC}/automations`);
     await screen.findByText('Remote Telemetry');
     const titles = ['Auto-ack', 'Auto-responder', 'Auto Welcome', 'Auto Ping', 'Forwarding', 'Auto-announce', 'Timer triggers',
-      'Time Sync', 'Remote Telemetry', 'Auto Favorite', 'Auto-pathfinding', 'Auto Delete by Distance'];
+      'Time Sync', 'Remote Telemetry', 'Auto Favorite', 'Automatic Flood Budget', 'Auto Delete by Distance'];
     const at = titles.map((title) => screen.getAllByText(title, { exact: true })[0]);
     for (let i = 1; i < at.length; i++) {
       expect(at[i - 1].compareDocumentPosition(at[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -202,7 +202,7 @@ describe('8-14-automations', () => {
   });
 
   it('every built-in has a page on the kit', async () => {
-    for (const id of ['auto-pathfinding', 'auto-ack', 'auto-responder', 'auto-ping', 'forwarding', 'timer-triggers', 'delete-by-distance', 'time-sync', 'remote-telemetry', 'auto-welcome']) {
+    for (const id of ['flood-budget', 'auto-ack', 'auto-responder', 'auto-ping', 'forwarding', 'timer-triggers', 'delete-by-distance', 'time-sync', 'remote-telemetry', 'auto-welcome']) {
       const { unmount } = renderMeshCore(`${HELTEC}/automations/${id}`);
       await screen.findByRole('heading', { level: 1 });
       // Back to the overview, and no Classic section mounted.
@@ -212,37 +212,28 @@ describe('8-14-automations', () => {
     }
   });
 
-  it('Auto-pathfinding: the dock says a save queues a run within 5 minutes; a save sends one request, none to the filter', async () => {
-    const { log } = renderMeshCore(`${HELTEC}/automations/auto-pathfinding`);
-    const repeat = await screen.findByLabelText('Repeat every (hours)');
-    fireEvent.change(repeat, { target: { value: '12' } });
-    fireEvent.blur(repeat);
-    expect(await screen.findByText('Saving queues a run within 5 minutes and restarts the cycle')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(posts(log, '/automation/pathfinding')).toHaveLength(1));
-    expect(posts(log, '/automation/pathfinding')[0].body).toEqual({ enabled: true, pathDiscoveryEnabled: true, neighborsEnabled: true, intervalMinutes: 5, repeatHours: 12, autoFloodBudgetPerDay: 12 });
-    await settle();
-    expect(posts(log, '/pathfinding/filter')).toHaveLength(0);
-    expect(log.writes).toHaveLength(1);
-  });
-
-  it('Auto-pathfinding carries today\'s daily automatic-flood budget (#6748): the input, its warning above 24 and the last-24 h counters', async () => {
-    const { log } = renderMeshCore(`${HELTEC}/automations/auto-pathfinding`);
+  it('Automatic Flood Budget replaces Auto-pathfinding (#6766): the budget, its warning above 24, the last-24 h counters; a save sends one request', async () => {
+    const { log } = renderMeshCore(`${HELTEC}/automations/flood-budget`);
     const budget = await screen.findByLabelText('Daily automatic-flood budget');
     expect(budget).toHaveValue(12);
-    expect(screen.getByText(/Floods sent: 5 · Discoveries answered: 2/)).toBeInTheDocument();
-    expect(screen.getByTestId('flood-budget-estimate')).toHaveTextContent('4 companions with no known path');
-    // #6762 wording: a per-hour headline, then per day and the busiest hour.
-    expect(screen.getByTestId('flood-budget-estimate')).toHaveTextContent(/Approximately [\d.]+ floods per hour \(\d+ per day, up to \d+ in the busiest hour\)/);
+    expect(screen.getByTestId('flood-budget-stats')).toHaveTextContent('Floods sent: 5 · Neighbor requests: 2 · Telemetry requests: 3 · Skipped: budget spent: 0');
     expect(screen.queryByText(/shared, often solar-powered infrastructure/)).toBeNull();
     fireEvent.change(budget, { target: { value: '30' } });
     fireEvent.blur(budget);
     expect(await screen.findByText(/shared, often solar-powered infrastructure/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(posts(log, '/automation/pathfinding')).toHaveLength(1));
-    expect(posts(log, '/automation/pathfinding')[0].body).toMatchObject({ autoFloodBudgetPerDay: 30 });
+    expect(screen.getByText('Saving sends nothing on the mesh')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(log, '/automation/flood-budget')).toHaveLength(1));
+    expect(posts(log, '/automation/flood-budget')[0].body).toEqual({ autoFloodBudgetPerDay: 30 });
     await settle();
     expect(log.writes).toHaveLength(1);
+  });
+
+  it('the overview lists the budget, not Auto-pathfinding', async () => {
+    renderMeshCore(`${HELTEC}/automations`);
+    expect(await screen.findByText('Automatic Flood Budget')).toBeInTheDocument();
+    expect(screen.getByText('12 floods per day')).toBeInTheDocument();
+    expect(screen.queryByText('Auto-pathfinding')).toBeNull();
   });
 
   it('the overview dock says what a save does per built-in', async () => {

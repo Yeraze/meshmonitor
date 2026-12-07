@@ -3,7 +3,7 @@
  * timer / auto-* silent skips.
  *
  * Covers every site in spec §2.3.6: DM-ack retry, channel retry,
- * auto-pathfinding (loop entry + per-target), auto-announce (+ its advert
+ * auto-announce (+ its advert
  * burst), timer triggers (interval + cron), auto-responder, auto-acknowledge.
  *
  * For each site:
@@ -152,93 +152,6 @@ describe('MeshCoreManager scheduler silent skips (#4547 WP3)', () => {
       await vi.advanceTimersByTimeAsync(30_000);
 
       expect(sends(bridgeCalls)).toHaveLength(2);
-    });
-  });
-
-  // ---------------------------------------------------------------- Auto-pathfinding
-
-  describe('Auto-pathfinding (executeRun)', () => {
-    function mockPathfindingSettings() {
-      vi.spyOn(databaseService.settings, 'getSettingForSource').mockImplementation(
-        async (_sourceId: string | null | undefined, key: string) => {
-          switch (key) {
-            case 'meshcoreAutoPathfindingEnabled': return 'true';
-            case 'meshcoreAutoPathfindingPathDiscoveryEnabled': return 'true';
-            case 'meshcoreAutoPathfindingNeighborsEnabled': return 'true';
-            case 'meshcoreAutoPathfindingIntervalMinutes': return '3';
-            case 'meshcoreAutoPathfindingRepeatHours': return '1';
-            default: return null;
-          }
-        },
-      );
-      vi.spyOn(databaseService, 'getMeshcorePathfindingFilterSettingsAsync').mockResolvedValue({
-        enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*',
-        lastHeardEnabled: false, lastHeardHours: 168, hopsEnabled: false, hopsMin: 0, hopsMax: 10,
-        signalEnabled: false, rssiMin: -200, snrMin: -100,
-      });
-    }
-
-    beforeEach(() => {
-      vi.spyOn(Math, 'random').mockReturnValue(0); // deterministic zero jitter
-    });
-
-    it('receive-only ON at loop entry: no target is ever contacted, interval stays armed', async () => {
-      const { manager, bridgeCalls } = makeManager();
-      mockPathfindingSettings();
-      (manager as any).contacts = new Map([
-        [PUBKEY, { publicKey: PUBKEY, advType: MeshCoreDeviceType.COMPANION }],
-      ]);
-      manager.setReceiveOnly(true);
-
-      await manager.startAutoPathfinding();
-      await vi.advanceTimersByTimeAsync(0); // zero jitter -> executeRun fires immediately
-
-      expect(bridgeCalls.filter(c => c.cmd === 'discover_path' || c.cmd === 'get_neighbours')).toHaveLength(0);
-      expect((manager as any).autoPathfindingTimer).not.toBeNull(); // still armed
-      expect(unhandled).toHaveLength(0);
-    });
-
-    it('receive-only OFF: loop entry reaches discover_path for an eligible target', async () => {
-      const { manager, bridgeCalls } = makeManager();
-      mockPathfindingSettings();
-      (manager as any).contacts = new Map([
-        [PUBKEY, { publicKey: PUBKEY, advType: MeshCoreDeviceType.COMPANION }],
-      ]);
-
-      await manager.startAutoPathfinding();
-      await vi.advanceTimersByTimeAsync(0);
-
-      expect(bridgeCalls.filter(c => c.cmd === 'discover_path')).toHaveLength(1);
-    });
-
-    it('receive-only flips mid-run: the per-target re-check stops before the next target', async () => {
-      const { manager, bridgeCalls } = makeManager();
-      mockPathfindingSettings();
-      const companionKey = 'c'.repeat(64);
-      const repeaterKey = 'd'.repeat(64);
-      (manager as any).contacts = new Map([
-        [companionKey, { publicKey: companionKey, advType: MeshCoreDeviceType.COMPANION }],
-        [repeaterKey, { publicKey: repeaterKey, advType: MeshCoreDeviceType.REPEATER }],
-      ]);
-
-      // Flip the flag ON right after the first target's bridge call succeeds,
-      // simulating a concurrent settings write landing mid-loop.
-      const originalSendBridgeCommand = (manager as any).sendBridgeCommand.bind(manager);
-      (manager as any).sendBridgeCommand = async (cmd: string, params: Record<string, unknown>) => {
-        const result = await originalSendBridgeCommand(cmd, params);
-        if (cmd === 'discover_path') manager.setReceiveOnly(true);
-        return result;
-      };
-
-      await manager.startAutoPathfinding();
-      await vi.advanceTimersByTimeAsync(0); // fire executeRun (zero jitter)
-      await vi.advanceTimersByTimeAsync(3 * 60 * 1000); // the inter-target sleep
-
-      expect(bridgeCalls.filter(c => c.cmd === 'discover_path')).toHaveLength(1);
-      // The second (repeater) target's get_neighbours — and the ensureSavedLogin
-      // it would otherwise throw from — is never reached.
-      expect(bridgeCalls.filter(c => c.cmd === 'get_neighbours')).toHaveLength(0);
-      expect(unhandled).toHaveLength(0);
     });
   });
 

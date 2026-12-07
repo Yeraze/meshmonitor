@@ -1,6 +1,6 @@
 {
   "must": [
-    "Auto-pathfinding",
+    "Automatic Flood Budget",
     "Auto-ack",
     "Auto-announce",
     "Auto-responder",
@@ -16,5 +16,5 @@
     "Rules that include this device"
   ],
   "absent": [],
-  "source": "checks/s08.json"
+  "source": "written"
 }

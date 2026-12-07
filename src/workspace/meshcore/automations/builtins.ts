@@ -170,7 +170,7 @@ function regexError(pattern: string): string | null {
 /** Display order: the Workspace's Meshtastic list (Acknowledge, Responder, Welcome, Ping, Forwarding, Announce, Timers, Time Sync, Favorite, Distance). */
 export const BUILTIN_ORDER = [
   'auto-ack', 'auto-responder', 'auto-welcome', 'auto-ping', 'forwarding', 'auto-announce', 'timer-triggers',
-  'time-sync', 'remote-telemetry', 'auto-favorite', 'auto-pathfinding', 'delete-by-distance',
+  'time-sync', 'remote-telemetry', 'auto-favorite', 'flood-budget', 'delete-by-distance',
 ];
 
 export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
@@ -198,83 +198,35 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
     { value: 'flood', label: t('meshcore.advert.mode_flood', 'Flood (whole mesh, costly)') },
   ];
 
-  const pathfindingKeys = ['enabled', 'pathDiscoveryEnabled', 'neighborsEnabled', 'intervalMinutes', 'repeatHours', 'autoFloodBudgetPerDay'];
   const ackKeys = ['enabled', 'regex', 'message', 'channels', 'directMessages', 'useDM', 'cooldownSeconds', 'preSendDelaySeconds', 'testMessages', 'ignoredNodes', 'splitLongMessages', 'scopeMode', 'scopeName'];
   const announceKeys = ['enabled', 'intervalHours', 'message', 'channelIndexes', 'splitLongMessages', 'announceOnStart', 'useSchedule', 'schedule', 'advertEnabled', 'advertDelaySeconds', 'advertMode', 'scopeMode', 'scopeName'];
 
   const table: Builtin[] = [
     {
-      id: 'auto-pathfinding',
+      // #6766 removed Auto-Pathfinding; its daily budget stays, capping every automatic flood (upstream's MeshCoreFloodBudgetSection).
+      id: 'flood-budget',
       extra: 'floodBudget',
-      title: t('workspace.meshcore.auto.pathfinding', 'Auto-pathfinding'),
-      description: t('meshcore.automation.pathfinding.description', 'Automatically discover paths and collect neighbor information from your MeshCore contacts on a recurring schedule.'),
-      transmits: true,
-      enabledKey: 'enabled',
+      title: t('meshcore.automation.flood_budget.section_title', 'Automatic Flood Budget'),
+      description: t('meshcore.automation.flood_budget.section_description'),
+      transmits: false,
+      enabledKey: null,
       load: async (sourceId) => {
-        const [core, filter] = await Promise.all([data(auto(sourceId, 'pathfinding')), data(auto(sourceId, 'pathfinding/filter'))]);
-        return {
-          enabled: core.enabled ?? false, pathDiscoveryEnabled: core.pathDiscoveryEnabled ?? true, neighborsEnabled: core.neighborsEnabled ?? true,
-          intervalMinutes: core.intervalMinutes ?? 5, repeatHours: core.repeatHours ?? 24, schedulerRunning: core.schedulerRunning ?? false, lastRunAt: core.lastRunAt ?? null,
-          // Today's daily automatic-flood budget and its last-24 h counters (#6748), from the same read.
-          autoFloodBudgetPerDay: clampAutoFloodBudget(core.autoFloodBudgetPerDay), floodStats: core.floodStats ?? null,
-          filter: {
-            enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*', lastHeardEnabled: false, lastHeardHours: 168,
-            hopsEnabled: false, hopsMin: 0, hopsMax: 10, signalEnabled: false, rssiMin: -200, snrMin: -100, ...filter,
-          },
-        };
+        const d = await data(auto(sourceId, 'flood-budget'));
+        return { autoFloodBudgetPerDay: clampAutoFloodBudget(d.autoFloodBudgetPerDay), floodStats: d.floodStats ?? null };
       },
-      save: async (sourceId, v, saved) => {
-        if (!same(pick(v, pathfindingKeys), pick(saved, pathfindingKeys))) await apiService.post(auto(sourceId, 'pathfinding'), pick(v, pathfindingKeys));
-        if (!same(v.filter, saved.filter)) await apiService.post(auto(sourceId, 'pathfinding/filter'), v.filter);
+      save: async (sourceId, v) => {
+        await apiService.post(auto(sourceId, 'flood-budget'), { autoFloodBudgetPerDay: clampAutoFloodBudget(n(v, 'autoFloodBudgetPerDay')) });
       },
-      isOn: (v) => b(v, 'enabled'),
-      summary: (v) =>
-        [b(v, 'pathDiscoveryEnabled') && t('workspace.meshcore.auto.pf_companions'), b(v, 'neighborsEnabled') && t('workspace.meshcore.auto.pf_repeaters')]
-          .filter(Boolean).join(', ') || t('workspace.meshcore.auto.pf_none'),
-      saveEffect: (v) => (b(v, 'enabled') && (b(v, 'pathDiscoveryEnabled') || b(v, 'neighborsEnabled')) ? t('workspace.meshcore.auto.save_pathfinding') : saveNothing()),
-      sends: (v) => t('workspace.meshcore.auto.pf_sends', { minutes: n(v, 'intervalMinutes'), hours: n(v, 'repeatHours') }),
-      validate: (v) => (b(v, 'filter.regexEnabled') && regexError(s(v, 'filter.nameRegex')) ? t('meshcore.automation.pathfinding.filter.regex_invalid', 'Invalid regular expression') : null),
+      // 0 turns automatic floods off.
+      isOn: (v) => n(v, 'autoFloodBudgetPerDay') > 0,
+      summary: (v) => t('workspace.meshcore.auto.fb_summary', { count: n(v, 'autoFloodBudgetPerDay') }),
+      saveEffect: () => saveNothing(),
+      sends: () => null,
       fields: () => [
-        { kind: 'toggle', key: 'enabled', label: t('workspace.meshcore.auto.pathfinding', 'Auto-pathfinding') },
-        { kind: 'toggle', key: 'pathDiscoveryEnabled', label: t('meshcore.automation.pathfinding.path_discovery', 'Path Discovery for Companions'),
-          help: t('meshcore.automation.pathfinding.path_discovery_desc', 'Sends a path discovery request to each Companion contact. The device learns the forwarding route via its normal path return mechanism.') },
-        { kind: 'toggle', key: 'neighborsEnabled', label: t('meshcore.automation.pathfinding.neighbors', 'Neighbors for Repeaters'),
-          help: t('meshcore.automation.pathfinding.neighbors_desc', 'Queries the neighbor list from each Repeater contact. Returns nearby nodes with signal quality information.') },
-        { kind: 'number', key: 'intervalMinutes', label: t('meshcore.automation.pathfinding.interval', 'Time between commands (minutes)'), min: 3, max: 60,
-          help: t('meshcore.automation.pathfinding.interval_desc', 'Delay between each individual path discovery or neighbor request to avoid flooding the mesh.') },
-        { kind: 'number', key: 'repeatHours', label: t('meshcore.automation.pathfinding.repeat', 'Repeat every (hours)'), min: 1, max: 168,
-          help: t('meshcore.automation.pathfinding.repeat_desc', 'How often the full cycle runs. All eligible contacts are processed in each cycle.') },
-        // Today's daily automatic-flood budget (#6748): the cap and its warning are upstream's.
         { kind: 'number', key: 'autoFloodBudgetPerDay', label: t('meshcore.automation.flood_budget.title', 'Daily automatic-flood budget'),
           min: AUTO_FLOOD_BUDGET_MIN, max: AUTO_FLOOD_BUDGET_MAX,
-          help: t('meshcore.automation.flood_budget.description'),
+          help: t('meshcore.automation.flood_budget.description_v2'),
           warn: t('meshcore.automation.flood_budget.warning'), warnIf: (v) => n(v, 'autoFloodBudgetPerDay') > AUTO_FLOOD_BUDGET_WARN_ABOVE },
-        { kind: 'heading', key: 'filter', label: t('meshcore.automation.pathfinding.filter.title', 'Target Filter'),
-          help: t('meshcore.automation.pathfinding.filter.description', 'Optionally narrow which contacts Auto-Pathfinding targets, instead of every Companion and Repeater contact.') },
-        { kind: 'toggle', key: 'filter.enabled', label: t('meshcore.automation.pathfinding.filter.master_toggle', 'Filter target contacts') },
-        { kind: 'toggle', key: 'filter.contactsEnabled', label: t('meshcore.automation.pathfinding.filter.contacts_enable', 'Limit to selected contacts'), showIf: (v) => b(v, 'filter.enabled') },
-        { kind: 'multi', key: 'filter.targetKeys', label: t('meshcore.automation.pathfinding.filter.contacts_label', 'Specific contacts'),
-          options: ctx.contacts.filter((c) => c.advType === 1 || c.advType === 2).map((c) => ({ value: c.publicKey, label: c.name })),
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.contactsEnabled') },
-        { kind: 'toggle', key: 'filter.regexEnabled', label: t('meshcore.automation.pathfinding.filter.regex_enable', 'Filter by name (regex)'), showIf: (v) => b(v, 'filter.enabled') },
-        { kind: 'text', key: 'filter.nameRegex', label: t('meshcore.automation.pathfinding.filter.regex_label', 'Name regex'), mono: true, maxLength: 100,
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.regexEnabled') },
-        { kind: 'toggle', key: 'filter.lastHeardEnabled', label: t('meshcore.automation.pathfinding.filter.last_heard_enable', 'Limit by last heard'), showIf: (v) => b(v, 'filter.enabled') },
-        { kind: 'number', key: 'filter.lastHeardHours', label: t('meshcore.automation.pathfinding.filter.last_heard_label', 'Heard within (hours)'), min: 1, max: 8760,
-          help: t('meshcore.automation.pathfinding.filter.last_heard_description', 'Applies only to Auto-Pathfinding targeting.'),
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.lastHeardEnabled') },
-        { kind: 'toggle', key: 'filter.hopsEnabled', label: t('meshcore.automation.pathfinding.filter.hops_enable', 'Limit by hop range'),
-          help: t('meshcore.automation.pathfinding.filter.hops_unknown_note', 'Contacts with an unknown route (flood) are excluded when this is on.'), showIf: (v) => b(v, 'filter.enabled') },
-        { kind: 'number', key: 'filter.hopsMin', label: t('meshcore.automation.pathfinding.filter.hops_min_label', 'Min hops'), min: 0, max: 64,
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.hopsEnabled') },
-        { kind: 'number', key: 'filter.hopsMax', label: t('meshcore.automation.pathfinding.filter.hops_max_label', 'Max hops'), min: 0, max: 64,
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.hopsEnabled') },
-        { kind: 'toggle', key: 'filter.signalEnabled', label: t('meshcore.automation.pathfinding.filter.signal_enable', 'Limit by signal quality'),
-          help: t('meshcore.automation.pathfinding.filter.signal_note', 'Leave a threshold at its floor value to ignore it.'), showIf: (v) => b(v, 'filter.enabled') },
-        { kind: 'number', key: 'filter.rssiMin', label: t('meshcore.automation.pathfinding.filter.rssi_min_label', 'Min RSSI (dBm)'), min: -200, max: 0,
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.signalEnabled') },
-        { kind: 'number', key: 'filter.snrMin', label: t('meshcore.automation.pathfinding.filter.snr_min_label', 'Min SNR (dB)'), min: -100, max: 30, step: 0.5,
-          showIf: (v) => b(v, 'filter.enabled') && b(v, 'filter.signalEnabled') },
       ],
     },
     {

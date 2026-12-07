@@ -382,7 +382,7 @@ class NotificationService {
     sourceId: string,
     sourceName: string,
     /**
-     * An AUTOMATIC trace (MeshCore auto-pathfinding, scheduled traces,
+     * An AUTOMATIC trace (scheduled traces,
      * Automation Engine) goes only to users with `notifyOnAutoTrace` on
      * (default off, 4.17.3 review M3). User-started traces keep
      * `notifyOnTraceroute`.

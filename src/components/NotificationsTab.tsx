@@ -871,8 +871,8 @@ const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin, meshcoreDe
               </div>
               )}
 
-              {/* Automatic traces (M3): MeshCore Companion only. Auto-pathfinding
-                  and scheduled traces alert only when this is on (default off). */}
+              {/* Automatic traces (M3): MeshCore Companion only. Scheduled and
+                  Automation Engine traces alert only when this is on (default off). */}
               {caps.autoTrace && (
               <div className={styles.row} style={{
                 padding: '12px',
@@ -895,7 +895,7 @@ const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin, meshcoreDe
                   <span style={{ fontWeight: '500' }}><UiIcon name="route" /> {t('notifications.notify_on_auto_trace')}</span>
                 </label>
                 <div className={styles.muted} style={{ fontSize: '12px', marginTop: '4px' }}>
-                  {t('notifications.notify_on_auto_trace_help')}
+                  {t('notifications.notify_on_auto_trace_help_v2')}
                 </div>
               </div>
               )}

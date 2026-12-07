@@ -99,54 +99,20 @@ Open a contact on a **Companion** source and click **Suggest Path**. MeshMonitor
 
 Suggest Path needs `nodes:write` on the source, the same as editing a path by hand. It works only on Companion sources, since only a Companion can set an out path.
 
-## Auto-Pathfinding
+## Auto-Pathfinding (removed)
 
-::: tip Prefer passive data first
-Every automatic flood is re-broadcast by every repeater in range. Those repeaters are shared, often solar-powered, and run by other people. Most of what Auto-Pathfinding learns also arrives passively: adverts, messages, and the paths the firmware learns from them. If your region runs MQTT observers, use their data rather than sweeping the mesh. Auto-Pathfinding is off by default; turn it on only when you need it.
-:::
+Auto-Pathfinding, which sent scheduled path-discovery and neighbor requests to your contacts, was **removed in 4.18.3**. Its requests were floods that every repeater in range sent again, it was abused to flood the network in some areas, and it added very little: MeshMonitor learns the same paths and neighbor data passively from normal mesh traffic, adverts and MQTT observers. Its saved settings stay in the database but nothing reads them. See the [announcement](/blog/2026-12-07-auto-pathfinding-removed).
 
-The **Automations** view (in the MeshCore page sidebar) provides scheduled path discovery and neighbor collection:
+## Daily automatic-flood budget {#daily-automatic-flood-budget}
 
-- **Path Discovery**: sends a Discover Path request (always a flood) to each companion contact that has **no known path**. A contact that already has a route is skipped: passive traffic and the firmware's own path reset keep known routes current.
-- **Neighbors for Repeaters**: periodically queries the neighbor list from repeater contacts and stores the results for map rendering. A repeater with a known path is queried direct; one without a path is queried by flood, which counts against the daily budget.
-- **Configurable schedule**: set the delay between individual requests (3 to 60 minutes, default 5) and how often the full cycle repeats (1 to 168 hours, default 24).
-- **Independent toggles**: enable or disable path discovery and neighbor collection independently.
-- **RF-aware throttling**: requests are spaced by the configured interval, and a 60-second minimum spacing between any two scheduled mesh operations on the same source also applies.
+Each source has a **daily automatic-flood budget** (default **12**, range 0 to 48, 0 = no automatic floods), set in the **Automatic Flood Budget** section of the MeshCore Automations view. It caps the automatic floods sent in any rolling 24 hours, shared by:
 
-Retrieved neighbor data is automatically resolved (pubkey prefixes mapped to full contact records) and persisted to `meshcore_neighbor_info` for map rendering and the Map Analysis inspector panel.
-
-### Stop after one miss
-
-An automatic path discovery with no reply before its timeout is a miss. After **one miss**, Auto-Pathfinding sends that contact no more discovery floods until it is heard again: a new advert, a DM from it, or a newly learned path clears it. A contact that ignores a flood is unlikely to answer the next one, and every retry costs every repeater in range. The state is stored per source in the database, so a restart or a settings save does not reset it.
-
-### Daily automatic-flood budget
-
-Each source has a **daily automatic-flood budget** (default **12**, range 0 to 48, 0 = no automatic floods). It caps the automatic floods sent in any rolling 24 hours, shared by:
-
-- Auto-Pathfinding path discovery,
-- Auto-Pathfinding neighbor requests to repeaters with no known path,
 - [Autopoll Neighbours](#autopoll-neighbours) requests to repeaters with no known path,
 - scheduled remote telemetry polls and telemetry subscription renewals to nodes with no known path.
 
 The budget counts **every flooded packet**, not one per job: each login attempt, each request, each page of a neighbour table and each stale-session retry. A repeater telemetry poll claims all its packets up front (guest login when no session is open, status, telemetry), so it either runs whole or not at all. Jobs whose packet count is not known in advance (neighbour fetches, subscription renewals) start only when the budget left covers their minimum (a login when no session is open, plus the request), so a login never floods without its request. After that they claim per packet, and a retry can still stop part-way when the budget runs out; a neighbour fetch keeps the pages it already has.
 
-Requests on a known path go direct and are not counted, and neither are manual actions. When the budget is spent, flood requests are skipped (and logged) until the oldest send leaves the 24-hour window; direct requests carry on. The send times are stored in the database, so a restart or a save does not reset the budget. The settings panel warns above 24 per day.
-
-The panel also shows an estimate of path-discovery floods per day for the current settings and, for the last 24 hours, floods sent, discoveries answered, and requests skipped because the path was known, the contact had been given up on, or the budget was spent. Skip counts are kept in memory and start again after a restart.
-
-### Target filtering
-
-By default Auto-Pathfinding processes **every** Companion and Repeater contact each cycle. On a large contact list that spends mesh airtime and cycle time on nodes you may not care about. Enable **Filter target contacts** to narrow which contacts are targeted — it is fully opt-in, so leaving it off keeps the original "everything" behavior. A single filter list covers both sub-features (path discovery still targets companions, neighbor queries still target repeaters).
-
-The filter combines several optional controls, each independently toggleable:
-
-- **Limit to selected contacts** — a searchable checklist (with Select All / Deselect All and a running count) of the specific contacts to include.
-- **Filter by name (regex)** — include contacts whose name matches a regular expression.
-- **Limit by last heard** — only contacts heard within the last N hours.
-- **Limit by hop range** — only contacts whose cached route hop-count falls within a min–max range. Contacts with an unknown route (i.e. the next send would flood) are excluded while this is on. Path discovery only targets contacts with no known route, so with this on it sends no discovery floods at all.
-- **Limit by signal quality** — only contacts at or above a minimum RSSI (dBm) and/or SNR (dB). Leave a threshold at its floor value to ignore it.
-
-The controls combine intuitively: **last heard**, **hop range** and **signal quality** first *narrow* the pool of contacts, then the **selected-contacts** list and **name regex** *include* any contact matching either of them. If you turn the filter on without configuring a selected-contacts list or a name regex, every contact surviving the narrowing filters is targeted. A live **matching targets** preview shows how many contacts the current settings would target, updating as you edit. All settings are per-source and saved from the shared MeshCore Automations save bar.
+Requests on a known path go direct and are not counted, and neither are manual actions. When the budget is spent, flood requests are skipped (and logged) until the oldest send leaves the 24-hour window; direct requests carry on. The send times are stored in the database, so a restart or a save does not reset the budget. The section warns above 24 per day, and shows the last 24 hours of floods sent (neighbor and telemetry) and requests skipped because the budget was spent. Skip counts are kept in memory and start again after a restart.
 
 ## Autopoll Neighbours
 

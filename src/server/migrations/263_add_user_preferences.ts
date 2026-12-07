@@ -1,5 +1,5 @@
 /**
- * Migration 262: user_preferences (#6365).
+ * Migration 263: user_preferences (#6365).
  *
  * Per-user key/value store (JSON text values) for the Workspace layout:
  * layout choice, pins, dashboard. GLOBAL per user (no sourceId); rows are
@@ -10,7 +10,7 @@ import type { Database } from 'better-sqlite3';
 import { logger } from '../../utils/logger.js';
 import { createTableIfMissingMysql } from './helpers.js';
 
-const LABEL = 'Migration 262';
+const LABEL = 'Migration 263';
 const TABLE = 'user_preferences';
 const UNIQUE_INDEX = 'user_preferences_user_key_uniq';
 
@@ -35,7 +35,7 @@ export const migration = {
   },
 };
 
-export async function runMigration262Postgres(client: import('pg').PoolClient): Promise<void> {
+export async function runMigration263Postgres(client: import('pg').PoolClient): Promise<void> {
   logger.info(`${LABEL} (PostgreSQL): creating ${TABLE}...`);
   await client.query(`
     CREATE TABLE IF NOT EXISTS ${TABLE} (
@@ -50,7 +50,7 @@ export async function runMigration262Postgres(client: import('pg').PoolClient): 
   logger.info(`${LABEL} complete (PostgreSQL)`);
 }
 
-export async function runMigration262Mysql(pool: import('mysql2/promise').Pool): Promise<void> {
+export async function runMigration263Mysql(pool: import('mysql2/promise').Pool): Promise<void> {
   logger.info(`${LABEL} (MySQL): creating ${TABLE}...`);
   await createTableIfMissingMysql(
     pool,

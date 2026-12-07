@@ -38,7 +38,7 @@ For a **Repeater**, pick **USB / Serial** and **Repeater** in step 4. A Repeater
 
 ## Automations
 
-The source's **Automations** tab holds the built-in automations below. Auto-Pathfinding is on [Paths, discovery and regions](/features/meshcore-paths#auto-pathfinding).
+The source's **Automations** tab holds the built-in automations below. The daily automatic-flood budget is explained on [Paths, discovery and regions](/features/meshcore-paths#daily-automatic-flood-budget). Auto-Pathfinding was removed in 4.18.3.
 
 ## Auto Ping
 

@@ -3,7 +3,7 @@
  */
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { migration } from './263_add_notify_on_reply.js';
+import { migration } from './264_add_notify_on_reply.js';
 
 function createParentTable(db: Database.Database): void {
   db.exec(`
@@ -15,7 +15,7 @@ function createParentTable(db: Database.Database): void {
   `);
 }
 
-describe('Migration 263: notify_on_reply', () => {
+describe('Migration 264: notify_on_reply', () => {
   it('adds the column and is idempotent', () => {
     const db = new Database(':memory:');
     createParentTable(db);

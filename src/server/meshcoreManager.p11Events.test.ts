@@ -157,7 +157,7 @@ describe('trace notifications', () => {
       expect(mocks.trace.mock.calls[0][5]).toEqual({ automatic: false });
     });
 
-    it('an auto-pathfinding discovery reply is automatic', async () => {
+    it('an automatic discovery reply is automatic', async () => {
       const m = discoverer();
       await m.discoverContactPath(PK, { automatic: true });
       (m as any).handleBridgeEvent(discoveryEvent);

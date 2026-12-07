@@ -20,17 +20,13 @@ import { decodeTracePacket, traceDataEventFromPacket, formatMeshCoreTraceRoute, 
 import {
   clampIntervalSetting,
   MESHCORE_AUTO_ANNOUNCE_HOURS,
-  MESHCORE_PATHFINDING_INTERVAL_MINUTES,
-  MESHCORE_PATHFINDING_REPEAT_HOURS,
 } from './utils/schedulerInterval.js';
 import { isBogusPosition } from '../utils/nullIsland.js';
 import { isCorruptMeshCoreContactRecord, sanitizeMeshCoreName } from '../utils/meshcoreName.js';
 import databaseService from '../services/database.js';
 import { observeNeighbours, type FreshNeighbour } from './services/neighborWatch.js';
 import { detectClockOffset } from './services/meshcoreDeviceHealth.js';
-import type { MeshcorePathfindingFilterSettings } from '../services/database.js';
 import type { MessageEventType, MessageEventProvenance } from '../db/repositories/messageEvents.js';
-import { compileUserRegex } from '../utils/safeRegex.js';
 import { dataEventEmitter } from './services/dataEventEmitter.js';
 import { meshCoreTriggerChanges } from './utils/nodeDiscovery.js';
 import { compileAutoAckRegex } from './utils/autoAckRegex.js';
@@ -172,7 +168,7 @@ import { meshcoreMessageFilter, type MeshCoreClassifyResult } from './services/m
 import { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
 import { MeshCoreAutoFavoriteScheduler, runAutoFavoriteSweep as runAutoFavoriteSweepService } from './services/meshcoreAutoFavorite.js';
 import { claimAutoFloodSlot, autoFloodBudgetRemaining, recentAutoFloods, readAutoFloodBudget } from './services/meshcoreAutoFloodBudget.js';
-import { hasKnownOutPath, MESHCORE_PATHFINDING_MAX_MISSES, type AutoFloodKind } from '../utils/meshcoreAutoFloodBudget.js';
+import { hasKnownOutPath, type AutoFloodKind } from '../utils/meshcoreAutoFloodBudget.js';
 import { resolveAutoWelcome, recordWelcomeSend, readAutoWelcomeSettings, withAutoWelcomeLock, claimWelcomeAdvertSlotUnlocked, welcomeChannelLabel, type AutoWelcomeContact, type AutoWelcomeSettings, type WelcomeDecision } from './services/meshcoreAutoWelcome.js';
 import { HeartbeatScheduler } from './services/heartbeatScheduler.js';
 import type { DbMeshCorePacket, DbMeshCoreNode, MeshCoreKeyAccessFilter } from '../db/repositories/meshcore.js';
@@ -208,7 +204,6 @@ import {
 } from './utils/meshcoreGroupEcho.js';
 import { getMeshCoreSourcePkiKeyStore } from './services/meshcoreSourcePkiKeyStore.js';
 import { deriveMeshCoreDmSecret, tryDecodeDmTextPayload } from './utils/meshcoreDmCrypto.js';
-import { meshcoreAgeCutoffMs, isWithinMeshcoreAge } from '../utils/meshcoreAge.js';
 import { safeJson } from './utils/redactSecrets.js';
 import {
   classifyRepeaterSerialLine,
@@ -923,95 +918,18 @@ export function contactFromNodeRow(n: DbMeshCoreNode): MeshCoreContact {
   };
 }
 
-/** Sentinel RSSI (dBm) below which a configured `rssiMin` threshold is a no-op. */
-export const MC_PF_RSSI_FLOOR = -200;
-/** Sentinel SNR (dB) below which a configured `snrMin` threshold is a no-op. */
-export const MC_PF_SNR_FLOOR = -100;
-
-/** Failed TX-slot claims tolerated per auto-pathfinding target before it waits for the next run (#6500). */
-const AUTO_PATHFINDING_MAX_CLAIM_MISSES = 3;
-
 /** Why an automatic flood was not sent (#6748). */
-export type AutoFloodSkipReason = 'path_known' | 'gave_up' | 'budget';
+export type AutoFloodSkipReason = 'budget';
 /** Cap on the in-memory skip log behind the last-24 h counters. */
 const AUTO_FLOOD_SKIP_LOG_CAP = 5000;
 
-/** Last-24 h Auto-Pathfinding / automatic-flood counters for the settings UI (#6748). */
+/** Last-24 h automatic-flood counters for the flood-budget settings (#6748). */
 export interface AutoFloodStats {
   budget: number;
   /** Automatic floods sent in the trailing 24 h, by kind. */
-  sent: { total: number; pathDiscovery: number; neighbours: number; telemetry: number };
-  /** Automatic discoveries answered in the trailing 24 h. */
-  answered: number;
-  /** Contacts Auto-Pathfinding has given up on (an unanswered discovery, not heard since). */
-  gaveUpContacts: number;
-  /** Skipped in the trailing 24 h (since the last restart), by reason. */
-  skipped: { pathKnown: number; gaveUp: number; budget: number };
-  /** Companions that would get a discovery flood now (no path, not given up). */
-  floodCandidates: number;
-}
-
-/**
- * Pure filter for Auto-Pathfinding target selection (#4024). AND pre-filters
- * (last-heard, hop range, signal) narrow the pool first; OR-union identity
- * filters (contact allowlist, name regex) then select within that pool — a
- * contact passes the OR stage if it matches ANY enabled OR sub-filter. This
- * mirrors `getNodeNeedingTracerouteAsync` (see
- * docs/internal/dev-notes/PATHFINDING_FILTER_SPEC.md §0/§3.1).
- *
- * Exported at module scope (no manager instance needed) so it is unit
- * testable without device IO.
- *
- * Unit normalization (lastSeen ms / lastAdvert s) is delegated to
- * `../utils/meshcoreAge.js` — see that module for the authoritative note.
- */
-export function filterPathfindingContacts(
-  contacts: MeshCoreContact[],
-  cfg: MeshcorePathfindingFilterSettings,
-  nowMs: number = Date.now(),
-): MeshCoreContact[] {
-  if (!cfg.enabled) return contacts;
-
-  // ---- AND pre-filters ----
-  let pool = contacts;
-  if (cfg.lastHeardEnabled) {
-    const cutoffMs = meshcoreAgeCutoffMs(cfg.lastHeardHours, nowMs);
-    pool = pool.filter(c => isWithinMeshcoreAge(c, cutoffMs));
-  }
-  if (cfg.hopsEnabled) {
-    pool = pool.filter(c => {
-      if (c.pathLen == null) return false; // unknown route excluded when hop filter on
-      return c.pathLen >= cfg.hopsMin && c.pathLen <= cfg.hopsMax;
-    });
-  }
-  if (cfg.signalEnabled) {
-    pool = pool.filter(c => {
-      const passRssi = cfg.rssiMin <= MC_PF_RSSI_FLOOR || (c.rssi != null && c.rssi >= cfg.rssiMin);
-      const passSnr = cfg.snrMin <= MC_PF_SNR_FLOOR || (c.snr != null && c.snr >= cfg.snrMin);
-      return passRssi && passSnr;
-    });
-  }
-
-  // ---- OR-union identity filters ----
-  let regex: RegExp | null = null;
-  if (cfg.regexEnabled && cfg.nameRegex && cfg.nameRegex !== '.*') {
-    try { regex = compileUserRegex(cfg.nameRegex, 'i'); } catch { regex = null; }
-  }
-  const allow = new Set(cfg.targetKeys);
-  const hasAnyOr =
-    (cfg.contactsEnabled && allow.size > 0) ||
-    (cfg.regexEnabled && (regex !== null || cfg.nameRegex === '.*'));
-  if (!hasAnyOr) return pool; // AND-only ⇒ whole pool passes
-
-  return pool.filter(c => {
-    if (cfg.contactsEnabled && allow.has(c.publicKey)) return true;
-    if (cfg.regexEnabled) {
-      const name = c.advName || c.name || '';
-      if (cfg.nameRegex === '.*') return true;
-      if (regex && regex.test(name)) return true;
-    }
-    return false;
-  });
+  sent: { total: number; neighbours: number; telemetry: number };
+  /** Skipped in the trailing 24 h (since the last restart) because the budget was spent. */
+  skipped: { budget: number };
 }
 
 /**
@@ -2159,25 +2077,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    */
   private lastMeshTxAt: number = 0;
 
-  // Auto-pathfinding scheduler state
-  private autoPathfindingTimer: NodeJS.Timeout | null = null;
-  private autoPathfindingJitterTimeout: NodeJS.Timeout | null = null;
-  private autoPathfindingLastRunAt: number = 0;
-  /**
-   * #6748: contacts with at least one unanswered automatic discovery, so the
-   * RX path can clear a miss counter with a Set lookup instead of a DB write
-   * per advert. Loaded from `meshcore_pathfinding_state` on start and on each
-   * sweep; the table is the source of truth.
-   */
-  private pathfindingMissedKeys = new Set<string>();
-  /** #6748: automatic discoveries waiting for a reply; the timer records a miss. */
-  private autoDiscoveryMissTimers = new Map<string, NodeJS.Timeout>();
   /** #6748: recent skipped automatic floods, for the last-24 h counters. In memory. */
   private autoFloodSkips: Array<{ t: number; reason: AutoFloodSkipReason }> = [];
-  // Bumped by every stopAutoPathfinding() call (including the one at the top
-  // of startAutoPathfinding()). Lets a concurrent/overlapping start() call
-  // detect it has been superseded before it installs a timer — see #4434.
-  private autoPathfindingGeneration: number = 0;
 
   // Auto-announce scheduler state. announceScheduler holds the recurring
   // trigger (cron or interval) via the shared CronOrIntervalScheduler
@@ -2504,11 +2405,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // the device link.
       await this.startObserver();
 
-      // Start auto-pathfinding scheduler if configured for this source.
-      this.startAutoPathfinding().catch(err =>
-        logger.warn(`[MeshCore:${this.sourceId}] Failed to start auto-pathfinding: ${(err as Error).message}`),
-      );
-
       // Start auto-announce scheduler. Fires once now if announceOnStart is set.
       this.startAutoAnnounce().then(async () => {
         const onStart = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoAnnounceOnStart')) === 'true';
@@ -2759,9 +2655,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // Re-read on the next connect: the port may now reach a different device.
     this.repeaterPublicKey = null;
 
-    // Stop auto-pathfinding scheduler.
-    this.stopAutoPathfinding();
-
     // Stop auto-announce + timer-trigger schedulers.
     this.stopAutoAnnounce();
     this.stopTimerTriggers();
@@ -2865,7 +2758,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   /**
    * P11 S7: fire-and-forget traceroute notification for a MeshCore trace or
    * path-discovery result. `from` is the local radio, `to` the contact.
-   * `automatic` (auto-pathfinding, scheduled or Automation Engine traces)
+   * `automatic` (scheduled or Automation Engine traces)
    * routes it to the opt-in `notifyOnAutoTrace` preference instead of
    * `notifyOnTraceroute` (4.17.3 review M3).
    */
@@ -2983,9 +2876,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         text: data.text,
         kind: 'dm',
       });
-      // #6748: a DM from the contact clears its Auto-Pathfinding misses
-      // (even a blocked one: the contact is reachable either way).
-      this.notePathfindingHeard(senderContact?.publicKey);
       if (verdict.action === 'block') {
         logger.debug(`[MeshCore:${this.sourceId}] Blocked DM from ${String(data.pubkey_prefix).substring(0, 12)} (${verdict.entryKind})`);
         return;
@@ -3260,8 +3150,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // tombstone so it syncs normally again (#3878). The reporter's gone
         // room server never adverts, so it stays suppressed.
         this.clearContactTombstone(publicKey);
-        // #6748: a live advert clears this contact's Auto-Pathfinding misses.
-        if (event_type === 'contact_advertised') this.notePathfindingHeard(publicKey);
         // #5534: hash of the advert frame that caused this push, if the raw
         // LogRxData copy arrived just before it.
         const recentAdvert = this.takeRecentAdvert(publicKey);
@@ -3450,8 +3338,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         // is what's available. Coalesce pushes in a debounce window so a
         // chatty contact churning its route doesn't thunder the device.
         this.schedulePathRefresh(publicKey);
-        // #6748: a learned path is evidence the contact is reachable.
-        this.notePathfindingHeard(publicKey);
         logger.debug(`[MeshCore] contact_path_updated for ${publicKey} (refresh scheduled)`);
       }
     } else if (event_type === 'path_discovery_response') {
@@ -3504,8 +3390,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         formatMeshCorePathDiscovery(outHops, outPathFormatted, inHops),
         this.takeDiscoveryWasAutomatic(contact.publicKey),
       );
-      // #6748: the contact answered; clear its Auto-Pathfinding misses.
-      this.notePathDiscoveryAnswered(contact.publicKey);
     } else if (event_type === 'node_discovered') {
       // 0x8E NODE_DISCOVER_RESP from an active discovery burst (CMD 55).
       // The native backend already registered the node on the device; here
@@ -8476,73 +8360,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     return entry.automatic;
   }
 
-  // ============ Auto-Pathfinding miss tracking (#6748) ============
-
-  /** Start (or restart) the miss timer for an automatic discovery. */
-  private armAutoDiscoveryMissTimer(publicKey: string, timeoutMs: number): void {
-    const key = publicKey.toLowerCase();
-    const prev = this.autoDiscoveryMissTimers.get(key);
-    if (prev) clearTimeout(prev);
-    const timer = setTimeout(() => {
-      this.autoDiscoveryMissTimers.delete(key);
-      this.pathfindingMissedKeys.add(key);
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: no discovery reply from ${key.substring(0, 16)}…, counting a miss`);
-      databaseService.meshcorePathfindingState.recordMiss(this.sourceId, key, Date.now())
-        .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to record miss: ${err.message}`));
-    }, timeoutMs);
-    if (typeof timer.unref === 'function') timer.unref();
-    this.autoDiscoveryMissTimers.set(key, timer);
-  }
-
-  /**
-   * A path-discovery reply arrived. An automatic one we were waiting on is an
-   * answer (misses to 0, counted); any other reply is still a learned path.
-   */
-  private notePathDiscoveryAnswered(publicKey: string): void {
-    const key = publicKey.toLowerCase();
-    const timer = this.autoDiscoveryMissTimers.get(key);
-    if (!timer) {
-      this.notePathfindingHeard(key);
-      return;
-    }
-    clearTimeout(timer);
-    this.autoDiscoveryMissTimers.delete(key);
-    this.pathfindingMissedKeys.delete(key);
-    databaseService.meshcorePathfindingState.recordAnswered(this.sourceId, key, Date.now())
-      .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to record answer: ${err.message}`));
-  }
-
-  /**
-   * RX-path hook: the contact was heard (advert, DM, learned path), so clear
-   * its miss counter. Synchronous and a Set lookup in the common case; the
-   * write, when needed, is fire-and-forget.
-   */
-  private notePathfindingHeard(publicKey: string | null | undefined): void {
-    if (!publicKey) return;
-    const key = publicKey.toLowerCase();
-    if (!this.pathfindingMissedKeys.delete(key)) return;
-    logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: heard ${key.substring(0, 16)}…, clearing its misses`);
-    databaseService.meshcorePathfindingState.resetMisses(this.sourceId, key, Date.now())
-      .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to clear misses: ${err.message}`));
-  }
-
-  /** Reload the missed-key set from the table. Never throws. */
-  private async loadPathfindingMissedKeys(): Promise<Map<string, { consecutiveMisses: number }>> {
-    const byKey = new Map<string, { consecutiveMisses: number }>();
-    try {
-      const rows = await databaseService.meshcorePathfindingState.listForSource(this.sourceId);
-      const missed = new Set<string>();
-      for (const r of rows) {
-        byKey.set(r.publicKey, { consecutiveMisses: r.consecutiveMisses });
-        if (r.consecutiveMisses > 0) missed.add(r.publicKey);
-      }
-      this.pathfindingMissedKeys = missed;
-    } catch (err) {
-      logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to load miss state: ${(err as Error).message}`);
-    }
-    return byKey;
-  }
-
   // ============ Automatic-flood budget (#6748) ============
 
   /** True when a request to this contact goes direct (known out path), so it floods nothing. */
@@ -8621,39 +8438,22 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     return async () => (await this.claimAutomaticFloodSlot(publicKey, kind, 1)).allowed;
   }
 
-  /** Last-24 h counters for the Auto-Pathfinding settings panel. */
+  /** Last-24 h counters for the flood-budget settings panel. */
   async getAutoFloodStats(now: number = Date.now()): Promise<AutoFloodStats> {
     const dayAgo = now - 24 * 60 * 60 * 1000;
-    const [budget, sends, rows] = await Promise.all([
+    const [budget, sends] = await Promise.all([
       readAutoFloodBudget(this.sourceId),
       recentAutoFloods(this.sourceId, now),
-      databaseService.meshcorePathfindingState.listForSource(this.sourceId),
     ]);
-    const byKey = new Map(rows.map(r => [r.publicKey, r]));
     this.autoFloodSkips = this.autoFloodSkips.filter(e => e.t > dayAgo);
-    const skips = this.autoFloodSkips;
-    let floodCandidates = 0;
-    for (const c of this.contacts.values()) {
-      if (c.advType !== MeshCoreDeviceType.COMPANION || hasKnownOutPath(c)) continue;
-      if ((byKey.get(c.publicKey.toLowerCase())?.consecutiveMisses ?? 0) >= MESHCORE_PATHFINDING_MAX_MISSES) continue;
-      floodCandidates++;
-    }
     return {
       budget,
       sent: {
         total: sends.length,
-        pathDiscovery: sends.filter(x => x.k === 'path_discovery').length,
         neighbours: sends.filter(x => x.k === 'neighbours').length,
         telemetry: sends.filter(x => x.k === 'telemetry').length,
       },
-      answered: rows.filter(r => r.lastAnsweredAt !== null && r.lastAnsweredAt > dayAgo).length,
-      gaveUpContacts: rows.filter(r => r.consecutiveMisses >= MESHCORE_PATHFINDING_MAX_MISSES).length,
-      skipped: {
-        pathKnown: skips.filter(e => e.reason === 'path_known').length,
-        gaveUp: skips.filter(e => e.reason === 'gave_up').length,
-        budget: skips.filter(e => e.reason === 'budget').length,
-      },
-      floodCandidates,
+      skipped: { budget: this.autoFloodSkips.filter(e => e.reason === 'budget').length },
     };
   }
 
@@ -8686,10 +8486,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         automatic: opts.automatic === true,
         expiresAt: Date.now() + Math.max(discoveryTimeoutMs, MeshCoreManager.DISCOVERY_ORIGIN_MIN_TTL_MS),
       });
-      // #6748: an automatic discovery with no reply in time is a miss.
-      if (opts.automatic === true) {
-        this.armAutoDiscoveryMissTimer(publicKey, Math.max(discoveryTimeoutMs, MeshCoreManager.DISCOVERY_ORIGIN_MIN_TTL_MS));
-      }
       // #5508: the UI counts down this budget. UI-only — nothing is resent.
       return { suggestedTimeoutMs, discoveryTimeoutMs };
     } catch (error) {
@@ -14666,282 +14462,6 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       if (!this.shouldReconnect) return;
       void this.attemptReconnect();
     }, delay);
-  }
-
-  // ============ Auto-Pathfinding Scheduler ============
-
-  async startAutoPathfinding(): Promise<void> {
-    this.stopAutoPathfinding();
-    const myGeneration = this.autoPathfindingGeneration;
-    // #6748: load the miss state even when disabled, so a contact heard while
-    // Auto-Pathfinding is off still has its misses cleared.
-    void this.loadPathfindingMissedKeys();
-
-    const enabledRaw = await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoPathfindingEnabled');
-    if (enabledRaw !== 'true') {
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding disabled`);
-      return;
-    }
-
-    const pathDiscoveryEnabled = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoPathfindingPathDiscoveryEnabled')) === 'true';
-    const neighborsEnabled = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoPathfindingNeighborsEnabled')) === 'true';
-
-    if (!pathDiscoveryEnabled && !neighborsEnabled) {
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: both sub-features disabled`);
-      return;
-    }
-
-    const intervalMinutesRaw = await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoPathfindingIntervalMinutes');
-    // Clamp both to the ranges the save route enforces: stored rows it never
-    // saw could otherwise overflow the timer delay to 1 ms.
-    const intervalMinutes = clampIntervalSetting(
-      parseInt(intervalMinutesRaw || '5', 10) || 5,
-      MESHCORE_PATHFINDING_INTERVAL_MINUTES,
-      `[MeshCore:${this.sourceId}] meshcoreAutoPathfindingIntervalMinutes`,
-    );
-    const intervalMs = intervalMinutes * 60 * 1000;
-
-    const repeatHoursRaw = await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoPathfindingRepeatHours');
-    const repeatHours = clampIntervalSetting(
-      parseInt(repeatHoursRaw || '24', 10) || 24,
-      MESHCORE_PATHFINDING_REPEAT_HOURS,
-      `[MeshCore:${this.sourceId}] meshcoreAutoPathfindingRepeatHours`,
-    );
-    const repeatMs = repeatHours * 60 * 60 * 1000;
-
-    const maxJitterMs = Math.min(repeatMs, 5 * 60 * 1000);
-    const initialJitterMs = Math.random() * maxJitterMs;
-
-    logger.info(`[MeshCore:${this.sourceId}] Auto-pathfinding: starting (pathDiscovery=${pathDiscoveryEnabled}, neighbors=${neighborsEnabled}, interval=${intervalMinutes}m, repeat=${repeatHours}h, jitter=${Math.round(initialJitterMs / 1000)}s)`);
-
-    const executeRun = async () => {
-      // #5170: a stale run from a superseded generation (e.g. the old run
-      // from before a reconnect) must not start a fresh pass over the
-      // target list — checked again inside the loop below since this only
-      // guards entry, not a run already iterating targets.
-      if (myGeneration !== this.autoPathfindingGeneration) {
-        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: run superseded before start, skipping`);
-        return;
-      }
-      // Receive-only (#4547): loop entry — before any guarded primitive.
-      if (!this.canTransmit()) {
-        logger.debug(`⏭️ [MeshCore:${this.sourceId}] Auto-pathfinding: Skipping - receive-only mode`);
-        return;
-      }
-      if (!this.connected) {
-        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skipping — not connected`);
-        return;
-      }
-
-      const contacts = this.getContacts();
-      if (contacts.length === 0) {
-        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: no contacts`);
-        return;
-      }
-
-      // Filter config is re-read fresh every run (not captured at scheduler
-      // start) so a config change takes effect on the next tick without
-      // requiring a scheduler restart — see PATHFINDING_FILTER_SPEC.md §0/§3.2.
-      const filterCfg = await databaseService.getMeshcorePathfindingFilterSettingsAsync(this.sourceId);
-      const filtered = filterPathfindingContacts(contacts, filterCfg);
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: filter ${contacts.length}→${filtered.length} contacts (enabled=${filterCfg.enabled})`);
-
-      // #6748: path discovery (CMD 52) always floods, so only companions with
-      // no known path are targets, and never one that ignored a discovery
-      // flood and has not been heard since (one miss, #6750). Persisted, so a restart or a save
-      // does not reset it.
-      const missState = pathDiscoveryEnabled ? await this.loadPathfindingMissedKeys() : new Map<string, { consecutiveMisses: number }>();
-      const companions = pathDiscoveryEnabled
-        ? filtered.filter(c => {
-          if (c.advType !== MeshCoreDeviceType.COMPANION) return false;
-          const name = c.advName || c.name || c.publicKey.substring(0, 16);
-          if (hasKnownOutPath(c)) {
-            this.noteAutoFloodSkip('path_known');
-            logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip ${name}: path already known`);
-            return false;
-          }
-          const misses = missState.get(c.publicKey.toLowerCase())?.consecutiveMisses ?? 0;
-          if (misses >= MESHCORE_PATHFINDING_MAX_MISSES) {
-            this.noteAutoFloodSkip('gave_up');
-            logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip ${name}: ${misses} unanswered discoveries, waiting until it is heard again`);
-            return false;
-          }
-          return true;
-        })
-        : [];
-      const repeaters = neighborsEnabled
-        ? filtered.filter(c => c.advType === MeshCoreDeviceType.REPEATER)
-        : [];
-
-      const targets = [
-        ...companions.map(c => ({ key: c.publicKey, name: c.advName || c.name || c.publicKey.substring(0, 16), op: 'discover_path' as const })),
-        ...repeaters.map(c => ({ key: c.publicKey, name: c.advName || c.name || c.publicKey.substring(0, 16), op: 'get_neighbours' as const })),
-      ];
-
-      if (targets.length === 0) {
-        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: no eligible targets`);
-        return;
-      }
-
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: running on ${companions.length} companions + ${repeaters.length} repeaters`);
-
-      let claimMisses = 0;
-      let budgetSpent = false;
-      for (let i = 0; i < targets.length; i++) {
-        if (!this.connected) break;
-        // #5170: re-checked per-target (and immediately after the
-        // inter-target sleep below, since that's where this run spends
-        // almost all its time) — a reconnect bumps the generation via
-        // stopAutoPathfinding()+startAutoPathfinding(), and this stale run
-        // must stop promptly instead of continuing to fire requests
-        // alongside the new run that reconnect just started.
-        if (myGeneration !== this.autoPathfindingGeneration) {
-          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: run superseded mid-loop, stopping`);
-          break;
-        }
-        // Receive-only (#4547): re-checked per-target — the loop awaits
-        // between targets, so the flag can flip mid-run.
-        if (!this.canTransmit()) {
-          logger.debug(`⏭️ [MeshCore:${this.sourceId}] Auto-pathfinding: Skipping remaining targets - receive-only mode`);
-          break;
-        }
-        const t = targets[i];
-        // #6748: re-check the route at send time (a path may have been
-        // learned since the sweep started). Discovery always floods; a
-        // neighbour request floods only when the repeater has no path.
-        if (t.op === 'discover_path' && this.hasKnownOutPath(t.key)) {
-          this.noteAutoFloodSkip('path_known');
-          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip ${t.name}: path learned since the sweep started`);
-          continue;
-        }
-        const floods = t.op === 'discover_path' || !this.hasKnownOutPath(t.key);
-        // Daily flood budget (#6748), cheap pre-check before taking the TX
-        // slot. The atomic claim below is what authorises the send.
-        if (floods && (budgetSpent || (await this.getAutoFloodBudgetRemaining()) <= 0)) {
-          budgetSpent = true;
-          this.noteAutoFloodSkip('budget');
-          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip ${t.op} ${t.name}: daily flood budget spent`);
-          continue;
-        }
-        // A neighbour request may need a login first: skip it up front unless
-        // the budget covers login + request, so no login floods in vain.
-        if (floods && t.op === 'get_neighbours' && !(await this.autoFloodMinCostCovered(t.key))) {
-          this.noteAutoFloodSkip('budget');
-          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: skip get_neighbours ${t.name}: budget left does not cover login + request`);
-          continue;
-        }
-        // Per-source 60 s TX floor + manual queue (#6500): claim BEFORE any
-        // send. A refused claim sends nothing and counts nothing; wait one
-        // interval and retry this target, then leave it for the next run.
-        if (!this.tryClaimMeshTxSlot()) {
-          claimMisses++;
-          if (claimMisses < AUTO_PATHFINDING_MAX_CLAIM_MISSES) {
-            logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: TX slot busy, retrying ${t.name} in ${intervalMinutes}m`);
-            await new Promise(resolve => setTimeout(resolve, intervalMs));
-            i--;
-            continue;
-          }
-          logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: TX slot busy, skipping ${t.name} until next run`);
-        }
-        const claimed = claimMisses < AUTO_PATHFINDING_MAX_CLAIM_MISSES;
-        claimMisses = 0;
-        if (!claimed) continue;
-        // #6748: claim the discovery's flood slot under the budget lock
-        // (never check-then-stamp). A refusal means another poller took the
-        // last one. A neighbour request claims per packet inside getNeighbours.
-        if (t.op === 'discover_path') {
-          const gate = await this.claimAutomaticFloodSlot(t.key, 'path_discovery');
-          if (!gate.allowed) {
-            budgetSpent = true;
-            continue;
-          }
-        }
-        try {
-          if (t.op === 'discover_path') {
-            databaseService.meshcorePathfindingState.recordAttempt(this.sourceId, t.key, Date.now())
-              .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to record attempt: ${err.message}`));
-            const ok = await this.discoverContactPath(t.key, { automatic: true });
-            logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: discover_path ${t.name} → ${ok ? 'sent' : 'failed'}`);
-          } else {
-            // Automated, so one page (#5413). Merged unless it covers the
-            // whole table, so it cannot shrink a fuller set a manual fetch stored.
-            // #6748: each flooded packet (login attempts, the request, a
-            // stale-session retry) claims its own budget slot.
-            const result = await this.getNeighbours(t.key, { floodGate: this.automaticFloodGate(t.key, 'neighbours') });
-            if (result && result.neighbours.length > 0) {
-              const complete = result.neighbours.length >= result.total;
-              this.storeNeighbours(t.key, result.neighbours, result.total, complete)
-                .catch((err: Error) => logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: failed to persist neighbours: ${err.message}`));
-            }
-            logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: get_neighbours ${t.name} → ${result ? result.total + ' neighbours' : 'failed'}`);
-          }
-        } catch (err) {
-          logger.warn(`[MeshCore:${this.sourceId}] Auto-pathfinding: ${t.op} ${t.name} threw: ${(err as Error).message}`);
-        }
-
-        if (i < targets.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, intervalMs));
-        }
-      }
-
-      this.autoPathfindingLastRunAt = Date.now();
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: run complete`);
-    };
-
-    // #6747: single-flight per generation. setInterval() does not wait for
-    // the async sweep, so a sweep longer than repeatMs (many targets × the
-    // inter-target interval) would otherwise start a second concurrent sweep
-    // on the same generation. A tick that lands while a sweep is active is
-    // skipped; the next sweep starts on the first tick after it finishes.
-    // Older generations need no guard here: they stop at their next target
-    // check (#5170) before sending anything.
-    let sweepActive = false;
-    const runIfIdle = () => {
-      if (myGeneration !== this.autoPathfindingGeneration) return;
-      if (sweepActive) {
-        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: previous sweep still running, skipping this tick`);
-        return;
-      }
-      sweepActive = true;
-      executeRun()
-        .catch(err => logger.error('[MeshCore] Auto-pathfinding scheduler error:', err))
-        .finally(() => { sweepActive = false; });
-    };
-
-    if (myGeneration !== this.autoPathfindingGeneration) {
-      // A newer startAutoPathfinding() call (or a stopAutoPathfinding()) ran
-      // while we were awaiting settings above — don't install a timer this
-      // stale call no longer owns (#4434: overlapping starts previously
-      // stacked orphaned setInterval handles no future stop() could reach).
-      logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: start superseded, aborting`);
-      return;
-    }
-
-    this.autoPathfindingJitterTimeout = setTimeout(() => {
-      if (myGeneration !== this.autoPathfindingGeneration) return;
-      this.autoPathfindingJitterTimeout = null;
-      runIfIdle();
-      this.autoPathfindingTimer = setInterval(runIfIdle, repeatMs);
-    }, initialJitterMs);
-  }
-
-  stopAutoPathfinding(): void {
-    this.autoPathfindingGeneration++;
-    if (this.autoPathfindingJitterTimeout) {
-      clearTimeout(this.autoPathfindingJitterTimeout);
-      this.autoPathfindingJitterTimeout = null;
-    }
-    if (this.autoPathfindingTimer) {
-      clearInterval(this.autoPathfindingTimer);
-      this.autoPathfindingTimer = null;
-    }
-  }
-
-  getAutoPathfindingStatus(): { enabled: boolean; lastRunAt: number } {
-    return {
-      enabled: this.autoPathfindingTimer !== null || this.autoPathfindingJitterTimeout !== null,
-      lastRunAt: this.autoPathfindingLastRunAt,
-    };
   }
 
   // ============ Auto-Announce ============

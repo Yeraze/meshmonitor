@@ -39,7 +39,7 @@ export const NEIGHBOURS_PAGE_SIZE = 10;
 /** Page cap for a user-initiated fetch: the firmware's 50-entry table. */
 export const MANUAL_NEIGHBOURS_MAX_PAGES = 5;
 
-/** Page cap for automated fetches (autopoll scheduler, auto-pathfinding). */
+/** Page cap for automated fetches (autopoll scheduler). */
 export const AUTOMATED_NEIGHBOURS_MAX_PAGES = 1;
 
 /** order_by values the firmware understands. */
