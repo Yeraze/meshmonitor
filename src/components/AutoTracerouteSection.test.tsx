@@ -471,5 +471,16 @@ describe('AutoTracerouteSection — confirm before enabling (mesh impact)', () =
     fireEvent.click(await screen.findByRole('button', { name: /flood_confirm\.confirm|enable anyway/i }));
     await waitFor(() => expect(master().checked).toBe(true));
   });
+
+  it('turns off without asking', async () => {
+    const master = renderOff();
+    await waitFor(() => expect(master().checked).toBe(false));
+    fireEvent.click(master());
+    fireEvent.click(await screen.findByRole('button', { name: /flood_confirm\.confirm|enable anyway/i }));
+    await waitFor(() => expect(master().checked).toBe(true));
+    fireEvent.click(master());
+    expect(master().checked).toBe(false);
+    expect(screen.queryByText(/flood_confirm\.impact|significant amount of flood traffic/)).toBeNull();
+  });
 });
 
