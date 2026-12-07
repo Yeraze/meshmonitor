@@ -59,7 +59,7 @@
     "aedes": "^1.2.0",
     "archiver": "^8.0.0",
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "compression": "^1.8.2",
     "connect-pg-simple": "^10.0.0",
     "cors": "^2.8.6",
@@ -81,7 +81,7 @@
     "leaflet": "^1.9.4",
     "leaflet.heat": "^1.0.1",
     "leaflet.markercluster": "^1.5.3",
-    "lucide-react": "^1.81.0",
+    "lucide-react": "^1.87.0",
     "maplibre-gl": "^6.20.0",
     "morgan": "^1.12.1",
     "mqtt": "^5.17.0",
@@ -175,7 +175,7 @@
     "ws": "^8.22.1"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-arm-gnueabihf": "^4.68.8",
+    "@rollup/rollup-linux-arm-gnueabihf": "^4.69.3",
     "@rollup/rollup-linux-arm64-musl": "^4.69.3",
     "@serialport/parser-readline": "^13.0.0",
     "serialport": "^13.0.0"
