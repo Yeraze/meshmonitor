@@ -16,7 +16,7 @@ import WorkspaceApp from '../../WorkspaceApp';
 export const G2 = `/source/${SOURCE_IDS.g2}`;
 
 // The pages load lazily and run today's hooks: give the first find more than a second.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderTools(route: string, opts: RenderWorkspaceOptions = {}) {
   const log: ToolsLog = { writes: [] };

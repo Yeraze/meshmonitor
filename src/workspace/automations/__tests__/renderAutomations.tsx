@@ -16,7 +16,7 @@ export const G2 = '/source/src-g2';
 export const AUTO = `${G2}/automation`;
 
 // The page loads lazily and reads every built-in: give the first find more than a second.
-configure({ asyncUtilTimeout: 4000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderAutomations(route = AUTO, opts: RenderWorkspaceOptions = {}) {
   const log: AutomationLog = { writes: [] };

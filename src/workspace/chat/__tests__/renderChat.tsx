@@ -18,7 +18,7 @@ import WorkspaceSource from '../../source/WorkspaceSource';
 // A board render loads the whole Workspace from fixtures. On a busy CI runner the
 // first "Loading…" can outlast Testing Library's 1 s find* default (10-08 failed
 // that way), so every find* / waitFor in a file that renders through here waits 5 s.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderChat(route: string, opts: RenderWorkspaceOptions = {}) {
   // jsdom has no scrolling; useMessagingView scrolls to the "New" line on entry.

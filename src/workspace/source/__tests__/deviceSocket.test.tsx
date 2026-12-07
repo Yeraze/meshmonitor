@@ -56,7 +56,7 @@ vi.mock('../../../contexts/WebSocketContext', async (orig) => {
 });
 vi.mock('../../../App', async () => ({ default: (await import('../../__tests__/pageStub')).pageStub('app') }));
 
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 8000 });
 
 const G2 = `/source/${SOURCE_IDS.g2}`;
 

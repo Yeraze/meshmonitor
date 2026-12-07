@@ -14,7 +14,7 @@ import { reticulumFixtures, type ReticulumFixtureOptions, type ReticulumLog } fr
 export const RNS_URL = '/source/src-rns';
 
 // The screens load lazily and run today's hooks: give the first find more than a second.
-configure({ asyncUtilTimeout: 4000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderReticulum(route: string, opts: RenderWorkspaceOptions & { reticulum?: ReticulumFixtureOptions } = {}) {
   const log: ReticulumLog = { reads: [], writes: [] };

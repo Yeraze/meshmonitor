@@ -15,7 +15,7 @@ import { dashboardFixtures, type DashboardFixtureOptions, type DashboardLog } fr
 export const G2 = '/source/src-g2';
 
 // The page loads lazily and runs today's hooks: give the first find more than a second.
-configure({ asyncUtilTimeout: 4000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderDashboard(route = `${G2}/dashboard`, opts: RenderWorkspaceOptions & { dashboard?: DashboardFixtureOptions } = {}) {
   const log: DashboardLog = { writes: [] };

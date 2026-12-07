@@ -12,7 +12,7 @@ import { renderWorkspace, type RenderWorkspaceOptions } from '../../test/renderW
 import WorkspaceApp from '../../WorkspaceApp';
 import { RULES, rulesFixtures, type RulesLog } from '../../__fixtures__/rules';
 
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export { fakeSocket } from './socketMock';
 

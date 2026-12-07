@@ -19,7 +19,7 @@ import { meshcoreFixtures, type MeshCoreFixtureOptions, type MeshCoreLog } from 
 export const HELTEC = '/source/src-heltec';
 
 // The screens load lazily and run today's hooks: give the first find more than a second.
-configure({ asyncUtilTimeout: 4000 });
+configure({ asyncUtilTimeout: 8000 });
 
 export function renderMeshCore(route: string, opts: RenderWorkspaceOptions & { meshcore?: MeshCoreFixtureOptions } = {}) {
   const log: MeshCoreLog = { writes: [] };
