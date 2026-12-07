@@ -7,7 +7,7 @@ import type { Marker as LeafletMarker } from 'leaflet';
 import { DeviceInfo } from '../types/device';
 import { TabType } from '../types/ui';
 import { transportCutoffSec, isMqttOnlySourceType } from '../utils/nodeTransport';
-import { getNodeTypeCategory, categoryGlyphFamily, markerRoleProps, isRepeaterClassNode } from '../utils/nodeTypeCategory';
+import { getNodeTypeCategory, categoryGlyphFamily, markerRoleProps } from '../utils/nodeTypeCategory';
 import { effectiveMapMaxAgeHours } from '../utils/mapAge';
 import { filterNodeList, isSecurityFlagged } from '../utils/nodeAdvancedFilter';
 import { resolveClusterZoomThreshold, resolveClusteredMapCenterTargetZoom } from '../utils/mapZoomAnimation';
@@ -1488,13 +1488,12 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
     mapAgeCutoffSeconds,
     aircraftDisplayMode,
     publicViewActive: publicView.active,
+    // Repeaters only (#5891) runs inside the shared filter, AFTER the aged-out
+    // aircraft early return, so "Show aged-out" still draws (and counts) them.
+    showRepeatersOnly,
+    currentNodeId,
   };
-  const passesMapFilters = (node: DeviceInfo): boolean => {
-    if (!passesDeviceMapFilters(node, mapNodeFilter)) return false;
-    // Repeaters only (#5891): the local node stays; favourites do not.
-    if (showRepeatersOnly && node.user?.id !== currentNodeId && !isRepeaterClassNode(node)) return false;
-    return true;
-  };
+  const passesMapFilters = (node: DeviceInfo): boolean => passesDeviceMapFilters(node, mapNodeFilter);
   const visibleMapNodes = nodesWithPosition.filter(passesMapFilters);
   // "N aged out" hint (#5364/#5365 Phase 2): counted from the SAME filtered
   // set the map draws with the checkbox on — never from every node (the

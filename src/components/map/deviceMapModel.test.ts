@@ -74,6 +74,17 @@ describe('passesMapFilters', () => {
     expect(passesMapFilters(aged, filter())).toBe(true);
     expect(countAgedOutOnMap([aged, node(9)], filter())).toBe(1);
   });
+
+  it('Repeaters only keeps aged-out aircraft and the local node, and the aged-out count holds (#5891 regression)', () => {
+    const aged = node(8, { isIgnored: true, aircraftAgedOutAt: NOW_S - 99_999, lastHeard: NOW_S - 99_999 });
+    const local = node(10);
+    const client = node(11);
+    const f = filter({ showRepeatersOnly: true, currentNodeId: local.user!.id });
+    expect(passesMapFilters(aged, f)).toBe(true);
+    expect(passesMapFilters(local, f)).toBe(true);
+    expect(passesMapFilters(client, f)).toBe(false);
+    expect(countAgedOutOnMap([aged, local, client], f)).toBe(1);
+  });
 });
 
 describe('overlay builders', () => {
