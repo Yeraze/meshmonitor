@@ -14560,6 +14560,26 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: run complete`);
     };
 
+    // #6747: single-flight per generation. setInterval() does not wait for
+    // the async sweep, so a sweep longer than repeatMs (many targets × the
+    // inter-target interval) would otherwise start a second concurrent sweep
+    // on the same generation. A tick that lands while a sweep is active is
+    // skipped; the next sweep starts on the first tick after it finishes.
+    // Older generations need no guard here: they stop at their next target
+    // check (#5170) before sending anything.
+    let sweepActive = false;
+    const runIfIdle = () => {
+      if (myGeneration !== this.autoPathfindingGeneration) return;
+      if (sweepActive) {
+        logger.debug(`[MeshCore:${this.sourceId}] Auto-pathfinding: previous sweep still running, skipping this tick`);
+        return;
+      }
+      sweepActive = true;
+      executeRun()
+        .catch(err => logger.error('[MeshCore] Auto-pathfinding scheduler error:', err))
+        .finally(() => { sweepActive = false; });
+    };
+
     if (myGeneration !== this.autoPathfindingGeneration) {
       // A newer startAutoPathfinding() call (or a stopAutoPathfinding()) ran
       // while we were awaiting settings above — don't install a timer this
@@ -14572,8 +14592,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     this.autoPathfindingJitterTimeout = setTimeout(() => {
       if (myGeneration !== this.autoPathfindingGeneration) return;
       this.autoPathfindingJitterTimeout = null;
-      executeRun().catch(err => logger.error('[MeshCore] Auto-pathfinding scheduler error:', err));
-      this.autoPathfindingTimer = setInterval(executeRun, repeatMs);
+      runIfIdle();
+      this.autoPathfindingTimer = setInterval(runIfIdle, repeatMs);
     }, initialJitterMs);
   }
 

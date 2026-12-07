@@ -229,4 +229,72 @@ describe('MeshCoreManager Auto-Pathfinding run cancellation (#5170)', () => {
       expect(discoverContactPath).toHaveBeenCalledWith('pubkey-1', { automatic: true });
     });
   });
+
+  describe('single-flight sweeps (#6747)', () => {
+    // Settings: interval 3 min, repeat 1 h. 30 targets → a sweep takes
+    // 29 × 3 min = 87 min, longer than the 60 min repeat.
+    function setup(count: number) {
+      const m = new MeshCoreManager('test-source');
+      mockPathfindingSettings();
+      (m as any).connected = true;
+      (m as any).canTransmit = vi.fn().mockReturnValue(true);
+      const getContacts = vi.fn().mockReturnValue(makeCompanionContacts(count));
+      (m as any).getContacts = getContacts;
+      vi.spyOn(m, 'tryClaimMeshTxSlot').mockReturnValue(true);
+      const discoverContactPath = vi.fn().mockResolvedValue(true);
+      (m as any).discoverContactPath = discoverContactPath;
+      return { m, getContacts, discoverContactPath };
+    }
+
+    it('a sweep longer than the repeat interval never starts a concurrent sweep', async () => {
+      const { m, getContacts, discoverContactPath } = setup(30);
+      await m.startAutoPathfinding();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getContacts).toHaveBeenCalledTimes(1);
+
+      // Cross the 1 h repeat tick while the first sweep is still running.
+      await vi.advanceTimersByTimeAsync(61 * 60 * 1000);
+      expect(getContacts).toHaveBeenCalledTimes(1);
+      // Only the one sweep is sending: 1 send at t=0 plus one per 3 min.
+      expect(discoverContactPath).toHaveBeenCalledTimes(1 + Math.floor(61 / 3));
+      const keys = discoverContactPath.mock.calls.map((c: unknown[]) => c[0]);
+      expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('skipped ticks do not pile up: the next sweep starts on the first tick after completion', async () => {
+      const { m, getContacts, discoverContactPath } = setup(30);
+      await m.startAutoPathfinding();
+      await vi.advanceTimersByTimeAsync(0);
+      // First sweep finishes at 87 min; the 60 min tick was skipped.
+      await vi.advanceTimersByTimeAsync(90 * 60 * 1000);
+      expect(discoverContactPath).toHaveBeenCalledTimes(30);
+      expect(getContacts).toHaveBeenCalledTimes(1);
+      expect((m as any).autoPathfindingLastRunAt).toBeGreaterThan(0);
+      // The 120 min tick starts exactly one new sweep.
+      await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+      expect(getContacts).toHaveBeenCalledTimes(2);
+      expect(discoverContactPath).toHaveBeenCalledTimes(31);
+      m.stopAutoPathfinding();
+    });
+
+    it('a sweep that throws releases the guard', async () => {
+      const { m, getContacts } = setup(1);
+      getContacts.mockImplementationOnce(() => { throw new Error('boom'); });
+      await m.startAutoPathfinding();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(logger.error).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      expect(getContacts).toHaveBeenCalledTimes(2);
+      m.stopAutoPathfinding();
+    });
+
+    it('short sweeps keep the normal repeat schedule', async () => {
+      const { m, getContacts } = setup(2);
+      await m.startAutoPathfinding();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(getContacts).toHaveBeenCalledTimes(3);
+      m.stopAutoPathfinding();
+    });
+  });
 });
