@@ -100,6 +100,10 @@ The **Exclude likely aircraft** switch, on by default, keeps [likely-aircraft de
 
 Automatically sends traceroute requests to all active nodes at a configured interval to maintain up-to-date network topology information.
 
+::: warning Mesh impact
+Traceroute requests flood the mesh: every repeater that hears one sends it again. Turning Auto Traceroute on opens a confirm that spells this out; click **Enable anyway**, then **Save**. Upgrading to 4.18.3 switched it off on every source, so it runs only if you turned it back on after that. Use the longest interval and the narrowest filters that meet your needs.
+:::
+
 ### How It Works
 
 When enabled, MeshMonitor periodically sends traceroute requests to all nodes in the active node list. Traceroutes reveal the path messages take through the mesh network, showing which nodes relay traffic between the source and destination.

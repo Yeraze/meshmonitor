@@ -105,6 +105,8 @@ Suggest Path needs `nodes:write` on the source, the same as editing a path by ha
 Every automatic flood is re-broadcast by every repeater in range. Those repeaters are shared, often solar-powered, and run by other people. Most of what Auto-Pathfinding learns also arrives passively: adverts, messages, and the paths the firmware learns from them. If your region runs MQTT observers, use their data rather than sweeping the mesh. Auto-Pathfinding is off by default; turn it on only when you need it.
 :::
 
+Turning Auto-Pathfinding on opens a confirm that spells out its flood traffic; click **Enable anyway**, then **Save**. Upgrading to 4.18.3 switched it off on every source, so it runs only if you turned it back on after that.
+
 The **Automations** view (in the MeshCore page sidebar) provides scheduled path discovery and neighbor collection:
 
 - **Path Discovery**: sends a Discover Path request (always a flood) to each companion contact that has **no known path**. A contact that already has a route is skipped: passive traffic and the firmware's own path reset keep known routes current.

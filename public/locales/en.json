@@ -9482,5 +9482,10 @@
   "automation.mesh_warning.title": "Warning",
   "automation.mesh_warning.body": "Be careful and responsible with the features on this page. They broadcast over the mesh, where other users can see them as spam. They can also drain the batteries of solar-powered equipment and drown out other important traffic, making the mesh worse for everyone else.",
   "mqtt_overlap.dismissed_badge": "{{count}} dismissed",
-  "automation.mesh_warning.responsibly": "Use these features responsibly."
+  "automation.mesh_warning.responsibly": "Use these features responsibly.",
+  "automation.flood_confirm.title": "Enable {{feature}}?",
+  "automation.flood_confirm.confirm": "Enable anyway",
+  "automation.flood_confirm.impact": "{{feature}} causes a significant amount of flood traffic on the mesh.",
+  "automation.flood_confirm.body": "Every repeater that hears a flood sends it again, so this traffic uses airtime across the whole mesh. It can degrade the mesh for everyone: it slows other messages, drains the batteries of solar-powered repeaters, and can get your node treated as a source of spam.",
+  "automation.flood_confirm.question": "Turn it on only if you need it and accept that impact. Do you want to enable {{feature}}?"
 }
