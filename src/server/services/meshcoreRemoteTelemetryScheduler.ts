@@ -495,9 +495,11 @@ export class MeshCoreRemoteTelemetryScheduler {
     // appeared during the awaits above, and a skipped tick must change
     // neither rotation nor the stored request time (#6493).
     if (!manager.tryClaimMeshTxSlot(now, this.minIntervalMs)) return;
-    // #6748: claim flood slots when this goes out as a flood (no known path).
-    // A repeater poll sends two requests (status + LPP), so it costs two.
-    if (!(await manager.claimAutomaticFloodSlot(target.publicKey, 'telemetry', isRepeaterLike ? 2 : 1, now)).allowed) return;
+    // #6748: claim every flood packet of this poll up front when it floods
+    // (no known path): a repeater sends status + LPP, plus a guest login
+    // when no session is open; a companion sends LPP only.
+    const floodPackets = 1 + (isRepeaterLike ? 1 : 0) + (isRepeaterLike && !manager.hasGuestSession(target.publicKey) ? 1 : 0);
+    if (!(await manager.claimAutomaticFloodSlot(target.publicKey, 'telemetry', floodPackets, now)).allowed) return;
     await this.database.meshcore.markTelemetryRequested(manager.sourceId, target.publicKey, now);
 
     // For repeater-like targets, request both the status blob and LPP;

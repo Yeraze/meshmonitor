@@ -144,7 +144,6 @@ export class MeshCoreTelemetrySubscriptionService {
       if (!next) return;
     }
     if (!manager.tryClaimMeshTxSlot(now)) return;
-    if (!(await manager.claimAutomaticFloodSlot(next.publicKey, 'telemetry', 1, now)).allowed) return;
     await this.subscribeOne(manager, next, retry, now);
   }
 
@@ -178,17 +177,35 @@ export class MeshCoreTelemetrySubscriptionService {
       logger.info(`[MeshCoreTelemSub:${sourceId}] subscribe to ${keyShort}… failed (${code}); miss ${next.missCount}`);
     };
 
+    // #6748: the login attempts and subscribe requests are not known up
+    // front, so each flooded packet claims its own slot of the daily budget.
+    // Running out stops the renewal without counting a miss.
+    const gate = manager.automaticFloodGate(pk, 'telemetry');
+    let budgetSpent = false;
+    const gated = async (): Promise<boolean> => {
+      if (await gate()) return true;
+      budgetSpent = true;
+      return false;
+    };
+    const budgetStop = (): void => {
+      logger.debug(`[MeshCoreTelemSub:${sourceId}] subscribe to ${keyShort}… stopped: daily flood budget spent`);
+    };
+
     try {
-      const login = await manager.ensureSavedLoginDetailed(pk);
+      const login = await manager.ensureSavedLoginDetailed(pk, { floodGate: gated });
+      if (budgetSpent) return budgetStop();
       if (login === 'failed') return fail('no_credential');
       if (manager.getLoginRole(pk) === 'guest') return fail('guest_role');
 
       const request = buildSubscribeRequest(tag, SUBSCRIBE_REQUEST_SECS, encodeMinDeltas(sub.voltageDelta, sub.temperatureDelta));
+      if (!(await gated())) return budgetStop();
       let reply = await manager.subscribeTelemetry(pk, tag, request);
-      if (reply === null && login === 'resumed' && (await manager.retryLoginAfterStaleSession(pk))) {
+      if (reply === null && login === 'resumed' && (await manager.retryLoginAfterStaleSession(pk, gated))) {
         if (manager.getLoginRole(pk) === 'guest') return fail('guest_role');
+        if (!(await gated())) return budgetStop();
         reply = await manager.subscribeTelemetry(pk, tag, request);
       }
+      if (budgetSpent) return budgetStop();
       if (reply === null) return fail('no_reply');
 
       const { expirySecs, scope } = parseSubscribeReply(reply);

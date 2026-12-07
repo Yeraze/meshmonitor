@@ -1409,7 +1409,18 @@ export interface MeshCoreLoginOptions {
   /** Aborting stops further attempts and ignores a late reply. */
   signal?: AbortSignal;
   onProgress?: (event: MeshCoreLoginProgressEvent) => void;
+  /**
+   * #6748: called before each login attempt by automatic jobs; false stops
+   * with `cancelled` and sends nothing (the daily flood budget is spent).
+   */
+  floodGate?: AutoFloodGate;
 }
+
+/**
+ * #6748: claims one automatic-flood slot for the packet about to be sent.
+ * Resolves true when the packet may go out (direct, or a slot was claimed).
+ */
+export type AutoFloodGate = () => Promise<boolean>;
 
 /** Sleep that ends early (returning false) when `signal` aborts. */
 function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<boolean> {
@@ -8578,6 +8589,15 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     return { allowed: claim.claimed, flood: true };
   }
 
+  /**
+   * #6748: a gate an automatic job hands to every send of one operation, so
+   * each flooded packet (login attempt, request, page, retry) takes its own
+   * slot. A packet on a known path passes free; the path is re-read per packet.
+   */
+  automaticFloodGate(publicKey: string, kind: Exclude<AutoFloodKind, 'path_discovery'>): AutoFloodGate {
+    return async () => (await this.claimAutomaticFloodSlot(publicKey, kind, 1)).allowed;
+  }
+
   /** Last-24 h counters for the Auto-Pathfinding settings panel. */
   async getAutoFloodStats(now: number = Date.now()): Promise<AutoFloodStats> {
     const dayAgo = now - 24 * 60 * 60 * 1000;
@@ -10694,7 +10714,16 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * of neighbour entries with pubkey prefix, last-heard age, and SNR.
    * Requires firmware v1.9.0+ on the target repeater.
    */
-  async getNeighbours(publicKey: string, opts?: { count?: number; offset?: number; orderBy?: number; skipLogin?: boolean }): Promise<{
+  async getNeighbours(publicKey: string, opts?: {
+    count?: number;
+    offset?: number;
+    orderBy?: number;
+    skipLogin?: boolean;
+    /** #6748: automatic jobs gate every packet (login attempts, the request, a stale-session retry). */
+    floodGate?: AutoFloodGate;
+    /** #6748: the caller already claimed the first request's slot. */
+    firstAskClaimed?: boolean;
+  }): Promise<{
     total: number;
     neighbours: { publicKeyPrefix: string; heardSecondsAgo: number; snr: number }[];
   } | null> {
@@ -10707,7 +10736,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // in before page 1 only: the repeater keeps the session in its ACL, so
     // later pages pass `skipLogin`.
     this.requireTransmit();
-    const login = opts?.skipLogin ? 'skipped' : await this.ensureSavedLoginDetailed(publicKey);
+    const gate = opts?.floodGate;
+    const login = opts?.skipLogin ? 'skipped' : await this.ensureSavedLoginDetailed(publicKey, { floodGate: gate });
+    if (gate && !opts?.firstAskClaimed && !(await gate())) {
+      logger.debug(`[MeshCore:${this.sourceId}] get_neighbours ${publicKey.substring(0, 16)}… skipped: daily flood budget spent`);
+      return null;
+    }
     const ask = () => this.sendBridgeCommand('get_neighbours', {
       public_key: publicKey,
       count: opts?.count ?? 10,
@@ -10723,7 +10757,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         !response.success &&
         login === 'resumed' &&
         response.error !== MESHCORE_CONTACT_NOT_ON_DEVICE &&
-        (await this.retryAfterStaleSession(publicKey))
+        (await this.retryAfterStaleSession(publicKey, gate)) &&
+        (!gate || (await gate()))
       ) {
         response = await ask();
       }
@@ -10834,6 +10869,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       minIntervalMs?: number;
       /** Manual fetch: page 1 takes its slot through the manual queue (#6493). */
       manualSlot?: { ownerKey: string; requestId?: string; onGranted?: (grantedAt: number) => void | Promise<void> };
+      /** #6748: automatic fetches claim a flood slot per flooded packet; paging stops when refused. */
+      floodGate?: AutoFloodGate;
     },
   ): Promise<NeighboursFetchSummary> {
     const manual = opts.mode === 'manual';
@@ -10844,6 +10881,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       orderBy: manual ? NEIGHBOURS_ORDER_NEWEST : NEIGHBOURS_ORDER_STRONGEST,
       minIntervalMs: opts.minIntervalMs ?? MESH_TX_FLOOR_MS,
       firstSlotReserved: opts.firstSlotReserved,
+      floodGate: opts.floodGate,
       manualSlot: opts.manualSlot && {
         ...opts.manualSlot,
         beforeClaim: () => !opts.signal?.aborted && this.isConnected() && !this.isReceiveOnly(),
@@ -10903,8 +10941,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * `lastNeighborsRequestAt` stamp: callers stamp before calling, mirroring
    * the telemetry scheduler's division of labour.
    */
-  async pollNeighborsAndStore(publicKey: string): Promise<{ total: number; written: number } | null> {
-    const summary = await this.fetchAndStoreNeighbours(publicKey, { mode: 'automated', firstSlotReserved: true });
+  async pollNeighborsAndStore(publicKey: string, opts: { floodGate?: AutoFloodGate } = {}): Promise<{ total: number; written: number } | null> {
+    const summary = await this.fetchAndStoreNeighbours(publicKey, { mode: 'automated', firstSlotReserved: true, floodGate: opts.floodGate });
     if (summary.outcome === 'failed' && summary.pagesFetched === 0) return null;
     return { total: summary.total ?? 0, written: summary.written };
   }
@@ -11360,6 +11398,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (signal?.aborted) return { result: null, outcome: 'cancelled', attempts: attempt - 1 };
+      // #6748: every login attempt of an automatic job is its own packet.
+      if (opts.floodGate && !(await opts.floodGate())) {
+        logger.debug(`[MeshCore:${this.sourceId}] Login to ${short} stopped: daily flood budget spent`);
+        return { result: null, outcome: 'cancelled', attempts: attempt - 1 };
+      }
       report({ phase: 'sending', attempt, maxAttempts });
       const { result, outcome } = await this.loginToNodeWithOutcome(publicKey, password, {
         signal,
@@ -11500,6 +11543,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * succeeded. Safe to call before every binary request to a repeater:
    * the in-memory set short-circuits repeats on the same connection.
    */
+  /** True when a guest session is already open, so `ensureGuestLogin` sends nothing (#6748). */
+  hasGuestSession(publicKey: string): boolean {
+    return this.guestLoggedInNodes.has(publicKey);
+  }
+
   async ensureGuestLogin(publicKey: string): Promise<boolean> {
     if (this.guestLoggedInNodes.has(publicKey)) return true;
     this.requireTransmit();
@@ -11553,7 +11601,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    */
   async ensureSavedLoginDetailed(
     publicKey: string,
-    opts: { fresh?: boolean } = {},
+    opts: { fresh?: boolean; floodGate?: AutoFloodGate } = {},
   ): Promise<'resumed' | 'logged_in' | 'failed'> {
     if (this.deviceType !== MeshCoreDeviceType.COMPANION) return 'failed';
     if (!this.connected) return 'failed';
@@ -11575,7 +11623,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // No saved password (or unreadable/rotated): do NOT anonymous-login.
     if (cred.kind !== 'ok') return 'failed';
 
-    const { result, outcome, attempts } = await this.loginToNodeWithRetry(publicKey, cred.password);
+    const { result, outcome, attempts } = await this.loginToNodeWithRetry(publicKey, cred.password, { floodGate: opts.floodGate });
     if (outcome === 'ok') {
       await this.recordAdminSession(publicKey, result);
       return 'logged_in';
@@ -11716,17 +11764,17 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * once; false when it should give up. Never loops.
    */
   /** Public form of {@link retryAfterStaleSession} for the subscription service (#6695). */
-  async retryLoginAfterStaleSession(publicKey: string): Promise<boolean> {
-    return this.retryAfterStaleSession(publicKey);
+  async retryLoginAfterStaleSession(publicKey: string, floodGate?: AutoFloodGate): Promise<boolean> {
+    return this.retryAfterStaleSession(publicKey, floodGate);
   }
 
-  private async retryAfterStaleSession(publicKey: string): Promise<boolean> {
+  private async retryAfterStaleSession(publicKey: string, floodGate?: AutoFloodGate): Promise<boolean> {
     logger.info(
       `[MeshCore:${this.sourceId}] No reply on a resumed session with ${publicKey.substring(0, 8)}…; ` +
         'forgetting it and logging in again once',
     );
     await this.clearAdminSession(publicKey);
-    return (await this.ensureSavedLoginDetailed(publicKey, { fresh: true })) === 'logged_in';
+    return (await this.ensureSavedLoginDetailed(publicKey, { fresh: true, floodGate })) === 'logged_in';
   }
 
   // ============ Room Server Support ============
@@ -14768,10 +14816,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         const claimed = claimMisses < AUTO_PATHFINDING_MAX_CLAIM_MISSES;
         claimMisses = 0;
         if (!claimed) continue;
-        // #6748: claim the flood slot under the budget lock (never
-        // check-then-stamp). A refusal here means another poller took the last one.
-        if (floods) {
-          const gate = await this.claimAutomaticFloodSlot(t.key, t.op === 'discover_path' ? 'path_discovery' : 'neighbours');
+        // #6748: claim the discovery's flood slot under the budget lock
+        // (never check-then-stamp). A refusal means another poller took the
+        // last one. A neighbour request claims per packet inside getNeighbours.
+        if (t.op === 'discover_path') {
+          const gate = await this.claimAutomaticFloodSlot(t.key, 'path_discovery');
           if (!gate.allowed) {
             budgetSpent = true;
             continue;
@@ -14786,7 +14835,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           } else {
             // Automated, so one page (#5413). Merged unless it covers the
             // whole table, so it cannot shrink a fuller set a manual fetch stored.
-            const result = await this.getNeighbours(t.key);
+            // #6748: each flooded packet (login attempts, the request, a
+            // stale-session retry) claims its own budget slot.
+            const result = await this.getNeighbours(t.key, { floodGate: this.automaticFloodGate(t.key, 'neighbours') });
             if (result && result.neighbours.length > 0) {
               const complete = result.neighbours.length >= result.total;
               this.storeNeighbours(t.key, result.neighbours, result.total, complete)

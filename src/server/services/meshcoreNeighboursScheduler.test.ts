@@ -84,6 +84,8 @@ interface FakeState {
   floodBudget: number;
   /** #6748: flood slots claimed, by key. */
   floodClaims: string[];
+  /** #6748: flooded packets one fetch sends (login attempts + pages). */
+  packets: number;
 }
 
 function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: FakeState } {
@@ -98,6 +100,7 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
     knownPaths: [],
     floodBudget: 100,
     floodClaims: [],
+    packets: 1,
     ...init,
   };
   const m: any = {
@@ -124,10 +127,15 @@ function makeFakeManager(init: Partial<FakeState>): MeshCoreManager & { _state: 
       return { allowed: true, flood: true };
     },
     recordMeshTx: (when: number = Date.now()) => { state.lastMeshTxAt = when; },
-    pollNeighborsAndStore: async (publicKey: string) => {
+    pollNeighborsAndStore: async (publicKey: string, opts?: { floodGate?: () => Promise<boolean> }) => {
+      // Each packet of the fetch passes the gate, like the real login + page path.
+      for (let i = 0; i < state.packets; i++) {
+        if (opts?.floodGate && !(await opts.floodGate())) return null;
+      }
       state.polledFor.push(publicKey);
       return state.pollResult;
     },
+    automaticFloodGate: (pk: string) => async () => (await m.claimAutomaticFloodSlot(pk)).allowed,
     _state: state,
   };
   return m as MeshCoreManager & { _state: FakeState };
@@ -353,5 +361,23 @@ describe('MeshCoreNeighboursScheduler flood budget (#6748)', () => {
     expect(manager._state.polledFor).toEqual([]);
     expect(mark).not.toHaveBeenCalled();
     expect(manager._state.lastMeshTxAt).toBe(0);
+  });
+
+  it('counts every flooded packet of the fetch (login + page)', async () => {
+    const manager = makeFakeManager({ floodBudget: 5, packets: 2 });
+    const { db } = makeDb([overdue('pk-flood', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.floodClaims).toEqual(['pk-flood', 'pk-flood']);
+    expect(manager._state.floodBudget).toBe(3);
+  });
+
+  it('stops the fetch when the budget runs out part-way', async () => {
+    const manager = makeFakeManager({ floodBudget: 1, packets: 3 });
+    const { db } = makeDb([overdue('pk-flood', 120)]);
+    const scheduler = new MeshCoreNeighboursScheduler({ registry: makeRegistry([manager]), database: db, now: () => now });
+    await scheduler.tickOneManager(manager);
+    expect(manager._state.floodClaims).toEqual(['pk-flood']);
+    expect(manager._state.polledFor).toEqual([]);
   });
 });

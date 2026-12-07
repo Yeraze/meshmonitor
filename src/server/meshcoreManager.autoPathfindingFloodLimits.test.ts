@@ -199,3 +199,103 @@ describe('Auto-Pathfinding flood limits (#6748)', () => {
     expect((m as any).autoDiscoveryMissTimers.size).toBe(0);
   });
 });
+
+describe('Per-packet flood accounting (#6748)', () => {
+  let sourceId: string;
+
+  beforeEach(() => {
+    sourceId = `pf-packets-${++sourceSeq}`;
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function companionManager() {
+    const m = new MeshCoreManager(sourceId);
+    (m as any).connected = true;
+    (m as any).deviceType = MeshCoreDeviceType.COMPANION;
+    (m as any).requireTransmit = vi.fn();
+    return m;
+  }
+
+  it('each login attempt passes the gate; a refusal stops before sending', async () => {
+    const m = companionManager();
+    const send = vi.fn().mockResolvedValue({ result: null, outcome: 'no_reply' });
+    (m as any).loginToNodeWithOutcome = send;
+    let left = 2;
+    const floodGate = vi.fn(async () => left-- > 0);
+    const p = m.loginToNodeWithRetry(key(20), 'pw', { floodGate });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const res = await p;
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(floodGate).toHaveBeenCalledTimes(3);
+    expect(res.outcome).toBe('cancelled');
+  });
+
+  it('getNeighbours gates the login, the request and a stale-session retry', async () => {
+    const m = companionManager();
+    const floodGate = vi.fn(async () => true);
+    const ensure = vi.spyOn(m, 'ensureSavedLoginDetailed').mockResolvedValue('resumed');
+    const retry = vi.spyOn(m as any, 'retryAfterStaleSession').mockResolvedValue(true);
+    (m as any).sendBridgeCommand = vi.fn()
+      .mockResolvedValueOnce({ success: false, error: 'timeout' })
+      .mockResolvedValueOnce({ success: true, data: { total: 0, neighbours: [] } });
+    await m.getNeighbours(key(21), { floodGate });
+    expect(ensure).toHaveBeenCalledWith(key(21), { floodGate });
+    expect(retry).toHaveBeenCalledWith(key(21), floodGate);
+    // The first request and the retried request.
+    expect(floodGate).toHaveBeenCalledTimes(2);
+  });
+
+  it('getNeighbours sends no request when the gate refuses it', async () => {
+    const m = companionManager();
+    vi.spyOn(m, 'ensureSavedLoginDetailed').mockResolvedValue('logged_in');
+    const sendBridge = vi.fn();
+    (m as any).sendBridgeCommand = sendBridge;
+    expect(await m.getNeighbours(key(22), { floodGate: async () => false })).toBeNull();
+    expect(sendBridge).not.toHaveBeenCalled();
+  });
+
+  it('automaticFloodGate counts a flooded packet and lets a direct one through free', async () => {
+    await setupSettings(sourceId, { [AUTO_FLOOD_BUDGET_SETTING_KEY]: '1' });
+    const m = new MeshCoreManager(sourceId);
+    (m as any).contacts.set(key(23), { publicKey: key(23), pathLen: 2 });
+    const direct = m.automaticFloodGate(key(23), 'neighbours');
+    expect(await direct()).toBe(true);
+    expect(await direct()).toBe(true);
+    const flood = m.automaticFloodGate(key(24), 'neighbours');
+    expect(await flood()).toBe(true);
+    expect(await flood()).toBe(false);
+    expect((await m.getAutoFloodStats()).sent.neighbours).toBe(1);
+  });
+
+  it('Auto-Pathfinding neighbour requests carry the gate', async () => {
+    await setupSettings(sourceId, {
+      meshcoreAutoPathfindingPathDiscoveryEnabled: 'false',
+      meshcoreAutoPathfindingNeighborsEnabled: 'true',
+    });
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.spyOn(databaseService, 'getMeshcorePathfindingFilterSettingsAsync').mockResolvedValue({
+      enabled: false, targetKeys: [], contactsEnabled: false, regexEnabled: false, nameRegex: '.*',
+      lastHeardEnabled: false, lastHeardHours: 168, hopsEnabled: false, hopsMin: 0, hopsMax: 10,
+      signalEnabled: false, rssiMin: -200, snrMin: -100,
+    });
+    const m = new MeshCoreManager(sourceId);
+    (m as any).connected = true;
+    (m as any).canTransmit = vi.fn().mockReturnValue(true);
+    (m as any).contacts.set(key(25), { publicKey: key(25), advType: MeshCoreDeviceType.REPEATER, pathLen: null });
+    const getNeighbours = vi.fn().mockResolvedValue(null);
+    (m as any).getNeighbours = getNeighbours;
+    await m.startAutoPathfinding();
+    await vi.advanceTimersByTimeAsync(0);
+    m.stopAutoPathfinding();
+    expect(getNeighbours).toHaveBeenCalledTimes(1);
+    expect(typeof getNeighbours.mock.calls[0][1].floodGate).toBe('function');
+  });
+});

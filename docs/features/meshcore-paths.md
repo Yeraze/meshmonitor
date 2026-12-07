@@ -126,7 +126,9 @@ Each source has a **daily automatic-flood budget** (default **12**, range 0 to 4
 - Auto-Pathfinding path discovery,
 - Auto-Pathfinding neighbor requests to repeaters with no known path,
 - [Autopoll Neighbours](#autopoll-neighbours) requests to repeaters with no known path,
-- scheduled remote telemetry polls and telemetry subscription renewals to nodes with no known path (a repeater telemetry poll sends a status and a telemetry request, so it counts as 2).
+- scheduled remote telemetry polls and telemetry subscription renewals to nodes with no known path.
+
+The budget counts **every flooded packet**, not one per job: each login attempt, each request, each page of a neighbour table and each stale-session retry. A repeater telemetry poll claims all its packets up front (guest login when no session is open, status, telemetry), so it either runs whole or not at all. Jobs whose packet count is not known in advance (neighbour fetches, subscription renewals) claim per packet and stop when the budget runs out; a neighbour fetch keeps the pages it already has.
 
 Requests on a known path go direct and are not counted, and neither are manual actions. When the budget is spent, flood requests are skipped (and logged) until the oldest send leaves the 24-hour window; direct requests carry on. The send times are stored in the database, so a restart or a save does not reset the budget. The settings panel warns above 24 per day.
 

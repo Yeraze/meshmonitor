@@ -55,7 +55,8 @@ function fakeManager(o: Record<string, unknown> = {}) {
     hasKnownOutPath: vi.fn(() => false),
     getAutoFloodBudgetRemaining: vi.fn(async () => 12),
     noteAutoFloodSkip: vi.fn(),
-    claimAutomaticFloodSlot: vi.fn(async () => ({ allowed: true, flood: true })),
+    floodGate: vi.fn(async () => true),
+    automaticFloodGate: vi.fn(function (this: { floodGate: () => Promise<boolean> }) { return () => this.floodGate(); }),
     syncTelemetryPushTags: vi.fn(async () => {}),
     ensureSavedLoginDetailed: vi.fn(async () => 'logged_in'),
     getLoginRole: vi.fn(() => 'read_only'),
@@ -121,12 +122,48 @@ describe('MeshCoreTelemetrySubscriptionService (#6695)', () => {
     expect(r).toMatchObject({ expiresAt: NOW + 3_600_000, scope: 'de', lastSuccessAt: NOW, missCount: 0, lastError: null });
   });
 
-  it('claims a flood slot for a node with no known path (#6748)', async () => {
+  it('claims one slot per flooded packet: each login attempt and the subscribe (#6748)', async () => {
     const { db } = fakeDb([row()]);
-    const m = fakeManager();
+    const m = fakeManager({
+      // Two login attempts (the first got no reply), then logged in.
+      ensureSavedLoginDetailed: vi.fn(async (_pk: string, o?: { floodGate?: () => Promise<boolean> }) => {
+        await o?.floodGate?.();
+        await o?.floodGate?.();
+        return 'logged_in';
+      }),
+    });
     await service(db, m).tickOneManager(m as never);
-    expect(m.claimAutomaticFloodSlot).toHaveBeenCalledWith(KEY, 'telemetry', 1, NOW);
+    expect(m.automaticFloodGate).toHaveBeenCalledWith(KEY, 'telemetry');
+    expect(m.floodGate).toHaveBeenCalledTimes(3);
     expect(m.subscribeTelemetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stale-session retry claims its login and its second subscribe too (#6748)', async () => {
+    const { db } = fakeDb([row()]);
+    const m = fakeManager({
+      ensureSavedLoginDetailed: vi.fn(async () => 'resumed'),
+      retryLoginAfterStaleSession: vi.fn(async (_pk: string, gate?: () => Promise<boolean>) => (await gate?.()) ?? true),
+      subscribeTelemetry: vi.fn().mockResolvedValueOnce(null).mockResolvedValue([0x10, 0x0e, 0, 0, 0x64, 0x65]),
+    });
+    await service(db, m).tickOneManager(m as never);
+    // subscribe + re-login + subscribe again.
+    expect(m.floodGate).toHaveBeenCalledTimes(3);
+    expect(m.subscribeTelemetry).toHaveBeenCalledTimes(2);
+  });
+
+  it('running out part-way stops the renewal without counting a miss (#6748)', async () => {
+    const { db, rows } = fakeDb([row()]);
+    let left = 1;
+    const m = fakeManager({
+      floodGate: vi.fn(async () => left-- > 0),
+      ensureSavedLoginDetailed: vi.fn(async (_pk: string, o?: { floodGate?: () => Promise<boolean> }) => {
+        await o?.floodGate?.();
+        return 'logged_in';
+      }),
+    });
+    await service(db, m).tickOneManager(m as never);
+    expect(m.subscribeTelemetry).not.toHaveBeenCalled();
+    expect(rows.get(KEY)!.missCount).toBe(0);
   });
 
   it('sends nothing and takes no TX slot when the flood budget is spent (#6748)', async () => {
@@ -138,9 +175,9 @@ describe('MeshCoreTelemetrySubscriptionService (#6695)', () => {
     expect(m.noteAutoFloodSkip).toHaveBeenCalledWith('budget', NOW);
   });
 
-  it('a refused budget claim after the TX claim sends nothing (#6748)', async () => {
+  it('a refused claim for the subscribe sends nothing (#6748)', async () => {
     const { db } = fakeDb([row()]);
-    const m = fakeManager({ claimAutomaticFloodSlot: vi.fn(async () => ({ allowed: false, flood: true })) });
+    const m = fakeManager({ floodGate: vi.fn(async () => false) });
     await service(db, m).tickOneManager(m as never);
     expect(m.subscribeTelemetry).not.toHaveBeenCalled();
   });

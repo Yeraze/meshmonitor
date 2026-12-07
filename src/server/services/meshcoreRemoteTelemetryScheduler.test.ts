@@ -212,6 +212,8 @@ interface FakeManagerState {
   floodBudget: number;
   /** #6748: flood slots claimed: [key, count]. */
   floodClaims: Array<[string, number]>;
+  /** #6748: keys with an open guest session (no login packet needed). */
+  guestSessions: string[];
 }
 
 function makeFakeManager(init: Partial<FakeManagerState>): MeshCoreManager & { _state: FakeManagerState } {
@@ -230,11 +232,13 @@ function makeFakeManager(init: Partial<FakeManagerState>): MeshCoreManager & { _
     knownPaths: [],
     floodBudget: 100,
     floodClaims: [],
+    guestSessions: [],
     ...init,
   };
   const m: any = {
     sourceId: state.sourceId,
     hasKnownOutPath: (pk: string) => state.knownPaths.includes(pk),
+    hasGuestSession: (pk: string) => state.guestSessions.includes(pk),
     getAutoFloodBudgetRemaining: async () => state.floodBudget,
     noteAutoFloodSkip: () => undefined,
     claimAutomaticFloodSlot: async (pk: string, _kind: string, count: number = 1) => {
@@ -1362,5 +1366,27 @@ describe('MeshCoreRemoteTelemetryScheduler — flood budget (#6748)', () => {
     expect(markRequested).not.toHaveBeenCalled();
     expect((manager as any)._state.lastRequestedKey).toBeNull();
     expect((manager as any)._state.lastMeshTxAt).toBe(0);
+  });
+
+  it('a repeater poll claims status + guest login + LPP up front (3)', async () => {
+    const manager = makeFakeManager({ floodBudget: 10 });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([['r', 3]]);
+  });
+
+  it('a repeater with an open guest session claims status + LPP (2)', async () => {
+    const manager = makeFakeManager({ floodBudget: 10, guestSessions: ['r'] });
+    const { scheduler } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect((manager as any)._state.floodClaims).toEqual([['r', 2]]);
+  });
+
+  it('sends nothing when the budget cannot cover the whole repeater poll', async () => {
+    const manager = makeFakeManager({ floodBudget: 2 });
+    const { scheduler, markRequested } = setup(manager, [makeNode({ publicKey: 'r', advType: 2, telemetryEnabled: true, lastTelemetryRequestAt: null })]);
+    await scheduler.tickOneManager(manager);
+    expect(markRequested).not.toHaveBeenCalled();
+    expect((manager as any)._state.callOrder).toEqual([]);
   });
 });

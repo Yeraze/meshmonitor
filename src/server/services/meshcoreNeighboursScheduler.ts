@@ -207,12 +207,14 @@ export class MeshCoreNeighboursScheduler {
     // appeared during the awaits above, and a skipped tick must change
     // neither rotation nor the stored request time (#6493).
     if (!manager.tryClaimMeshTxSlot(now, this.minIntervalMs)) return;
-    // #6748: claim a flood slot when this goes out as a flood (no known path).
-    if (!(await manager.claimAutomaticFloodSlot(target.publicKey, 'neighbours', 1, now)).allowed) return;
     await this.database.meshcore.markNeighborsRequested(manager.sourceId, target.publicKey, now);
 
     try {
-      const result = await manager.pollNeighborsAndStore(target.publicKey);
+      // #6748: every flooded packet of the fetch (login attempts, each page,
+      // a stale-session retry) claims its own slot of the daily budget.
+      const result = await manager.pollNeighborsAndStore(target.publicKey, {
+        floodGate: manager.automaticFloodGate(target.publicKey, 'neighbours'),
+      });
       if (result) {
         logger.debug(
           `[MeshCoreNeighbours:${manager.sourceId}] ${keyShort}… → ${result.total} reported, ${result.written} stored`,
