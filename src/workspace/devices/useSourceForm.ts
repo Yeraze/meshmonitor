@@ -758,6 +758,8 @@ export function useSourceForm(sources: DashboardSource[], editId?: string | null
 
   /** Today's Save. The saved source, or null (the reason is in `formError`). */
   const submit = async (): Promise<DashboardSource | null> => {
+    // A new Save starts clean: a failed retry must not show the last save's overlap warning.
+    setFormSavedWarnings([]);
     // #5649: a blank or out-of-range port / interval is never saved.
     if (numbers.invalid) return null;
     const built = buildSourceBody(values, editingSourceId, sources, t);
