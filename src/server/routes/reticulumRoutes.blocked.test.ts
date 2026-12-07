@@ -94,6 +94,17 @@ describe('Reticulum blocked-destination routes (#6743)', () => {
       expect(audit).not.toHaveBeenCalled();
     });
 
+    it('two concurrent blocks of the same hash: one adds, one reports alreadyBlocked, one audit entry', async () => {
+      const agent = await harness.loginAs(harness.admin);
+      const audit = vi.spyOn(databaseService, 'auditLogAsync');
+      const url = `/api/sources/${harness.sourceA}/reticulum/blocked/${PEER}`;
+      const [a, b] = await Promise.all([agent.post(url), agent.post(url)]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect([a.body.data.alreadyBlocked, b.body.data.alreadyBlocked].sort()).toEqual([false, true]);
+      expect(await blockedOn(harness.sourceA)).toEqual([PEER]);
+      expect(audit.mock.calls.filter((c) => c[1] === 'reticulum_destination_blocked')).toHaveLength(1);
+    });
+
     it('403s with only messages:read, and with messages:write on another source', async () => {
       await harness.grant(harness.limited.id, 'messages', 'read', harness.sourceA);
       await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceB);
@@ -119,6 +130,27 @@ describe('Reticulum blocked-destination routes (#6743)', () => {
       const res = await agent.post(`/api/sources/${harness.sourceA}/reticulum/blocked/${PEER}`).send({ note: 5 });
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('INVALID_NOTE');
+    });
+  });
+
+  describe('reticulumBlocklist serialization', () => {
+    it('two concurrent block() calls on a cold cache: one true, one false, one row', async () => {
+      const results = await Promise.all([
+        reticulumBlocklist.block(harness.sourceA, PEER),
+        reticulumBlocklist.block(harness.sourceA, PEER.toUpperCase()),
+      ]);
+      expect(results.sort()).toEqual([false, true]);
+      expect(await blockedOn(harness.sourceA)).toEqual([PEER]);
+    });
+
+    it('block then unblock in parallel apply in order', async () => {
+      const [added, removed] = await Promise.all([
+        reticulumBlocklist.block(harness.sourceA, PEER),
+        reticulumBlocklist.unblock(harness.sourceA, PEER),
+      ]);
+      expect([added, removed]).toEqual([true, true]);
+      expect(await reticulumBlocklist.isBlocked(harness.sourceA, PEER)).toBe(false);
+      expect(await blockedOn(harness.sourceA)).toEqual([]);
     });
   });
 
