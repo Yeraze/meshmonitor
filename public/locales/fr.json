@@ -7609,5 +7609,15 @@
     "reticulum.block.list_title": "Destinations bloquées",
     "reticulum.block.list_help": "Les messages de ces destinations sont ignorés à leur arrivée, pour tous les utilisateurs de cette source. Le blocage se fait par hachage de destination : un expéditeur qui change d'identité n'est pas bloqué.",
     "reticulum.block.list_empty": "Aucune destination bloquée.",
-    "reticulum.block.blocked_at": "Bloquée {{when}}"
+    "reticulum.block.blocked_at": "Bloquée {{when}}",
+    "automation.flood_confirm.title": "Activer {{feature}} ?",
+    "automation.flood_confirm.confirm": "Activer quand même",
+    "automation.flood_confirm.impact": "{{feature}} génère un volume important de trafic en inondation sur le maillage.",
+    "automation.flood_confirm.body": "Chaque répéteur qui reçoit une inondation la renvoie, donc ce trafic occupe le temps d'antenne sur tout le maillage. Il peut dégrader le maillage pour tous : il ralentit les autres messages, vide les batteries des répéteurs solaires et peut faire passer votre nœud pour une source de spam.",
+    "automation.flood_confirm.question": "Activez-le seulement si vous en avez besoin et acceptez cet impact. Voulez-vous activer {{feature}} ?",
+    "automation.mesh_warning.title": "Avertissement",
+    "automation.mesh_warning.body": "Utilisez les fonctions de cette page avec prudence et responsabilité. Elles diffusent sur le maillage, où d'autres utilisateurs peuvent les voir comme du spam. Elles peuvent aussi vider les batteries des équipements solaires et noyer d'autres trafics importants, ce qui dégrade le maillage pour tous.",
+    "automation.mesh_warning.responsibly": "Utilisez ces fonctions de manière responsable.",
+    "meshcore.automation.pathfinding.low_value_title": "Vous n'en avez probablement pas besoin",
+    "meshcore.automation.pathfinding.low_value_body": "MeshMonitor collecte et affiche déjà passivement les mêmes chemins et données de voisins, à partir du trafic normal du maillage et des annonces. Activer Auto-Pathfinding n'apporte presque rien de plus, tout en augmentant nettement la congestion du maillage."
 }

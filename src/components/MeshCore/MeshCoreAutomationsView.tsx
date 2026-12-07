@@ -15,13 +15,14 @@ import { MeshCoreAutoPingSection } from './MeshCoreAutoPingSection';
 import { MeshCoreForwardingSection } from './MeshCoreForwardingSection';
 import { MeshCoreTimerTriggersSection } from './MeshCoreTimerTriggersSection';
 import { AutomationMeshWarning } from '../AutomationMeshWarning';
+import { FloodFeatureConfirmDialog } from '../FloodFeatureConfirmDialog';
 import { MeshCorePathfindingFilterSection } from './MeshCorePathfindingFilterSection';
 import { MeshCoreAutoDeleteByDistanceSection } from './MeshCoreAutoDeleteByDistanceSection';
 import { MeshCoreTimeSyncSection } from './MeshCoreTimeSyncSection';
 import { MeshCoreRemoteTelemetrySection } from './MeshCoreRemoteTelemetrySection';
 import { MeshCoreAutoFavoriteSection } from './MeshCoreAutoFavoriteSection';
 import { MeshCoreAutoWelcomeSection } from './MeshCoreAutoWelcomeSection';
-import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
+import { MeshCoreAutoFloodBudget, MeshCoreAutoPathfindingImpactWarning, MeshCoreAutoPathfindingLowValueWarning, type AutoFloodStatsView } from './MeshCoreAutoFloodBudget';
 import { AUTO_FLOOD_BUDGET_DEFAULT, clampAutoFloodBudget } from '../../utils/meshcoreAutoFloodBudget';
 import { AutomationTokenReference } from '../AutomationTokenReference';
 import { buildMeshCoreTokenGroups } from './meshcoreAutomationTokens';
@@ -80,6 +81,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
   const [isSaving, setIsSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [floodStats, setFloodStats] = useState<AutoFloodStatsView | null>(null);
+  const [confirmPathfinding, setConfirmPathfinding] = useState(false);
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -252,7 +254,8 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
             <input
               type="checkbox"
               checked={settings.enabled}
-              onChange={(e) => update('enabled', e.target.checked)}
+              // Turning it on asks first: it floods the mesh.
+              onChange={(e) => (e.target.checked ? setConfirmPathfinding(true) : update('enabled', false))}
               disabled={!canWrite}
               style={{ width: 'auto', margin: 0, cursor: canWrite ? 'pointer' : 'default' }}
             />
@@ -272,6 +275,7 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
           )}
         </div>
 
+        <MeshCoreAutoPathfindingLowValueWarning />
         <MeshCoreAutoPathfindingImpactWarning />
 
         <div className="settings-section" style={{
@@ -402,6 +406,15 @@ export const MeshCoreAutomationsView: React.FC<MeshCoreAutomationsViewProps> = (
           <MeshCorePathfindingFilterSection baseUrl={baseUrl} sourceId={sourceId} canWrite={canWrite} receiveOnly={receiveOnly} />
         </div>
       </div>
+      <FloodFeatureConfirmDialog
+        isOpen={confirmPathfinding}
+        featureName={t('meshcore.automation.pathfinding.title', 'Auto-Pathfinding')}
+        onConfirm={() => {
+          update('enabled', true);
+          setConfirmPathfinding(false);
+        }}
+        onCancel={() => setConfirmPathfinding(false)}
+      />
 
       {/* Remote Telemetry overview (#6224): central view/manage of per-node polling. */}
       <div id="meshcore-automation-remote-telemetry">

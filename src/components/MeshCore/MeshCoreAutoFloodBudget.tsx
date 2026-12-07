@@ -153,3 +153,24 @@ export const MeshCoreAutoPathfindingImpactWarning: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * Red notice above the Auto-Pathfinding settings: the data it gathers also
+ * arrives passively, so it adds little while costing the mesh a lot.
+ */
+export const MeshCoreAutoPathfindingLowValueWarning: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.lowValueWarning} role="note" data-testid="meshcore-pathfinding-low-value-warning">
+      <UiIcon name="alert" size={18} />
+      <div>
+        <strong>{t('meshcore.automation.pathfinding.low_value_title', 'You probably do not need this')}</strong>
+        <p>
+          {t('meshcore.automation.pathfinding.low_value_body',
+            'MeshMonitor already collects and shows the same paths and neighbor data passively, from normal mesh traffic and adverts. Turning on Auto-Pathfinding adds very little on top of that, while it adds significantly to mesh congestion.')}
+        </p>
+      </div>
+    </div>
+  );
+};
+

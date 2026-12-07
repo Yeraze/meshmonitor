@@ -426,3 +426,61 @@ describe('AutoTracerouteSection — event-driven mode (#6740)', () => {
     expect(await screen.findByText('automation.auto_traceroute.reason_hops')).toBeTruthy();
   });
 });
+
+describe('AutoTracerouteSection — confirm before enabling (mesh impact)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCsrfFetch.mockImplementation((url: string) => {
+      if (url.includes('/api/settings/traceroute-nodes')) {
+        return Promise.resolve({ ok: true, json: async () => ({ enabled: false, nodeNums: [] }) });
+      }
+      if (url.includes('/api/settings/traceroute-log')) {
+        return Promise.resolve({ ok: true, json: async () => ({ log: [] }) });
+      }
+      if (url.includes('/api/settings')) {
+        return Promise.resolve({ ok: true, json: async () => ({ tracerouteIntervalMinutes: '0' }) });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
+    });
+  });
+
+  function renderOff() {
+    render(
+      <SourceProvider sourceId="src-1" sourceName="Source 1">
+        <AutoTracerouteSection intervalMinutes={0} baseUrl="" onIntervalChange={vi.fn()} />
+      </SourceProvider>,
+    );
+    return () => screen.getAllByRole('checkbox')[0] as HTMLInputElement;
+  }
+
+  it('asks before turning on, and stays off on cancel', async () => {
+    const master = renderOff();
+    await waitFor(() => expect(master().checked).toBe(false));
+    fireEvent.click(master());
+    expect(await screen.findByText(/flood_confirm\.impact|significant amount of flood traffic/)).toBeInTheDocument();
+    expect(master().checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    await waitFor(() => expect(screen.queryByText(/flood_confirm\.impact|significant amount of flood traffic/)).toBeNull());
+    expect(master().checked).toBe(false);
+  });
+
+  it('turns on after the user confirms', async () => {
+    const master = renderOff();
+    await waitFor(() => expect(master().checked).toBe(false));
+    fireEvent.click(master());
+    fireEvent.click(await screen.findByRole('button', { name: /flood_confirm\.confirm|enable anyway/i }));
+    await waitFor(() => expect(master().checked).toBe(true));
+  });
+
+  it('turns off without asking', async () => {
+    const master = renderOff();
+    await waitFor(() => expect(master().checked).toBe(false));
+    fireEvent.click(master());
+    fireEvent.click(await screen.findByRole('button', { name: /flood_confirm\.confirm|enable anyway/i }));
+    await waitFor(() => expect(master().checked).toBe(true));
+    fireEvent.click(master());
+    expect(master().checked).toBe(false);
+    expect(screen.queryByText(/flood_confirm\.impact|significant amount of flood traffic/)).toBeNull();
+  });
+});
+

@@ -90,3 +90,32 @@
 .impactWarning p {
   margin: 0.25rem 0 0;
 }
+
+/* Red, high-visibility notice: passive data makes Auto-Pathfinding low value. */
+.lowValueWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--color-error);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-error) 14%, transparent);
+  color: var(--color-text);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.lowValueWarning > svg {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  color: var(--color-error);
+}
+
+.lowValueWarning strong {
+  color: var(--color-error);
+}
+
+.lowValueWarning p {
+  margin: 0.25rem 0 0;
+}
