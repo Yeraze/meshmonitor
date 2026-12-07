@@ -198,6 +198,7 @@ import { migration as meshcoreTelemetrySubscriptionsMigration, runMigration257Po
 import { migration as reticulumHiddenConversationsMigration, runMigration258Postgres, runMigration258Mysql } from '../server/migrations/258_create_reticulum_hidden_conversations.js';
 import { migration as autoTracerouteLogReasonMigration, runMigration259Postgres, runMigration259Mysql } from '../server/migrations/259_add_auto_traceroute_log_reason.js';
 import { migration as meshcorePathfindingStateMigration, runMigration260Postgres, runMigration260Mysql } from '../server/migrations/260_create_meshcore_pathfinding_state.js';
+import { migration as reticulumBlockedDestinationsMigration, runMigration261Postgres, runMigration261Mysql } from '../server/migrations/261_create_reticulum_blocked_destinations.js';
 import { migration as meshcoreRoomClearAtMigration, runMigration251Postgres, runMigration251Mysql } from '../server/migrations/251_add_meshcore_room_clear_at.js';
 import { migration as batteryChemistryOverridesMigration, runMigration252Postgres, runMigration252Mysql } from '../server/migrations/252_battery_chemistry_overrides.js';
 import { migration as privacyDocumentsMigration, runMigration162Postgres, runMigration162Mysql } from '../server/migrations/162_privacy_documents.js';
@@ -4165,4 +4166,17 @@ registry.register({
   sqlite: (db) => meshcorePathfindingStateMigration.up(db),
   postgres: (client) => runMigration260Postgres(client),
   mysql: (pool) => runMigration260Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 261: per-source blocked Reticulum destinations (#6743).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 261,
+  name: 'create_reticulum_blocked_destinations',
+  settingsKey: 'migration_261_create_reticulum_blocked_destinations',
+  sqlite: (db) => reticulumBlockedDestinationsMigration.up(db),
+  postgres: (client) => runMigration261Postgres(client),
+  mysql: (pool) => runMigration261Mysql(pool),
 });

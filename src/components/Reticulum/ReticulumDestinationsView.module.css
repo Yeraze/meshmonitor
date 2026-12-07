@@ -310,3 +310,20 @@
 .messageBtn:hover {
   color: var(--color-accent);
 }
+
+/* #6743: block / unblock. Faint until hovered; red while blocked. */
+.blockBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--color-text-faint);
+  cursor: pointer;
+  padding: 0.2rem;
+}
+
+.blockBtn:hover,
+.blockBtn.isBlocked {
+  color: var(--color-danger);
+}

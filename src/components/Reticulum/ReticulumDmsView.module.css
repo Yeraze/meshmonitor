@@ -370,6 +370,36 @@
   padding-right: 2.5rem;
 }
 
+/* #6743: block and remove side by side. */
+.conversationRowTwoActions .conversationItem {
+  padding-right: 4.5rem;
+}
+
+.removeConversationBtn.blockConversationBtn {
+  right: 2.4rem;
+}
+
+.headerAction {
+  margin-left: auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-hover);
+  border-radius: var(--radius-md);
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.headerAction:hover,
+.headerAction:focus-visible {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
 .removeConversationBtn {
   position: absolute;
   top: 50%;

@@ -380,3 +380,50 @@ describe('ReticulumDestinationsView start conversation (#6710)', () => {
     expect(onStart).toHaveBeenCalledWith(lxmf.destinationHash);
   });
 });
+
+describe('ReticulumDestinationsView block / unblock (#6743)', () => {
+  const lxmf = makeRow({ destinationHash: '1'.repeat(32), displayName: 'Lima', appName: 'lxmf', aspects: 'delivery' });
+  const nomad = makeRow({ destinationHash: '4'.repeat(32), displayName: 'November', appName: 'nomadnetwork', aspects: 'node', lastSeen: NOW - 3 * HOUR_MS });
+
+  it('hides block controls for a read-only viewer', () => {
+    render(<ReticulumDestinationsView destinations={[lxmf]} onToggleFavorite={vi.fn()} />);
+    expect(screen.queryByTestId('reticulum-destination-block')).toBeNull();
+  });
+
+  it('confirms before blocking an lxmf.delivery row, with both actions', async () => {
+    const onBlock = vi.fn().mockResolvedValue(true);
+    render(
+      <ReticulumDestinationsView
+        destinations={[lxmf, nomad]}
+        onToggleFavorite={vi.fn()}
+        onBlockDestination={onBlock}
+        onUnblockDestination={vi.fn()}
+        blockedHashes={new Set()}
+      />,
+    );
+    const buttons = screen.getAllByTestId('reticulum-destination-block');
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onBlock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('reticulum-block-dialog')).toHaveTextContent('Block Lima?');
+    fireEvent.click(screen.getByRole('button', { name: 'Block and delete history' }));
+    await vi.waitFor(() => expect(onBlock).toHaveBeenCalledWith(lxmf.destinationHash, { deleteHistory: true }));
+    await vi.waitFor(() => expect(screen.queryByTestId('reticulum-block-dialog')).toBeNull());
+  });
+
+  it('unblocks a blocked row without a dialog', () => {
+    const onUnblock = vi.fn().mockResolvedValue(true);
+    render(
+      <ReticulumDestinationsView
+        destinations={[lxmf]}
+        onToggleFavorite={vi.fn()}
+        onBlockDestination={vi.fn()}
+        onUnblockDestination={onUnblock}
+        blockedHashes={new Set([lxmf.destinationHash])}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Unblock Lima' }));
+    expect(onUnblock).toHaveBeenCalledWith(lxmf.destinationHash);
+    expect(screen.queryByTestId('reticulum-block-dialog')).toBeNull();
+  });
+});

@@ -203,4 +203,30 @@ describe('ReticulumRepository - message per-source isolation', () => {
       await expect(repo.getHiddenConversations('')).rejects.toThrow(/sourceId is required/);
     });
   });
+
+  describe('blocked destinations (#6743)', () => {
+    it('a block on source A does not affect source B', async () => {
+      await repo.upsertMessage(SRC_A, makeMessage({ id: `${SRC_A}_1` }));
+      await repo.upsertMessage(SRC_B, makeMessage({ id: `${SRC_B}_1` }));
+      await repo.blockDestination(SRC_A, PEER_HASH);
+
+      expect(await repo.listConversations(SRC_A, SELF_HASH)).toEqual([]);
+      expect((await repo.listConversations(SRC_B, SELF_HASH)).map((c) => c.peerHash)).toEqual([PEER_HASH]);
+      expect((await repo.getBlockedDestinationHashes(SRC_A)).has(PEER_HASH)).toBe(true);
+      expect((await repo.getBlockedDestinationHashes(SRC_B)).size).toBe(0);
+    });
+
+    it('deleteAllForSource purges the blocklist for that source only', async () => {
+      await repo.blockDestination(SRC_A, PEER_HASH);
+      await repo.blockDestination(SRC_B, PEER_HASH);
+      await repo.deleteAllForSource(SRC_A);
+      expect(await repo.listBlockedDestinations(SRC_A)).toEqual([]);
+      expect(await repo.listBlockedDestinations(SRC_B)).toHaveLength(1);
+    });
+
+    it('reads throw on an empty sourceId', async () => {
+      await expect(repo.listBlockedDestinations('')).rejects.toThrow(/sourceId is required/);
+      await expect(repo.getBlockedDestinationHashes('')).rejects.toThrow(/sourceId is required/);
+    });
+  });
 });

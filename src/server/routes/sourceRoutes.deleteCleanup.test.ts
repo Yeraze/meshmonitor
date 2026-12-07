@@ -119,6 +119,7 @@ describe('DELETE /api/sources/:id — orphaned node cleanup (#4137)', () => {
       await rt.upsertDestination(src, { destinationHash: peer, appName: 'lxmf.delivery' });
       await rt.upsertInterface(src, { interfaceName: 'TCPClientInterface[test]', status: 'up', online: true });
       await rt.replacePaths(src, [{ destinationHash: peer, hops: 1 }]);
+      await rt.blockDestination(src, peer);
     };
     await seed(harness.sourceA);
     await seed(harness.sourceB);
@@ -131,11 +132,13 @@ describe('DELETE /api/sources/:id — orphaned node cleanup (#4137)', () => {
       expect(await rt.getDestination(harness.sourceA, peer)).toBeNull();
       expect(await rt.listInterfaces(harness.sourceA)).toEqual([]);
       expect(await rt.listPaths(harness.sourceA)).toEqual([]);
+      expect(await rt.listBlockedDestinations(harness.sourceA)).toEqual([]);
 
       expect(await rt.getMessage(harness.sourceB, `${harness.sourceB}_rtmsg`)).not.toBeNull();
       expect(await rt.getDestination(harness.sourceB, peer)).not.toBeNull();
       expect(await rt.listInterfaces(harness.sourceB)).toHaveLength(1);
       expect(await rt.listPaths(harness.sourceB)).toHaveLength(1);
+      expect(await rt.listBlockedDestinations(harness.sourceB)).toHaveLength(1);
     } finally {
       await rt.deleteAllForSource(harness.sourceB);
     }

@@ -559,3 +559,67 @@ describe('ReticulumDmsView remove / delete conversation (#6741)', () => {
     expect(baseProps.onSelectConversation).not.toHaveBeenCalled();
   });
 });
+
+describe('ReticulumDmsView block (#6743)', () => {
+  const conv = makeConversation({ peerHash: 'abcd1234' });
+
+  it('hides block controls for a read-only viewer', () => {
+    render(<ReticulumDmsView {...baseProps} conversations={[conv]} activePeerHash="abcd1234" />);
+    expect(screen.queryByTestId('reticulum-dms-block-conversation')).toBeNull();
+    expect(screen.queryByTestId('reticulum-dms-block')).toBeNull();
+  });
+
+  it('blocks from the conversation row after a confirm step', async () => {
+    const onBlock = vi.fn().mockResolvedValue(true);
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={[conv]}
+        onDeleteConversation={vi.fn()}
+        onHideConversation={vi.fn()}
+        onBlockDestination={onBlock}
+        onUnblockDestination={vi.fn()}
+        blockedHashes={new Set()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('reticulum-dms-block-conversation'));
+    const dialog = screen.getByTestId('reticulum-block-dialog');
+    expect(dialog).toHaveTextContent('Future messages from this destination are dropped');
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    await waitFor(() => expect(onBlock).toHaveBeenCalledWith('abcd1234', { deleteHistory: false }));
+    await waitFor(() => expect(screen.queryByTestId('reticulum-block-dialog')).toBeNull());
+  });
+
+  it('Cancel closes the dialog without blocking', () => {
+    const onBlock = vi.fn();
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        conversations={[conv]}
+        activePeerHash="abcd1234"
+        onBlockDestination={onBlock}
+        onUnblockDestination={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('reticulum-dms-block'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('reticulum-block-dialog')).toBeNull();
+    expect(onBlock).not.toHaveBeenCalled();
+  });
+
+  it('shows Unblock and a banner for an open blocked peer', () => {
+    const onUnblock = vi.fn().mockResolvedValue(true);
+    render(
+      <ReticulumDmsView
+        {...baseProps}
+        activePeerHash="ABCD1234"
+        onBlockDestination={vi.fn()}
+        onUnblockDestination={onUnblock}
+        blockedHashes={new Set(['abcd1234'])}
+      />,
+    );
+    expect(screen.getByTestId('reticulum-dms-blocked-banner')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('reticulum-dms-unblock'));
+    expect(onUnblock).toHaveBeenCalledWith('ABCD1234');
+  });
+});

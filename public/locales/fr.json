@@ -7594,5 +7594,20 @@
     "reticulum.dms.picker_no_match": "Aucune destination LXMF ne correspond. Collez un hash hexadécimal de 32 caractères pour écrire à n'importe quel pair.",
     "reticulum.dms.waiting_for_path": "Destination inconnue, en attente d'un chemin. Cette source a demandé un chemin au réseau ; réessayez quand la destination s'annoncera.",
     "reticulum.dms.unknown_destination": "Destination inconnue : cette source n'a reçu aucune annonce de sa part. Le premier envoi demande un chemin au réseau et échoue si aucun n'arrive en quelques secondes.",
-    "reticulum.dms.rate_limited": "Trop de messages envoyés. Attendez {{seconds}} s, puis réessayez."
+    "reticulum.dms.rate_limited": "Trop de messages envoyés. Attendez {{seconds}} s, puis réessayez.",
+    "reticulum.block.action": "Bloquer",
+    "reticulum.block.action_named": "Bloquer {{peer}}",
+    "reticulum.block.unblock": "Débloquer",
+    "reticulum.block.unblock_named": "Débloquer {{peer}}",
+    "reticulum.block.column": "Bloquer",
+    "reticulum.block.title": "Bloquer {{peer}} ?",
+    "reticulum.block.help": "Les futurs messages de cette destination sont ignorés : ni stockés, ni affichés, et sans notification. Cela s'applique à tous les utilisateurs de cette source. Vous pouvez la débloquer dans les Paramètres de cette source.",
+    "reticulum.block.delete_help": "Bloquer et supprimer l'historique supprime aussi définitivement les messages déjà stockés.",
+    "reticulum.block.confirm": "Bloquer",
+    "reticulum.block.confirm_delete": "Bloquer et supprimer l'historique",
+    "reticulum.block.banner": "Cette destination est bloquée. Ses nouveaux messages sont ignorés.",
+    "reticulum.block.list_title": "Destinations bloquées",
+    "reticulum.block.list_help": "Les messages de ces destinations sont ignorés à leur arrivée, pour tous les utilisateurs de cette source. Le blocage se fait par hachage de destination : un expéditeur qui change d'identité n'est pas bloqué.",
+    "reticulum.block.list_empty": "Aucune destination bloquée.",
+    "reticulum.block.blocked_at": "Bloquée {{when}}"
 }

@@ -127,6 +127,7 @@ export const TEXTS = {
   mqttPreview: 'sntl preview MQTT q7x',
   rnsContent: 'sntl text RNS q7x',
   rnsTitle: 'sntl title RNS q7x',
+  rnsBlockNote: 'sntl note RNS block q7x',
 } as const;
 
 /** Meshtastic key: fixed 32 bytes. */
@@ -611,6 +612,8 @@ export async function seedReticulum(db: Db): Promise<void> {
     id: 'audit-rns-1', fromHash: RNS_HASHES.peer, toHash: RNS_HASHES.dest, title: TEXTS.rnsTitle, content: TEXTS.rnsContent,
     timestamp: tm, receivedAt: tm, state: 'delivered', method: 'direct', rssi: -88, snr: 4, quality: 80,
   } as never);
+  // #6743: a blocked destination whose operator note must not leak.
+  await db.reticulum.blockDestination(sid, 'ee'.repeat(16), { note: TEXTS.rnsBlockNote, blockedAt: tm });
 }
 
 export async function seedMqtt(db: Db): Promise<void> {

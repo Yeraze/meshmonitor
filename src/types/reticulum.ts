@@ -284,3 +284,14 @@ export interface ReticulumIdentity {
   destinationHash: string | null;
   displayName: string | null;
 }
+
+/**
+ * `GET /api/sources/:id/reticulum/blocked` row (#6743). Inbound LXMF
+ * messages from a blocked destination are dropped at ingest. `blockedAt` is
+ * ms epoch.
+ */
+export interface ReticulumBlockedDestination {
+  destinationHash: string;
+  blockedAt: number;
+  note: string | null;
+}

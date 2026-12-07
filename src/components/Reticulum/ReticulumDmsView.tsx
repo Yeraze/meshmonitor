@@ -58,6 +58,7 @@ import { MuteMenu, MutedName } from '../notifications/MuteMenu';
 import { formatTimeOrDate } from '../../utils/datetime';
 import { sanitizeReticulumName } from '../../utils/reticulumName';
 import { UiIcon, type UiIconName } from '../icons';
+import { ReticulumBlockDialog } from './ReticulumBlockDialog';
 import styles from './ReticulumDmsView.module.css';
 import protocolStripe from '../messages/ProtocolStripe.module.css';
 
@@ -91,6 +92,13 @@ export interface ReticulumDmsViewProps {
   onDeleteConversation?: (peerHash: string) => Promise<number | null>;
   /** Removes a conversation from the list, keeping its messages (#6741). */
   onHideConversation?: (peerHash: string) => Promise<boolean>;
+  /** Blocks a destination (#6743). The page passes it, and
+   *  {@link onUnblockDestination}, only when the viewer may change messages
+   *  on this source; the block/unblock controls show only then. */
+  onBlockDestination?: (peerHash: string, opts: { deleteHistory: boolean }) => Promise<boolean>;
+  onUnblockDestination?: (peerHash: string) => Promise<boolean>;
+  /** Lowercase hashes of this source's blocked destinations (#6743). */
+  blockedHashes?: ReadonlySet<string>;
 }
 
 /** Most matches the New-conversation picker lists at once. */
@@ -198,6 +206,9 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   sendFailure = null,
   onDeleteConversation,
   onHideConversation,
+  onBlockDestination,
+  onUnblockDestination,
+  blockedHashes,
 }) => {
   const { t } = useTranslation();
   const { timeFormat, dateFormat } = useSettings();
@@ -220,6 +231,10 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
   const [removalTarget, setRemovalTarget] = useState<ReticulumConversation | null>(null);
   const [removing, setRemoving] = useState(false);
   const canRemoveConversations = !!onDeleteConversation && !!onHideConversation;
+  // #6743: the destination the block dialog is open for.
+  const [blockTarget, setBlockTarget] = useState<string | null>(null);
+  const canBlock = !!onBlockDestination && !!onUnblockDestination;
+  const isBlocked = (hash: string): boolean => !!blockedHashes?.has(hash.toLowerCase());
 
   // Switching conversations drops any leftover optimistic bubbles from the
   // previously-active peer — they belong to a different message list now.
@@ -378,6 +393,13 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
           </div>
         </div>
       )}
+      {blockTarget && onBlockDestination && (
+        <ReticulumBlockDialog
+          peerName={nameFor(blockTarget)}
+          onConfirm={opts => onBlockDestination(blockTarget, opts)}
+          onClose={() => setBlockTarget(null)}
+        />
+      )}
       <aside className={styles.sidebar} data-testid="reticulum-dms-conversations">
         <div className={styles.sidebarHeader}>
           <UiIcon name="messages" size={15} />
@@ -471,7 +493,13 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
             {conversations.map(c => {
               const active = c.peerHash === activePeerHash;
               return (
-                <li key={c.peerHash} className={canRemoveConversations ? styles.conversationRow : undefined}>
+                <li
+                  key={c.peerHash}
+                  className={[
+                    canRemoveConversations || canBlock ? styles.conversationRow : '',
+                    canRemoveConversations && canBlock ? styles.conversationRowTwoActions : '',
+                  ].filter(Boolean).join(' ') || undefined}
+                >
                   <button
                     type="button"
                     className={`${styles.conversationItem} ${active ? styles.conversationItemActive : ''}`}
@@ -498,6 +526,18 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
                       <UiIcon name="delete" size={14} />
                     </button>
                   )}
+                  {canBlock && (
+                    <button
+                      type="button"
+                      className={`${styles.removeConversationBtn} ${canRemoveConversations ? styles.blockConversationBtn : ''}`}
+                      onClick={() => setBlockTarget(c.peerHash)}
+                      title={t('reticulum.block.action', 'Block')}
+                      aria-label={t('reticulum.block.action_named', 'Block {{peer}}', { peer: nameFor(c.peerHash) })}
+                      data-testid="reticulum-dms-block-conversation"
+                    >
+                      <UiIcon name="blocked" size={14} />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -522,7 +562,36 @@ export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({
                   onUnmute={() => mute.unmuteDM(activePeerHash.toLowerCase())}
                 />
               )}
+              {canBlock && (
+                isBlocked(activePeerHash) ? (
+                  <button
+                    type="button"
+                    className={styles.headerAction}
+                    onClick={() => void onUnblockDestination?.(activePeerHash)}
+                    data-testid="reticulum-dms-unblock"
+                  >
+                    <UiIcon name="blocked" size={13} />
+                    {t('reticulum.block.unblock', 'Unblock')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.headerAction}
+                    onClick={() => setBlockTarget(activePeerHash)}
+                    data-testid="reticulum-dms-block"
+                  >
+                    <UiIcon name="blocked" size={13} />
+                    {t('reticulum.block.action', 'Block')}
+                  </button>
+                )
+              )}
             </header>
+            {canBlock && isBlocked(activePeerHash) && (
+              <div className={`${styles.noteBanner} ${styles.warningBanner}`} role="status" data-testid="reticulum-dms-blocked-banner">
+                <UiIcon name="blocked" size={13} />
+                <span>{t('reticulum.block.banner', 'This destination is blocked. Its new messages are dropped.')}</span>
+              </div>
+            )}
 
             {rateLimited && (
               <div className={`${styles.noteBanner} ${styles.warningBanner}`} role="status" data-testid="reticulum-dms-rate-limited">

@@ -230,6 +230,42 @@ change. Neither sends anything over Reticulum, and both work while the bridge is
 disconnected. The trash icon shows only to signed-in users with **Messages: write** on
 the source, and each delete is written to the audit log.
 
+### Block a destination
+
+Blocking stops a destination from filling your Messages, for example an automated sender
+that keeps bringing back a conversation you deleted. MeshMonitor drops each new message
+from a blocked destination as it arrives: it is not stored, not shown, and sends no
+notification, event or automation trigger.
+
+Block from any of these places. Each asks you to confirm first:
+
+- **Messages**: the block icon beside the trash icon on a conversation, or **Block** in
+  the header of the open conversation.
+- **Destinations**: the block icon on an `lxmf.delivery` row.
+
+![Block a Reticulum destination](/images/features/6743-reticulum-block-dialog.png)
+
+- **Block** drops future messages and removes the conversation from the list. The
+  messages already stored stay, and reappear if you unblock.
+- **Block and delete history** also permanently deletes the stored messages, like
+  **Delete history** above.
+
+To unblock, open the source's **Settings** tab. **Blocked destinations** lists each one
+with the time it was blocked and an **Unblock** button. A blocked row in **Destinations**
+also turns red; click its icon to unblock. Messages sent while a destination was blocked
+are gone; unblocking does not bring them back.
+
+![Blocked destinations in Reticulum settings](/images/features/6743-reticulum-blocked-list.png)
+
+The blocklist belongs to the source and applies to every user of it. Blocking and
+unblocking need a signed-in user with **Messages: write** on the source, send nothing
+over Reticulum, work while the bridge is disconnected, and are written to the audit log.
+
+::: info Identity changes
+A block matches the sender's destination hash. A sender who makes a new identity gets a
+new hash and is not blocked.
+:::
+
 ## Kubernetes (Helm)
 
 The chart gates an optional second container in the MeshMonitor pod behind

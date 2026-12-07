@@ -49,6 +49,7 @@ import type {
   ReticulumPathRow,
   ReticulumProbeResult,
   ReticulumRemoteStatus,
+  ReticulumBlockedDestination,
 } from '../../../types/reticulum';
 
 // No Socket.io events exist for status/destinations/interfaces/conversations
@@ -142,6 +143,17 @@ export interface UseReticulumState {
    *  the list, keeping its messages. A new message brings it back. Resolves
    *  `true` on success. */
   hideConversation: (peerHash: string) => Promise<boolean>;
+
+  /** Blocked destinations for this source (#6743), newest first. Loaded once
+   *  per enable and after each block/unblock; not part of the 30s poll. */
+  blockedDestinations: ReticulumBlockedDestination[];
+  /** POST /blocked/:hash (#6743). Drops the peer's conversation from the
+   *  list (and clears the selection when it was open). With `deleteHistory`
+   *  it also deletes the stored messages (DELETE /messages/:peerHash).
+   *  Resolves `true` on success. */
+  blockDestination: (destinationHash: string, opts?: { deleteHistory?: boolean }) => Promise<boolean>;
+  /** DELETE /blocked/:hash (#6743). Resolves `true` on success. */
+  unblockDestination: (destinationHash: string) => Promise<boolean>;
 
   /** This source's own LXMF identity — `{destinationHash, displayName}`,
    *  both `null` until the first successful fetch or when disconnected. */
@@ -266,6 +278,7 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
   const [probingHash, setProbingHash] = useState<string | null>(null);
   const [remoteStatus, setRemoteStatus] = useState<ReticulumRemoteStatus | null>(null);
   const [remoteStatusLoading, setRemoteStatusLoading] = useState(false);
+  const [blockedDestinations, setBlockedDestinations] = useState<ReticulumBlockedDestination[]>([]);
 
   const [activePeerHash, setActivePeerHash] = useState<string | null>(null);
   const [messages, setMessages] = useState<ReticulumMessageRow[]>([]);
@@ -481,6 +494,55 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
     }
   }, [prefix, forgetConversation]);
 
+  // #6743: blocked destinations. Fetched on enable and after each change.
+  const fetchBlocked = useCallback(async (): Promise<void> => {
+    if (!enabled || !sourceId) return;
+    try {
+      const res = await api.get<Enveloped<ReticulumBlockedDestination[]>>(`${prefix}/blocked`);
+      setBlockedDestinations(unwrapData(res) ?? []);
+    } catch (err) {
+      // A viewer without messages:read gets a 403; the list stays empty.
+      console.error('Failed to load blocked Reticulum destinations:', err);
+    }
+  }, [enabled, sourceId, prefix]);
+
+  useEffect(() => { void fetchBlocked(); }, [fetchBlocked]);
+
+  const blockDestination = useCallback(async (
+    destinationHash: string,
+    opts: { deleteHistory?: boolean } = {},
+  ): Promise<boolean> => {
+    try {
+      await api.post(`${prefix}/blocked/${encodeURIComponent(destinationHash)}`);
+    } catch (err) {
+      console.error('Failed to block Reticulum destination:', err);
+      setError(err instanceof Error ? err.message : 'Failed to block destination');
+      return false;
+    }
+    forgetConversation(destinationHash);
+    void fetchBlocked();
+    if (opts.deleteHistory) {
+      // The block holds even if the delete fails; deleteConversation sets `error`.
+      return (await deleteConversation(destinationHash)) !== null;
+    }
+    setError(null);
+    return true;
+  }, [prefix, forgetConversation, fetchBlocked, deleteConversation]);
+
+  const unblockDestination = useCallback(async (destinationHash: string): Promise<boolean> => {
+    try {
+      await api.delete(`${prefix}/blocked/${encodeURIComponent(destinationHash)}`);
+      setBlockedDestinations(prev => prev.filter(b => b.destinationHash !== destinationHash));
+      void fetchBlocked();
+      setError(null);
+      return true;
+    } catch (err) {
+      console.error('Failed to unblock Reticulum destination:', err);
+      setError(err instanceof Error ? err.message : 'Failed to unblock destination');
+      return false;
+    }
+  }, [prefix, fetchBlocked]);
+
   // ---- Path table + fleet monitoring (Phase 4 WP4) --------------------
   // On-demand, imperative helpers (mirroring loadConversation) — NOT part
   // of the 30s poll (build spec §3.6/§4.4: probe/remote-status are live
@@ -593,6 +655,9 @@ export function useReticulum(options: UseReticulumOptions): UseReticulumState {
     sendFailure,
     deleteConversation,
     hideConversation,
+    blockedDestinations,
+    blockDestination,
+    unblockDestination,
     identity,
     paths,
     probeResult,
