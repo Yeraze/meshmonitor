@@ -101,3 +101,18 @@ export function estimateAutoPathfindingFloodsPerDay(opts: {
   const maxByInterval = Math.floor((24 * 60) / interval);
   return Math.min(clampAutoFloodBudget(opts.budget), perDay, maxByInterval);
 }
+
+/**
+ * Most Auto-Pathfinding floods one clock hour can see: a cycle sends to every
+ * candidate back to back, one per interval, so the first hour of a cycle is the
+ * busiest. The rolling 24 h budget does not spread sends out, only caps them.
+ */
+export function estimateAutoPathfindingPeakHourFloods(opts: {
+  floodCandidates: number;
+  intervalMinutes: number;
+  budget: number;
+}): number {
+  const candidates = Math.max(0, Math.floor(opts.floodCandidates));
+  const perHourByInterval = Math.floor(60 / Math.max(1, opts.intervalMinutes));
+  return Math.min(clampAutoFloodBudget(opts.budget), perHourByInterval, candidates);
+}
