@@ -43,6 +43,15 @@ const posted = (path: string) =>
   vi.mocked(fetch).mock.calls.filter(([u, i]) => String(u).includes(path) && (i?.method ?? 'GET') !== 'GET');
 
 describe('Ask the node (Meshtastic)', () => {
+  it('the menu renders outside its header, so a scrolling parent (the map peek) cannot clip it', async () => {
+    await openMenu('Ask the node');
+    const group = screen.getByRole('group', { name: 'Ask the node' });
+    expect(screen.getByTestId('dm-header').contains(group)).toBe(false);
+    // Clicking inside the portaled menu keeps it open.
+    fireEvent.mouseDown(within(group).getByRole('button', { name: /^Traceroute/ }));
+    expect(screen.getByRole('group', { name: 'Ask the node' })).toBeInTheDocument();
+  });
+
   it('lists the six asks, each with its Sends line', async () => {
     const menu = await openMenu('Ask the node');
     for (const label of ['Traceroute', 'Exchange Node Info', 'Exchange Position', 'Request Telemetry', 'Request Neighbors', 'Scan for Admin']) {
