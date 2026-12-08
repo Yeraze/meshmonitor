@@ -3,7 +3,7 @@
  * no polling observer of its own (TanStack runs one refetch timer per observer).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useCachedQueryData } from '../dashboard/useCachedQueryData';
 import { useAuth } from '../../contexts/AuthContext';
 import { readLocalShowMqttMessages } from '../../contexts/showMqttMessagesPreference';
@@ -40,7 +40,13 @@ export function useShowMqttMessages(sourceId: string | null | undefined): boolea
 /** The open device's unread counts: the key `useWorkspaceSources` polls with useUnreadCounts. */
 export function useOpenDeviceUnread(sourceId: string | null | undefined) {
   const excludeMqtt = !useShowMqttMessages(sourceId);
-  return { data: useCachedQueryData<UnreadCountsData>(['unreadCounts', appBasename, sourceId ?? null, excludeMqtt]) };
+  const raw = useCachedQueryData<Partial<UnreadCountsData>>(['unreadCounts', appBasename, sourceId ?? null, excludeMqtt]);
+  // The server omits `channels` / `directMessages` when nothing is unread there.
+  const data = useMemo<UnreadCountsData | undefined>(
+    () => (raw ? { channels: raw.channels ?? {}, directMessages: raw.directMessages ?? {} } : undefined),
+    [raw],
+  );
+  return { data };
 }
 
 /** The conversation's first-unread anchors: the key its MessagingProvider polls with useFirstUnread. `isPending` is true until that fetch has settled (data or error). */

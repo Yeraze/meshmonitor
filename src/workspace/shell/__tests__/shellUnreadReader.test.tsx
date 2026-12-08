@@ -53,4 +53,14 @@ describe('shell unread readers', () => {
     });
     await waitFor(() => expect(screen.getByText('channel 0: 5')).toBeInTheDocument());
   });
+
+  it('fills in the maps the server omits when nothing is unread there', async () => {
+    function DmReader() {
+      const { data } = useOpenDeviceUnread('src-x');
+      return <p>{`dm: ${data ? (data.directMessages['!d8ee7714'] ?? 0) : 'none'}`}</p>;
+    }
+    const { queryClient } = renderWorkspace(<DmReader />, { route: '/overview' });
+    await queryClient.fetchQuery({ queryKey: key, queryFn: async () => ({ channels: { 0: 1 } }) });
+    expect(await screen.findByText('dm: 0')).toBeInTheDocument();
+  });
 });
