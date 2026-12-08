@@ -1,0 +1,26 @@
+{
+  "must": [
+    "Request Telemetry",
+    "Device",
+    "Environment",
+    "Air Quality",
+    "Power",
+    "Copy NodeInfo",
+    "Copy from source",
+    "Field",
+    "Current",
+    "Incoming",
+    "Push to NodeDB",
+    "Position Override",
+    "Use this custom position",
+    "Private Position",
+    "Latitude",
+    "Longitude",
+    "Altitude",
+    "Purge Data for Kifisia Rooftop",
+    "cannot be undone",
+    "Sends"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

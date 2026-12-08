@@ -28,14 +28,15 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MeshCoreActions, MeshCoreRemoteAdminSession } from './hooks/useMeshCore';
+import type { MeshCoreActions } from './hooks/useMeshCore';
 import { MeshCoreRemoteStatsPanel } from './MeshCoreRemoteStatsPanel';
 import { MeshCoreAclManager } from './MeshCoreAclManager';
-import { CliConsoleBody, type ActionCommand, type CliConsoleBodyHandle, type CliRunResult } from './CliConsoleBody';
+import { CliConsoleBody, type CliConsoleBodyHandle, type CliRunResult } from './CliConsoleBody';
+import { REMOTE_ACTION_CATALOG } from './remoteActionCatalog';
 import { MeshCoreFirmwareUpdateSection } from './MeshCoreFirmwareUpdateSection';
 import { useSource } from '../../contexts/SourceContext';
 import { MeshCoreLoginProgress } from './MeshCoreLoginProgress';
-import { useMeshCoreLoginProgress } from './hooks/useMeshCoreLoginProgress';
+import { useMeshCoreRemoteSession } from './hooks/useMeshCoreRemoteSession';
 import './MeshCoreRemoteConsole.css';
 import styles from './MeshCoreRemoteConsole.module.css';
 import { UiIcon } from '../icons';
@@ -43,37 +44,8 @@ import { PasswordField } from '../shared/config/PasswordField';
 import { MeshCoreRemoteSettingsSection } from './MeshCoreRemoteSettingsSection';
 import { MeshCoreRoomGuestHint } from './MeshCoreRoomGuestHint';
 import type { LoraParams } from '../../utils/loraAirtime';
-import { isMeshcoreNonAdminRole, type MeshCoreLoginRole } from '../../utils/meshcoreLoginRole';
+import { isMeshcoreNonAdminRole } from '../../utils/meshcoreLoginRole';
 
-/**
- * Quick-action catalog for remote Repeater / Room Server contacts.
- * Clicking a button pre-fills the command input — it does NOT auto-send,
- * so the user can edit before pressing Send and danger commands route
- * through the typed-name confirmation modal naturally.
- *
- * No `stats` entry: there is no bare `stats` verb in the firmware's CLI —
- * only `stats-core`/`stats-radio`/`stats-packets`, all serial-only (same
- * class of restriction as `get acl`, see MESHCORE_REMOTE_ADMIN.md). The
- * working equivalent for a remote node is `MeshCoreRemoteStatsPanel` below,
- * which fetches via the binary SendStatusReq instead of CLI text (#4026).
- */
-const REMOTE_ACTION_CATALOG: ActionCommand[] = [
-  { key: 'ver',       labelKey: 'meshcore.remoteConsole.action.ver',       defaultLabel: 'Version',  command: 'ver' },
-  { key: 'neighbors', labelKey: 'meshcore.remoteConsole.action.neighbors', defaultLabel: 'Neighbors', command: 'neighbors' },
-  { key: 'discover_neighbors', labelKey: 'meshcore.remoteConsole.action.discover_neighbors', defaultLabel: 'Discover neighbors', command: 'discover.neighbors' },
-  { key: 'clock',     labelKey: 'meshcore.remoteConsole.action.clock',     defaultLabel: 'Clock',    command: 'clock' },
-  { key: 'clock_sync', labelKey: 'meshcore.remoteConsole.action.clock_sync', defaultLabel: 'Sync clock', command: 'clock sync' },
-  { key: 'advert',    labelKey: 'meshcore.remoteConsole.action.advert',    defaultLabel: 'Send advert', command: 'advert' },
-  { key: 'reboot',    labelKey: 'meshcore.remoteConsole.action.reboot',    defaultLabel: 'Reboot',   command: 'reboot', danger: true },
-];
-
-interface CapabilitySnapshot {
-  canRemember: boolean;
-  reason?: string;
-  rotatedCount: number;
-  rotated: Array<{ publicKey: string; name: string | null }>;
-  stored: Array<{ publicKey: string; name: string | null }>;
-}
 
 interface MeshCoreRemoteConsoleProps {
   /** Full 64-char hex public key of the target contact. */
@@ -131,265 +103,52 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     : notOnDevice
       ? t('meshcore.not_on_device.control_tooltip', "This node is not in the radio's contact list. Add it to the radio first.")
       : undefined;
-  const [capability, setCapability] = useState<CapabilitySnapshot | null>(null);
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [showLogin, setShowLogin] = useState(false);
-  const [loginPassword, setLoginPassword] = useState('');
-  const [rememberPassword, setRememberPassword] = useState(false);
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [loginError, setLoginError] = useState<string | null>(null);
-  // Remembered login on the server (#5785), and whether the console is
-  // running on it (resumed, not freshly logged in).
-  const [session, setSession] = useState<MeshCoreRemoteAdminSession | null>(null);
-  const [resumed, setResumed] = useState(false);
-  // The role the node granted on our last login here, null when unknown
-  // (legacy firmware, or a resumed session, which is admin-only) (#6682).
-  const [role, setRole] = useState<MeshCoreLoginRole | null>(null);
-  // Live "attempt n of 3" progress + cancel for the login in flight (#5400).
-  const { progress: loginProgressState, run: runLogin, cancel: cancelLoginAttempt } = useMeshCoreLoginProgress(actions);
 
   // Imperative handle into the body — used to push "Logged in" info
   // lines into the transcript without lifting transcript state.
   const bodyRef = useRef<CliConsoleBodyHandle | null>(null);
+  const log = useCallback((text: string) => bodyRef.current?.appendInfo(text), []);
+  // Login, saved password and remembered session (shared with the Workspace, Task 7.3).
+  const {
+    capability,
+    loggedIn,
+    showLogin,
+    setShowLogin,
+    loginPassword,
+    setLoginPassword,
+    rememberPassword,
+    setRememberPassword,
+    loginBusy,
+    loginError,
+    setLoginError,
+    resumed,
+    role,
+    nonAdmin,
+    roleNoteText,
+    loginProgressState,
+    cancelLoginAttempt,
+    handleModalCancel,
+    handleLogin,
+    handleLoginWithSaved,
+    handleResume,
+    handleLogout,
+    handleForgetCredential,
+    isRotatedForThisContact,
+    hasSavedCredential,
+    canResume,
+    sessionWhen,
+  } = useMeshCoreRemoteSession({ publicKey, contactName, actions, log });
   // #4943: the latest `start ota` result, however it was sent, for the
   // Firmware update section's next steps.
   const [otaResult, setOtaResult] = useState<CliRunResult | null>(null);
   const handleCommandResult = useCallback((cmd: string, result: CliRunResult) => {
     if (/^\s*start\s+ota\b/i.test(cmd)) setOtaResult(result);
   }, []);
-
-  // Reset auth state when the targeted contact changes — a stale "logged
-  // in" badge against the wrong contact would be actively misleading.
+  // #4943: another node's `start ota` reply must not show on this one.
   useEffect(() => {
-    setLoggedIn(false);
-    setShowLogin(false);
-    setLoginPassword('');
-    setRememberPassword(false);
-    setLoginError(null);
-    setSession(null);
-    setResumed(false);
-    setRole(null);
-    // #4943: another node's `start ota` reply must not show on this one.
     setOtaResult(null);
   }, [publicKey]);
 
-  const refreshCapability = useCallback(async () => {
-    const cap = await actions.getRemoteAdminCapability();
-    setCapability(cap);
-    return cap;
-  }, [actions]);
-
-  // On mount (and on contact change): fetch the credential capability so the
-  // UI can show whether a saved password exists. This is a local server/DB
-  // lookup — NO radio airtime. We intentionally do NOT auto-login: logging in
-  // costs airtime, so it's an explicit user action (the "Log in with saved
-  // password" button below).
-  useEffect(() => {
-    void refreshCapability();
-  }, [publicKey, refreshCapability]);
-
-  // Remembered session (#5785): a server/DB lookup, NO radio airtime. A
-  // failure just means "nothing to resume".
-  const refreshSession = useCallback(async () => {
-    try {
-      setSession(await actions.getRemoteAdminSession(publicKey));
-    } catch {
-      setSession(null);
-    }
-  }, [actions, publicKey]);
-
-  useEffect(() => {
-    void refreshSession();
-  }, [refreshSession]);
-
-  // Human text for a failed login. `no_reply` and `rejected` get their own
-  // wording: "Login failed" hid whether to check the password or the link.
-  const loginFailureText = useCallback(
-    (result: { error?: string; reason?: string; attempts?: number }) => {
-      if (result.reason === 'no_reply') {
-        return t('meshcore.remoteConsole.login_no_reply', 'No reply from {{name}} after {{count}} attempts', {
-          name: contactName,
-          count: result.attempts ?? 3,
-        });
-      }
-      if (result.reason === 'rejected') {
-        return t('meshcore.remoteConsole.login_rejected', '{{name}} refused the password', { name: contactName });
-      }
-      return result.error || t('meshcore.remoteConsole.login_failed', 'Login failed');
-    },
-    [contactName, t],
-  );
-
-  // What a non-admin login can and cannot do here (#6682). The node runs CLI
-  // text only from an admin and drops the rest with no reply.
-  const roleNoteText = useCallback(
-    (r: Exclude<MeshCoreLoginRole, 'admin'>) => {
-      if (r === 'read_only') {
-        return t(
-          'meshcore.remoteConsole.role_note_read_only',
-          '{{name}} logged you in read-only. Status, telemetry and neighbours work, but the node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
-          { name: contactName },
-        );
-      }
-      if (r === 'read_write') {
-        return t(
-          'meshcore.remoteConsole.role_note_read_write',
-          '{{name}} logged you in without admin rights. The node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
-          { name: contactName },
-        );
-      }
-      return t(
-        'meshcore.remoteConsole.role_note_guest',
-        '{{name}} logged you in as a guest. Status works, but the node ignores CLI commands and settings changes from this login. Log in again with the admin password to make changes.',
-        { name: contactName },
-      );
-    },
-    [contactName, t],
-  );
-
-  const handleLoginCancelled = useCallback(() => {
-    setShowLogin(false);
-    setLoginPassword('');
-    setLoginError(null);
-    bodyRef.current?.appendInfo(t('meshcore.remoteConsole.login_cancelled', 'Login cancelled'));
-    // A reply may have raced the cancel on the server; re-read the saved
-    // password state rather than assume.
-    void refreshCapability();
-  }, [refreshCapability, t]);
-
-  // Cancel in the modal: before sending it just closes; while a login is in
-  // flight it also stops further attempts (the progress line takes over
-  // until the server confirms).
-  const handleModalCancel = useCallback(() => {
-    if (loginBusy) {
-      void cancelLoginAttempt();
-    }
-    setShowLogin(false);
-  }, [cancelLoginAttempt, loginBusy]);
-
-  const handleLogin = useCallback(async () => {
-    setLoginBusy(true);
-    setLoginError(null);
-    const { value: result, cancelledByUser } = await runLogin((requestId) =>
-      actions.loginRemote(publicKey, loginPassword, rememberPassword, { requestId }),
-    );
-    setLoginBusy(false);
-    if (cancelledByUser || result.cancelled) {
-      handleLoginCancelled();
-      return;
-    }
-    if (!result.success) {
-      setLoginError(
-        result.code === 'CREDENTIAL_PERSISTENCE_DISABLED'
-          ? result.reason || result.error || t('meshcore.remoteConsole.persistence_disabled', 'Saving credentials is disabled')
-          : loginFailureText(result),
-      );
-      return;
-    }
-    setLoggedIn(true);
-    setResumed(false);
-    setRole(result.role ?? null);
-    setShowLogin(false);
-    setLoginPassword('');
-    void refreshSession();
-    bodyRef.current?.appendInfo(
-      result.persisted
-        ? t('meshcore.remoteConsole.login_success_persisted', 'Logged in — password saved on this server')
-        : t('meshcore.remoteConsole.login_success', 'Logged in'),
-    );
-    if (isMeshcoreNonAdminRole(result.role)) bodyRef.current?.appendInfo(roleNoteText(result.role));
-    void refreshCapability();
-  }, [actions, handleLoginCancelled, loginFailureText, loginPassword, publicKey, roleNoteText, runLogin, refreshCapability, refreshSession, rememberPassword, t]);
-
-  // On-demand login using the saved password (one click, no re-typing). This
-  // is the only place the saved credential is used from the console, and only
-  // when the user explicitly asks — never automatically.
-  const handleLoginWithSaved = useCallback(async () => {
-    setLoginBusy(true);
-    setLoginError(null);
-    const { value: result, cancelledByUser } = await runLogin((requestId) =>
-      actions.loginRemoteWithSaved(publicKey, { requestId }),
-    );
-    setLoginBusy(false);
-    if (cancelledByUser || result.cancelled) {
-      handleLoginCancelled();
-      return;
-    }
-    if (result.success) {
-      setLoggedIn(true);
-      setResumed(false);
-      setRole(result.role ?? null);
-      bodyRef.current?.appendInfo(
-        t('meshcore.remoteConsole.login_success_saved', 'Logged in with saved password'),
-      );
-      if (isMeshcoreNonAdminRole(result.role)) bodyRef.current?.appendInfo(roleNoteText(result.role));
-      void refreshCapability();
-      void refreshSession();
-      return;
-    }
-    if (result.code === 'CREDENTIAL_KEY_ROTATED') {
-      void refreshCapability();
-    }
-    // A refused password also drops the remembered session server-side.
-    if (result.reason === 'rejected') void refreshSession();
-    setLoginError(loginFailureText(result));
-  }, [actions, handleLoginCancelled, loginFailureText, publicKey, refreshCapability, refreshSession, roleNoteText, runLogin, t]);
-
-  // Resume the remembered session (#5785): no packet is sent. The node keeps
-  // us in its ACL until it is evicted or wiped; if it has dropped us, the
-  // first command times out and the transcript says to log in again.
-  const handleResume = useCallback(() => {
-    setLoggedIn(true);
-    setResumed(true);
-    setRole(null);
-    setLoginError(null);
-    bodyRef.current?.appendInfo(
-      t('meshcore.remoteConsole.session_resumed', 'Resumed the saved session. Nothing was sent to the node.'),
-    );
-  }, [t]);
-
-  // Log out (#5785): forget the remembered session on the server. Sends
-  // nothing to the node; the next use logs in again.
-  const handleLogout = useCallback(async () => {
-    const ok = await actions.logoutRemote(publicKey);
-    if (ok) {
-      setLoggedIn(false);
-      setResumed(false);
-      setRole(null);
-    }
-    bodyRef.current?.appendInfo(
-      ok
-        ? t('meshcore.remoteConsole.logged_out', 'Logged out. The next use will log in again.')
-        : t('meshcore.remoteConsole.logout_failed', 'Failed to log out'),
-    );
-    void refreshSession();
-  }, [actions, publicKey, refreshSession, t]);
-
-  const handleForgetCredential = useCallback(async () => {
-    const ok = await actions.forgetRemoteCredential(publicKey);
-    bodyRef.current?.appendInfo(
-      ok
-        ? t('meshcore.remoteConsole.credential_forgotten', 'Stored password forgotten')
-        : t('meshcore.remoteConsole.credential_forget_failed', 'Failed to forget stored password'),
-    );
-    void refreshCapability();
-    // Forgetting the password also forgets the remembered session.
-    void refreshSession();
-  }, [actions, publicKey, refreshCapability, refreshSession, t]);
-
-  const isRotatedForThisContact =
-    capability?.rotated.some((r) => r.publicKey.toLowerCase() === publicKey.toLowerCase()) ?? false;
-
-  // A usable saved password exists for this contact (stored and decryptable —
-  // i.e. not key-rotated). Drives the "✓ Saved password" indicator and the
-  // one-click login button.
-  const hasSavedCredential =
-    (capability?.stored.some((s) => s.publicKey.toLowerCase() === publicKey.toLowerCase()) ?? false) &&
-    !isRotatedForThisContact;
-
-  const canResume = !loggedIn && session?.active === true;
-  // Logged in, but the node granted less than admin: no CLI, no writes.
-  const nonAdmin = loggedIn && isMeshcoreNonAdminRole(role);
   const roleChipText = role === 'read_only'
     ? t('meshcore.remoteConsole.session_active_read_only', 'Session active (read-only)')
     : role === 'guest'
@@ -401,7 +160,6 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     'meshcore.remoteConsole.cli_needs_admin',
     'CLI commands need an admin login. Log in again with the admin password.',
   );
-  const sessionWhen = session?.loggedInAt ? new Date(session.loggedInAt).toLocaleString() : null;
 
   const loginAgainButton = (
     <button

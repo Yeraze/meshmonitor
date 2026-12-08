@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Retroactive Decryption",
+    "decrypted",
+    "Drag",
+    "Enabled",
+    "Add Channel",
+    "Import",
+    "Import from URL",
+    "Export",
+    "Meshtastic",
+    "MeshCore"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

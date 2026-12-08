@@ -1,0 +1,12 @@
+{
+  "must": [
+    "Set up two-factor",
+    "Or enter this code manually",
+    "Copy",
+    "Backup Codes",
+    "Shown once",
+    "Verify"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

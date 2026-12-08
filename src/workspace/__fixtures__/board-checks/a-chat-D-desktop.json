@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Station G2",
+    "Nodes",
+    "Configuration",
+    "More tools…",
+    "Message a node",
+    "nodes heard today",
+    "heard via",
+    "Delivered",
+    "Direct messages"
+  ],
+  "absent": [
+    "Add source",
+    "⌘K"
+  ],
+  "source": "written"
+}

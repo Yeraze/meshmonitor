@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Jump to",
+    "All direct messages",
+    "Home",
+    "DMs",
+    "Automation",
+    "Connected"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

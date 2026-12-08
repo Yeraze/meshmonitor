@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Add device",
+    "Connection",
+    "Name & connect",
+    "What are you connecting?",
+    "Meshtastic node",
+    "MeshCore",
+    "MQTT broker",
+    "MQTT bridge",
+    "MeshCore MQTT",
+    "Reticulum",
+    "Admins only · every field stays editable"
+  ],
+  "absent": [
+    "Add source",
+    "Step 1 of 3"
+  ],
+  "source": "written"
+}

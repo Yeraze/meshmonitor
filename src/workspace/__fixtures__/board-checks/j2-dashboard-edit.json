@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Editing dashboard",
+    "Drag, or use the arrows. Saved to your account.",
+    "Choose tiles",
+    "Nodes online",
+    "Channel util.",
+    "Node Status",
+    "Live Mesh Activity",
+    "Add widget",
+    "Telemetry chart",
+    "Traceroute",
+    "Distance",
+    "Hop/Distance Heatmap",
+    "Widgets offered depend on the device"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

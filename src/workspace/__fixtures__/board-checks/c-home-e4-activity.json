@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Activity",
+    "replied in",
+    "reacted in",
+    "mentioned you in",
+    "to you:",
+    "Home",
+    "replied in a DM"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

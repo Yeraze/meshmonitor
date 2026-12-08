@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Layers",
+    "Base map",
+    "Nodes",
+    "Links",
+    "Overlays",
+    "Analysis",
+    "Traceroutes",
+    "Neighbors",
+    "Heatmap",
+    "Trails",
+    "SNR Overlay",
+    "Traceroute filters"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

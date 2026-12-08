@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Dead after (days)",
+    "Save",
+    "2 of 9 selected",
+    "Select All",
+    "Lycabettus Hiker",
+    "Local + Device",
+    "Local Only",
+    "day(s) ago",
+    "Delete 2 node(s)",
+    "Sends nothing on the mesh"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

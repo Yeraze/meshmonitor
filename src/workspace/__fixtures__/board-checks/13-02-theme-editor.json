@@ -1,0 +1,12 @@
+{
+  "must": [
+    "Visual Editor",
+    "JSON Editor",
+    "Import",
+    "Export",
+    "Accessibility Check",
+    "Theme Name"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

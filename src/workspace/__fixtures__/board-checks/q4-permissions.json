@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Home",
+    "On Station G2",
+    "Nodes & map",
+    "Device Configuration",
+    "Packet monitor",
+    "Across this MeshMonitor",
+    "Node Details & DM",
+    "Channel 0 (Primary)"
+  ],
+  "absent": [],
+  "source": "written"
+}

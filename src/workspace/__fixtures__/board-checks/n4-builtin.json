@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Auto Announce",
+    "Built in",
+    "saves with the save bar",
+    "Where and how often",
+    "Shorter intervals take airtime from everyone on the channel.",
+    "Next announcement",
+    "Message",
+    "The last announcement time is stored"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

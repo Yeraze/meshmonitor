@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Tools",
+    "One at a time",
+    "Measure",
+    "Link Profile",
+    "Site Planner",
+    "Add Waypoint",
+    "Add Local Marker",
+    "Sends",
+    "Time",
+    "(live)",
+    "Time Slider"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Site planner",
+    "Predict",
+    "Search radius",
+    "GNSS DOP",
+    "Elevation mask",
+    "GPS",
+    "Galileo",
+    "Now"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

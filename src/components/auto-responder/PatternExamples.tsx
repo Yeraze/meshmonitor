@@ -20,7 +20,8 @@ interface PatternExamplesProps {
  */
 
 /** Clickable command cards: [pattern, description key]. */
-const COMMAND_EXAMPLES: Array<[string, string]> = [
+// eslint-disable-next-line react-refresh/only-export-components -- #6365 shared with the Workspace trigger sheet
+export const COMMAND_EXAMPLES: Array<[string, string]> = [
   ['weather, weather {location}, w {location}', 'examples_weather_command'],
   ['status, status {nodeid}', 'examples_status_command'],
   ['ping', 'examples_ping_command'],
@@ -35,7 +36,8 @@ interface PatternExample {
   titleKey?: string;
 }
 
-const PATTERN_GROUPS: Array<{ titleKey: string; items: PatternExample[] }> = [
+// eslint-disable-next-line react-refresh/only-export-components -- #6365 shared with the Workspace trigger sheet
+export const PATTERN_GROUPS: Array<{ titleKey: string; items: PatternExample[] }> = [
   {
     titleKey: 'examples_group_node',
     items: [

@@ -1,0 +1,29 @@
+.form { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 12px; }
+.text { color: var(--color-text); line-height: 1.45; }
+.consequences { margin: 0; padding-left: 20px; color: var(--color-text-subtle); line-height: 1.5; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.label { color: var(--color-text-subtle); font-size: 13px; }
+.input {
+  box-sizing: border-box; min-height: 44px; padding: 0 12px; font: inherit;
+  color: var(--color-text); background: var(--color-bg-sunken);
+  border: 1px solid var(--color-surface); border-radius: 8px;
+}
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+.cancel, .confirm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; cursor: pointer;
+  border-radius: 8px; border: 1px solid var(--color-surface);
+  color: var(--color-text); background: var(--color-bg-raised);
+}
+@media (min-width: 768px) { .cancel, .confirm { min-height: 36px; } }
+.confirm { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg-sunken); }
+.confirm.danger { background: var(--color-error); border-color: var(--color-error); }
+.cancel:disabled, .confirm:disabled, .input:disabled { opacity: 0.5; cursor: not-allowed; }
+.spinner {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error { margin: 0; color: var(--color-error); font-size: 13px; line-height: 1.4; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

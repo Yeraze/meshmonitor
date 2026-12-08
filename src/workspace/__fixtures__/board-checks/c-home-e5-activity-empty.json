@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Activity",
+    "Replies to its messages, reactions and @mentions",
+    "Choose what also pushes to this phone",
+    "Home",
+    "Nothing about",
+    "Rooftop RAK",
+    "DMs",
+    "You"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

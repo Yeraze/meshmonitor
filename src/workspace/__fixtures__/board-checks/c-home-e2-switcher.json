@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Overview",
+    "LXMF messages",
+    "Devices",
+    "Add device",
+    "Home",
+    "DMs",
+    "Heltec MeshCore",
+    "Rooftop RAK",
+    "Athens MQTT"
+  ],
+  "absent": [
+    "no chat yet"
+  ],
+  "source": "written"
+}

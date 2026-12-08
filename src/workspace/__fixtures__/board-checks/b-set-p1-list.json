@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Search settings",
+    "Pinned",
+    "On the radio",
+    "In MeshMonitor",
+    "Node Display",
+    "Review",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "⌘K",
+    "⌘,",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

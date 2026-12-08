@@ -1,0 +1,222 @@
+/* Layout D sidebar (board a-chat-D-desktop): 270 px, beside the rail. */
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--ws-rail-width);
+  width: var(--ws-sidebar-width);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-raised);
+  border-right: 1px solid var(--color-surface);
+  z-index: 20;
+}
+
+.head {
+  flex: none;
+  height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Long device names truncate (Review Focus 1). */
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The status line opens the device's Connection card (ds6). */
+.status:hover {
+  color: var(--color-text);
+}
+
+.status:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-text-faint);
+}
+
+.dot[data-status='connected'] {
+  background: var(--color-success);
+}
+
+.dot[data-status='connecting'] {
+  background: var(--color-warning);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.on,
+.on:hover {
+  background: var(--color-accent);
+  color: var(--color-bg-sunken);
+  font-weight: 600;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+.on .count {
+  color: inherit;
+}
+
+/* The Search Messages field (board 10-15): opens the search dialog, with its shortcut. */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search:hover {
+  color: var(--color-text);
+}
+
+.search:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.kbd {
+  margin-left: auto;
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+/* A MeshCore device's gear (board 8-01): today's Settings tab. */
+.gear {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--color-text-subtle);
+}
+
+.gear:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.gear:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* More tools… (Task 8.5): a disclosure row and its indented tools. */
+.groupToggle {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupRows {
+  padding-left: 26px;
+}

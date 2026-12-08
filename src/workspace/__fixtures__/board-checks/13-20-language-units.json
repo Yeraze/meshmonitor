@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Language",
+    "Time Format",
+    "24-hour",
+    "Date Format",
+    "°C",
+    "km",
+    "Sorting",
+    "Link Previews"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}
