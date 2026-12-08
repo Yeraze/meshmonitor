@@ -1002,13 +1002,7 @@ router.post('/nodes/:nodeId/favorite', requirePermission('nodes', 'write', { sou
     // can't be favorited. Un-favoriting stays allowed so a row that already
     // has the flag can still be cleaned up.
     if (nodeNum === BROADCAST_NODE_NUM && isFavorite) {
-      const errorResponse: ApiErrorResponse = {
-        error: 'The broadcast address cannot be favorited',
-        code: 'INVALID_NODE_ID',
-        details: '!ffffffff is the broadcast address, not a node',
-      };
-      res.status(400).json(errorResponse);
-      return;
+      return fail(res, 400, 'INVALID_NODE_ID', 'The broadcast address cannot be favorited');
     }
 
     // Update favorite status in database — manual action always locks
@@ -1276,13 +1270,7 @@ router.post('/nodes/:nodeId/ignored', requireSourcePermission('nodes', 'write', 
     // #6771: !ffffffff is the synthetic Broadcast row, not a real node, so it
     // can't be ignored. Un-ignoring stays allowed for the same cleanup reason.
     if (nodeNum === BROADCAST_NODE_NUM && isIgnored) {
-      const errorResponse: ApiErrorResponse = {
-        error: 'The broadcast address cannot be ignored',
-        code: 'INVALID_NODE_ID',
-        details: '!ffffffff is the broadcast address, not a node',
-      };
-      res.status(400).json(errorResponse);
-      return;
+      return fail(res, 400, 'INVALID_NODE_ID', 'The broadcast address cannot be ignored');
     }
 
     // Update ignored status in database
