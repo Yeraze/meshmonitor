@@ -10,6 +10,12 @@ if ((expect.getState().testPath ?? '').replace(/\\/g, '/').includes('/src/worksp
   configureTestingLibrary({ asyncUtilTimeout: 8000 });
 }
 
+// jsdom has no Element.scrollTo; a chat view's delayed follow-scroll
+// (useMessagingView) can fire after a test and throw as an unhandled error.
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollTo !== 'function') {
+  Element.prototype.scrollTo = function scrollTo() {};
+}
+
 // DOM-only setup loads only in DOM-environment files (`@vitest-environment
 // jsdom`). Most of the suite runs in the node environment, and importing
 // Testing Library, the jest-dom matchers and React (via vectorSupport) there
