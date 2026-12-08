@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Dark Mode Tileset",
+    "Light Mode Tileset",
+    "Position History Line Style",
+    "Neighbor Info Minimum Zoom Level",
+    "Center-on-Node Target Zoom",
+    "Map Click Zoom Gate",
+    "Cluster overlapping markers",
+    "Discard invalid positions"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

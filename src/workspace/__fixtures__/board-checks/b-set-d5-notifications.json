@@ -1,0 +1,20 @@
+{
+  "must": [
+    "⌘,",
+    "Delivery",
+    "Web Push on this browser",
+    "Enable Audio Notifications",
+    "Notify me about",
+    "Emoji Reactions",
+    "Newly Found Nodes",
+    "Notify on Low Battery",
+    "Successful Traceroutes",
+    "changes save as you make them",
+    "Advanced · message format"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

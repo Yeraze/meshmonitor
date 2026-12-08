@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Encryption",
+    "Show",
+    "Uplink",
+    "Downlink",
+    "AEAD",
+    "Location",
+    "Mute",
+    "Mark all as Read",
+    "Show MQTT/Bridge Messages",
+    "Beacons",
+    "Purge All Messages",
+    "cannot be undone"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

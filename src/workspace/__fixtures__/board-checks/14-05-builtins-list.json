@@ -1,0 +1,29 @@
+{
+  "must": [
+    "Replies",
+    "Scheduled sends",
+    "Node care",
+    "Data",
+    "Sends",
+    "Auto Acknowledge",
+    "Auto Responder",
+    "Auto Welcome",
+    "Auto Ping",
+    "Geofence Triggers",
+    "Forwarding",
+    "Auto Announce",
+    "Timer Triggers",
+    "Auto Time Sync",
+    "Cutoff Airtime Utilization Threshold",
+    "Auto Favorite",
+    "Auto Key Management",
+    "Auto Heap Management",
+    "Auto Traceroute",
+    "Remote LocalStats",
+    "Remote Admin Scanner",
+    "Auto Delete by Distance",
+    "Ignored Nodes"
+  ],
+  "absent": [],
+  "source": "checks/s14.json"
+}

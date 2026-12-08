@@ -1,0 +1,11 @@
+{
+  "must": [
+    "Restore this backup?",
+    "g2-1111.yaml",
+    "channel slots will be overwritten",
+    "Cancel",
+    "Sends nothing on the mesh"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

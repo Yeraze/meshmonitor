@@ -1,0 +1,12 @@
+{
+  "must": [
+    "giannoug",
+    "IP Address",
+    "192.168.1.23",
+    "settings_updated",
+    "Details",
+    "maxNodeAgeHours"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

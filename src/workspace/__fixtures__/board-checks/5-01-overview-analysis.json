@@ -1,0 +1,24 @@
+{
+  "must": [
+    "All sources",
+    "All node types",
+    "All transports",
+    "Tools",
+    "Time",
+    "Layers",
+    "Traceroutes",
+    "Neighbors",
+    "24h",
+    "Hops",
+    "Battery",
+    "Ch Util",
+    "Link Q",
+    "SNR",
+    "Traceroute Links",
+    "Hop Shading",
+    "SNR (dB)",
+    "Router"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

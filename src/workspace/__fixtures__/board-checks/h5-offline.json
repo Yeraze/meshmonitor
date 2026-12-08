@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Disconnected",
+    "Sending is paused while Rooftop RAK is offline",
+    "Connection",
+    "Connecting",
+    "Edit connection",
+    "History stays here; sending is paused until it reconnects."
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

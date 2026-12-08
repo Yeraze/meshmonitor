@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Unified Packet Monitor",
+    "Filters",
+    "Source",
+    "Meshtastic type",
+    "MeshCore payload type",
+    "MeshCore route type",
+    "Encrypted Only",
+    "Transport",
+    "Cross-source",
+    "Clear",
+    "Stop capturing",
+    "sends nothing on the mesh"
+  ],
+  "absent": [],
+  "source": "checks/s07.json"
+}

@@ -25,7 +25,8 @@ import { CSS } from '@dnd-kit/utilities';
 import type { DashboardSource, SourceStatus, SourceForwardingStatus, UnifiedStatus } from '../../hooks/useDashboardData';
 import { UNIFIED_SOURCE_ID } from '../../hooks/useDashboardData';
 import { useAuth } from '../../contexts/AuthContext';
-import { UiIcon, type UiIconName } from '../icons';
+import { UiIcon } from '../icons';
+import { getStatusInfo } from './sourceStatusInfo';
 import { DRAG_HANDLE_TOUCH_STYLE } from '../dragHandleStyle';
 import SidebarFooter from '../SidebarFooter';
 import { MarkAllReadButton } from '../messages/MarkAllReadButton';
@@ -33,7 +34,8 @@ import styles from './DashboardSidebar.module.css';
 import MqttProxyWarning from './MqttProxyWarning';
 import MqttOverlapBadge from './MqttOverlapBadge';
 import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory';
-import { getMqttDirection, resolveBridgeMode, type MqttDirection } from '../../utils/mqttDirection';
+import { getMqttDirection, resolveBridgeMode } from '../../utils/mqttDirection';
+import { MQTT_DIRECTION_TEXT, mqttDirectionTitle } from './mqttDirectionText';
 import { warningsForSource, type MqttOverlapWarning } from '../../utils/mqttOverlap';
 import type { TranslateFn } from '../../types/translate';
 
@@ -203,39 +205,6 @@ function getActivityBadge(
   };
 }
 
-function getStatusInfo(
-  source: DashboardSource,
-  status: SourceStatus | null | undefined,
-  t: (key: string) => string,
-): { dotClass: string; label: string } {
-  if (!source.enabled) {
-    return { dotClass: 'disabled', label: t('source.status_disabled') };
-  }
-  const autoConnectDisabled = (source.config as any)?.autoConnect === false;
-  if (autoConnectDisabled && (!status || !status.connected)) {
-    // autoConnect=false → source is enabled but manager isn't running until the
-    // user explicitly connects (issue #2773). Show a distinct "idle" state
-    // instead of a misleading "connecting" dot.
-    return { dotClass: 'disabled', label: t('source.status_idle') };
-  }
-  if (!status) {
-    return { dotClass: 'disconnected', label: t('source.status_connecting') };
-  }
-  if (status.authStopped && !status.connected) {
-    // The broker kept rejecting the login and the source gave up (#5596).
-    // "Connecting" would be a lie: nothing is retrying.
-    return { dotClass: 'disconnected', label: t('source.status_auth_stopped') };
-  }
-  if (status.evictionStopped && !status.connected) {
-    // An MQTT bridge the broker kept evicting gave up (#5893). Nothing retries.
-    return { dotClass: 'disconnected', label: t('source.status_eviction_stopped') };
-  }
-  if (status.connected) {
-    return { dotClass: 'connected', label: t('source.status_connected') };
-  }
-  return { dotClass: 'connecting', label: t('source.status_connecting') };
-}
-
 /**
  * FWD pill on a source card (#5537): the source's Message Forwarding master
  * switch and its active rule count. Rides the already-polled status payload
@@ -286,37 +255,6 @@ const ForwardingPill: React.FC<{
       {enabled ? `${label} ${activeRuleCount}` : `${label} ${t('forwarding.pill_off', 'off')}`}
     </button>
   );
-};
-
-/** Icon and default English tooltip for the direction badge (#5794); en.json holds the same text. */
-const MQTT_DIRECTION_TEXT: Record<MqttDirection, { icon: UiIconName; title: string }> = {
-  monitor: {
-    icon: 'mqttMonitor',
-    title: 'Monitor only: receives and stores MQTT traffic. Nothing it receives goes to your nodes or the air.',
-  },
-  uplink: {
-    icon: 'mqttUplink',
-    title: 'Uplink: publishes local traffic to the upstream server. Nothing comes back to your nodes.',
-  },
-  downlink: {
-    icon: 'mqttDownlink',
-    title:
-      'Downlink: hands upstream traffic to your local nodes. A node transmits it only on channels with Downlink Enabled.',
-  },
-  both: {
-    icon: 'mqttUplinkDownlink',
-    title:
-      'Uplink and downlink: publishes local traffic upstream and hands upstream traffic to your local nodes. A node transmits it only on channels with Downlink Enabled.',
-  },
-  local: {
-    icon: 'mqttLocal',
-    title: 'Local only: relays between the nodes and clients connected to this broker. No bridge links it to an upstream server.',
-  },
-  client_proxy: {
-    icon: 'mqttClientProxy',
-    title:
-      "Client proxy: this node's MQTT traffic goes through a MeshMonitor broker or bridge. The node transmits broker traffic only on channels with Downlink Enabled.",
-  },
 };
 
 interface KebabMenuProps {
@@ -965,12 +903,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 );
                 if (!direction) return null;
                 const text = MQTT_DIRECTION_TEXT[direction];
-                let title = t(`source.mqtt_direction.${direction}_title`, text.title);
-                // A non-admin may not see every source, so a claim that
-                // nothing is linked rests only on the ones they can see.
-                if (!isAdmin && (direction === 'monitor' || direction === 'local')) {
-                  title += ` ${t('source.mqtt_direction.visible_only', 'Based on the sources you can see.')}`;
-                }
+                const title = mqttDirectionTitle(t, direction, isAdmin);
                 return (
                   <span
                     className={`dashboard-source-card-badge ${styles.mqttDir}${direction === 'downlink' || direction === 'both' ? ` ${styles.mqttDirToMesh}` : ''}`}

@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Nodes",
+    "Channels",
+    "Home",
+    "Log in",
+    "You're viewing as a guest",
+    "Map",
+    "Dashboard",
+    "Connected"
+  ],
+  "absent": [
+    "Activity",
+    "Add device"
+  ],
+  "source": "written"
+}

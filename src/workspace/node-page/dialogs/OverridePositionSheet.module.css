@@ -1,0 +1,13 @@
+.form { display: flex; flex-direction: column; gap: 12px; }
+.muted { margin: 0; font-size: 13px; color: var(--color-text-subtle); }
+.check { min-height: 44px; display: flex; align-items: center; gap: 10px; color: var(--color-text); font-weight: 600; cursor: pointer; }
+.text { display: flex; flex-direction: column; gap: 2px; }
+.coords { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.label { font-size: 13px; color: var(--color-text-subtle); }
+.input {
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--color-border);
+  border-radius: 8px; background: var(--color-bg-sunken); color: var(--color-text); font: inherit;
+}
+.link { font-size: 13px; color: var(--color-accent); }
+.error { margin: 0; font-size: 13px; color: var(--color-error); }

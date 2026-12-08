@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Position Estimation",
+    "Auto-Enrichment",
+    "push corrections",
+    "Sends",
+    "Mesh Issues",
+    "Thresholds",
+    "Coverage",
+    "retention",
+    "Solar"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

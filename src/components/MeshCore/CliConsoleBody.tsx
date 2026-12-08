@@ -38,6 +38,8 @@ export interface ActionCommand {
   key: string;
   labelKey: string;
   defaultLabel: string;
+  /** Shown as is instead of `labelKey`: the Workspace labels a chip with its command (Task 7.3). */
+  label?: string;
   command: string;
   danger?: boolean;
   /** When true, this specific quick action renders disabled even though the
@@ -117,6 +119,11 @@ interface CliConsoleBodyProps {
    *  the Meshtastic console passes its own (shared with its server guard) so the
    *  two agree on what is destructive (#6154). */
   dangerPattern?: RegExp;
+  /** When set, a destructive command (typed, or a danger quick action) is handed
+   *  here instead of opening the built-in typed-name modal; `send` runs it with
+   *  `confirm: true`, exactly as that modal's confirm does. The Workspace
+   *  console asks in its own ConfirmSheet (Task 7.3). */
+  onDangerCommand?: (command: string, send: () => Promise<void>) => void;
   /** Called with every command's result once it lands in the transcript
    *  (#4943: the Firmware update section reads the `start ota` reply). */
   onCommandResult?: (command: string, result: CliRunResult) => void;
@@ -141,6 +148,7 @@ export const CliConsoleBody = forwardRef<CliConsoleBodyHandle, CliConsoleBodyPro
     timeoutHint,
     history,
     dangerPattern = DANGER_COMMAND_PATTERN,
+    onDangerCommand,
     onCommandResult,
   },
   ref,
@@ -300,23 +308,28 @@ export const CliConsoleBody = forwardRef<CliConsoleBodyHandle, CliConsoleBodyPro
     },
   }), [appendTranscript, runAndLog, dangerPattern]);
 
+  const askDanger = useCallback((cmd: string) => {
+    if (onDangerCommand) onDangerCommand(cmd, () => runAndLog(cmd, { confirm: true }));
+    else setDangerConfirm({ command: cmd, typedName: '' });
+  }, [onDangerCommand, runAndLog]);
+
   const handleSend = useCallback(async () => {
     const trimmed = command.trim();
     if (!trimmed || sending) return;
     if (dangerPattern.test(trimmed)) {
-      setDangerConfirm({ command: trimmed, typedName: '' });
+      askDanger(trimmed);
       return;
     }
     await runAndLog(trimmed);
-  }, [command, dangerPattern, runAndLog, sending]);
+  }, [askDanger, command, dangerPattern, runAndLog, sending]);
 
   const handleActionClick = useCallback((action: ActionCommand) => {
     if (action.danger) {
-      setDangerConfirm({ command: action.command, typedName: '' });
+      askDanger(action.command);
       return;
     }
     setCommand(action.command);
-  }, []);
+  }, [askDanger]);
 
   const handleDangerConfirm = useCallback(async () => {
     if (!dangerConfirm) return;
@@ -340,7 +353,7 @@ export const CliConsoleBody = forwardRef<CliConsoleBodyHandle, CliConsoleBodyPro
                 ? t('meshcore.receive_only.control_tooltip', 'Receive-only mode is on for this MeshCore source. Turn it off in MeshCore Settings to use this.')
                 : action.command}
             >
-              {t(action.labelKey, action.defaultLabel)}
+              {action.label ?? t(action.labelKey, action.defaultLabel)}
             </button>
           ))}
         </div>

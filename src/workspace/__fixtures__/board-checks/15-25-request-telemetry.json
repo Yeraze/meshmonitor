@@ -1,0 +1,12 @@
+{
+  "must": [
+    "Request Telemetry",
+    "Device",
+    "Environment",
+    "Air Quality",
+    "Power",
+    "Sends 1 telemetry request"
+  ],
+  "absent": [],
+  "source": "written"
+}

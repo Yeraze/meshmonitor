@@ -1,0 +1,26 @@
+{
+  "must": [
+    "Console",
+    "Log in",
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Discover Path",
+    "Sends 1 path request flood",
+    "Reset",
+    "Sends nothing; next message floods",
+    "Neighbours",
+    "Repeater",
+    "Admin login",
+    "Not logged in",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "Same page as Meshtastic",
+    "Console opens Settings",
+    "Ping",
+    "More"
+  ],
+  "source": "written"
+}

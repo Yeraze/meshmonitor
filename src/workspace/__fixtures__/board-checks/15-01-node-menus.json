@@ -1,0 +1,37 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Traceroute",
+    "Exchange Node Info",
+    "Exchange Position",
+    "Request Telemetry",
+    "Request Neighbors",
+    "Scan for Admin",
+    "Sends",
+    "Needs settings:write",
+    "Add to favorites",
+    "Set Favorite Lock",
+    "Ignore",
+    "Hide from Map",
+    "Mark as aircraft",
+    "Clear aircraft override",
+    "Apply to all sources",
+    "Override Position",
+    "Copy NodeInfo",
+    "Merge history…",
+    "Purge Data",
+    "traceroute:write",
+    "nodes:write",
+    "messages:write",
+    "admins only",
+    "Who can use these"
+  ],
+  "absent": [
+    "as today",
+    "GATES, AS TODAY",
+    "Aircraft is Meshtastic only"
+  ],
+  "source": "checks/s15.json"
+}

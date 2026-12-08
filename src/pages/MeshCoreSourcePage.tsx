@@ -22,22 +22,39 @@ import { ToastProvider } from '../components/ToastContainer';
 import { MapProvider } from '../contexts/MapContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSource } from '../contexts/SourceContext';
+import { useShellEmbedded } from '../contexts/ShellContext';
 import LoginModal from '../components/LoginModal';
 import UserMenu from '../components/UserMenu';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 import { appBasename } from '../init';
 import { MeshCorePage } from '../components/MeshCore/MeshCorePage';
 import type { ConnectionStatus } from '../components/MeshCore/hooks/useMeshCore';
+import type { MeshCoreView } from '../components/MeshCore/meshCoreViewAccess';
 import '../components/MeshCore/MeshCoreTab.css';
 import '../components/AppHeader/AppHeader.css';
 import { UiIcon } from '../components/icons';
 import pageStyles from './SourcePageTopbar.module.css';
 
-function MeshCoreSourceInner() {
+/** Optional controlled view, passed through to MeshCorePage (the Workspace drives it from the URL, #6365). */
+interface MeshCoreSourcePageProps {
+  view?: MeshCoreView;
+  onViewChange?: (view: MeshCoreView) => void;
+  /** The Workspace's `dm/<key>`: open this contact's DM (#6365). */
+  dmContact?: string | null;
+  dmRequest?: string;
+  /** A draft to pre-fill in that DM (the Workspace Security page's "Send a DM", #6365). */
+  dmDraft?: string | null;
+  mapNode?: string | null;
+}
+
+function MeshCoreSourceInner({ view, onViewChange, dmContact, dmRequest, dmDraft, mapNode }: MeshCoreSourcePageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { sourceId, sourceName } = useSource();
   const { authStatus, hasPermission } = useAuth();
   const isAuthenticated = authStatus?.authenticated ?? false;
+  // Inside the Workspace shell (#6365) the shell draws the topbar.
+  const embedded = useShellEmbedded();
 
   // Per-source permission — sourceId is auto-bound via SourceContext.
   const canReadConnection = hasPermission('connection', 'read');
@@ -74,6 +91,7 @@ function MeshCoreSourceInner() {
 
   return (
     <div className="dashboard-page">
+      {!embedded && (
       <header className="dashboard-topbar">
         <button
           className="back-to-sources-btn"
@@ -121,9 +139,11 @@ function MeshCoreSourceInner() {
           )}
         </div>
       </header>
+      )}
+      <WorkspaceBanner inline />
 
       {canReadConnection ? (
-        <MeshCorePage baseUrl={appBasename} sourceId={sourceId} onStatusChange={handleStatusChange} />
+        <MeshCorePage baseUrl={appBasename} sourceId={sourceId} onStatusChange={handleStatusChange} view={view} onViewChange={onViewChange} dmContact={dmContact} dmRequest={dmRequest} dmDraft={dmDraft} mapNode={mapNode} />
       ) : (
         <div className="meshcore-tab">
           <h2>{t('meshcore.title')}</h2>
@@ -136,12 +156,12 @@ function MeshCoreSourceInner() {
   );
 }
 
-export default function MeshCoreSourcePage() {
+export default function MeshCoreSourcePage(props: MeshCoreSourcePageProps) {
   return (
     <SettingsProvider>
       <ToastProvider>
         <MapProvider>
-          <MeshCoreSourceInner />
+          <MeshCoreSourceInner {...props} />
         </MapProvider>
       </ToastProvider>
     </SettingsProvider>

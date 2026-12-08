@@ -30,7 +30,7 @@ import { PortNum } from '../server/constants/meshtastic.js';
  * @returns A set of node IDs (e.g. `!abcd1234`) with at least one matching DM.
  */
 export function getMessageContentMatchNodeIds(
-  messages: MeshMessage[],
+  messages: ReadonlyArray<Pick<MeshMessage, 'channel' | 'portnum' | 'to' | 'from' | 'text'>>,
   filter: string,
   minLength = 2,
 ): Set<string> {

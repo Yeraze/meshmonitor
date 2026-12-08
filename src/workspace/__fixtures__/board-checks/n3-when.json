@@ -1,0 +1,19 @@
+{
+  "must": [
+    "When…",
+    "Search triggers",
+    "Messages",
+    "A message is received",
+    "A new node is discovered",
+    "A node goes silent (heartbeat lost)",
+    "Telemetry is received",
+    "A node enters/leaves a region",
+    "On a schedule",
+    "Mesh",
+    "A repeater gains a confirmed new neighbour (MeshCore)"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

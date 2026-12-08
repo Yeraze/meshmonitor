@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Node actions",
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Add to favorites",
+    "Set Favorite Lock",
+    "Ignore",
+    "Hide from Map",
+    "Mark as aircraft",
+    "Clear aircraft override",
+    "Apply to all sources",
+    "Needs nodes:write"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

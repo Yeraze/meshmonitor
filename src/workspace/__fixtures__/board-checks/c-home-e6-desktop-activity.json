@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Activity",
+    "Mark all read",
+    "replied in",
+    "reacted in",
+    "mentioned you in",
+    "to you:",
+    "Push for replies, reactions and mentions:",
+    "Settings › Notifications",
+    "Channels",
+    "Direct messages",
+    "More tools…"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

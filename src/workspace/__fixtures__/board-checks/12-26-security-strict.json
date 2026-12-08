@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Protection Level",
+    "Strict",
+    "Set Protection Level to Strict?",
+    "Type",
+    "G2",
+    "Set Strict",
+    "Managed Device"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

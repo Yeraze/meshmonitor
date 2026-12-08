@@ -57,8 +57,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import { MuteMenu, MutedName } from '../notifications/MuteMenu';
 import { formatTimeOrDate } from '../../utils/datetime';
 import { sanitizeReticulumName } from '../../utils/reticulumName';
-import { UiIcon, type UiIconName } from '../icons';
+import { UiIcon } from '../icons';
 import { ReticulumBlockDialog } from './ReticulumBlockDialog';
+import { deliveryChipFor, extractAttachments, formatAttachmentBytes as formatBytes, parseFields } from './lxmfMessageParts';
 import styles from './ReticulumDmsView.module.css';
 import protocolStripe from '../messages/ProtocolStripe.module.css';
 
@@ -114,79 +115,6 @@ interface PendingMessage {
 
 function truncateHash(hash: string, length = 12): string {
   return hash.length > length ? `${hash.substring(0, length)}…` : hash;
-}
-
-/** `fields` is stored as a JSON string (or null) — parse defensively, never throw on malformed data. */
-function parseFields(fields: string | null): Record<string, unknown> | null {
-  if (!fields) return null;
-  try {
-    const parsed: unknown = JSON.parse(fields);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-  } catch {
-    return null;
-  }
-}
-
-interface AttachmentMeta {
-  name: string;
-  type: string;
-  size: number | null;
-}
-
-/** Best-effort size extraction from a sanitized field value — either the bridge's `{bytesLength}` placeholder (long payloads) or a hex-encoded short byte string (see `_sanitize_lxmf_fields`/`_jsonify_field_value`). */
-function sizeOfSanitizedValue(value: unknown): number | null {
-  if (value && typeof value === 'object' && 'bytesLength' in (value as Record<string, unknown>)) {
-    const n = (value as Record<string, unknown>).bytesLength;
-    return typeof n === 'number' ? n : null;
-  }
-  if (typeof value === 'string') return Math.floor(value.length / 2);
-  return null;
-}
-
-/** Extracts attachment metadata placeholders from a parsed `fields` bag (`fileAttachments`/`image`/`audio` — see `_FIELD_NAMES` in the bridge). Never surfaces raw bytes — only name/type/size, per R3. */
-function extractAttachments(fields: Record<string, unknown> | null): AttachmentMeta[] {
-  if (!fields) return [];
-  const out: AttachmentMeta[] = [];
-  const fileAttachments = fields.fileAttachments;
-  if (Array.isArray(fileAttachments)) {
-    for (const entry of fileAttachments) {
-      if (Array.isArray(entry) && entry.length >= 1) {
-        const [name, payload] = entry;
-        out.push({
-          name: typeof name === 'string' && name.length > 0 ? name : 'file',
-          type: 'file',
-          size: sizeOfSanitizedValue(payload),
-        });
-      }
-    }
-  }
-  for (const [key, type] of [['image', 'image'], ['audio', 'audio']] as const) {
-    const value = fields[key];
-    if (value === undefined) continue;
-    const payload = Array.isArray(value) ? value[value.length - 1] : value;
-    out.push({ name: type, type, size: sizeOfSanitizedValue(payload) });
-  }
-  return out;
-}
-
-function formatBytes(size: number | null): string {
-  if (size === null) return '';
-  if (size < 1024) return `${size} B`;
-  return `${(size / 1024).toFixed(1)} KB`;
-}
-
-/** Delivery-state -> {icon, labelKey, fallback} for the chip shown on outgoing messages. */
-function deliveryChipFor(state: ReticulumMessageRow['state']): { icon: UiIconName; labelKey: string; fallback: string } {
-  switch (state) {
-    case 'delivered':
-      return { icon: 'checkAll', labelKey: 'reticulum.dms.delivered', fallback: 'Delivered' };
-    case 'sent':
-      return { icon: 'check', labelKey: 'reticulum.dms.sent', fallback: 'Sent' };
-    case 'failed':
-      return { icon: 'error', labelKey: 'reticulum.dms.failed', fallback: 'Failed' };
-    default:
-      return { icon: 'time', labelKey: 'reticulum.dms.sending', fallback: 'Sending…' };
-  }
 }
 
 export const ReticulumDmsView: React.FC<ReticulumDmsViewProps> = ({

@@ -7,13 +7,18 @@
  * reference lines for healthy levels, and an optional forecast simulation
  * extending the chart into the future.
  */
-import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../icons';
-import apiService from '../../services/api';
-import { useAuth } from '../../contexts/AuthContext';
-import { SolarOverridesPanel, type SolarOverrideEntry, type SolarPickerNode } from './SolarOverridesPanel';
+import { SolarOverridesPanel } from './SolarOverridesPanel';
+import {
+  useSolarMonitoringReport,
+  type NodeSimulation,
+  type SolarForecastAnalysis,
+  type SolarNode,
+  type SolarPattern,
+  type SolarProductionPoint,
+} from './useSolarMonitoringReport';
 import { NumberInput } from '../common/NumberInput';
 import SolarCredit from '../SolarCredit';
 import {
@@ -29,146 +34,12 @@ import {
   YAxis,
 } from 'recharts';
 
-interface SolarPattern {
-  date: string;
-  sunrise: { time: string; value: number };
-  peak: { time: string; value: number };
-  sunset: { time: string; value: number };
-  rise: number | null;
-  fall: number | null;
-  charge_rate_per_hour: number | null;
-  discharge_rate_per_hour: number | null;
-}
-
-interface SolarChartPoint {
-  timestamp: number;
-  value: number;
-}
-
-interface SolarProductionPoint {
-  timestamp: number;
-  /** Mean sunlight over the hour, W/m² */
-  wattsPerM2: number;
-}
-
-interface SolarNode {
-  node_num: number;
-  node_name: string;
-  solar_score: number;
-  days_analyzed: number;
-  days_with_pattern: number;
-  recent_patterns: SolarPattern[];
-  metric_type: string;
-  metrics_detected: string[];
-  chart_data: SolarChartPoint[];
-  avg_charge_rate_per_hour: number | null;
-  avg_discharge_rate_per_hour: number | null;
-  insufficient_solar: boolean | null;
-  /** True when the operator marked this node as solar (#3195). */
-  manual_override?: boolean;
-  /** Hourly Open-Meteo sunlight at this node's cell; absent when not visible. */
-  solar_production?: SolarProductionPoint[];
-}
-
-interface SolarNodesAnalysis {
-  lookback_days: number;
-  total_nodes_analyzed: number;
-  solar_nodes_count: number;
-  solar_nodes: SolarNode[];
-  avg_charging_hours_per_day: number | null;
-  avg_discharge_hours_per_day: number | null;
-  analyzed_nodes?: SolarPickerNode[];
-  manual_overrides?: SolarOverrideEntry[];
-}
-
-interface ForecastDay {
-  date: string;
-  /** Daily insolation, Wh/m² */
-  forecast_wh_m2: number;
-  avg_historical_wh_m2: number;
-  pct_of_average: number;
-  is_low: boolean;
-}
-
-interface ForecastSimulationPoint {
-  timestamp: string;
-  simulated_battery: number;
-  phase: 'sunrise' | 'peak' | 'sunset';
-  forecast_factor: number;
-}
-
-interface NodeSimulation {
-  node_num: number;
-  node_name: string;
-  metric_type: string;
-  current_battery: number | null;
-  min_simulated_battery: number;
-  simulation: ForecastSimulationPoint[];
-  historical_days_analyzed: number;
-  avg_historical_daily_wh_m2: number;
-  forecast_days: ForecastDay[];
-}
-
-interface SolarForecastAnalysis {
-  lookback_days: number;
-  low_output_warning: boolean;
-  nodes_without_forecast: number;
-  nodes_at_risk_count: number;
-  nodes_at_risk: NodeSimulation[];
-  solar_simulations: NodeSimulation[];
-}
-
 const SolarMonitoringReport: React.FC = () => {
   const { t } = useTranslation();
-  const { hasPermission } = useAuth();
-  const canWriteOverrides = hasPermission('settings', 'write');
-  const queryClient = useQueryClient();
-  const [overrideBusy, setOverrideBusy] = useState(false);
-  const [overrideError, setOverrideError] = useState<string | null>(null);
-  const [lookbackDays, setLookbackDays] = useState(7);
-  const [run, setRun] = useState(false);
-  const [runForecast, setRunForecast] = useState(false);
-
-  const { data, isLoading, error, refetch } = useQuery<SolarNodesAnalysis>({
-    queryKey: ['solar-nodes-analysis', lookbackDays],
-    queryFn: () =>
-      apiService.get<SolarNodesAnalysis>(
-        `/api/analysis/solar-nodes?lookback_days=${lookbackDays}`,
-      ),
-    enabled: run,
-  });
-
   const {
-    data: forecast,
-    isLoading: forecastLoading,
-    error: forecastError,
-    refetch: refetchForecast,
-  } = useQuery<SolarForecastAnalysis>({
-    queryKey: ['solar-forecast-analysis', lookbackDays],
-    queryFn: () =>
-      apiService.get<SolarForecastAnalysis>(
-        `/api/analysis/solar-forecast?lookback_days=${lookbackDays}`,
-      ),
-    enabled: runForecast,
-  });
-
-  // #3195: set (true/false) or clear (null) a node's manual solar classification,
-  // then re-run whichever analyses are showing so the report reflects it.
-  const setSolarOverride = async (nodeNum: number, isSolar: boolean | null) => {
-    setOverrideBusy(true);
-    setOverrideError(null);
-    try {
-      await apiService.put(`/api/analysis/solar-overrides/${nodeNum}`, { isSolar });
-      await queryClient.invalidateQueries({ queryKey: ['solar-nodes-analysis'] });
-      await queryClient.invalidateQueries({ queryKey: ['solar-forecast-analysis'] });
-    } catch (err) {
-      setOverrideError(
-        `${t('analysis.solar_monitoring.override_failed', 'Could not save the classification:')} ${(err as Error).message}`,
-      );
-    } finally {
-      setOverrideBusy(false);
-    }
-  };
+    canWriteOverrides, overrideBusy, overrideError, lookbackDays, setLookbackDays, run, runForecast,
+    data, isLoading, error, forecast, forecastLoading, forecastError, setSolarOverride, onRunAnalysis, onRunForecast,
+  } = useSolarMonitoringReport();
 
   return (
     <>
@@ -200,13 +71,7 @@ const SolarMonitoringReport: React.FC = () => {
           <button
             type="button"
             className="reports-btn"
-            onClick={() => {
-              if (run) {
-                void refetch();
-              } else {
-                setRun(true);
-              }
-            }}
+            onClick={onRunAnalysis}
             disabled={isLoading}
           >
             {isLoading
@@ -218,13 +83,7 @@ const SolarMonitoringReport: React.FC = () => {
           <button
             type="button"
             className="reports-btn reports-btn--ghost"
-            onClick={() => {
-              if (runForecast) {
-                void refetchForecast();
-              } else {
-                setRunForecast(true);
-              }
-            }}
+            onClick={onRunForecast}
             disabled={forecastLoading}
             title={t(
               'analysis.solar_monitoring.forecast_sunlight_help',
@@ -308,7 +167,7 @@ const SolarMonitoringReport: React.FC = () => {
 
 const EMPTY_PRODUCTION: SolarProductionPoint[] = [];
 
-const SolarSummary: React.FC<{
+export const SolarSummary: React.FC<{
   totalAnalyzed: number;
   solarCount: number;
   avgCharging: number | null;
@@ -345,7 +204,7 @@ const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   </div>
 );
 
-const ForecastResults: React.FC<{ forecast: SolarForecastAnalysis }> = ({ forecast }) => {
+export const ForecastResults: React.FC<{ forecast: SolarForecastAnalysis }> = ({ forecast }) => {
   const { t } = useTranslation();
   return (
     <div className="reports-panel reports-forecast">
@@ -446,14 +305,18 @@ interface ChartPoint {
   sunlight?: number | null;
 }
 
-const SolarNodeCard: React.FC<{
+export const SolarNodeCard: React.FC<{
   node: SolarNode;
   solarProduction: SolarProductionPoint[];
   forecast?: SolarForecastAnalysis;
   canWriteOverrides?: boolean;
   overrideBusy?: boolean;
   onSetOverride?: (isSolar: boolean | null) => void;
-}> = ({ node, solarProduction, forecast, canWriteOverrides, overrideBusy, onSetOverride }) => {
+  /** Draws the daily patterns in place of today's table (the Workspace phone's Daily pattern row). */
+  renderPatterns?: (node: SolarNode) => ReactNode;
+  /** Draws the node's forecast days in place of today's table (the Workspace phone's day tiles). */
+  renderForecastDays?: (simulation: NodeSimulation) => ReactNode;
+}> = ({ node, solarProduction, forecast, canWriteOverrides, overrideBusy, onSetOverride, renderPatterns, renderForecastDays }) => {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
 
@@ -766,62 +629,69 @@ const SolarNodeCard: React.FC<{
           )}
           {chartData.length > 0 && hasSolar && <SolarCredit />}
 
-          {nodeForecast && <NodeForecastDays simulation={nodeForecast} />}
+          {nodeForecast &&
+            (renderForecastDays && nodeForecast.forecast_days.length > 0
+              ? renderForecastDays(nodeForecast)
+              : <NodeForecastDays simulation={nodeForecast} />)}
 
-          {node.recent_patterns.length > 0 && (
-            <div>
-              <p className="reports-node__patterns-title">Recent daily patterns</p>
-              <div className="reports-table-wrap">
-                <table className="reports-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Sunrise</th>
-                      <th>Peak</th>
-                      <th>Sunset</th>
-                      <th>Rise</th>
-                      <th>Fall</th>
-                      <th>Charge /h</th>
-                      <th>Discharge /h</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {node.recent_patterns.map((p) => (
-                      <tr key={p.date}>
-                        <td>{p.date}</td>
-                        <td>
-                          {p.sunrise.time} ({p.sunrise.value})
-                        </td>
-                        <td>
-                          {p.peak.time} ({p.peak.value})
-                        </td>
-                        <td>
-                          {p.sunset.time} ({p.sunset.value})
-                        </td>
-                        <td>{p.rise !== null ? p.rise.toFixed(1) : '—'}</td>
-                        <td>{p.fall !== null ? p.fall.toFixed(1) : '—'}</td>
-                        <td>
-                          {p.charge_rate_per_hour !== null
-                            ? p.charge_rate_per_hour.toFixed(2)
-                            : '—'}
-                        </td>
-                        <td>
-                          {p.discharge_rate_per_hour !== null
-                            ? p.discharge_rate_per_hour.toFixed(2)
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {node.recent_patterns.length > 0 &&
+            (renderPatterns ? renderPatterns(node) : <SolarDailyPatterns patterns={node.recent_patterns} />)}
         </div>
       )}
     </div>
   );
 };
+
+/** A node's recent daily patterns table (SolarNodeCard's; the Workspace phone opens it in a sheet). */
+export const SolarDailyPatterns: React.FC<{ patterns: SolarPattern[] }> = ({ patterns }) => (
+  <div>
+    <p className="reports-node__patterns-title">Recent daily patterns</p>
+    <div className="reports-table-wrap">
+      <table className="reports-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Sunrise</th>
+            <th>Peak</th>
+            <th>Sunset</th>
+            <th>Rise</th>
+            <th>Fall</th>
+            <th>Charge /h</th>
+            <th>Discharge /h</th>
+          </tr>
+        </thead>
+        <tbody>
+          {patterns.map((p) => (
+            <tr key={p.date}>
+              <td>{p.date}</td>
+              <td>
+                {p.sunrise.time} ({p.sunrise.value})
+              </td>
+              <td>
+                {p.peak.time} ({p.peak.value})
+              </td>
+              <td>
+                {p.sunset.time} ({p.sunset.value})
+              </td>
+              <td>{p.rise !== null ? p.rise.toFixed(1) : '—'}</td>
+              <td>{p.fall !== null ? p.fall.toFixed(1) : '—'}</td>
+              <td>
+                {p.charge_rate_per_hour !== null
+                  ? p.charge_rate_per_hour.toFixed(2)
+                  : '—'}
+              </td>
+              <td>
+                {p.discharge_rate_per_hour !== null
+                  ? p.discharge_rate_per_hour.toFixed(2)
+                  : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+);
 
 const Field: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div>

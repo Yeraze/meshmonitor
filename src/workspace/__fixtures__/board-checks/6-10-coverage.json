@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Coverage",
+    "Start survey",
+    "Save as survey",
+    "Fixes heard",
+    "Likely gaps",
+    "Best SNR",
+    "Sender",
+    "Hops",
+    "Cross-source only",
+    "SNR",
+    "RSSI",
+    "Dots",
+    "Grid",
+    "Receivers",
+    "Export"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

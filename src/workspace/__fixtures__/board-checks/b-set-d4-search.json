@@ -1,0 +1,16 @@
+{
+  "must": [
+    "⌘,",
+    "opens with",
+    "Search settings",
+    "esc",
+    "Station G2",
+    "Preferences",
+    "Searches every device, Preferences and Server"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

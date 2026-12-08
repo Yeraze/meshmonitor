@@ -1,0 +1,16 @@
+{
+  "must": [
+    "You",
+    "This phone",
+    "What each device sends",
+    "In its settings",
+    "Quiet hours, Apprise and filters live in each device",
+    "Home",
+    "Notifications",
+    "this only decides what also buzzes"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

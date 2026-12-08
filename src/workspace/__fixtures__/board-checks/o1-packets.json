@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Packet Monitor",
+    "Filter packets",
+    "NodeInfo",
+    "Raw packet",
+    "Copy JSON",
+    "Show sender",
+    "Pause",
+    "Columns",
+    "Encrypted",
+    "Live · "
+  ],
+  "absent": [
+    "⌘K",
+    "Node Details"
+  ],
+  "source": "written"
+}

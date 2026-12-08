@@ -1,0 +1,30 @@
+{
+  "must": [
+    "Export",
+    "LoRa Configuration",
+    "Copy",
+    "QR Code",
+    "Import",
+    "Paste",
+    "Decode",
+    "PSK",
+    "Precision",
+    "Uplink",
+    "AEAD",
+    "LoRa Device Settings",
+    "Sending",
+    "Rebooting",
+    "Syncing",
+    "Verifying",
+    "Complete",
+    "Sends nothing on the mesh",
+    "On Heltec MeshCore",
+    "one channel",
+    "slot you pick",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

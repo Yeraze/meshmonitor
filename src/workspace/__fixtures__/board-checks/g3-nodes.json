@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Nodes",
+    "Home",
+    "Favorites",
+    "Filters",
+    "Sort: Updated"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

@@ -29,6 +29,7 @@ import MessageComposeInput from './MessageComposeInput';
 import { useComposeDraftStore } from '../contexts/composeDraftStore';
 import { logger } from '../utils/logger';
 import MessageDetailsModal from './diagnostics/MessageDetailsModal';
+import { toRelayCandidateNodes } from './diagnostics/relayCandidateNodes';
 import type { MessageDirection } from '../utils/deliveryDiagnostics/types';
 import { useNodes } from '../hooks/useServerData';
 import { UiIcon } from './icons';
@@ -39,6 +40,8 @@ import { useViewTranslations } from '../hooks/useViewTranslations';
 // Default PSK value (publicly known key - not truly secure) — shared
 // definition lives in utils/publicChannel.ts (#4705).
 import { pskEncryptionStatus } from '../utils/publicChannel';
+// Device channels use indices 0-7, Channel Database channels start at CHANNEL_DB_OFFSET (100).
+import { canReadChannel, CHANNEL_DB_OFFSET } from '../utils/channelReadAccess';
 import { useSource } from '../contexts/SourceContext';
 import { sourceTypeMeshProtocol } from '../utils/meshProtocol';
 import { ChannelMessageRow } from './messages/ChannelMessageRow';
@@ -50,7 +53,7 @@ import {
   useNodeNamesToken,
 } from './messages/messageRowSupport';
 import type { TranslatedMessageState } from './translation/TranslatedMessage';
-import { getUserDisplayName } from '../utils/nodeHelpers';
+import { useScrollToFocusedMessage } from '../hooks/useScrollToFocusedMessage';
 import { MESHTASTIC_MAX_TEXT_BYTES } from '../utils/messageSplitLimits';
 import { PortNum } from '../server/constants/meshtastic.js';
 
@@ -69,11 +72,6 @@ interface RowLatest {
   dismissTranslation: (msgId: string) => void;
   setDetailsState: (state: { message: MeshMessage; direction: MessageDirection } | null) => void;
 }
-
-// Offset for Channel Database channels
-// IMPORTANT: This value must match CHANNEL_DB_OFFSET in src/server/constants/meshtastic.ts
-// Device channels use indices 0-7, database channels start at 100
-const CHANNEL_DB_OFFSET = 100;
 
 // Encryption status types
 type EncryptionStatus = 'none' | 'default' | 'secure';
@@ -388,19 +386,7 @@ export default function ChannelsTab({
   }, [channels]);
 
   // Map nodes to the format expected by RelayNodeModal
-  const mappedNodes = nodes.map(node => {
-    const stats = directNeighborStats[node.nodeNum];
-    return {
-      nodeNum: node.nodeNum,
-      nodeId: node.user?.id || `!${node.nodeNum.toString(16).padStart(8, '0')}`,
-      longName: getUserDisplayName(node.user, node.nodeNum),
-      shortName: node.user?.shortName || node.nodeNum.toString(16).padStart(8, '0').slice(-4),
-      hopsAway: node.hopsAway,
-      role: typeof node.user?.role === 'string' ? parseInt(node.user.role, 10) : node.user?.role,
-      avgDirectRssi: stats?.avgRssi,
-      heardDirectly: stats !== undefined,
-    };
-  });
+  const mappedNodes = toRelayCandidateNodes(nodes, directNeighborStats);
 
   // Handle relay node click - opens modal to show potential relay nodes
   const handleRelayClick = useCallback(
@@ -506,20 +492,7 @@ export default function ChannelsTab({
   }, [channelMessagesContainerRef, selectedChannel, shouldShowData]);
 
   // Scroll to and highlight a focused message from search
-  useEffect(() => {
-    if (!focusMessageId) return;
-    // Delay to allow React to render the channel's messages after tab/channel switch
-    const timer = setTimeout(() => {
-      const el = document.querySelector(`[data-message-id="${CSS.escape(focusMessageId)}"]`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('search-highlight');
-        setTimeout(() => el.classList.remove('search-highlight'), 3000);
-      }
-      onFocusMessageHandled?.();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [focusMessageId, onFocusMessageHandled]);
+  useScrollToFocusedMessage(focusMessageId, onFocusMessageHandled);
 
   // Helper: get channel name
   const getChannelName = (channelNum: number): string => {
@@ -595,30 +568,9 @@ export default function ChannelsTab({
           return false;
         }
 
-        // MQTT-bridge sources ingest packets from many distinct Meshtastic
-        // configs, so the channel slot index isn't bounded to 0-7 — we routinely
-        // see slots like 8/31 from upstream nodes with custom configs. The
-        // standard permission set only models channel_0..channel_7, so the
-        // usual gate would hide any slot >= 8 (and silently drop their
-        // messages). In the bridge mirror we already require the user has
-        // opened the bridge dashboard, so surface every channel we've heard.
-        if (mqttReadOnly) {
-          return true;
-        }
-
-        // Check permissions: Channel Database channels (>= 100) use channel database permissions,
-        // device channels (0-7) use standard channel permissions
-        if (ch >= CHANNEL_DB_OFFSET) {
-          // Channel Database channels are accessible if the entry exists in channelDatabaseEntries
-          const channelDbId = ch - CHANNEL_DB_OFFSET;
-          if (!channelDatabaseEntries.some(entry => entry.id === channelDbId)) {
-            return false;
-          }
-        } else if (!hasPermission(`channel_${ch}` as ResourceType, 'read')) {
-          return false;
-        }
-
-        return true;
+        // The bridge mirror, Channel Database entries and channel_N:read
+        // (utils/channelReadAccess.ts, shared with the Workspace, #6365).
+        return canReadChannel(ch, { mqttReadOnly, channelDatabaseEntries, hasPermission });
       })
       .sort((a, b) => a - b);
   };

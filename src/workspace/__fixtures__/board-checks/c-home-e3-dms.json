@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Home",
+    "DMs",
+    "Direct messages",
+    "Station G2",
+    "Activity",
+    "You",
+    "You:"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

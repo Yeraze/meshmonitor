@@ -1,0 +1,12 @@
+{
+  "must": [
+    "Logged in",
+    "214 posts",
+    "Unread posts",
+    "/160",
+    "Sends",
+    "Log out"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

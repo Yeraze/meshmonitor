@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Add device",
+    "Name & connect",
+    "Automatically connect on startup",
+    "Advanced · virtual node, MQTT link, passive mode",
+    "Connecting",
+    "Read node info",
+    "Loaded channels",
+    "Syncing node database",
+    "Add another",
+    "Open Station G2"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

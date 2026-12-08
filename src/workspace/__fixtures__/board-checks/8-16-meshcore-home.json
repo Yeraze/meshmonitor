@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Map",
+    "Nodes",
+    "Automations",
+    "Channels",
+    "athens",
+    "Virtual · receive-only",
+    "Rooms",
+    "Athens Room",
+    "Kifisia BBS",
+    "Direct messages",
+    "Glyfada Beach",
+    "Advert (nearby, zero-hop)",
+    "Flood advert",
+    "Sends",
+    "Disconnect"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

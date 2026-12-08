@@ -24,6 +24,8 @@ export const EXPECT_ERROR: Record<string, string> = {
 /** Concrete URLs (path and query) for routes whose params the defaults cannot fill. */
 export const ROUTE_OVERRIDES: Record<string, string | string[]> = {
   'GET /api/audit/:id': '/api/audit/1',
+  // ?limit=1 makes the feed return a page cursor (nextBefore), so the audit covers it.
+  'GET /api/sources/:id/activity': ['/api/sources/audit-mt/activity', '/api/sources/audit-mt/activity?limit=1'],
   'GET /api/channel-database/:id': '/api/channel-database/1',
   'GET /api/channel-database/:id/permissions': '/api/channel-database/1/permissions',
   'GET /api/packets/:id': '/api/packets/1',

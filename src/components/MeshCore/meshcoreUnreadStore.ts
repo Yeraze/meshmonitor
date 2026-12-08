@@ -197,7 +197,13 @@ function persist(storageKey: string, map: Record<string | number, number>): void
  * would make markers outlive a `localStorage.clear()` and reappear in a
  * session that never wrote them.
  */
+/** Keys that would reach Object.prototype when used as a plain-object property. */
+function isUnsafeKey(key: string): boolean {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
 function mirrorToSnapshot(sourceId: string, kind: MeshCoreReadKind, key: string, ts: number): void {
+  if (isUnsafeKey(key)) return;
   const snapshot = serverState.get(sourceId) ?? { channels: {}, dms: {}, rooms: {} };
   const bucket = kind === 'meshcore_channel' ? snapshot.channels : kind === 'meshcore_room' ? snapshot.rooms : snapshot.dms;
   if ((bucket[key] ?? 0) < ts) bucket[key] = ts;
@@ -266,7 +272,7 @@ export function markDmRead(sourceId: string, peerKey: string, ts: number = Date.
  * contact public key. Never moves the marker backwards (#6261).
  */
 export function markRoomRead(sourceId: string, roomKey: string, ts: number = Date.now()): void {
-  if (!sourceId || !roomKey) return;
+  if (!sourceId || !roomKey || isUnsafeKey(roomKey)) return;
   const map = loadRoomLastRead(sourceId);
   if ((map[roomKey] ?? 0) >= ts) return;
   map[roomKey] = ts;
