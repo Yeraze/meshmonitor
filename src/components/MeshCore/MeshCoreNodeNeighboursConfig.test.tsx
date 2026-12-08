@@ -154,6 +154,25 @@ describe('MeshCoreNodeNeighboursConfig — poll + config', () => {
     );
   });
 
+  it('labels the checkbox "Enable neighbor polling" with no flipping On/Off word (#6769)', async () => {
+    const user = renderPanel();
+    const checkbox = await screen.findByLabelText('Enable neighbor polling');
+    expect(checkbox).toHaveAttribute('type', 'checkbox');
+    expect(screen.queryByText('Off')).not.toBeInTheDocument();
+    expect(screen.queryByText('On')).not.toBeInTheDocument();
+
+    // Clicking the label text toggles the checkbox.
+    await user.click(screen.getByText('Enable neighbor polling'));
+    await waitFor(() =>
+      expect(csrfFetchMock).toHaveBeenCalledWith(
+        '/api/sources/test-source/meshcore/nodes/' + PK + '/neighbours-config',
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ enabled: true }) }),
+      ),
+    );
+    await waitFor(() => expect(checkbox).toBeChecked());
+    expect(screen.getByText('Enable neighbor polling')).toBeInTheDocument();
+  });
+
   it('disables the poll button without nodes:read permission', async () => {
     hasPermissionMock.mockImplementation((resource: string) => resource !== 'nodes');
     renderPanel();

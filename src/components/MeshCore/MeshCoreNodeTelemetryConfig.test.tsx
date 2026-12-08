@@ -185,3 +185,44 @@ describe('MeshCoreNodeTelemetryConfig — receive-only mode (#4547 Phase 2 WP3)'
     expect(screen.queryByText('Transmit is disabled')).not.toBeInTheDocument();
   });
 });
+
+describe('MeshCoreNodeTelemetryConfig — enable checkbox label (#6769)', () => {
+  beforeEach(() => {
+    resetMeshTxQueueStoreForTests();
+    hasPermissionMock.mockReset().mockReturnValue(true);
+    showToastMock.mockReset();
+    csrfFetchMock.mockReset().mockImplementation((_url: string, opts?: { method?: string; body?: string }) => {
+      if (opts?.method === 'PATCH') {
+        const patch = JSON.parse(opts.body ?? '{}');
+        return Promise.resolve(okResponse({
+          success: true,
+          data: { enabled: patch.enabled ?? false, intervalMinutes: 60, lastRequestAt: null },
+        }));
+      }
+      return Promise.resolve(
+        okResponse({ success: true, data: { enabled: false, intervalMinutes: 60, lastRequestAt: null } }),
+      );
+    });
+  });
+
+  it('labels the checkbox "Enable telemetry retrieval" with no flipping On/Off word', async () => {
+    renderPanel();
+    const checkbox = await screen.findByLabelText('Enable telemetry retrieval');
+    expect(checkbox).toHaveAttribute('type', 'checkbox');
+    expect(screen.queryByText('Off')).not.toBeInTheDocument();
+    expect(screen.queryByText('On')).not.toBeInTheDocument();
+  });
+
+  it('toggles when the label text is clicked', async () => {
+    renderPanel();
+    const checkbox = await screen.findByLabelText('Enable telemetry retrieval');
+    fireEvent.click(screen.getByText('Enable telemetry retrieval'));
+    await waitFor(() =>
+      expect(csrfFetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/telemetry-config'),
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ enabled: true }) }),
+      ),
+    );
+    await waitFor(() => expect(checkbox).toBeChecked());
+  });
+});
