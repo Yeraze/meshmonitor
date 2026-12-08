@@ -610,6 +610,9 @@ export async function seedMeshCore(db: Db, sid: string = SOURCES.mc): Promise<vo
   await db.meshcore.insertNeighborsBatch(sid, MC_KEYS.contact, [
     { neighborPublicKey: MC_KEYS.neighbor, snr: 6.5, lastHeardSecs: 42 },
   ]);
+  await db.meshcorePathLinks.upsertPathLinks(sid, [
+    { nodeA: MC_KEYS.contact, nodeB: MC_KEYS.local, firstSeenAt: tm, lastSeenAt: tm, observations: 4 },
+  ]);
 }
 
 export async function seedReticulum(db: Db): Promise<void> {

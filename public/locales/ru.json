@@ -5828,6 +5828,7 @@
     "delivery_details.field.relay_path": "",
     "analysis.coverage.summary_interval_default": "",
     "map.cross_source.toggle_hint": "Односторонние рёбра: один из ваших источников был услышан другим. Точечные = вероятная ретрансляция (предположение). Пунктирные = услышано шлюзом MQTT.",
+    "map.meshcore_paths.heard_tooltip": "Слышно {{times}} раз, последний раз {{age}} назад",
     "meshcore.channels.reorder.confirm_rollback": "",
     "age_window.all": "",
     "device_actions.dfu.button": "",

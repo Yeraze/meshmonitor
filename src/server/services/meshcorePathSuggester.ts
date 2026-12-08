@@ -29,6 +29,7 @@
  * `gatherSuggesterInput` reads the source's data.
  */
 import { parsePathHops } from '../../utils/meshcorePath.js';
+import { MESHCORE_RELAY_ADV_TYPES, hopCandidates } from './meshcorePathLinkExtract.js';
 
 /** Evidence older than this is ignored. */
 export const SUGGESTER_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -42,9 +43,6 @@ const MIN_EVIDENCE = 0.25;
 const POSITION_RATIO = 2;
 /** …and within this distance (km) of the neighbouring hop. */
 const POSITION_MAX_KM = 150;
-
-const ADV_REPEATER = 2;
-const ADV_ROOM = 3;
 
 export interface SuggesterNode {
   publicKey: string;
@@ -185,7 +183,7 @@ export function suggestPath(input: SuggesterInput): PathSuggestion {
   const target = nodeByKey.get(targetKey);
 
   const relays = input.nodes
-    .filter((n) => n.advType === ADV_REPEATER || n.advType === ADV_ROOM)
+    .filter((n) => n.advType != null && MESHCORE_RELAY_ADV_TYPES.has(n.advType))
     .map((n) => lc(n.publicKey))
     .filter((k) => k !== localKey);
   const isRelay = new Set(relays);
@@ -221,10 +219,7 @@ export function suggestPath(input: SuggesterInput): PathSuggestion {
     addAdj(lc(l.b), lc(l.a));
   }
 
-  const candidatesFor = (token: string): string[] => {
-    const t = lc(token);
-    return relays.filter((k) => k.startsWith(t));
-  };
+  const candidatesFor = (token: string): string[] => hopCandidates(relays, token);
 
   const posOf = (k: string | null): [number, number] | null => {
     if (!k) return null;

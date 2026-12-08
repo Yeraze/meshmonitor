@@ -26,6 +26,8 @@ import {
   UNIFIED_SOURCE_ID,
 } from '../hooks/useDashboardData';
 import { useMeshCoreNeighbors } from '../hooks/useMapAnalysisData';
+import { useMeshCorePathLinks } from '../hooks/useMeshCorePathLinks';
+import { isAnyMeshCoreSourceType } from '../utils/nodeTypeCategory';
 import { useMaxNodeAgeHoursAcross, useMaxInfraNodeAgeHoursAcross } from '../hooks/useNodeDisplaySettings';
 import type { DashboardSource, SourceStatus, DashboardDataOptions } from '../hooks/useDashboardData';
 import { hasHiddenUrlParts, storedSecretWillBeDropped } from './DashboardPage.maskedFields';
@@ -219,7 +221,7 @@ function DashboardInner() {
   // here to gate the request). Unified pulls every source; single-source pulls
   // just the selected one. The hook itself drops non-MeshCore sources, whose
   // requests the server answers with 404.
-  const { showNeighborInfo, unreadIndicatorEnabled, setUnreadIndicatorEnabled, unreadIncludeReplies, setUnreadIncludeReplies } = useMapContext();
+  const { showNeighborInfo, showPaths, unreadIndicatorEnabled, setUnreadIndicatorEnabled, unreadIncludeReplies, setUnreadIncludeReplies } = useMapContext();
   // #5124. `enabled: false` means the query never runs, so switching the badge
   // off stops the polling too rather than merely hiding the answer.
   const { data: unreadBySourceData } = useUnreadBySource({
@@ -242,6 +244,13 @@ function DashboardInner() {
     lookbackHours: maxNodeAgeHours,
   });
   const meshcoreNeighbors = (meshcoreNeighborsQuery.data?.items as unknown[] | undefined) ?? [];
+  // MeshCore path segments learned passively from relay paths, drawn under
+  // Show Paths. Only MeshCore sources (device or MQTT-fed) are asked.
+  const meshcoreSourceIdSet = new Set(
+    sources.filter((s) => s.enabled !== false && isAnyMeshCoreSourceType(s.type)).map((s) => s.id),
+  );
+  const meshcorePathSourceIds = neighborSourceIds.filter((id) => meshcoreSourceIdSet.has(id));
+  const meshcorePathLinks = useMeshCorePathLinks({ enabled: showPaths, sources: meshcorePathSourceIds });
 
   // Synthetic Unified pseudo-source for the sidebar. Recognized by its sentinel ID
   // so DashboardSidebar can hide admin/open controls that don't apply.
@@ -565,6 +574,7 @@ function DashboardInner() {
           traceroutes={sourceData.traceroutes}
           neighborInfo={sourceData.neighborInfo}
           meshcoreNeighbors={meshcoreNeighbors}
+          meshcorePathLinks={meshcorePathLinks}
           channels={sourceData.channels}
           tilesetId={mapTileset}
           customTilesets={customTilesets}

@@ -67,6 +67,7 @@ import {
 import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes } from '../utils/mqttConsentVisibility.js';
 import { deleteCoverageImportsForSource } from '../services/coverageImportService.js';
 import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
+import { meshcorePathLinkRecorder } from '../services/meshcorePathLinks.js';
 
 
 /**
@@ -2056,6 +2057,15 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       await databaseService.meshcorePathfindingState.deleteBySourceId(req.params.id);
     } catch (pfStateError) {
       logger.warn(`Failed to purge MeshCore pathfinding state for deleted source ${req.params.id}:`, pfStateError);
+    }
+
+    // The source's MeshCore path links (passive relay-path learning). Drop
+    // anything still pending in memory first so a later flush can't re-add rows.
+    try {
+      meshcorePathLinkRecorder.discardSource(req.params.id);
+      await databaseService.meshcorePathLinks.deleteBySourceId(req.params.id);
+    } catch (pathLinksError) {
+      logger.warn(`Failed to purge MeshCore path links for deleted source ${req.params.id}:`, pathLinksError);
     }
 
     // #6634: the source's MeshCore DM path-attempt log (path suggester learning).
