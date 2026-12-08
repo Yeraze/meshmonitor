@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Overview",
+    "Telemetry",
+    "Links",
+    "Position",
+    "Admin",
+    "Battery",
+    "Ask the node",
+    "Organise",
+    "Data"
+  ],
+  "absent": [
+    "Exchange"
+  ],
+  "source": "checks/s04.json"
+}

@@ -1,6 +1,6 @@
 /**
  * MeshCorePathLinksRepository on SQLite, PostgreSQL and MySQL, with the table
- * built by migration 263 itself (run twice: idempotent). Covers the upsert
+ * built by migration 265 itself (run twice: idempotent). Covers the upsert
  * merge rules, the time window, pruning and source isolation. PG/MySQL skip
  * silently without the containers; each owns a private database.
  */
@@ -12,10 +12,10 @@ import { drizzle as drizzleMysql } from 'drizzle-orm/mysql2';
 import * as schema from '../schema/index.js';
 import { MeshCorePathLinksRepository } from './meshcorePathLinks.js';
 import {
-  migration as migration263,
-  runMigration263Postgres,
-  runMigration263Mysql,
-} from '../../server/migrations/263_create_meshcore_path_links.js';
+  migration as migration265,
+  runMigration265Postgres,
+  runMigration265Mysql,
+} from '../../server/migrations/265_create_meshcore_path_links.js';
 import { postgresAvailable, mysqlAvailable, createIsolatedPostgresDatabase, createIsolatedMysqlDatabase } from './test-utils.js';
 import { createTestDb } from '../../server/test-helpers/testDb.js';
 
@@ -88,9 +88,9 @@ describe('MeshCorePathLinksRepository — SQLite (migration registry)', () => {
   beforeAll(() => { t = createTestDb(); });
   afterAll(() => { t.sqlite.close(); });
 
-  it('migration 263 is idempotent on SQLite', () => {
-    expect(() => migration263.up(t.sqlite)).not.toThrow();
-    expect(() => migration263.up(t.sqlite)).not.toThrow();
+  it('migration 265 is idempotent on SQLite', () => {
+    expect(() => migration265.up(t.sqlite)).not.toThrow();
+    expect(() => migration265.up(t.sqlite)).not.toThrow();
   });
 
   runSuite(
@@ -99,10 +99,10 @@ describe('MeshCorePathLinksRepository — SQLite (migration registry)', () => {
   );
 });
 
-describe('MeshCorePathLinksRepository — bare SQLite table from migration 263', () => {
+describe('MeshCorePathLinksRepository — bare SQLite table from migration 265', () => {
   const sqlite = new Database(':memory:');
-  migration263.up(sqlite);
-  migration263.up(sqlite);
+  migration265.up(sqlite);
+  migration265.up(sqlite);
   const db = drizzleSqlite(sqlite, { schema });
   afterAll(() => sqlite.close());
   runSuite(
@@ -117,11 +117,11 @@ describe.skipIf(!postgresAvailable)('MeshCorePathLinksRepository — PostgreSQL 
   let db: ReturnType<typeof drizzlePostgres>;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig263'));
+    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig265-path-links'));
     const client = await pool.connect();
     try {
-      await runMigration263Postgres(client);
-      await runMigration263Postgres(client);
+      await runMigration265Postgres(client);
+      await runMigration265Postgres(client);
     } finally {
       client.release();
     }
@@ -141,9 +141,9 @@ describe.skipIf(!mysqlAvailable)('MeshCorePathLinksRepository — MySQL (contain
   let db: ReturnType<typeof drizzleMysql>;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig263'));
-    await runMigration263Mysql(pool);
-    await runMigration263Mysql(pool);
+    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig265-path-links'));
+    await runMigration265Mysql(pool);
+    await runMigration265Mysql(pool);
     db = drizzleMysql(pool, { schema, mode: 'default' });
   });
   afterAll(async () => { await cleanup?.(); });

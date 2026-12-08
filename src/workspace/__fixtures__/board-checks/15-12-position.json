@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Position",
+    "Show Position History",
+    "Points only",
+    "Duration",
+    "Oldest",
+    "Newest",
+    "Trail up to cursor",
+    "Follow",
+    "Override",
+    "Accuracy",
+    "GPS"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

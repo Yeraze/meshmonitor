@@ -28,7 +28,7 @@ import { installRouterUseRecorder, walkRoutes, routeKey, type WalkedRoute } from
 import {
   SENTINELS, selfCheckSentinels, scanJson, scanText, scanHeaders, defsForToggle,
   seedAll, grantAnonymousEverything, buildFakeManagers, recordedManagerCalls, resolveRoutePath, routeProtocol, queryVariants,
-  SOURCES, type LeakHit, type ToggleName,
+  SOURCES, TEXTS, NAMES, type LeakHit, type ToggleName,
 } from '../test-helpers/publicInstanceAudit.js';
 import { isPublicInstanceRedaction, publicInstanceRedaction } from '../middleware/publicInstanceRedaction.js';
 import { __setPublicInstanceConfigForTest, __resetPublicInstanceConfigForTest } from '../services/publicInstanceConfig.js';
@@ -354,6 +354,31 @@ describe('public instance mode: sentinel audit', () => {
         const actual = store === 'embed' ? embed : per(store);
         expect(actual, `${store} data routes`).toBeGreaterThanOrEqual(floor);
       }
+    });
+
+    it('reaches the Activity feed with a reply, a reaction, a mention and a page cursor (#6365)', () => {
+      const r = results.find((x) => x.key === 'GET /api/sources/:id/activity');
+      expect(r, 'activity route walked').toBeDefined();
+      expect(r!.outcome).toBe('data');
+      const pairs = r!.variants.flatMap((v) => v.raws.map((raw, i) => ({
+        raw: JSON.parse(raw) as { data: { items: Array<Record<string, unknown>>; nextBefore: number | null } },
+        redacted: JSON.parse(v.redacteds[i]) as { data: { items: Array<Record<string, unknown>>; nextBefore: number | null } },
+      })));
+      const rawItems = pairs.flatMap((p) => p.raw.data.items);
+      expect(rawItems.map((i) => i.kind)).toEqual(expect.arrayContaining(['reply', 'reaction', 'mention']));
+      expect(rawItems.some((i) => i.targetText === TEXTS.mtOwn)).toBe(true);
+      expect(JSON.stringify(rawItems)).toContain(NAMES.mtLong);
+      const paged = pairs.find((p) => p.raw.data.nextBefore !== null);
+      expect(paged, 'a page with a cursor (?limit=1)').toBeDefined();
+      // Redacted: text hidden, names gone (the list stays a list), cursor rounded to the hour.
+      const redactedItems = pairs.flatMap((p) => p.redacted.data.items);
+      for (const item of redactedItems) {
+        if ('targetText' in item) expect(item.targetText).not.toBe(TEXTS.mtOwn);
+        expect(item.fromName).toBeNull();
+        for (const reaction of (item.reactions as Array<{ fromNames: unknown }> | undefined) ?? []) expect(reaction.fromNames).toEqual([]);
+      }
+      expect(paged!.redacted.data.nextBefore! % 3_600_000).toBe(0);
+      expect(paged!.redacted.data.nextBefore).not.toBe(paged!.raw.data.nextBefore);
     });
   });
 

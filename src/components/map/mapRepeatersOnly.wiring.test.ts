@@ -15,8 +15,10 @@ const PANELS = [
   'src/components/Dashboard/DashboardMap.tsx',
   'src/components/MeshCore/MeshCoreMapControls.tsx',
 ];
+// NodesTab filters through the shared deviceMapModel.passesMapFilters (its
+// mapNodeFilter carries showRepeatersOnly; NodesTab.test.tsx pins that).
 const FILTERING_MAPS = [
-  'src/components/NodesTab.tsx',
+  'src/components/map/deviceMapModel.ts',
   'src/components/Dashboard/DashboardMap.tsx',
   'src/components/MeshCore/MeshCoreMap.tsx',
 ];

@@ -1,0 +1,25 @@
+{
+  "must": [
+    "Connection",
+    "Radio",
+    "This node",
+    "Mesh",
+    "Records",
+    "MQTT",
+    "Server",
+    "Address",
+    "Connection Status",
+    "Firmware",
+    "Virtual Node Server",
+    "Region · Modem Preset",
+    "Channel util.",
+    "Airtime TX",
+    "Hop Limit",
+    "Hardware",
+    "Battery",
+    "Uptime",
+    "Position"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

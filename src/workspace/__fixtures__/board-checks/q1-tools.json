@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Overview",
+    "Station G2",
+    "Packet Monitor",
+    "Analysis, Reports, Users, Audit log",
+    "Home",
+    "DMs",
+    "Tools",
+    "Info",
+    "Security",
+    "Dashboard"
+  ],
+  "absent": [
+    "IN OVERVIEW"
+  ],
+  "source": "written"
+}

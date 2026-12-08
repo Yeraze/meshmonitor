@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Filters",
+    "Clear",
+    "User",
+    "Action",
+    "Resource",
+    "Source",
+    "UI Only",
+    "API Token Only",
+    "Time",
+    "Last 24 h",
+    "Search",
+    "Show 42 entries"
+  ],
+  "absent": [],
+  "source": "checks/s16.json"
+}

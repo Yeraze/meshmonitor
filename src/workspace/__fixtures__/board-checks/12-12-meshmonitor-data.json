@@ -1,0 +1,34 @@
+{
+  "must": [
+    "Node Display",
+    "Node list & map window (hours)",
+    "Inactive Node Notification Threshold (hours)",
+    "Likely aircraft",
+    "Packet Monitor",
+    "Maximum Packets to Store",
+    "Data",
+    "Erase Node List",
+    "Purge Telemetry",
+    "Clean telemetry outliers",
+    "Purge Messages",
+    "Reset Traceroutes",
+    "Saved",
+    "saves as you go",
+    "Reset UI Positions",
+    "Reset to Defaults",
+    "Telemetry",
+    "Telemetry Visualization (Hours)",
+    "PKI Direct Message Decryption",
+    "Decrypt PKI direct messages",
+    "Reliable PKI",
+    "Use the global default",
+    "As needed",
+    "Avoid",
+    "⌘,"
+  ],
+  "absent": [
+    "One category per page",
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

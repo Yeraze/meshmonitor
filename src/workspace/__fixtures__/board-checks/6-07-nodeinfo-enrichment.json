@@ -1,0 +1,22 @@
+{
+  "must": [
+    "NodeInfo Enrichment",
+    "Nodes",
+    "Targets",
+    "Fillable fields",
+    "Also push to device NodeDB",
+    "Sends 1 NodeInfo request",
+    "Fix all",
+    "Refresh",
+    "Node",
+    "Target source",
+    "Donor",
+    "Fix",
+    "Long Name",
+    "Hardware",
+    "Copy",
+    "Copy NodeInfo"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

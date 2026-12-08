@@ -1,0 +1,32 @@
+{
+  "must": [
+    "Last run",
+    "from storage",
+    "Evidence",
+    "New",
+    "Muted",
+    "Severity",
+    "Tier",
+    "Source",
+    "Show closed",
+    "Show dismissed",
+    "Clear",
+    "By issue",
+    "By node",
+    "Mesh-wide",
+    "Subject",
+    "Last detected",
+    "State",
+    "Sources",
+    "Dismiss",
+    "Restore",
+    "Router cluster",
+    "Members",
+    "SNR",
+    "Dismiss all",
+    "Restore all",
+    "Mute rule"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

@@ -514,4 +514,24 @@ describe('MQTT overlap warnings after a save (#5794 Phase 3)', () => {
     await waitFor(() => expect(screen.queryByPlaceholderText('MCO')).not.toBeInTheDocument());
     expect(screen.queryByTestId('mqtt-overlap-banner')).not.toBeInTheDocument();
   });
+
+  it('closes when the only warning naming the saved source is dismissed (#6753)', async () => {
+    mockFetchWithOverlaps([
+      {
+        kind: 'shared_broker',
+        severity: 'warning',
+        dismissed: true,
+        sources: [{ id: 'new-src', name: 'Orlando Feed' }, { id: 'other', name: 'Other' }],
+        topic: 'meshcore/MCO/+/packets',
+      },
+    ]);
+    renderPage();
+    openAddModal();
+    selectMcMqttType();
+    fillValidForm();
+    saveModal();
+
+    await waitFor(() => expect(findPostCall()).toBeDefined());
+    await waitFor(() => expect(screen.queryByPlaceholderText('MCO')).not.toBeInTheDocument());
+  });
 });

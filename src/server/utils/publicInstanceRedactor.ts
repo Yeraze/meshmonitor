@@ -97,6 +97,8 @@ export const PUBLIC_INSTANCE_FIELD_CATALOGUE = {
       'senderName', 'senderNameOverride', 'fromName', 'toName',
       'nodeName', 'neighborName', 'targetName', 'receiverName',
       'fromNodeName', 'toNodeName', 'localName', 'node_name',
+      // Activity feed reactions (#6365): a list of reactor names.
+      'fromNames',
     ],
     patterns: [/LongName$/, /_longName$/],
     gated: {
@@ -113,7 +115,8 @@ export const PUBLIC_INSTANCE_FIELD_CATALOGUE = {
   /** Class D (roundTimestamps). */
   timestamps: {
     // seqCursor is the newest message timestamp (clients use it to dedupe).
-    exact: ['timestamp', 'time', 'rxTime', 'lastHeard', 'firstHeard', 'lastSeen', 'firstSeen', 'seqCursor'],
+    // nextBefore is the Activity feed's page cursor (#6365): the time of its last item.
+    exact: ['timestamp', 'time', 'rxTime', 'lastHeard', 'firstHeard', 'lastSeen', 'firstSeen', 'seqCursor', 'nextBefore'],
     patterns: [/(At|_at|Time|_time|Timestamp|_timestamp|Heard|Seen|Ts)$/],
     // /messages/first-unread: { channels: { "0": ms }, directMessages: { "!id": ms } }. Both keys are too
     // generic to classify alone, so each matches only beside the other.
@@ -121,7 +124,7 @@ export const PUBLIC_INSTANCE_FIELD_CATALOGUE = {
   },
   /** Class E (hideMessageText). */
   messageText: {
-    exact: ['text', 'messageText', 'lastMessageText', 'translatedText', 'decodedText', 'reactionRawText', 'replyText'],
+    exact: ['text', 'messageText', 'lastMessageText', 'translatedText', 'decodedText', 'reactionRawText', 'replyText', 'targetText'],
     patterns: [],
     gated: {
       // Waypoints arrive from mesh users (WAYPOINT_APP): user content. Operator map markers
@@ -446,7 +449,8 @@ function walkObject(obj: Record<string, unknown>, parent: Ctx, cfg: RedactionCon
     } else if (cfg.hidePublicKeys && f.pk) {
       out[outKey] = redactPublicKeyValue(v);
     } else if (cfg.hideLongNames && (f.name || (f.nameGate && hasSibling(f.nameGate)))) {
-      out[outKey] = null;
+      // A list of names (Activity `fromNames`) stays a list, emptied, so clients can still iterate it.
+      out[outKey] = Array.isArray(v) ? [] : null;
     } else if (cfg.roundTimestamps && f.ts && (typeof v === 'number' || typeof v === 'string')) {
       out[outKey] = roundTimestamp(v);
     } else if (

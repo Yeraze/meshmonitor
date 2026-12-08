@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Shape",
+    "None",
+    "Circle",
+    "Rectangle",
+    "Circle and rectangle",
+    "Radius (metres)",
+    "160 m to 16 km",
+    "Bounding box",
+    "North",
+    "South",
+    "West",
+    "East",
+    "Alert when a node enters",
+    "Alert when a node leaves",
+    "Only for favourite nodes",
+    "Every node that receives this waypoint alerts its user"
+  ],
+  "absent": [],
+  "source": "checks/s15.json"
+}

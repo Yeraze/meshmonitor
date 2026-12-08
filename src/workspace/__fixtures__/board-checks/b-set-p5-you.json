@@ -1,0 +1,17 @@
+{
+  "must": [
+    "You",
+    "Preferences",
+    "Language & units",
+    "Appearance",
+    "Global Settings",
+    "Notifications",
+    "Preferences apply to everyone on this MeshMonitor.",
+    "Home"
+  ],
+  "absent": [
+    "⌘K",
+    "Device Configuration"
+  ],
+  "source": "written"
+}

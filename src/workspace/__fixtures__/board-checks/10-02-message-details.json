@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Delivery Details",
+    "Status",
+    "Identity",
+    "Transport",
+    "What this means",
+    "Timeline",
+    "Attempt 2",
+    "Confirmed by Destination",
+    "Statistical",
+    "Pending"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

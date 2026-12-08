@@ -1,0 +1,28 @@
+{
+  "must": [
+    "Devices",
+    "Add device",
+    "Primary",
+    "Reticulum node",
+    "General",
+    "Notification services",
+    "Security & privacy",
+    "Backup & maintenance",
+    "Channel database",
+    "Scripts",
+    "Map & tiles",
+    "Embed",
+    "Background jobs",
+    "Integrations",
+    "Analytics",
+    "Server",
+    "Admins · applies to everyone",
+    "Connecting",
+    "The order here is the order of the strip.",
+    "Disabled devices keep their history"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

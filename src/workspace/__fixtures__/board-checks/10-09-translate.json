@@ -1,0 +1,12 @@
+{
+  "must": [
+    "Source Language",
+    "Target Language",
+    "Original",
+    "Translated Text",
+    "LoRa Packet Payload Warning",
+    "Replace in Draft"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

@@ -1,0 +1,29 @@
+{
+  "must": [
+    "60 s cooldown per sender",
+    "Cooldown per trigger and node",
+    "Templates",
+    "New rule",
+    "On",
+    "Sends on the mesh",
+    "Needs attention",
+    "Built in · Station G2",
+    "Auto Acknowledge",
+    "Auto Announce",
+    "Auto Responder",
+    "Timer Triggers",
+    "Auto Key Management",
+    "Auto Traceroute",
+    "Rules that include this device",
+    "Welcome new nodes",
+    "Low battery alert",
+    "Weather bot",
+    "No limit set",
+    "Sends nothing on the mesh",
+    "Can run as a rule"
+  ],
+  "absent": [
+    "replies a minute"
+  ],
+  "source": "written"
+}

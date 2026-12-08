@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Add device",
+    "Step 2 of 3",
+    "Connected by",
+    "USB on the server",
+    "Network",
+    "Serial port",
+    "Firmware",
+    "Companion",
+    "Repeater",
+    "Repeaters have no chat.",
+    "Advanced · heartbeat, virtual node"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

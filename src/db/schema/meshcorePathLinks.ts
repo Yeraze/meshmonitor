@@ -1,5 +1,5 @@
 /**
- * Drizzle schema for `meshcore_path_links` (migration 263).
+ * Drizzle schema for `meshcore_path_links` (migration 265).
  *
  * Undirected links between MeshCore nodes, learned passively from the relay
  * paths of packets a source heard. `nodeA < nodeB` (lower-case 64-hex keys).

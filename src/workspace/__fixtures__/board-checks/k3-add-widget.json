@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Add widget",
+    "Telemetry chart",
+    "Node Status",
+    "Traceroute",
+    "Distance",
+    "Hop/Distance Heatmap",
+    "Live Mesh Activity",
+    "Edit dashboard"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

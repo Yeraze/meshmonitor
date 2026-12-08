@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Set up two-factor",
+    "Scan",
+    "Or enter this code manually",
+    "Copy",
+    "Backup Codes",
+    "Shown once",
+    "6-digit",
+    "Verify",
+    "Cancel"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

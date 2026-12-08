@@ -1,5 +1,14 @@
 import { expect, afterEach, afterAll, beforeEach, vi } from 'vitest';
 import { waitForBackgroundTasks } from '../utils/backgroundTasks';
+import { configure as configureTestingLibrary } from '@testing-library/react';
+
+// Workspace board tests render whole pages that load data before their
+// controls appear; on a busy CI shard that can take several seconds. Give
+// their findBy*/waitFor 8 s (under the 10 s testTimeout). Scoped to
+// src/workspace so other suites keep the default.
+if ((expect.getState().testPath ?? '').replace(/\\/g, '/').includes('/src/workspace/')) {
+  configureTestingLibrary({ asyncUtilTimeout: 8000 });
+}
 
 // DOM-only setup loads only in DOM-environment files (`@vitest-environment
 // jsdom`). Most of the suite runs in the node environment, and importing
@@ -45,10 +54,11 @@ afterAll(() => waitForBackgroundTasks());
 
 // Mock react-i18next for tests. `t` returns the key (with {{var}} filled from
 // an options object). It keeps one identity across renders, as the real hook
-// does; see src/test/mockI18n.ts for why that matters.
-vi.mock('react-i18next', async () => {
-  const { createReactI18nextMock, keyT } = await import('./mockI18n');
-  return createReactI18nextMock(keyT);
+// does; see src/test/mockI18n.ts for why that matters. Inside a real
+// <I18nextProvider> (renderWorkspace) the real hook and <Trans> take over.
+vi.mock('react-i18next', async (importOriginal) => {
+  const { createReactI18nextMock, keyT, withRealProvider } = await import('./mockI18n');
+  return withRealProvider(createReactI18nextMock(keyT), await importOriginal<typeof import('react-i18next')>());
 });
 
 // Mock localStorage

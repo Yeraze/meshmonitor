@@ -1,0 +1,427 @@
+/* The device settings list: the desktop sidebar (12-06, b-set-d2) and the phone page (b-set-p1-list). */
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.frame[data-variant='sidebar'] {
+  height: 100%;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+.frame[data-variant='sidebar'] .head {
+  height: 56px;
+  padding: 0 10px;
+}
+
+.frame[data-variant='page'] .head {
+  position: relative;
+  height: 56px;
+  padding: 0 8px;
+  background: var(--color-bg-raised);
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.back:hover {
+  background: var(--color-surface);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Long device names truncate (Review Focus 1). */
+.title {
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+.pageBack {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--color-accent);
+  font-size: 17px;
+  text-decoration: none;
+}
+
+.pageTitle {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list's own search (Task 5.4): this device only, ⌘, hint on desktop. */
+.search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 8px 0;
+  padding: 0 10px;
+  min-height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-sunken);
+  color: var(--color-text-subtle);
+}
+
+.search:focus-within {
+  border-color: var(--color-accent);
+}
+
+.frame[data-variant='page'] .search {
+  min-height: 48px;
+  margin: 12px 12px 0;
+  border-radius: 12px;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.frame[data-variant='page'] .searchInput {
+  height: 46px;
+  font-size: 17px;
+}
+
+.kbd {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 12px 10px;
+  font-size: 14px;
+  color: var(--color-text-subtle);
+}
+
+.everywhere {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.frame[data-variant='page'] .everywhere {
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.everywhere:hover {
+  background: var(--color-surface);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.frame[data-variant='page'] .body {
+  padding: 12px 12px 24px;
+}
+
+.section {
+  margin-top: 12px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.frame[data-variant='page'] .sectionTitle {
+  margin: 0 0 8px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.viewOnly {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 600;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.row[aria-current='page'],
+.row[aria-current='page']:hover {
+  background: var(--color-accent);
+  color: var(--color-bg-sunken);
+  font-weight: 600;
+}
+
+.row[data-child] {
+  padding-left: 26px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Phone: one card per group, 52 px rows with an icon tile (b-set-p1-list). */
+.frame[data-variant='page'] .list {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg-raised);
+  overflow: hidden;
+}
+
+.frame[data-variant='page'] .row {
+  min-height: 56px;
+  gap: 16px;
+  padding: 8px 16px;
+  border-radius: 0;
+  color: var(--color-text);
+  font-size: 17px;
+}
+
+.frame[data-variant='page'] li + li .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.tile {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: var(--color-bg-sunken);
+}
+
+.tile[data-tone='pin'] {
+  background: var(--color-warning);
+}
+
+.tile[data-tone='device'] {
+  background: var(--color-success);
+}
+
+.tile[data-tone='meshmonitor'] {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Task 5.9: the remote target picker under the head, and a remote category's last Send to node. */
+.picker {
+  flex: none;
+  margin: 10px 8px 0;
+}
+
+.status {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
+.status[data-tone='sent'] {
+  color: var(--color-success);
+}
+
+.status[data-tone='noReply'] {
+  color: var(--color-error);
+}
+
+/* What a MeshCore page holds now, on the phone list page (8-22, Task 7.4). */
+.summary {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: var(--color-text-subtle);
+}
+
+/* A MeshCore target's admin session line (8-06, Task 7.3). */
+.session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 16px;
+  min-height: 36px;
+}
+
+.sessionDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-text-faint);
+}
+
+.sessionDot[data-on] {
+  background: var(--color-success);
+}
+
+.sessionLabel {
+  flex: 1 0 auto;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.sessionStatus {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.sessionStatus[data-on] {
+  color: var(--color-success);
+}
+
+/* A Reticulum device's "own mode" tag on RNode radio (9-06, Task 7.6). */
+.tag {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A group's note on the phone list page (9-13, Task 7.6). */
+.note {
+  display: flex;
+  gap: 8px;
+  margin: 8px 8px 0;
+  font-size: 13px;
+  color: var(--color-text-subtle);
+}
+
+.note > svg {
+  flex: none;
+  margin-top: 2px;
+}

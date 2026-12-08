@@ -1,0 +1,218 @@
+/* Phone header (boards a-chat-D-phone, c-home-e2-switcher): the open device; opens the switcher. */
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  height: var(--app-header-height);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  background: var(--color-bg-sunken);
+  border-bottom: 1px solid var(--color-surface);
+}
+
+/* The switcher button and, on a device, the status line under it (Task 6.7). */
+.ident {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * A device's header keeps 64 px (Ruling 6.7 HC). The ident column ends at the
+ * header's bottom edge: the switcher row (the name, 24 px) on top, with the
+ * 44 px square hung from it into the left gutter, and the status line under
+ * the name down to the bottom edge (30 px). The two never overlap: the status
+ * line starts right of the square and below the name.
+ */
+.header[data-device] {
+  align-items: flex-end;
+}
+
+.header[data-device] .quick {
+  align-self: center;
+}
+
+.header[data-device] .ident {
+  position: relative;
+  padding-left: 56px;
+}
+
+.header[data-device] .switch {
+  min-height: 24px;
+}
+
+/* One ring, on the 44px square: the button's own ring would only wrap the 24px name row. */
+.header[data-device] .switch:focus-visible {
+  outline: none;
+}
+
+.header[data-device] .switch:focus-visible .square {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* Still part of the switcher button: a click on it is a click on the button. */
+.header[data-device] .switch .square {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* The status line opens the device's Connection card (ds6), its text right under the name. */
+.statusButton {
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* After .status's centring. */
+.header .statusButton {
+  align-items: flex-start;
+}
+
+.statusButton .dot {
+  margin-top: 5px;
+}
+
+.statusButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.switch {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.square {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-bg);
+}
+
+.plain {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Long device names truncate (Review Focus 1). */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-faint);
+}
+
+.dot[data-status='connected'] {
+  background: var(--color-success);
+}
+
+.dot[data-status='connecting'] {
+  background: var(--color-warning);
+}
+
+/* Quick squares (a-chat-D-phone): other devices, at the right of the header. */
+.quick {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  padding-left: 8px;
+}
+
+.quick .square {
+  position: relative;
+  text-decoration: none;
+}
+
+.quick .square:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 2px solid var(--color-bg-sunken);
+  background: var(--color-error);
+  color: var(--color-bg-sunken);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

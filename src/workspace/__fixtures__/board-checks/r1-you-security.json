@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Revoke",
+    "Sign-in & security",
+    "Only you · applies to your account on this MeshMonitor",
+    "Password",
+    "Change Password",
+    "Two-Factor Authentication",
+    "Authenticator app",
+    "Disable Two-Factor Authentication",
+    "Passkeys",
+    "Add a passkey",
+    "API Token",
+    "One token per user, for scripts and automations",
+    "Account",
+    "Preferences"
+  ],
+  "absent": [
+    "Regenerate"
+  ],
+  "source": "written"
+}

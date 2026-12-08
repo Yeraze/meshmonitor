@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Add User",
+    "Inactive",
+    "Make Admin",
+    "Set Password",
+    "Password changes locked",
+    "Passkeys",
+    "Permissions",
+    "Deactivate",
+    "Permanently Delete"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

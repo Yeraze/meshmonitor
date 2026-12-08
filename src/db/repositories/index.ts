@@ -39,6 +39,7 @@ export { MeshcorePathfindingTargetsRepository } from './meshcorePathfindingTarge
 export { TimeSyncRepository } from './timeSync.js';
 export { DistanceDeleteLogRepository } from './distanceDeleteLog.js';
 export { MapPreferencesRepository } from './mapPreferences.js';
+export { UserPreferencesRepository } from './userPreferences.js';
 export { ThemesRepository } from './themes.js';
 export { SolarIrradianceRepository } from './solarIrradiance.js';
 export type { SolarIrradianceRow } from './solarIrradiance.js';
@@ -246,6 +247,8 @@ export type {
 } from './mqttOkToMqttViolations.js';
 export { AtakContactsRepository } from './atakContacts.js';
 export type { AtakContactRow } from './atakContacts.js';
+export { ActivityRepository, ACTIVITY_SCAN_ROWS } from './activity.js';
+export type { ActivityItem, ActivityPage, ActivityConversation, MeshtasticActivityQuery, MeshcoreActivityQuery } from './activity.js';
 export { MeshBeaconOffersRepository, offerContentChanged, computeHasOffer, toPublicOffer } from './meshBeaconOffers.js';
 export {
   NodeIdentityMergeRepository,

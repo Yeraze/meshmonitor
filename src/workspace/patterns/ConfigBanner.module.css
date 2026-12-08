@@ -1,0 +1,16 @@
+.banner {
+  display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+  /* Classic's .warning-banner text token: legible on every theme's error/warning fill. */
+  color: var(--color-bg-sunken); background: var(--color-error);
+}
+.banner[data-severity='warning'] { background: var(--color-warning); }
+.banner[data-severity='info'] { background: var(--color-info); }
+.banner[data-phone] { flex-wrap: wrap; align-items: flex-start; padding: 12px 16px 16px; }
+.icon { display: inline-flex; flex: none; }
+.text { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 1.45; }
+.banner[data-phone] .text { flex-basis: calc(100% - 40px); font-size: 16px; }
+.link {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px;
+  color: inherit; font-weight: 700; text-decoration: underline;
+}
+.banner[data-phone] .link { min-height: 44px; margin-left: 32px; }

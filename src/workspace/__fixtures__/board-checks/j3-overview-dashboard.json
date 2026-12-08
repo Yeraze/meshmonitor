@@ -1,0 +1,33 @@
+{
+  "must": [
+    "Reticulum node",
+    "4 of 5 connected",
+    "Dashboard",
+    "All devices · each row opens",
+    "Disconnected",
+    "All-devices map",
+    "Messages",
+    "Telemetry",
+    "Packets",
+    "Analysis",
+    "Reports",
+    "Automation Engine",
+    "Users",
+    "Audit Log",
+    "Station G2",
+    "Heltec MeshCore",
+    "Rooftop RAK",
+    "Athens MQTT",
+    "Ch. util",
+    "Airtime TX",
+    "Low battery",
+    "Status",
+    "Live Mesh Activity",
+    "This MeshMonitor",
+    "Devices"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

@@ -1,0 +1,21 @@
+{
+  "must": [
+    "60 s cooldown per sender",
+    "Maximum number of responses",
+    "Auto Acknowledge",
+    "Built in",
+    "saves with the save bar",
+    "Convert to rule",
+    "Limits",
+    "Per-Sender Cooldown",
+    "Trigger pattern",
+    "Active Channels",
+    "2 other nodes, then quiet",
+    "When the message says",
+    "Add word"
+  ],
+  "absent": [
+    "replies a minute"
+  ],
+  "source": "written"
+}

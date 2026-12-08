@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Radio",
+    "Use Preset",
+    "Modem Preset",
+    "Hop Limit",
+    "Transmit",
+    "TX Enabled",
+    "Transmit Power (dBm)",
+    "OK to MQTT",
+    "Advanced · 7 settings",
+    "Node restarts",
+    "Review",
+    "Save & restart"
+  ],
+  "absent": [
+    "⌘K",
+    "⌘,"
+  ],
+  "source": "written"
+}

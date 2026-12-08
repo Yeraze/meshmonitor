@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "SNR · RSSI",
+    "Ch. util",
+    "Position",
+    "Radio",
+    "Heard on",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "Favourite"
+  ],
+  "source": "written"
+}

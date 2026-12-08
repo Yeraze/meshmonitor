@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Nodes online",
+    "Channel util.",
+    "Airtime TX",
+    "Low battery",
+    "New today",
+    "Node Status",
+    "Live Mesh Activity"
+  ],
+  "absent": [
+    "⌘K",
+    "Add source"
+  ],
+  "source": "written"
+}
