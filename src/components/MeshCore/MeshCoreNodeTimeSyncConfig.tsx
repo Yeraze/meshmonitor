@@ -315,13 +315,8 @@ export const MeshCoreNodeTimeSyncConfig: React.FC<MeshCoreNodeTimeSyncConfigProp
                   checked={cfg.enabled}
                   onChange={(e) => handleToggle(e.target.checked)}
                   disabled={!canWriteConfig || saving}
-                  aria-label={t('meshcore.time_sync_config.enabled_label', 'Auto time sync')}
                 />
-                <span>
-                  {cfg.enabled
-                    ? t('meshcore.time_sync_config.on', 'On')
-                    : t('meshcore.time_sync_config.off', 'Off')}
-                </span>
+                <span>{t('meshcore.time_sync_config.enable_checkbox', 'Enable auto time sync')}</span>
               </label>
             </div>
           </div>

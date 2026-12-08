@@ -264,13 +264,8 @@ export const MeshCoreNodeTelemetryConfig: React.FC<MeshCoreNodeTelemetryConfigPr
                   checked={cfg.enabled}
                   onChange={(e) => handleToggle(e.target.checked)}
                   disabled={!canWriteConfig || saving}
-                  aria-label={t('meshcore.telemetry_config.enabled_label', 'Retrieval')}
                 />
-                <span>
-                  {cfg.enabled
-                    ? t('meshcore.telemetry_config.on', 'On')
-                    : t('meshcore.telemetry_config.off', 'Off')}
-                </span>
+                <span>{t('meshcore.telemetry_config.enable_checkbox', 'Enable telemetry retrieval')}</span>
               </label>
             </div>
           </div>
