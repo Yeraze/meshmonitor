@@ -46,7 +46,7 @@ export interface FieldDef {
   absentValue?: string;
   /** `select` only: a warning rendered next to the control while the (effective) value matches a key. */
   warningByValue?: Record<string, string>;
-  /** `select` only: a warning shown next to the control whatever its value (used when no `warningByValue` entry matches). */
+  /** `select` / `number` / `tracePaths`: a warning shown next to the control whatever its value (for `select`, used when no `warningByValue` entry matches). */
   warning?: string;
   advanced?: boolean;
   /** This `text`/`textarea` field accepts `{{ }}` tokens → highlight + typo-check. */
@@ -62,9 +62,17 @@ export interface FieldDef {
    * sources/channels; `'meshtastic'` shows everything that is NOT MeshCore
    * (native Meshtastic + MQTT bridge/broker, which are Meshtastic-protocol).
    * Omitted = show all. Used by the MT↔MC Bridge template so the "Meshtastic"
-   * pickers don't list MeshCore options and vice-versa.
+   * pickers don't list MeshCore options and vice-versa. `'reticulum'` shows only
+   * Reticulum (LXMF) sources (#6776); Reticulum has no channels.
    */
-  protocolFilter?: 'meshtastic' | 'meshcore';
+  protocolFilter?: 'meshtastic' | 'meshcore' | 'reticulum';
+  /**
+   * `channelMulti` only: a warning shown while any picked channel uses its own
+   * key (encryption `secure` or `mixed`, not the default key or none). Used by
+   * the LXMF forward templates (#6776): forwarded text leaves the channel's
+   * encryption.
+   */
+  warningWhenEncrypted?: string;
   /**
    * Render this field only when a sibling param matches. Omitted = always shown.
    * Declarative (not a predicate function) so the catalog stays serialisable data.

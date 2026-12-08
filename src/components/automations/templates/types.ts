@@ -23,6 +23,9 @@ export interface AutomationTemplate {
   /** Param names that must be filled in. The wizard refuses to install while one is blank,
    * and the catalog integrity matrix skips blank values for them. */
   required?: string[];
+  /** Checks the entered values before build(); each returned string is shown as an install
+   * error. build() itself stays lenient so every param combination still yields a valid graph. */
+  validate?(values: Record<string, unknown>): string[];
   /** May return ONE automation or an ARRAY (a bridge template produces a pair). */
   build(values: Record<string, unknown>): BuiltAutomation | BuiltAutomation[];
 }

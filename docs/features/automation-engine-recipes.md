@@ -219,9 +219,10 @@ Automation Engine rules, not a native bridge, and it needs the Reticulum send su
 (v4.17.2 or later). The [Forwarding](/features/automation-messages#forwarding) section cannot do this: it
 forwards within one source only.
 
-**Text only.** LXMF titles, fields and attachments are not relayed, and nothing is relayed to or
-from a channel: LXMF has no channels, and a Meshtastic channel post was never meant for one
-destination.
+**Text only.** LXMF titles, fields and attachments are not relayed. This recipe pairs one node
+with one LXMF address over DMs. LXMF itself has no channels, but a Meshtastic **channel** can still
+be forwarded to LXMF addresses: see
+[Meshtastic channel → LXMF](#recipe-mt-lxmf-channel).
 
 ### Manual construction
 
@@ -265,8 +266,8 @@ Body:
   **Announce now** on the Reticulum source first, and make sure the destination has announced so
   MeshMonitor has a path to it.
 - **Keep replies short.** A Meshtastic text message holds about 200 bytes. The Automation Engine
-  sends the body as it is, so a long LXMF reply is not cut down for the radio; the `[fwd] name: `
-  prefix counts too. A bot on the Reticulum side should keep its answers to one packet.
+  cuts a longer body to 200 bytes before it reaches the radio, and the `[fwd] name: ` prefix counts
+  too. A bot on the Reticulum side should keep its answers to one packet.
 - **Loop guard.** The `[fwd]` condition on both rules stops a relayed message from being relayed
   again, the same way the `MT@` / `MC@` tags do in the MeshCore bridge, and MeshMonitor never fires
   a message trigger for its own sends. The rate limit is the last line of defence. See
@@ -274,6 +275,91 @@ Body:
 - **Install disabled, test with one message each way,** then watch the destination for a few
   minutes before trusting it. **Run now** cannot exercise these rules: its synthetic event has no
   source, so **Source is one of…** fails. A real message is the only test.
+
+## Recipe — Meshtastic channel → LXMF (one-way and two-way) {#recipe-mt-lxmf-channel}
+
+Send the posts of a Meshtastic channel to one or more LXMF addresses, for example to read a sensor
+channel in Sideband while you are away from the mesh. Optionally let a short, fixed list of LXMF
+addresses post back to that channel, so someone with only an LXMF app can take part. It needs
+the Reticulum send support from #6143 (v4.17.2 or later).
+
+### One-click: the Template Gallery
+
+**Automation Engine** → **Browse templates**, then pick one:
+
+- **MT → LXMF Forward** (one-way). Pick the Meshtastic source, the channel(s), the Reticulum
+  source, and the LXMF addresses (32 hex characters each, one per line). **Only from node** is
+  optional: fill it in (e.g. `!a1b2c3d4`) to forward only one node's posts. It installs one
+  automation that sends each post to every address. This direction costs **no LoRa airtime**.
+- **MT ↔ LXMF Channel** (two-way). Same fields, with one channel. The addresses are an
+  **allowlist**: channel posts go to each of them, and only messages from them are posted on the
+  channel. There is no "any sender" option; a message from any other address is ignored. It
+  installs a pair, `MT_to_LXMF_Forward` and `LXMF_to_MT_Channel`.
+
+Both install **disabled**. When a channel you pick uses its own key (not the default key), the
+wizard warns you: forwarded text leaves the Meshtastic channel encryption. LXMF encrypts it in
+transit, but the text is then stored on the LXMF recipient's side, and in MeshMonitor.
+
+### Manual construction
+
+**Automation A — "MT → LXMF Forward"**
+
+**WHEN** *A message is received*
+- **On channels:** your channel. It must be a channel your node has.
+- **Rate limit:** `5` actions / `60` seconds (set in the automation's JSON; see
+  [Rate limit](/features/automation-engine-reference#rate-limit-flood-ceiling)).
+
+**RULE** (all conditions must match)
+1. **Source is one of…:** the Meshtastic source.
+2. **Number comparison:** `isDM == 0` — channel posts only.
+3. Optional: **Text comparison:** **Sender node id** `equals` the node's id, e.g. `!a1b2c3d4`.
+4. **Text comparison:** Message text **doesn't contain** `[fwd]`.
+
+**THEN** one `Send a message` per LXMF address → **Send via sources:** the Reticulum source.
+**DM to node #:** the LXMF address. Body:
+
+```
+[fwd] {{ trigger.fromName }}: {{ trigger.text }}
+```
+
+The template also sets `includeSelf: true` on the trigger, so posts made through your own
+connected node (a script, or you) are forwarded too. That is safe here: this rule sends nothing
+over LoRa, and the `[fwd]` guard stops the two-way rule's own channel posts from coming back.
+
+**Automation B — "LXMF → MT Channel"** (two-way only)
+
+**WHEN** *A message is received*
+- Leave **On channels** empty: LXMF messages have no channel, so a channel filter never matches.
+- **Rate limit:** `5` actions / `600` seconds (10 minutes). Each post costs airtime on the whole
+  mesh; raise it only if you need to.
+
+**One rule per allowed address**, each with:
+1. **Source is one of…:** the Reticulum source.
+2. **Text comparison:** **Sender node id** `equals` the LXMF address (lowercase). This is the
+   allowlist.
+3. **Text comparison:** Message text **doesn't contain** `[fwd]`.
+
+**THEN** `Send a message` → **Send via sources:** the Meshtastic source. **On channels:** your
+channel. Same `[fwd] {{ trigger.fromName }}: {{ trigger.text }}` body.
+
+### Mesh impact
+
+- **Airtime.** Meshtastic → LXMF sends nothing over LoRa. LXMF → channel sends one channel packet
+  per allowed message, repeated by every hop. Bodies longer than about 200 bytes are cut.
+- **Spam and loops.** Only allowlisted addresses reach the channel. Every forwarded body starts
+  with `[fwd]`, and neither rule forwards text holding it. The LXMF → channel rule keeps the
+  self-origin guard, so it never fires on MeshMonitor's own sends. The rate limit is the last line
+  of defence.
+- **Timers.** The rate-limit count is saved in the database, so a save or restart does not reset
+  it.
+
+### Before you enable it
+
+- **Announce first.** Press **Announce now** on the Reticulum source, and make sure each LXMF app
+  has announced too. Many LXMF clients ignore a sender they have never seen announce.
+- **Use a quiet channel,** never a busy community or primary channel, for the two-way pair.
+- **Test with one real message each way.** **Run now** cannot exercise these rules: its synthetic
+  event has no source, so **Source is one of…** fails.
 
 ## Converting Auto-Acknowledge to an automation
 
