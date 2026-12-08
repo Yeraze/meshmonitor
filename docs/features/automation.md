@@ -15,6 +15,7 @@ The **built-in automations** are the older, fixed features on each source's **Au
 | Act when a node enters or leaves an area | **A node enters/leaves a region** trigger | [Geofence Triggers](/features/automation-triggers#geofence-triggers) |
 | Get alerts for low battery, silent nodes or reboots | **Device Health** template | none |
 | Relay between Meshtastic and MeshCore | **MT↔MC Bridge** template | none |
+| Send a Meshtastic channel to LXMF (Sideband), one-way or two-way | **MT → LXMF Forward** / **MT ↔ LXMF Channel** templates | none |
 | Reply to keywords, call a web API, run a bot | Partial: **A message is received** trigger | [Auto Responder](/features/automation-messages#auto-responder) |
 | Greet new nodes | Partial: **A new node is discovered** trigger | [Auto Welcome](/features/automation-messages#auto-welcome) |
 | Forward my DMs to my phone | Partial: **A message is received** trigger with **Send a message** | [Forwarding](/features/automation-messages#forwarding) |

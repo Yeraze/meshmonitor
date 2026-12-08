@@ -65,22 +65,29 @@ const protoBadgeClass = (badge: 'MC' | 'MT' | 'RET' | null): string =>
  * else — native Meshtastic AND MQTT bridge/broker sources — is Meshtastic-protocol.
  * So `'meshtastic'` means "not MeshCore and not Reticulum" rather than a
  * `startsWith('meshtastic')` check, which would wrongly drop MQTT sources — and a
- * Meshtastic-only field never offers a Reticulum source (#6143).
+ * Meshtastic-only field never offers a Reticulum source (#6143). `'reticulum'`
+ * offers Reticulum sources only (#6776).
  */
-const sourceMatchesProtocol = (s: SourceOption, filter?: 'meshtastic' | 'meshcore'): boolean => {
+const sourceMatchesProtocol = (s: SourceOption, filter?: 'meshtastic' | 'meshcore' | 'reticulum'): boolean => {
   if (!filter) return true;
   const type = String(s.type ?? '');
   const isMeshCore = type === 'meshcore';
   const isReticulum = type === 'reticulum';
+  if (filter === 'reticulum') return isReticulum;
   return filter === 'meshcore' ? isMeshCore : (!isMeshCore && !isReticulum);
 };
 
 /** Channel counterpart of {@link sourceMatchesProtocol}, keyed off `UnifiedChannelOption.protocol`. */
-const channelMatchesProtocol = (c: UnifiedChannelOption, filter?: 'meshtastic' | 'meshcore'): boolean => {
+const channelMatchesProtocol = (c: UnifiedChannelOption, filter?: 'meshtastic' | 'meshcore' | 'reticulum'): boolean => {
   if (!filter) return true;
-  const isMeshCore = String(c.protocol ?? '') === 'meshcore';
-  return filter === 'meshcore' ? isMeshCore : !isMeshCore;
+  const protocol = String(c.protocol ?? '');
+  if (filter === 'reticulum') return protocol === 'reticulum';
+  const isMeshCore = protocol === 'meshcore';
+  return filter === 'meshcore' ? isMeshCore : (!isMeshCore && protocol !== 'reticulum');
 };
+
+/** A channel with its own key: forwarded text leaves that key's protection (#6776). */
+const usesOwnKey = (c: UnifiedChannelOption): boolean => c.encryption === 'secure' || c.encryption === 'mixed';
 
 interface Props {
   form: WorkflowForm;
@@ -294,8 +301,17 @@ export function FieldInput({ field, value, onChange, variables, sources, channel
     case 'number':
       // Every catalog number param is optional: blank is stored as '' and the
       // server falls back to its default. Only numbers are ever emitted.
-      control = <NumberInput className="ae-input" value={numberParamValue(value)} placeholder={placeholder}
-        step="any" allowEmpty onChange={(v) => onChange(v === null ? '' : v)} />;
+      control = (
+        <>
+          <NumberInput className="ae-input" value={numberParamValue(value)} placeholder={placeholder}
+            step="any" allowEmpty onChange={(v) => onChange(v === null ? '' : v)} />
+          {field.warning && (
+            <div className="ae-field-warn" role="note">
+              <UiIcon name="alert" size={14} /> <span>{field.warning}</span>
+            </div>
+          )}
+        </>
+      );
       break;
     case 'nodeNum':
       control = <NodeNumFieldInput value={value} onChange={onChange} placeholder={placeholder} />;
@@ -528,6 +544,7 @@ export function FieldInput({ field, value, onChange, variables, sources, channel
         a.name === c.name && (a.protocol ?? '') === (c.protocol ?? '');
       const isSel = (c: UnifiedChannelOption) => sel.some((x) => same(x, c));
       const visible = channels.filter((c) => channelMatchesProtocol(c, field.protocolFilter));
+      const encryptedPicked = !!field.warningWhenEncrypted && visible.some((c) => isSel(c) && usesOwnKey(c));
       control = (
         <div>
           {visible.length === 0 && <div className="ae-muted">No channels found on sendable sources.</div>}
@@ -543,6 +560,11 @@ export function FieldInput({ field, value, onChange, variables, sources, channel
               {c.sources && c.sources.length > 1 ? <span className="ae-chip">{c.sources.length} sources</span> : null}
             </label>
           ))}
+          {encryptedPicked && (
+            <div className="ae-field-warn" role="note" data-testid="encrypted-channel-warning">
+              <UiIcon name="alert" size={14} /> <span>{field.warningWhenEncrypted}</span>
+            </div>
+          )}
         </div>
       );
       break;
