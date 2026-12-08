@@ -44,6 +44,20 @@ const withIncomplete = () => {
   };
 };
 
+/** The poll plus the synthetic Broadcast row the server keeps for !ffffffff (#6771), favorited as in the report. */
+const withBroadcast = () => ({
+  ...athensFixture.poll,
+  nodes: [
+    ...athensFixture.poll.nodes!,
+    {
+      ...athensFixture.poll.nodes![1],
+      nodeNum: 0xffffffff,
+      isFavorite: true,
+      user: { id: '!ffffffff', longName: 'Broadcast', shortName: 'BCAST', hwModel: 0, role: '0' },
+    },
+  ],
+});
+
 describe('10-11-dm-inbox', () => {
   it('10-11-dm-inbox shows the board', async () => {
     const { container } = await open();
@@ -87,6 +101,25 @@ describe('10-11-dm-inbox', () => {
     renderChat(`${g2}/dms`, { phone: true, fixtures: { 'GET /api/poll': withIncomplete } });
     await within(await inbox()).findByText('You: Thanks!');
     expect(screen.queryByText('hello from nowhere')).toBeNull();
+  });
+
+  it('never lists the Broadcast pseudo-node, also when a search reaches every node (#6771)', async () => {
+    renderChat(`${g2}/dms`, { phone: true, fixtures: { 'GET /api/poll': withBroadcast } });
+    await within(await inbox()).findByText('You: Thanks!');
+    const search = screen.getByRole('searchbox', { name: 'Filter nodes or messages...' });
+    fireEvent.change(search, { target: { value: 'Broadcast' } });
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Broadcast/ })).toBeNull());
+    // The search itself still works: it reaches a real node
+    fireEvent.change(search, { target: { value: 'Glyfada' } });
+    expect(await within(await inbox()).findByText('Glyfada Beach')).toBeInTheDocument();
+  });
+
+  it('keeps the Broadcast pseudo-node out even when it was pinned (#6771)', async () => {
+    localStorage.setItem('meshmonitor-sticky-dm-nodes', JSON.stringify([0xffffffff]));
+    renderChat(`${g2}/dms`, { phone: true, fixtures: { 'GET /api/poll': withBroadcast } });
+    await within(await inbox()).findByText('You: Thanks!');
+    expect(screen.queryByRole('link', { name: /Broadcast/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /: Broadcast$/ })).toBeNull();
   });
 
   it('a failed Mark All Read shows an error', async () => {
