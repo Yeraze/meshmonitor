@@ -86,6 +86,9 @@ The gallery ships with these templates today:
   channel, tagged with its protocol of origin. See [Recipe — Meshtastic ↔ MeshCore
   bridge](/features/automation-engine-recipes#recipe-mt-mc-bridge) for the full walkthrough, including the
   flood-safety guidance you should read before enabling it.
+- **MT → LXMF Forward** and **MT ↔ LXMF Channel** — send a Meshtastic channel's posts to one or more
+  LXMF (Reticulum) addresses, and, with the two-way template, let only those addresses post back.
+  See [Recipe — Meshtastic channel → LXMF](/features/automation-engine-recipes#recipe-mt-lxmf-channel).
 - **Device Health** — a one-click starter for node-health alerts: low battery or voltage, high
   temperature, channel utilization or noise floor, a node gone silent or heard again, a reboot, lost
   external power, and a steadily draining battery. Tick the alerts you want, and optionally limit

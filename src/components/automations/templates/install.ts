@@ -63,6 +63,9 @@ export function prepareTemplateInstall(
     return { errors: missing.map((label) => `${label} is required.`) };
   }
 
+  const invalid = template.validate?.(values) ?? [];
+  if (invalid.length > 0) return { errors: invalid };
+
   let built: BuiltAutomation | BuiltAutomation[];
   try {
     built = template.build(values);

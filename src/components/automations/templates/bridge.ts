@@ -28,8 +28,7 @@
  */
 import { compile, type WorkflowForm, type FormBlock } from '../compile';
 import type { AutomationTemplate, BuiltAutomation, ParamSpec } from './types';
-import { RATE_LIMIT_MAX_ACTIONS_MIN, RATE_LIMIT_MAX_ACTIONS_MAX } from '../../../types/automation';
-import { asSourceIds, asChannelSelection } from './helpers';
+import { asSourceIds, asChannelSelection, normalizeRateLimitMax } from './helpers';
 
 /** `sourceMulti` fields store a plain array of source ids (mirrors autoAck.ts). */
 /** This template only ever relays via ONE source/channel per side — take the first pick. */
@@ -38,15 +37,6 @@ function firstSourceId(v: unknown): string | undefined {
 }
 function firstChannel(v: unknown): { name: string; protocol?: string } | undefined {
   return asChannelSelection(v)[0];
-}
-
-/** A blank/non-integer/out-of-range override is ignored — falls back to the template default. */
-function normalizeRateLimitMax(v: unknown): number | undefined {
-  if (v === '' || v == null) return undefined;
-  const n = Number(v);
-  if (!Number.isInteger(n)) return undefined;
-  if (n < RATE_LIMIT_MAX_ACTIONS_MIN || n > RATE_LIMIT_MAX_ACTIONS_MAX) return undefined;
-  return n;
 }
 
 const DEFAULT_RATE_LIMIT_MAX_ACTIONS = 20;
