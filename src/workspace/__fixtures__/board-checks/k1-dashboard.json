@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Mesh health",
+    "Nodes online",
+    "Channel util.",
+    "Airtime TX",
+    "Low battery",
+    "New today",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

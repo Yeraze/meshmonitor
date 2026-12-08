@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Local Public Key",
+    "Copy",
+    "Local Private Key",
+    "Show",
+    "Set private key",
+    "Remote Admin Public Keys",
+    "2 of 3",
+    "Add Admin Key",
+    "Managed Device",
+    "Serial Console Enabled",
+    "Debug Log API Enabled",
+    "Legacy Admin Channel",
+    "Protection Level",
+    "Save & restart"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

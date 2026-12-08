@@ -76,6 +76,7 @@ import {
   systemBackupHistorySqlite, systemBackupHistoryPostgres, systemBackupHistoryMysql,
   customThemesSqlite, customThemesPostgres, customThemesMysql,
   userMapPreferencesSqlite, userMapPreferencesPostgres, userMapPreferencesMysql,
+  userPreferencesSqlite, userPreferencesPostgres, userPreferencesMysql,
   autoTracerouteNodesSqlite, autoTracerouteNodesPostgres, autoTracerouteNodesMysql,
   meshcorePathfindingTargetsSqlite, meshcorePathfindingTargetsPostgres, meshcorePathfindingTargetsMysql,
   autoTimeSyncNodesSqlite, autoTimeSyncNodesPostgres, autoTimeSyncNodesMysql,
@@ -145,6 +146,9 @@ import {
 import {
   meshcorePathfindingStateSqlite, meshcorePathfindingStatePostgres, meshcorePathfindingStateMysql,
 } from './schema/meshcorePathfindingState.js';
+import {
+  meshcorePathLinksSqlite, meshcorePathLinksPostgres, meshcorePathLinksMysql,
+} from './schema/meshcorePathLinks.js';
 import {
   meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
 } from './schema/meshcoreDmPathAttempts.js';
@@ -363,6 +367,8 @@ export interface ActiveSchema {
   systemBackupHistory: any;
   customThemes: any;
   userMapPreferences: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6365 same untyped table slot as its siblings
+  userPreferences: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6523 matches the existing ActiveSchema per-dialect table pattern; typing burn-down is #3962 Phase 6
   solarIrradiance: any;
   autoTracerouteNodes: any;
@@ -417,6 +423,8 @@ export interface ActiveSchema {
   meshcoreTelemetrySubscriptions: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6748 same untyped table map as every sibling entry
   meshcorePathfindingState: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6766 same untyped table map as every sibling entry
+  meshcorePathLinks: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
   meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
@@ -607,6 +615,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistorySqlite,
     customThemes: customThemesSqlite,
     userMapPreferences: userMapPreferencesSqlite,
+    userPreferences: userPreferencesSqlite,
     solarIrradiance: solarIrradianceSqlite,
     autoTracerouteNodes: autoTracerouteNodesSqlite,
     meshcorePathfindingTargets: meshcorePathfindingTargetsSqlite,
@@ -636,6 +645,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsSqlite,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsSqlite,
     meshcorePathfindingState: meshcorePathfindingStateSqlite,
+    meshcorePathLinks: meshcorePathLinksSqlite,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
@@ -717,6 +727,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistoryPostgres,
     customThemes: customThemesPostgres,
     userMapPreferences: userMapPreferencesPostgres,
+    userPreferences: userPreferencesPostgres,
     solarIrradiance: solarIrradiancePostgres,
     autoTracerouteNodes: autoTracerouteNodesPostgres,
     meshcorePathfindingTargets: meshcorePathfindingTargetsPostgres,
@@ -746,6 +757,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsPostgres,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsPostgres,
     meshcorePathfindingState: meshcorePathfindingStatePostgres,
+    meshcorePathLinks: meshcorePathLinksPostgres,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
@@ -827,6 +839,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     systemBackupHistory: systemBackupHistoryMysql,
     customThemes: customThemesMysql,
     userMapPreferences: userMapPreferencesMysql,
+    userPreferences: userPreferencesMysql,
     solarIrradiance: solarIrradianceMysql,
     autoTracerouteNodes: autoTracerouteNodesMysql,
     meshcorePathfindingTargets: meshcorePathfindingTargetsMysql,
@@ -856,6 +869,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTraceRuns: meshcoreTraceRunsMysql,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsMysql,
     meshcorePathfindingState: meshcorePathfindingStateMysql,
+    meshcorePathLinks: meshcorePathLinksMysql,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,

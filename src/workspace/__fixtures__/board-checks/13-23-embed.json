@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Embed profiles",
+    "Preview",
+    "Channels",
+    "Allowed Origins",
+    "Embed code",
+    "Copy",
+    "Save profile"
+  ],
+  "absent": [],
+  "source": "checks/s13.json"
+}

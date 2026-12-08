@@ -246,13 +246,8 @@ export const MeshCoreNodeNeighboursConfig: React.FC<MeshCoreNodeNeighboursConfig
                   checked={cfg.enabled}
                   onChange={(e) => handleToggle(e.target.checked)}
                   disabled={!canWriteConfig || saving}
-                  aria-label={t('meshcore.neighbours_config.enabled_label', 'Retrieval')}
                 />
-                <span>
-                  {cfg.enabled
-                    ? t('meshcore.neighbours_config.on', 'On')
-                    : t('meshcore.neighbours_config.off', 'Off')}
-                </span>
+                <span>{t('meshcore.neighbours_config.enable_checkbox', 'Enable neighbor polling')}</span>
               </label>
             </div>
           </div>

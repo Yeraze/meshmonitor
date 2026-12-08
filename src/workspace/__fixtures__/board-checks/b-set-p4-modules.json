@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Canned Messages",
+    "Detection Sensor",
+    "External Notification",
+    "MeshBeacon",
+    "MQTT",
+    "Neighbor Info",
+    "Range Test",
+    "Serial",
+    "Store & Forward",
+    "Traffic Management",
+    "Hidden: Audio (Codec2), Paxcounter, TAK (not supported here).",
+    "Why?"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

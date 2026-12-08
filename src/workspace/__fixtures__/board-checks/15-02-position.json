@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Position",
+    "Show Position History",
+    "Points only",
+    "Duration",
+    "Oldest",
+    "Newest",
+    "Trail up to cursor",
+    "Follow",
+    "Override",
+    "this custom position will be used instead",
+    "Accuracy",
+    "GPS",
+    "opt-in on Meshtastic 2.8+"
+  ],
+  "absent": [
+    "drawn on this map",
+    "as today"
+  ],
+  "source": "checks/s15.json"
+}

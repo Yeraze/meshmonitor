@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "More filters",
+    "Layers",
+    "On the map",
+    "Open in Nodes",
+    "Open node page"
+  ],
+  "absent": [
+    "Add source"
+  ],
+  "source": "written"
+}

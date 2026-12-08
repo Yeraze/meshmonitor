@@ -1,0 +1,182 @@
+/* A MeshCore device's lists (boards 8-01 … 8-04 sidebar, 8-16 phone Home). Rows reuse ChannelList's. */
+.lists {
+  display: flex;
+  flex-direction: column;
+}
+
+.lists[data-variant='home'] {
+  gap: 4px;
+}
+
+.tools {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.toolRow:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.toolRow:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.toolRow[aria-current='page'] {
+  background: var(--color-accent);
+  color: var(--color-bg-sunken);
+  font-weight: 600;
+}
+
+/* "More tools…" is a menu button drawn as a row (or a tile on the phone Home). */
+.toolButton,
+.tileButton {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tileButton {
+  width: 100%;
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+.section {
+  margin-top: 12px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 0 0 10px;
+}
+
+.lists[data-variant='home'] .heading {
+  min-height: 44px;
+  padding-left: 4px;
+}
+
+.headingText {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.headingDot,
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-danger);
+}
+
+.dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+}
+
+.headingMenu {
+  margin-left: auto;
+}
+
+.tag {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.end {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--color-text-subtle);
+}
+
+.end + .dot,
+.tag + .dot {
+  margin-left: 0;
+}
+
+/* Room state (note s8n0): green logged in, amber ring saved password, grey ring not logged in. */
+.room {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-text-faint);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.room[data-room='on'] {
+  border-color: var(--color-success);
+  background: var(--color-success);
+}
+
+.room[data-room='saved'] {
+  border-color: var(--color-warning);
+}
+
+.empty {
+  margin: 4px 10px;
+  color: var(--color-text-subtle);
+  font-size: 13px;
+}
+
+/* Today's distance beside a room while sorted by Distance. */
+.meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+}
+
+.meta + .dot {
+  margin-left: 0;
+}

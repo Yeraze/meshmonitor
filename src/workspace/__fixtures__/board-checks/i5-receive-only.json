@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Home",
+    "DMs",
+    "no radio of its own, so it cannot send.",
+    "Receive-only",
+    "Switch",
+    "heard via",
+    "Athens MQTT",
+    "Open a Meshtastic source to send."
+  ],
+  "absent": [
+    "Sends 1 message",
+    "⌘K"
+  ],
+  "source": "written"
+}

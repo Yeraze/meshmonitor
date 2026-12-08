@@ -1,0 +1,22 @@
+{
+  "must": [
+    "Athens Mesh Watch",
+    "Sign in with a passkey",
+    "Username",
+    "Password",
+    "Login with OIDC",
+    "Lost your passkey? Use a recovery code",
+    "Version",
+    "GitHub",
+    "Privacy Policy",
+    "Terms",
+    "Contact",
+    "Invalid username or password",
+    "session has expired",
+    "Reload",
+    "try again in 14 minute(s)",
+    "OIDC is not configured"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

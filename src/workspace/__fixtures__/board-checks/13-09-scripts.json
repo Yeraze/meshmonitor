@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Check for updates",
+    "In use",
+    "Unused",
+    "Update",
+    "Roll back",
+    "Source",
+    "Delete",
+    "Import",
+    "Save source",
+    "No update source",
+    "available"
+  ],
+  "absent": [
+    "as today"
+  ],
+  "source": "checks/s13.json"
+}

@@ -1,0 +1,811 @@
+/*
+ * A MeshCore device's tool pages (Task 7.5): Info (8-13, 8-30), the packet
+ * monitor (8-12, 8-29), Automations (8-14, 8-31) and the region feed (8-15,
+ * 8-23). The page fills the page column and scrolls; tables scroll sideways.
+ */
+.page {
+  position: fixed;
+  top: var(--app-header-height);
+  right: 0;
+  bottom: var(--app-nav-bar-height);
+  left: var(--sidebar-width);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.page[data-phone] {
+  padding: 0 12px 24px;
+  gap: 12px;
+}
+
+.page[data-panel] {
+  padding-right: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.headText {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--color-text-subtle);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.phoneHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -12px;
+  padding: 0 4px;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 1px solid var(--color-surface);
+  background: var(--color-bg);
+}
+
+.phoneTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phoneEnd {
+  justify-self: end;
+  display: flex;
+}
+
+.back {
+  justify-self: start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--color-accent);
+  text-decoration: none;
+  font-size: 17px;
+}
+
+.button,
+.iconButton,
+.chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+
+.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.danger {
+  color: var(--color-error);
+}
+
+.iconButton {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.chipCount {
+  opacity: 0.8;
+  font-size: 0.9em;
+}
+
+.page[data-phone] .button,
+.page[data-phone] .chip,
+.sheet[data-phone] .button {
+  min-height: 44px;
+}
+
+.page[data-phone] .iconButton {
+  width: 44px;
+  height: 44px;
+  border-color: transparent;
+  background: none;
+}
+
+.button:disabled,
+.iconButton:disabled,
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.button:focus-visible,
+.iconButton:focus-visible,
+.chip:focus-visible,
+.back:focus-visible,
+.link:focus-visible,
+.rowButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.link {
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px 20px;
+  align-items: start;
+}
+
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--color-text-subtle);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.card {
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+  overflow: hidden;
+}
+
+.cardBody {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kv {
+  margin: 0;
+}
+
+.kvRow {
+  min-height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.kvRow:last-child {
+  border-bottom: 0;
+}
+
+.page[data-phone] .kvRow {
+  min-height: 52px;
+}
+
+.kvLabel {
+  color: var(--color-text-subtle);
+}
+
+.kvValue {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statLabel {
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.statValue {
+  font-size: 22px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.statSub {
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.note,
+.banner {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-text-subtle);
+}
+
+.banner {
+  padding: 14px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-error);
+}
+
+.muted {
+  color: var(--color-text-subtle);
+}
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 10px 12px;
+  color: var(--color-text-subtle);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+/* The region feed's overview tables, at board 8-15's size so they fit the split at 1280 px. */
+.feedTable {
+  font-size: 13px;
+}
+
+.feedTable th {
+  font-size: 11px;
+}
+
+/* Longer words in other locales wrap instead of pushing the table past its column; English fits unwrapped. */
+.feedTable th,
+.feedTable td {
+  padding-inline: 10px;
+  white-space: normal;
+}
+
+.table tr[data-selected] td {
+  background: var(--color-surface);
+}
+
+.rowButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clickRow {
+  cursor: pointer;
+}
+
+.clickRow:hover td {
+  background: var(--color-surface-hover);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.badge[data-family] {
+  color: var(--color-bg);
+}
+
+.badge[data-family='text'] { background: var(--color-info); }
+.badge[data-family='advert'] { background: var(--color-error); }
+.badge[data-family='ack'] { background: var(--color-success); }
+.badge[data-family='path'] { background: var(--color-warning); }
+.badge[data-family='trace'] { background: var(--color-accent-alt); }
+.badge[data-family='req'] { background: var(--color-accent); }
+
+.body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.body[data-panel] {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.panel {
+  align-self: start;
+  position: sticky;
+  top: 0;
+  margin-right: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg-raised);
+  max-height: calc(100vh - var(--app-header-height) - 48px);
+  overflow-y: auto;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 6px;
+}
+
+.panelTitle {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.decode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 16px 16px;
+}
+
+.sheet[data-phone] .decode,
+.sheet .decode {
+  padding: 0;
+}
+
+.decodeTitle {
+  margin: 10px 0 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-subtle);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.decodeRow {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sheet[data-phone] .decodeRow {
+  min-height: 52px;
+}
+
+.decrypt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.decryptTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.keyOrigin {
+  color: var(--color-success);
+}
+
+.quote {
+  margin: 6px 0 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-bg-sunken);
+}
+
+.raw {
+  margin: 6px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-bg-sunken);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.footerButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.segment {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segment[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.page[data-phone] .segment {
+  min-height: 44px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.input,
+.select {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.page[data-phone] .input,
+.page[data-phone] .select,
+.sheet[data-phone] .input,
+.sheet[data-phone] .select {
+  min-height: 44px;
+}
+
+.hashInput {
+  width: 72px;
+}
+
+.chart {
+  padding: 12px 16px;
+}
+
+.chartHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chartTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.chartAxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-subtle);
+  font-size: 13px;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border);
+  overflow-x: auto;
+}
+
+.tab {
+  padding: 12px 20px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-subtle);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tab[aria-current='page'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: 14px;
+  text-align: center;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.listRow {
+  min-height: 52px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.listRow:last-child {
+  border-bottom: 0;
+}
+
+.rowTitle {
+  margin: 0;
+  font-weight: 700;
+}
+
+.rowSub {
+  margin: 2px 0 0;
+  color: var(--color-text-subtle);
+  font-size: 14px;
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 90px;
+  margin: 8px 0 4px;
+}
+
+.sparkLine {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.sparkArea {
+  fill: var(--color-surface);
+  stroke: none;
+}
+
+.spark[data-family='battery'] .sparkLine { stroke: var(--color-success); }
+.spark[data-family='noise'] .sparkLine { stroke: var(--color-accent); }
+.spark[data-family='queue'] .sparkLine { stroke: var(--color-warning); }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-subtle);
+}
+
+.dot[data-live] {
+  background: var(--color-success);
+}
+
+.sideNote {
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.hashField {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-subtle);
+}
+
+/* The page column scrolls: its parts keep their height (a scroller's own min-height would collapse to 0). */
+.page > * {
+  flex-shrink: 0;
+}
+
+.thread {
+  height: min(60vh, 560px);
+  display: flex;
+  flex-direction: column;
+}
+
+.senderSelect {
+  display: inline-block;
+  min-width: 180px;
+}

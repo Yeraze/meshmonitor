@@ -1,0 +1,8 @@
+/* Modules › MQTT, today's section inside a category page. */
+.sections {
+  max-width: 900px;
+}
+
+.loading {
+  color: var(--color-text-subtle);
+}

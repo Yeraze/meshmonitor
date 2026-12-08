@@ -39,6 +39,7 @@ export { MeshcorePathfindingTargetsRepository } from './meshcorePathfindingTarge
 export { TimeSyncRepository } from './timeSync.js';
 export { DistanceDeleteLogRepository } from './distanceDeleteLog.js';
 export { MapPreferencesRepository } from './mapPreferences.js';
+export { UserPreferencesRepository } from './userPreferences.js';
 export { ThemesRepository } from './themes.js';
 export { SolarIrradianceRepository } from './solarIrradiance.js';
 export type { SolarIrradianceRow } from './solarIrradiance.js';
@@ -134,6 +135,8 @@ export { MeshCoreTelemetrySubscriptionsRepository } from './meshcoreTelemetrySub
 export type { MeshCoreTelemetrySubscriptionRow, MeshCoreTelemetrySubscriptionPatch } from './meshcoreTelemetrySubscriptions.js';
 export { MeshCorePathfindingStateRepository } from './meshcorePathfindingState.js';
 export type { MeshCorePathfindingStateRow } from './meshcorePathfindingState.js';
+export { MeshCorePathLinksRepository, canonicalPathLinkPair } from './meshcorePathLinks.js';
+export type { MeshCorePathLinkRow, MeshCorePathLinkDelta } from './meshcorePathLinks.js';
 export { MeshCoreDmPathAttemptsRepository } from './meshcoreDmPathAttempts.js';
 export type { MeshCoreDmPathAttemptRow, MeshCoreDmPathOutcome } from './meshcoreDmPathAttempts.js';
 export type { MeshCoreTraceRunRow, MeshCoreTraceRunStatus, MeshCoreTraceRunOrigin } from './meshcoreTraceRuns.js';
@@ -244,6 +247,8 @@ export type {
 } from './mqttOkToMqttViolations.js';
 export { AtakContactsRepository } from './atakContacts.js';
 export type { AtakContactRow } from './atakContacts.js';
+export { ActivityRepository, ACTIVITY_SCAN_ROWS } from './activity.js';
+export type { ActivityItem, ActivityPage, ActivityConversation, MeshtasticActivityQuery, MeshcoreActivityQuery } from './activity.js';
 export { MeshBeaconOffersRepository, offerContentChanged, computeHasOffer, toPublicOffer } from './meshBeaconOffers.js';
 export {
   NodeIdentityMergeRepository,

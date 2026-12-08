@@ -1,0 +1,281 @@
+/* q4-permissions: device chips, then segmented rows; phone targets 44 px, rows 52 px. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: var(--app-header-height) 12px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.phoneHead {
+  min-height: 56px;
+  margin: 0 -12px;
+  padding: 0 4px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-surface);
+  background: var(--color-bg-sunken);
+}
+
+.back {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.phoneTitle {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Many devices: the chips scroll sideways inside their row. */
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+
+.chip {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.on {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-surface);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+}
+
+.row {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.label {
+  font-size: 16px;
+}
+
+.controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segments {
+  display: inline-flex;
+}
+
+.segments button,
+.map {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segments button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.segments button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.segments button + button {
+  border-left: 0;
+}
+
+.segments button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.map {
+  width: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--color-text-subtle);
+}
+
+.map[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.segments button:focus-visible,
+.map:focus-visible,
+.chip:focus-visible,
+.back:focus-visible,
+.across:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.across {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-surface);
+  border-radius: 12px;
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.across .label {
+  flex: 1;
+}
+
+.count {
+  font-size: 15px;
+  color: var(--color-text-subtle);
+}
+
+/* Virtual Channel Permissions on the phone: the card renders here, so its sizes are this module's. */
+.dbHeading {
+  margin: 0;
+  padding: 14px 14px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.dbRow {
+  min-height: 52px;
+  margin: 0;
+  padding: 4px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  border-bottom: 1px solid var(--color-surface);
+}
+
+.dbName {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.dbName span {
+  color: var(--color-text-subtle);
+}
+
+.dbBoxes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+
+.dbBoxes label {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.dbBoxes label[hidden] {
+  display: none;
+}
+
+.dbBoxes input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.dbSave {
+  align-self: stretch;
+  min-height: 44px;
+  margin: 12px 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dbSave:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

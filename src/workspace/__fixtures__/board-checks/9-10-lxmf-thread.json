@@ -1,0 +1,15 @@
+{
+  "must": [
+    "back it up",
+    "Sending…",
+    "Sent",
+    "Delivered",
+    "Failed",
+    "Reply",
+    "Thread",
+    "KB",
+    "Sends"
+  ],
+  "absent": [],
+  "source": "checks/s09.json"
+}

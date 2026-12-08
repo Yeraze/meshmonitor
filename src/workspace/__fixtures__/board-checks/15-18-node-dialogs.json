@@ -1,0 +1,19 @@
+{
+  "must": [
+    "Purge Data for Kifisia Rooftop",
+    "cannot be undone",
+    "Purge All Messages",
+    "Traceroutes",
+    "Telemetry",
+    "Purge Position History",
+    "Keep the node",
+    "Delete Node",
+    "Purge from Device AND Database",
+    "tracked asset",
+    "Sends"
+  ],
+  "absent": [
+    "shown together"
+  ],
+  "source": "checks/s15.json"
+}

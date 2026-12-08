@@ -1,0 +1,34 @@
+{
+  "must": [
+    "Reload from radio",
+    "3 change(s) detected",
+    "Field",
+    "Previous",
+    "Current",
+    "Create Backup Now",
+    "Enable Automatic Backups",
+    "Keep",
+    "Last automatic backup",
+    "Download",
+    "Restore",
+    "Delete",
+    "Restore this backup?",
+    "Channels",
+    "overwritten",
+    "reboot",
+    "Firmware",
+    "2.8.2",
+    "Danger zone",
+    "Reboot",
+    "Purge Node Database",
+    "Shut down",
+    "DFU",
+    "Reset config",
+    "Full device reset",
+    "⌘,"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "checks/s12.json"
+}

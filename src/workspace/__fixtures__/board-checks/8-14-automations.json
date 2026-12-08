@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Automatic Flood Budget",
+    "Auto-ack",
+    "Auto-announce",
+    "Auto-responder",
+    "Auto Ping",
+    "Forwarding",
+    "Timer triggers",
+    "Auto Delete by Distance",
+    "Time Sync",
+    "Remote Telemetry",
+    "Auto Favorite",
+    "Auto Welcome",
+    "Sends",
+    "Rules that include this device"
+  ],
+  "absent": [],
+  "source": "written"
+}

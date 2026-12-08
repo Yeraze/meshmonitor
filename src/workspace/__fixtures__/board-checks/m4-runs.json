@@ -1,0 +1,18 @@
+{
+  "must": [
+    "No limit set",
+    "Live trace",
+    "Triggered by",
+    "Result",
+    "Skipped · IF not met",
+    "Failed · script timed out",
+    "Rule",
+    "Export",
+    "Failed",
+    "Skipped"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

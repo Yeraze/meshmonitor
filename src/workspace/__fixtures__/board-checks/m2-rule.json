@@ -1,0 +1,20 @@
+{
+  "must": [
+    "No limit set",
+    "Live trace",
+    "A message arrives in",
+    "Message text starts with",
+    "LIMITS",
+    "Add a limit",
+    "Add a step",
+    "Finally…",
+    "Test run",
+    "nothing was sent",
+    "Sample message",
+    "Run again"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

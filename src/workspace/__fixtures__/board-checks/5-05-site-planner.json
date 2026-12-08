@@ -1,0 +1,23 @@
+{
+  "must": [
+    "Site planner",
+    "Predict",
+    "Search radius",
+    "TX power",
+    "Sensitivity",
+    "all values are assumed",
+    "GNSS DOP",
+    "GNSS DOP overlay",
+    "Now",
+    "Elevation mask",
+    "GPS",
+    "GLONASS",
+    "Galileo",
+    "BeiDou",
+    "Local marker",
+    "Edit",
+    "Delete"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

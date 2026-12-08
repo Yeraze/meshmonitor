@@ -1,0 +1,17 @@
+{
+  "must": [
+    "Overview",
+    "All-devices map",
+    "Dashboard",
+    "Messages",
+    "Telemetry",
+    "Packets",
+    "Analysis",
+    "Reports",
+    "Automation Engine",
+    "Users",
+    "Audit Log"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

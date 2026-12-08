@@ -1,0 +1,15 @@
+{
+  "must": [
+    "All Conversations",
+    "Unread Only",
+    "Recent (24h)",
+    "By Hops",
+    "Favorites",
+    "With Position",
+    "Exclude Infrastructure",
+    "Mark All Read",
+    "Pin"
+  ],
+  "absent": [],
+  "source": "checks/s10.json"
+}

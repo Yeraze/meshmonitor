@@ -1,0 +1,13 @@
+{
+  "must": [
+    "Time",
+    "Start",
+    "End",
+    "Window",
+    "Trails",
+    "Points",
+    "Duration"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

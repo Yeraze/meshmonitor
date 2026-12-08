@@ -1,0 +1,20 @@
+{
+  "must": [
+    "session passkey acquired (212s remaining)",
+    "⌘,",
+    "Remote only",
+    "Node management",
+    "Remote console",
+    "Read from node",
+    "Send to node",
+    "No changes yet",
+    "Search settings"
+  ],
+  "absent": [
+    "admin key OK",
+    "⌘K",
+    "Device Configuration",
+    "Acknowledged"
+  ],
+  "source": "written"
+}

@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../styles/nodes.css';
-import { Popup, Tooltip, Polyline, useMap } from 'react-leaflet';
+import { Popup, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import type { Marker as LeafletMarker } from 'leaflet';
 import { DeviceInfo } from '../types/device';
-import { TabType, SortField } from '../types/ui';
-import { nodePassesTransportFilter, transportCutoffSec, isMqttOnlySourceType } from '../utils/nodeTransport';
-import { getNodeTypeCategory, categoryGlyphFamily, markerRoleProps, isRepeaterClassNode } from '../utils/nodeTypeCategory';
+import { TabType } from '../types/ui';
+import { transportCutoffSec, isMqttOnlySourceType } from '../utils/nodeTransport';
+import { getNodeTypeCategory, categoryGlyphFamily, markerRoleProps } from '../utils/nodeTypeCategory';
 import { effectiveMapMaxAgeHours } from '../utils/mapAge';
-import { isSecurityFlagged } from '../utils/nodeAdvancedFilter';
+import { filterNodeList, isSecurityFlagged } from '../utils/nodeAdvancedFilter';
 import { resolveClusterZoomThreshold, resolveClusteredMapCenterTargetZoom } from '../utils/mapZoomAnimation';
 import MapAgeFilterControl from './map/MapAgeFilterControl';
 import MapAircraftDisplayControl from './map/MapAircraftDisplayControl';
@@ -19,14 +19,11 @@ import { isAgedOutAircraft, AGED_OUT_AIRCRAFT_OPACITY } from './map/agedOutAircr
 import NodeQuickAgeFilter from './NodeQuickAgeFilter';
 import { useNodeQuickAgeFilter } from '../hooks/useNodeQuickAgeFilter';
 import { resolveNodeListAgeHours } from '../utils/nodeQuickAgeFilter';
-import { downsamplePositionHistory, segmentBreaks, MAX_RENDERED_POSITION_POINTS, MAX_RENDERED_ASSET_POSITION_POINTS } from '../utils/positionHistoryDownsample';
-import { indexAtOrBefore, shouldShowAssetPlayback } from '../utils/trackPlayback';
 import { AssetPlaybackBar } from './map/AssetPlaybackBar';
 import { createNodeIcon, getHopColor } from '../utils/mapIcons';
-import { getPositionHistoryColor, generateHeadingAwarePath, generatePositionHistoryArrows, snrToColor } from '../utils/mapHelpers.tsx';
-import { convertSpeed } from '../utils/speedConversion';
-import { getEffectivePosition, getRoleName, hasValidEffectivePosition, isNodeComplete, parseNodeId, resolveMapEndpoint, resolveMarkerCenterTarget, TRACEROUTE_DISPLAY_HOURS } from '../utils/nodeHelpers';
-import { applyPrecisionCellOffsets, hasAccuracyCell, precisionCellBounds } from '../utils/precisionOffset';
+import { snrToColor } from '../utils/mapHelpers.tsx';
+import { getEffectivePosition, getRoleName, hasValidEffectivePosition, isNodeComplete, parseNodeId, resolveMarkerCenterTarget, TRACEROUTE_DISPLAY_HOURS } from '../utils/nodeHelpers';
+import { applyPrecisionCellOffsets } from '../utils/precisionOffset';
 import { unifiedNodeKey } from '../utils/nodeIdentity';
 import MapLegend from './MapLegend';
 import { MapSidebar } from './map/MapSidebar';
@@ -36,7 +33,7 @@ import { getTilesetById } from '../config/tilesets';
 import { getEffectiveHops, getMapHoverTooltipMeta } from '../utils/nodeHops';
 import { sortNodesByField } from '../utils/nodeSort';
 import { buildNodeExportRows, NODE_EXPORT_COLUMNS, exportNodeList, type ExportColumn, type NodeExportRow } from '../utils/nodeExport';
-import { orderFavoritesFirst } from '../utils/nodeSort';
+import { MESHTASTIC_SORT_OPTIONS, orderFavoritesFirst } from '../utils/nodeSort';
 import { useNodeRoleGrouping } from '../hooks/useNodeRoleGrouping';
 import { NodeSortControls } from './nodes/NodeSortControls';
 import { ExportMenuButton } from './nodes/ExportMenuButton';
@@ -69,10 +66,17 @@ import { useResizable } from '../hooks/useResizable';
 import { resolveNodeSidebarMaxWidth, resolveNodeSidebarRenderWidth, isMobileLayout, NODE_SIDEBAR_MIN_WIDTH_PX } from '../utils/sidebarWidth';
 import ZoomHandler from './ZoomHandler';
 import MapPositionHandler from './MapPositionHandler';
-import PolarGridOverlay from './PolarGridOverlay.js';
-import GeoJsonOverlay from './GeoJsonOverlay';
-import { NodeMarkersLayer, type NodeMarkerDescriptor } from './map/layers/NodeMarkersLayer';
-import { NodeMarkerCluster } from './map/layers/NodeMarkerCluster';
+import type { NodeMarkerDescriptor } from './map/layers/NodeMarkersLayer';
+import { DeviceMapLayers, computeNeighborLinkStyle } from './map/DeviceMapLayers';
+import { usePositionTrail } from './map/usePositionTrail';
+import { PositionHistoryHoursSlider } from './map/PositionHistoryHoursSlider';
+import {
+  buildAccuracyRegions,
+  buildEstimatedRadii,
+  buildNeighborLinks,
+  passesMapFilters as passesDeviceMapFilters,
+  type MapNodeFilter,
+} from './map/deviceMapModel';
 import { ImportContactUrlModal } from './nodes/ImportContactUrlModal';
 import { NodeListName, NodeListTime } from './nodes/NodeListRowText';
 import MeasureDistanceController from './MeasureDistanceController';
@@ -97,7 +101,7 @@ import { NodeDetailsButton } from './NodeDetailsButton';
 import nodeRowStyles from './NodeRowActions.module.css';
 import nodeStatusStyles from './NodeStatusLine.module.css';
 import listHeaderStyles from './NodesListHeader.module.css';
-import { NeighborLinksLayer, type NeighborLinkDescriptor } from './map/layers/NeighborLinksLayer';
+import type { NeighborLinkDescriptor } from './map/layers/NeighborLinksLayer';
 import { CrossSourceLinksLayer } from './map/layers/CrossSourceLinksLayer';
 import { TracerouteConfirmedLinksLayer } from './map/layers/TracerouteConfirmedLinksLayer';
 import DuctingLayer from './map/layers/DuctingLayer';
@@ -106,8 +110,8 @@ import { PacketFlightsControl } from './map/PacketFlightsControl';
 import { PacketFlightsLayer } from './map/layers/PacketFlightsLayer';
 import type { FlightNodeEntry, PacketFlightStats } from '../utils/packetFlightEdges';
 import subToggleStyles from './map/MapSubToggle.module.css';
-import { AccuracyRegionsLayer, type AccuracyRegionDescriptor } from './map/layers/AccuracyRegionsLayer';
-import { EstimatedPositionRadiiLayer, type EstimatedPositionRadius } from './map/layers/EstimatedPositionRadiiLayer';
+import type { AccuracyRegionDescriptor } from './map/layers/AccuracyRegionsLayer';
+import type { EstimatedPositionRadius } from './map/layers/EstimatedPositionRadiiLayer';
 import { NodeCard } from './map/popups/NodeCard';
 import { IdentityItems, SignalItems, LastHeardFooter, TracerouteBody, NodeActions, type NodeActionSpec } from './map/popups/sections';
 import { toNodeCardModel, type NodeCardModel } from './map/popups/nodeCardModel';
@@ -171,17 +175,6 @@ interface NodesTabProps {
   onPurgeNodeFromDevice?: (nodeNum: number) => void;
 }
 
-const MESHTASTIC_SORT_OPTIONS: { value: SortField; labelKey: string }[] = [
-  { value: 'longName', labelKey: 'nodes.sort_name' },
-  { value: 'shortName', labelKey: 'nodes.sort_short_name' },
-  { value: 'id', labelKey: 'nodes.sort_id' },
-  { value: 'lastHeard', labelKey: 'nodes.sort_updated' },
-  { value: 'uptime', labelKey: 'nodes.sort_uptime' },
-  { value: 'snr', labelKey: 'nodes.sort_signal' },
-  { value: 'battery', labelKey: 'nodes.sort_charge' },
-  { value: 'hwModel', labelKey: 'nodes.sort_hardware' },
-  { value: 'hops', labelKey: 'nodes.sort_hops' },
-];
 
 const MESHTASTIC_EXPORT_COLUMNS: ExportColumn<NodeExportRow>[] = NODE_EXPORT_COLUMNS.map((c) => ({
   key: c.key,
@@ -211,59 +204,9 @@ const DistanceDisplay = React.memo<{
   );
 });
 
-// Separate components for traceroutes that can update independently
-// These prevent marker re-renders when only the traceroute paths change
-// Renamed from TraceroutePathsLayer/SelectedTracerouteLayer (#4047 Phase 7
-// WP13) — those names shadowed the shared `map/layers/TraceroutePathsLayer`;
-// these are thin pass-through wrappers of pre-built nodes, not that layer.
-const TraceroutePathsContainer = React.memo<{ paths: React.ReactNode; enabled: boolean }>(
-  ({ paths }) => {
-    return <>{paths}</>;
-  }
-);
-
-const SelectedTracerouteContainer = React.memo<{ traceroute: React.ReactNode; enabled: boolean }>(
-  ({ traceroute }) => {
-    return <>{traceroute}</>;
-  }
-);
-
-/**
- * NodesTab's neighbor-link SNR encoding (#4047 Phase 7 WP11): a 4-tier
- * weight/opacity table plus a uniform amber color (`overlayColors.neighborLine`),
- * unlike the shared `NeighborLinksLayer`'s other consumers, which use the
- * continuous `snrToNeighborOpacity` curve (`utils/neighborLinks.ts`) — the two
- * are deliberately NOT unified (spec §4.1: "NodesTab uses a different 4-tier
- * SNR→weight/opacity table — that stays in the NodesTab adapter"). Direction
- * arrows are unidirectional-only, matching the shared layer's `arrows` gate.
- * Extracted as a pure function (module-scope, exported) so this table and the
- * arrow gate can be pinned with a unit test independent of the full
- * component render.
- */
-// eslint-disable-next-line react-refresh/only-export-components -- #4047 pure helper co-located with its only consumer for adapter unit testing; not a component
-export function computeNeighborLinkStyle(
-  snr: number | null,
-  isBidirectional: boolean,
-  lineColor: string,
-): { pathOptions: L.PathOptions; arrows?: { color: string } } {
-  let weight: number;
-  let opacity: number;
-  if (snr != null) {
-    if (snr > 10) { weight = 4; opacity = 0.85; }
-    else if (snr >= 0) { weight = 3; opacity = 0.6; }
-    else { weight = 2; opacity = 0.4; }
-  } else { weight = 2; opacity = 0.3; }
-
-  return {
-    pathOptions: {
-      color: lineColor,
-      weight,
-      opacity,
-      dashArray: isBidirectional ? undefined : '5, 5',
-    },
-    arrows: isBidirectional ? undefined : { color: lineColor },
-  };
-}
+// computeNeighborLinkStyle moved with the layers it styles (#6365); re-exported for its callers.
+// eslint-disable-next-line react-refresh/only-export-components -- #6365 re-export of a pure helper kept for NodesTab.test
+export { computeNeighborLinkStyle };
 
 /**
  * Traceroute run-button gating for the map node popup (epic #4294 Phase 2).
@@ -539,7 +482,6 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
     setSelectedNodeId,
     neighborInfo,
     positionHistory,
-    positionHistoryTotalFixes,
     traceroutes,
     positionHistoryHours,
     setPositionHistoryHours,
@@ -627,7 +569,6 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
     nodeListStyle,
     customTilesets,
     distanceUnit,
-    positionHistoryLineStyle,
     nodeDimmingEnabled,
     nodeDimmingStartHours,
     nodeDimmingMinOpacity,
@@ -825,196 +766,18 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
   // Parse current node ID to get node number for effective hops calculation
   const currentNodeNum = currentNodeId ? parseNodeId(currentNodeId) : null;
 
-  // Memoize filtered position history to avoid recomputation on every render
-  const filteredPositionHistory = useMemo(() => {
-    if (!showMotion || positionHistory.length < 2) return [];
-    if (positionHistoryHours != null) {
-      return positionHistory.filter(p => p.timestamp >= Date.now() - (positionHistoryHours * 60 * 60 * 1000));
-    }
-    return positionHistory;
-  }, [showMotion, positionHistory, positionHistoryHours]);
-
-  /**
-   * Trail actually drawn, bounded to `MAX_RENDERED_POSITION_POINTS` (#4743).
-   *
-   * A node using estimated positions is relocated every time a neighbour
-   * reports, so its history reaches thousands of fixes — one `<Polyline>` plus
-   * one rich `<Popup>` each, which froze the UI for about a minute on mobile.
-   * A time window alone does not bound this: even 24 hours of estimated
-   * positions can hold thousands of entries.
-   *
-   * `filteredPositionHistory` stays the source of truth for the legend's time
-   * span, so the reported oldest/newest remain exact while the drawing is
-   * capped.
-   */
-  // A tracked asset's trail (#5354 Phase 2) arrives already thinned by the
-  // server to at most 2,000 points, so draw up to that many rather than
-  // resampling it down to the regular 500.
-  const isAssetTrail = positionHistoryTotalFixes !== null;
-
-  /**
-   * Timeline playback (#5354 Phase 3): shown for a selected asset whose own
-   * track is loaded (not a previous node's) with Show Position History on and
-   * more than one fix after the hours filter. 2D only.
-   */
-  const selectedMapNode = useMemo(
-    () => (selectedNodeId ? nodes.find(n => n.user?.id === selectedNodeId) : undefined),
-    [nodes, selectedNodeId],
-  );
-  const showAssetPlayback = shouldShowAssetPlayback({
-    isAsset: Boolean(selectedMapNode?.asset),
-    assetTrackLoaded: isAssetTrail,
-    showPositionHistory: showMotion,
-    fixCount: filteredPositionHistory.length,
-  });
-  // Cursor time from the playback bar while "trail up to cursor" is on (null = whole trail).
-  const [playbackTrailCursor, setPlaybackTrailCursor] = useState<number | null>(null);
+  // The selected node's trail (#4743, #5354): filtered, cut at the playback
+  // cursor, downsampled and drawn — shared with the Workspace device map (#6365).
+  const {
+    filteredPositionHistory,
+    showAssetPlayback,
+    setPlaybackTrailCursor,
+    assetTrailThinnedHint,
+    positionHistoryLegendData,
+    positionHistoryElements,
+  } = usePositionTrail(nodes);
   // Leaflet map instance, captured inside BaseMap for the playback marker.
   const [playbackMap, setPlaybackMap] = useState<L.Map | null>(null);
-  // Cut the trail by fix INDEX, not time, so the ~5 Hz cursor only rebuilds
-  // the polylines when it crosses a fix.
-  const trailCutIndex = showAssetPlayback && playbackTrailCursor !== null
-    ? indexAtOrBefore(filteredPositionHistory, playbackTrailCursor)
-    : null;
-  const trailPositionHistory = useMemo(
-    () => (trailCutIndex === null ? filteredPositionHistory : filteredPositionHistory.slice(0, trailCutIndex + 1)),
-    [filteredPositionHistory, trailCutIndex],
-  );
-
-  const renderedPositionHistory = useMemo(
-    () => downsamplePositionHistory(
-      trailPositionHistory,
-      isAssetTrail ? MAX_RENDERED_ASSET_POSITION_POINTS : MAX_RENDERED_POSITION_POINTS,
-    ),
-    [trailPositionHistory, isAssetTrail],
-  );
-
-  /** Per drawn pair: true when it spans a gap segment (#5354), so no line is drawn. */
-  const positionHistorySegmentBreaks = useMemo(
-    () => segmentBreaks(trailPositionHistory, renderedPositionHistory),
-    [trailPositionHistory, renderedPositionHistory],
-  );
-
-  /**
-   * "Showing N of M fixes (thinned)" for an asset whose server-side track
-   * holds fewer points than the fixes it stands for.
-   */
-  const assetTrailThinnedHint = isAssetTrail && positionHistoryTotalFixes > positionHistory.length
-    ? t('map.assetTrailThinned', {
-        shown: renderedPositionHistory.length.toLocaleString(),
-        total: positionHistoryTotalFixes.toLocaleString(),
-        defaultValue: 'Showing {{shown}} of {{total}} fixes (thinned)',
-      })
-    : null;
-
-  /**
-   * True when the drawn trail omits intermediate fixes — surfaced in the popup.
-   * An asset trail thinned on the server counts too (#5354).
-   */
-  const positionHistoryDownsampled = renderedPositionHistory.length < trailPositionHistory.length
-    || assetTrailThinnedHint !== null;
-
-  // Memoize position history legend data for MapLegend
-  const positionHistoryLegendData = useMemo(() => {
-    if (filteredPositionHistory.length < 2) return undefined;
-    return {
-      oldestTime: filteredPositionHistory[0].timestamp,
-      newestTime: filteredPositionHistory[filteredPositionHistory.length - 1].timestamp,
-      timeFormat,
-      dateFormat,
-    };
-  }, [filteredPositionHistory, timeFormat, dateFormat]);
-
-  // Memoize position history polyline elements
-  const positionHistoryElements = useMemo(() => {
-    if (renderedPositionHistory.length < 2) return null;
-
-    const elements: React.ReactElement[] = [];
-    const segmentCount = renderedPositionHistory.length - 1;
-    const segmentColors: string[] = [];
-
-    for (let i = 0; i < segmentCount; i++) {
-      const startPos = renderedPositionHistory[i];
-      const endPos = renderedPositionHistory[i + 1];
-      const color = getPositionHistoryColor(i, segmentCount, overlayColors.positionHistoryOld, overlayColors.positionHistoryNew);
-      segmentColors.push(color);
-
-      // Points-only mode (#3492): skip the connecting line; keep the per-fix dots.
-      if (positionHistoryPointsOnly) continue;
-
-      // Gap between two asset drives (#5354): never join across it.
-      if (positionHistorySegmentBreaks[i]) continue;
-
-      const segmentPath = positionHistoryLineStyle === 'spline' && startPos.groundTrack !== undefined
-        ? generateHeadingAwarePath(
-            [startPos.latitude, startPos.longitude],
-            [endPos.latitude, endPos.longitude],
-            startPos.groundTrack,
-            startPos.groundSpeed,
-            10
-          )
-        : [[startPos.latitude, startPos.longitude] as [number, number], [endPos.latitude, endPos.longitude] as [number, number]];
-
-      elements.push(
-        <Polyline
-          key={`position-history-segment-${i}`}
-          positions={segmentPath}
-          pathOptions={{
-            color,
-            weight: 3,
-            opacity: 0.8,
-          }}
-        >
-          <Popup>
-            <div className="route-popup">
-              <h4>Position Segment {i + 1}</h4>
-              <div className="route-usage">
-                <strong>From:</strong> {formatDateTime(new Date(startPos.timestamp), timeFormat, dateFormat)}
-              </div>
-              <div className="route-usage">
-                <strong>To:</strong> {formatDateTime(new Date(endPos.timestamp), timeFormat, dateFormat)}
-              </div>
-              {/* The trail is thinned for very dense histories (#4743), so a
-                  segment can span more fixes than it draws. Say so rather than
-                  implying these two points were consecutive. */}
-              {positionHistoryDownsampled && (
-                <div className="route-usage">
-                  <em>{t('nodes.position_history_simplified')}</em>
-                </div>
-              )}
-              {startPos.groundSpeed !== undefined && (() => {
-                const { speed, unit } = convertSpeed(startPos.groundSpeed, distanceUnit);
-                return (
-                  <div className="route-usage">
-                    <strong>Speed:</strong> {speed.toFixed(1)} {unit}
-                  </div>
-                );
-              })()}
-              {startPos.groundTrack !== undefined && (() => {
-                let heading = startPos.groundTrack;
-                if (heading > 360) heading = heading / 1000;
-                return (
-                  <div className="route-usage">
-                    <strong>Heading:</strong> {heading.toFixed(0)}°
-                  </div>
-                );
-              })()}
-            </div>
-          </Popup>
-        </Polyline>
-      );
-    }
-
-    const historyArrows = generatePositionHistoryArrows(
-      renderedPositionHistory,
-      segmentColors,
-      30,
-      distanceUnit
-    );
-    elements.push(...historyArrows);
-
-    return elements;
-  }, [renderedPositionHistory, positionHistorySegmentBreaks, positionHistoryDownsampled, t, overlayColors.positionHistoryOld, overlayColors.positionHistoryNew, positionHistoryLineStyle, positionHistoryPointsOnly, timeFormat, dateFormat, distanceUnit]);
 
   // Detect touch device to disable hover tooltips on mobile
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -1531,23 +1294,10 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
   // → security/channel/incomplete/remote-admin filters. Shared by the flat
   // list, the grouped list, the role distribution summary, and the CSV/HTML
   // export so they always agree on which nodes are "in".
-  const filteredNodes = useMemo(() => {
-    return processedNodes.filter(node => {
-      if (securityFilter === 'flaggedOnly') {
-        if (!isSecurityFlagged(node)) return false;
-      }
-      if (securityFilter === 'hideFlagged') {
-        if (isSecurityFlagged(node)) return false;
-      }
-      if (channelFilter !== 'all') {
-        const nodeChannel = node.channel ?? 0;
-        if (nodeChannel !== channelFilter) return false;
-      }
-      if (!showIncompleteNodes && !isNodeComplete(node)) return false;
-      if (filterRemoteAdminOnly && !node.hasRemoteAdmin) return false;
-      return true;
-    });
-  }, [processedNodes, securityFilter, channelFilter, showIncompleteNodes, filterRemoteAdminOnly]);
+  const filteredNodes = useMemo(
+    () => filterNodeList(processedNodes, { securityFilter, channelFilter, showIncompleteNodes, filterRemoteAdminOnly }),
+    [processedNodes, securityFilter, channelFilter, showIncompleteNodes, filterRemoteAdminOnly],
+  );
 
   // Favorites-first ordering, applied within whatever set it's handed — the
   // whole filtered list (flat/ungrouped) or one role group's nodes (grouped).
@@ -1728,28 +1478,22 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
   // marker-key fallback convention).
   // The visible+positioned node set — the shared source of truth for both the
   // 2D marker descriptors below and the #4704 3D node features.
-  const passesMapFilters = (node: DeviceInfo): boolean => {
-    // Apply standard filters
-    if (!nodePassesTransportFilter(node, { showRfNodes, showUdpNodes, showMqttNodes }, transportCutoff)) return false;
-    if (!showIncompleteNodes && !isNodeComplete(node)) return false;
-    if (!showEstimatedPositions && node.user?.id && nodesWithEstimatedPosition.has(node.user.id)) return false;
-    // When traceroute is active, only show nodes involved in the traceroute
-    if (tracerouteNodeNums && !tracerouteNodeNums.has(node.nodeNum)) return false;
-    // #5364/#5365 Phase 2: an aged-out aircraft is older than any useful
-    // age window by definition, and "Show aged-out" is its own switch, so
-    // neither the age slider nor Hide applies to it.
-    if (isAgedOutAircraft(node)) return true;
-    // Map Features age slider (#3322): hide markers older than the
-    // chosen age. Favorites are always shown, matching the standard
-    // node age filter. Default (slider at max) is a no-op.
-    if (!node.isFavorite && node.lastHeard && node.lastHeard < mapAgeCutoffSeconds) return false;
-    // Likely-aircraft Hide (#5364/#5365 Phase 1 WP4): suppress the marker,
-    // except a favourite is never hidden by this toggle.
-    if (aircraftDisplayMode === 'hide' && node.likelyAircraft === true && !node.isFavorite) return false;
-    // Repeaters only (#5891): the local node stays; favourites do not.
-    if (showRepeatersOnly && node.user?.id !== currentNodeId && !isRepeaterClassNode(node)) return false;
-    return true;
+  const mapNodeFilter: MapNodeFilter = {
+    transport: { showRfNodes, showUdpNodes, showMqttNodes },
+    transportCutoff,
+    showIncompleteNodes,
+    showEstimatedPositions,
+    nodesWithEstimatedPosition,
+    tracerouteNodeNums,
+    mapAgeCutoffSeconds,
+    aircraftDisplayMode,
+    publicViewActive: publicView.active,
+    // Repeaters only (#5891) runs inside the shared filter, AFTER the aged-out
+    // aircraft early return, so "Show aged-out" still draws (and counts) them.
+    showRepeatersOnly,
+    currentNodeId,
   };
+  const passesMapFilters = (node: DeviceInfo): boolean => passesDeviceMapFilters(node, mapNodeFilter);
   const visibleMapNodes = nodesWithPosition.filter(passesMapFilters);
   // "N aged out" hint (#5364/#5365 Phase 2): counted from the SAME filtered
   // set the map draws with the checkbox on — never from every node (the
@@ -2053,66 +1797,18 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
       };
     });
 
-  // Position accuracy regions (#4047 Phase 7 WP11) — adapter over the shared
-  // `AccuracyRegionsLayer` (WP3). `hasAccuracyCell`/`precisionCellBounds`
-  // (`utils/precisionOffset`) reproduce this file's former inline bounds math
-  // exactly (same `2^(32-bits) * 1e-7 * 111_111` cell-size formula, verified
-  // numerically identical) — sharing them here removes the last duplicate of
-  // that formula. `pathOptions` stays hop-colored (NodesTab-only look, tied
-  // visually to the hop-colored marker) via the descriptor's per-region
-  // override, so this box is NOT the shared layer's canonical gray default.
+  // Position accuracy regions and estimated-position circles: shared builders
+  // (deviceMapModel), hop-colored like the marker.
+  const overlayHopColor = (node: DeviceInfo): string => {
+    const isLocalNode = node.user?.id === currentNodeId;
+    const hops = isLocalNode ? 0 : getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeNum);
+    return getHopColor(hops, overlayColors.hopColors);
+  };
   const accuracyRegions: AccuracyRegionDescriptor[] = showAccuracyRegions
-    ? nodesWithPosition
-        .filter(node => {
-          if (!hasAccuracyCell(viewerPrecisionBits(node.positionPrecisionBits, publicView.active), !publicView.active && node.positionIsOverride)) return false;
-          if (!nodePassesTransportFilter(node, { showRfNodes, showUdpNodes, showMqttNodes }, transportCutoff)) return false;
-          if (!showIncompleteNodes && !isNodeComplete(node)) return false;
-          // When traceroute is active, only show regions for nodes in the traceroute
-          if (tracerouteNodeNums && !tracerouteNodeNums.has(node.nodeNum)) return false;
-          return true;
-        })
-        .map(node => {
-          const bounds = precisionCellBounds(
-            node.position!.latitude,
-            node.position!.longitude,
-            viewerPrecisionBits(node.positionPrecisionBits, publicView.active) as number,
-          );
-          const isLocalNode = node.user?.id === currentNodeId;
-          const hops = isLocalNode ? 0 : getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeNum);
-          const color = getHopColor(hops, overlayColors.hopColors);
-          return {
-            key: `accuracy-${node.nodeNum}`,
-            bounds,
-            pathOptions: {
-              color,
-              fillColor: color,
-              fillOpacity: 0.08,
-              opacity: 0.5,
-              weight: 1,
-            },
-          };
-        })
+    ? buildAccuracyRegions(nodesWithPosition, mapNodeFilter, overlayHopColor)
     : [];
-
-  // Estimated-position uncertainty circles — adapter over the shared
-  // `EstimatedPositionRadiiLayer` (#6260 WP5).
   const estimatedRadii: EstimatedPositionRadius[] = showEstimatedPositions && showAccuracyRegions
-    ? nodesWithPosition
-        .filter(node => node.user?.id && nodesWithEstimatedPosition.has(node.user.id) && nodePassesTransportFilter(node, { showRfNodes, showUdpNodes, showMqttNodes }, transportCutoff) && (showIncompleteNodes || isNodeComplete(node)) && (!tracerouteNodeNums || tracerouteNodeNums.has(node.nodeNum)))
-        .map(node => {
-          // Real multilateration uncertainty radius (issue #3271); 500m base
-          // for legacy/missing data.
-          const uncertaintyKm = node.user?.id ? estimatedUncertainty[node.user.id] : undefined;
-          const radiusMeters = uncertaintyKm != null && uncertaintyKm > 0 ? uncertaintyKm * 1000 : 500;
-          const isLocalNode = node.user?.id === currentNodeId;
-          const hops = isLocalNode ? 0 : getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeNum);
-          return {
-            key: `estimated-${node.nodeNum}`,
-            center: [node.position!.latitude, node.position!.longitude] as [number, number],
-            radiusMeters,
-            color: getHopColor(hops, overlayColors.hopColors),
-          };
-        })
+    ? buildEstimatedRadii(nodesWithPosition, { ...mapNodeFilter, estimatedUncertainty }, overlayHopColor)
     : [];
 
   // Neighbor-info links (#4047 Phase 7 WP11) — adapter over the shared
@@ -2126,38 +1822,13 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
   // `atan2` calculation exactly), so it's no longer computed here.
   const zoomShowsNeighborLinks = useMapViewSelector(s => s.zoom >= neighborInfoMinZoom);
   const neighborLinks: NeighborLinkDescriptor[] = (showNeighborInfo && neighborInfo.length > 0 && zoomShowsNeighborLinks)
-    ? neighborInfo
-        .map((ni, idx): NeighborLinkDescriptor | null => {
-          // Anchor each endpoint to where the node's MARKER is rendered
-          // (merged / override-aware position, keyed by nodeNum) so the
-          // line connects to the visible marker rather than the
-          // source-specific reported coords (#3642). Falls back to the
-          // record's embedded coords when the node isn't on the map.
-          const nodeEndpoint = resolveMapEndpoint(nodePositions, ni.nodeNum, ni.nodeLatitude, ni.nodeLongitude);
-          const neighborEndpoint = resolveMapEndpoint(nodePositions, ni.neighborNodeNum, ni.neighborLatitude, ni.neighborLongitude);
-          if (!nodeEndpoint || !neighborEndpoint) return null;
-          const [nodeLat, nodeLng] = nodeEndpoint;
-          const [neighborLat, neighborLng] = neighborEndpoint;
-
-          // Filter out segments where either endpoint is not visible (Issue #1149)
-          if (visibleNodeNums && (!visibleNodeNums.has(ni.nodeNum) || !visibleNodeNums.has(ni.neighborNodeNum))) {
-            return null;
-          }
-
-          // When traceroute is active, only show segments for nodes in the traceroute
-          if (tracerouteNodeNums && (!tracerouteNodeNums.has(ni.nodeNum) || !tracerouteNodeNums.has(ni.neighborNodeNum))) {
-            return null;
-          }
-
-          const positions: [[number, number], [number, number]] = [
-            [nodeLat, nodeLng],
-            [neighborLat, neighborLng],
-          ];
-
-          const isBidirectional = ni.bidirectional === true;
-          const { pathOptions, arrows } = computeNeighborLinkStyle(ni.snr ?? null, isBidirectional, overlayColors.neighborLine);
-
-          // Calculate distance between nodes (coordinates guaranteed non-null by early return above)
+    ? buildNeighborLinks(neighborInfo, {
+        nodePositions,
+        visibleNodeNums,
+        tracerouteNodeNums,
+        lineColor: overlayColors.neighborLine,
+        decorate: (ni, { positions: [[nodeLat, nodeLng], [neighborLat, neighborLng]], isBidirectional }) => {
+          // Distance between nodes (buildNeighborLinks drops links without both positions)
           const distKm = calculateDistance(nodeLat, nodeLng, neighborLat, neighborLng);
           const distStr = formatDistance(distKm, distanceUnit);
 
@@ -2174,11 +1845,6 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
             : undefined;
 
           return {
-            key: `neighbor-${idx}`,
-            positions,
-            pathOptions,
-            className: `neighbor-line node-${ni.nodeNum} node-${ni.neighborNodeNum}`,
-            arrows,
             children: (
               <Popup>
                 <div className="route-popup">
@@ -2208,8 +1874,8 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
               </Popup>
             ),
           };
-        })
-        .filter((d): d is NeighborLinkDescriptor => d !== null)
+        },
+      })
     : [];
 
   // Calculate center point of all nodes for initial map view
@@ -2965,47 +2631,13 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
                       <span>{t('map.positionHistoryPointsOnly', 'Points only (no line)')}</span>
                     </label>
                   )}
-                  {showMotion && positionHistory.length > 1 && (() => {
-                    // Calculate max hours from oldest position in history
-                    const oldestTimestamp = positionHistory[0].timestamp;
-                    const now = Date.now();
-                    const maxHours = Math.max(1, Math.ceil((now - oldestTimestamp) / (1000 * 60 * 60)));
-
-                    // Current slider value (default to max if not set)
-                    const currentHours = positionHistoryHours ?? maxHours;
-
-                    // Format the display value
-                    const formatDuration = (hours: number, isMax: boolean): string => {
-                      if (isMax && hours === maxHours) return 'All';
-                      if (hours < 24) return `${hours}h`;
-                      const days = Math.floor(hours / 24);
-                      const remainingHours = hours % 24;
-                      if (remainingHours === 0) return `${days}d`;
-                      return `${days}d ${remainingHours}h`;
-                    };
-
-                    return (
-                      <div className="position-history-slider">
-                        <input
-                          type="range"
-                          min={1}
-                          max={maxHours}
-                          value={currentHours}
-                          aria-label="Position history duration"
-                          aria-valuemin={1}
-                          aria-valuemax={maxHours}
-                          aria-valuenow={currentHours}
-                          aria-valuetext={formatDuration(currentHours, currentHours >= maxHours)}
-                          onChange={(e) => {
-                            const value = parseInt(e.target.value, 10);
-                            // Set to null if at max (show all)
-                            setPositionHistoryHours(value >= maxHours ? null : value);
-                          }}
-                        />
-                        <span className="slider-value">{formatDuration(currentHours, currentHours >= maxHours)}</span>
-                      </div>
-                    );
-                  })()}
+                  {showMotion && positionHistory.length > 1 && (
+                    <PositionHistoryHoursSlider
+                      positionHistory={positionHistory}
+                      hours={positionHistoryHours}
+                      onChange={setPositionHistoryHours}
+                    />
+                  )}
                   {showMotion && assetTrailThinnedHint && (
                     <div className="map-control-item" style={{ paddingLeft: '1.5rem', fontSize: '0.85em', opacity: 0.8 }}>
                       {assetTrailThinnedHint}
@@ -3285,45 +2917,19 @@ const NodesTabComponent: React.FC<NodesTabProps> = ({
                   formatTooltip={aircraftTrailLayer.formatTooltip}
                 />
               )}
-              {resolvedClusterZoomThreshold != null ? (
-                <NodeMarkerCluster disableClusteringAtZoom={resolvedClusterZoomThreshold}>
-                  <NodeMarkersLayer markers={nodeMarkers} onOmsClick={onOmsClick} />
-                </NodeMarkerCluster>
-              ) : (
-                <NodeMarkersLayer markers={nodeMarkers} onOmsClick={onOmsClick} />
-              )}
-
-              {/* Uncertainty circles for estimated positions. The "Show
-                  Accuracy" map toggle governs the radius (issue #3271
-                  follow-up) — turning it off declutters the circles while the
-                  estimated-node markers stay under "Show Estimated Positions".
-                  Both are required so a circle never renders without its
-                  marker. Shared with the MeshCore map (#6260 WP5). */}
-              <EstimatedPositionRadiiLayer radii={estimatedRadii} />
-
-              {/* Position accuracy regions — shared layer (#4047 Phase 7 WP11),
-                  hop-colored `pathOptions` computed in the `accuracyRegions`
-                  adapter above (ties visually to the hop-colored marker; NOT
-                  the shared layer's canonical gray default). */}
-              <AccuracyRegionsLayer regions={accuracyRegions} />
-
-              {showPolarGrid && ownNodePosition && (
-                <PolarGridOverlay center={ownNodePosition} />
-              )}
-
-              <GeoJsonOverlay layers={geoJsonLayers} />
-
-              {/* Draw traceroute paths (independent layer) */}
-              <TraceroutePathsContainer paths={traceroutePathsElements} enabled={showPaths} />
-
-              {/* Draw selected node traceroute (independent layer) */}
-              <SelectedTracerouteContainer traceroute={selectedNodeTraceroute} enabled={showRoute} />
-
-              {/* Neighbor info connections — shared layer (#4047 Phase 7 WP11),
-                  descriptors built in the `neighborLinks` adapter above
-                  (4-tier SNR pathOptions, hover-dim className, unidirectional
-                  arrows, popup). */}
-              <NeighborLinksLayer links={neighborLinks} />
+              <DeviceMapLayers
+                mapState={{ showPolarGrid, showPaths, showRoute }}
+                nodes={nodeMarkers}
+                onOmsClick={onOmsClick}
+                clusterZoomThreshold={resolvedClusterZoomThreshold}
+                estimatedRadii={estimatedRadii}
+                accuracyRegions={accuracyRegions}
+                ownNodePosition={ownNodePosition}
+                geoJsonLayers={geoJsonLayers}
+                traceroutePaths={traceroutePathsElements}
+                selectedTraceroute={selectedNodeTraceroute}
+                neighborLinks={neighborLinks}
+              />
 
               {/* Cross-source "heard here" edges (#5561): this source's radio
                   heard by, or hearing, another of our sources. Mounted only

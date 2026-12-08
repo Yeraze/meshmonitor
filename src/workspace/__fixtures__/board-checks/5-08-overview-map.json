@@ -1,0 +1,11 @@
+{
+  "must": [
+    "Layers",
+    "Tools",
+    "Time",
+    "Traceroutes",
+    "Tap a node, route segment, neighbour link or trail"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

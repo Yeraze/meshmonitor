@@ -1,0 +1,11 @@
+{
+  "must": [
+    "Trigger pattern",
+    "Response Matrix",
+    "Per-Sender Cooldown",
+    "Convert to rule",
+    "60 s cooldown per sender"
+  ],
+  "absent": [],
+  "source": "checks/s14.json"
+}

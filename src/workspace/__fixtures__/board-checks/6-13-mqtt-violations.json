@@ -1,0 +1,15 @@
+{
+  "must": [
+    "ok_to_mqtt Violations",
+    "Re-run report",
+    "Confirmed",
+    "Suspected",
+    "Originators",
+    "Broker",
+    "Topic",
+    "Bitfield",
+    "CSV"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

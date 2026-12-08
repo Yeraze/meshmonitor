@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Traceroute",
+    "Neighbor Info",
+    "Home",
+    "DMs"
+  ],
+  "absent": [
+    "Favourite"
+  ],
+  "source": "written"
+}

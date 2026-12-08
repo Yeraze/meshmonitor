@@ -1,0 +1,16 @@
+{
+  "must": [
+    "Hilltop Relay",
+    "Remote node",
+    "Command prefix",
+    "meshtastic --dest !7c3e10a2",
+    "Send",
+    "command sends its admin packets",
+    "--set device.role ROUTER",
+    "Set device.role to ROUTER"
+  ],
+  "absent": [
+    "admin key"
+  ],
+  "source": "checks/s12.json"
+}

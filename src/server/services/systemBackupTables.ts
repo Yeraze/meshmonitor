@@ -39,6 +39,7 @@ export const BACKUP_TABLES: string[] = [
   // ── Roots: every foreign key in the schema leads here ────────────────────
   'sources',
   'users',
+  'user_preferences',
 
   // ── Core mesh data and settings (backed up since the first version) ──────
   'settings',
@@ -191,6 +192,8 @@ export const BACKUP_TABLES: string[] = [
   'meshcore_trace_runs',
   'meshcore_telemetry_subscriptions',
   'meshcore_pathfinding_state',
+  // MeshCore path links learned passively from received relay paths.
+  'meshcore_path_links',
   // #6634: route + outcome of each MeshCore DM attempt (path suggester learning).
   'meshcore_dm_path_attempts',
   // #6210: daily rollup of nodes heard directly over RF (reception history).

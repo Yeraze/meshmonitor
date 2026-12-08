@@ -1,0 +1,39 @@
+/* The Link Profile drawer as a bottom sheet (`stacked`), for the Workspace
+ * phone map (#6365, board 5-11). Classic never sets it: there the drawer
+ * keeps the chart and the side column next to each other
+ * (src/styles/map-analysis.css).
+ *
+ * Stacked, the chart sits above the verdict, the budget and the inputs, in
+ * the flow of the canvas's one bottom dock (MapToolPanels.module.css
+ * `.bottomColumn`), which scrolls it together with the Site Planner and GNSS
+ * DOP panels. The dock is not modal, so the map above it still takes the A
+ * and B taps.
+ *
+ * The root selector is doubled with the global class so it outranks the base
+ * `.map-analysis-link-drawer` rule whatever order the sheets load in (as
+ * AnalysisInspectorPanel.module.css). */
+
+:global(.map-analysis-link-drawer).stacked {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  height: auto;
+  flex-direction: column;
+  overflow: visible;
+  box-shadow: none;
+}
+
+.stacked > :global(.map-analysis-link-drawer-chart) {
+  flex: 0 0 200px;
+}
+
+.stacked > :global(.map-analysis-link-drawer-side) {
+  flex: 0 0 auto;
+  width: auto;
+  overflow-y: visible;
+  border-left: none;
+  border-top: 1px solid var(--color-border);
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}

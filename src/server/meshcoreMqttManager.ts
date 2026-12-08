@@ -77,6 +77,7 @@ import {
   getMeshCoreObserverReceiverPosition,
 } from './utils/coverageMeshCore.js';
 import { maybeRecordMeshCoreLink } from './services/crossSourceLinkRecorder.js';
+import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { isCoverageMqttEnabled } from './services/coverageMqttSettings.js';
 import { NewNodeAlertTracker } from './services/newNodeAlertTracker.js';
@@ -392,6 +393,8 @@ export class MeshCoreMqttManager extends EventEmitter implements ISourceManager 
 
   async stop(): Promise<void> {
     this.started = false;
+    // Write the path links gathered since the last flush. Never throws.
+    void meshcorePathLinkRecorder.flushSource(this.sourceId);
     // Stopped by hand is not "stopped by the broker"; start() begins clean.
     this.authStopped = false;
     // Silent: stopping or restarting by hand is never an outage.
@@ -492,6 +495,11 @@ export class MeshCoreMqttManager extends EventEmitter implements ISourceManager 
       }));
       void this.ingestAdvert(decoded);
       void this.ingestChannelMessage(decoded);
+      // Path links from the relay chain (hop↔hop, advertiser↔first hop). No
+      // receiver edge: the observer is not our radio. The same packet from
+      // several observers counts each edge once (packet-hash dedup).
+      // Synchronous, in-memory only; sends nothing.
+      recordMeshCorePathLinks(this.sourceId, decoded.event, null);
       // Coverage Report (#5277 P3): opt-in per source (U1), reusing P2's
       // `coverage_mqtt_enabled` toggle. The advert-type check runs BEFORE the
       // flag read so the (cached, but still a lookup) flag check only ever

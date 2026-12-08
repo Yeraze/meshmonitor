@@ -1,0 +1,31 @@
+{
+  "must": [
+    "Base map",
+    "Nodes",
+    "Links",
+    "Overlays",
+    "Analysis",
+    "Lookback",
+    "Traceroutes",
+    "Neighbors",
+    "Heatmap",
+    "Trails",
+    "SNR Overlay",
+    "Direction",
+    "Focus on selected",
+    "Min occurrences",
+    "Min SNR",
+    "Follow",
+    "Auto-zoom",
+    "Markers",
+    "Hop Shading",
+    "Accuracy Regions",
+    "Local Markers",
+    "ATAK Contacts",
+    "Polar Grid",
+    "GNSS DOP",
+    "Traceroute filters"
+  ],
+  "absent": [],
+  "source": "checks/s05.json"
+}

@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Athens Mesh Watch",
+    "Too many login attempts",
+    "try again in 14 minute(s)",
+    "Sign in with a passkey",
+    "Username",
+    "Password",
+    "Login with OIDC",
+    "Use a recovery code",
+    "GitHub"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

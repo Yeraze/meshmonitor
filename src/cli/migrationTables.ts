@@ -51,6 +51,7 @@ export const TABLE_ORDER = [
   // FKs to users for createdBy and channel_database_permissions FKs to users
   // for userId/grantedBy).
   'users',
+  'user_preferences',
   'permissions',
   'sessions',
   'audit_log',
@@ -145,6 +146,8 @@ export const TABLE_ORDER = [
   'meshcore_trace_runs',
   'meshcore_telemetry_subscriptions',
   'meshcore_pathfinding_state',
+  // MeshCore path links learned passively from received relay paths.
+  'meshcore_path_links',
   // #6634: route + outcome of each MeshCore DM attempt (path suggester learning).
   'meshcore_dm_path_attempts',
   // #6274: per-repeater first-seen ledger for the confirmed new-neighbour alert.

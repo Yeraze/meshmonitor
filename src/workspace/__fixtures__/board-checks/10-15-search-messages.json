@@ -1,0 +1,29 @@
+{
+  "must": [
+    "Search Messages",
+    "relay",
+    "Search",
+    "Case Sensitive",
+    "Scope",
+    "All Messages",
+    "Channels Only",
+    "Direct Messages Only",
+    "Channel",
+    "Sender",
+    "From",
+    "To",
+    "Showing 5 of 31 results",
+    "Load More",
+    "Channel LongFast",
+    "DM with Kifisia Rooftop",
+    "open it in its conversation",
+    "⌘K"
+  ],
+  "absent": [
+    "Ctrl+K",
+    "MeshCore only",
+    "as today",
+    "10-15"
+  ],
+  "source": "checks/s10.json"
+}

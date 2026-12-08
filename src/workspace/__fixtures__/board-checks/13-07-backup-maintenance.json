@@ -1,0 +1,18 @@
+{
+  "must": [
+    "System backups",
+    "Create Backup Now",
+    "Enable automatic system backups",
+    "RESTORE_FROM_BACKUP",
+    "Current Database Size",
+    "Retention",
+    "days",
+    "Run Maintenance Now",
+    "Restart"
+  ],
+  "absent": [
+    "as today",
+    "shown to every viewer"
+  ],
+  "source": "checks/s13.json"
+}

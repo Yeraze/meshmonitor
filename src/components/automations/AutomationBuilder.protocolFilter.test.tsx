@@ -87,3 +87,46 @@ describe('FieldInput protocolFilter — channels', () => {
     expect(screen.queryByText('gauntlet')).toBeNull();
   });
 });
+
+describe('FieldInput — LXMF forward template fields (#6776)', () => {
+  const withRet: SourceOption[] = [
+    ...sources,
+    { id: 'ret', name: 'Reticulum Node', type: 'reticulum', enabled: true, txEnabled: true },
+  ];
+  const keyed: UnifiedChannelOption[] = [
+    { name: 'Primary', protocol: 'meshtastic', encryption: 'default' },
+    { name: 'Greenhouse', protocol: 'meshtastic', encryption: 'secure' },
+  ];
+  const renderWith = (field: FieldDef, value: unknown) => render(
+    <FieldInput field={field} value={value} onChange={() => {}} variables={[]} sources={withRet}
+      channels={keyed} scripts={[]} regions={[]} nodes={[]} triggerType="trigger.message" />,
+  );
+
+  it("'reticulum' shows only Reticulum sources, and 'meshtastic' hides them", () => {
+    const { unmount } = renderWith({ name: 's', label: 'RET', kind: 'sendSourceMulti', protocolFilter: 'reticulum' }, []);
+    expect(screen.getByText('Reticulum Node')).toBeTruthy();
+    expect(screen.queryByText('Radio TCP')).toBeNull();
+    expect(screen.queryByText('MeshCore Node')).toBeNull();
+    unmount();
+    renderWith({ name: 's', label: 'MT', kind: 'sourceMulti', protocolFilter: 'meshtastic' }, []);
+    expect(screen.queryByText('Reticulum Node')).toBeNull();
+  });
+
+  const chField: FieldDef = {
+    name: 'c', label: 'Channel', kind: 'channelMulti', protocolFilter: 'meshtastic',
+    warningWhenEncrypted: 'leaves the channel encryption',
+  };
+
+  it('warns only while a channel with its own key is picked', () => {
+    const { unmount } = renderWith(chField, [{ name: 'Primary', protocol: 'meshtastic' }]);
+    expect(screen.queryByTestId('encrypted-channel-warning')).toBeNull();
+    unmount();
+    renderWith(chField, [{ name: 'Greenhouse', protocol: 'meshtastic' }]);
+    expect(screen.getByTestId('encrypted-channel-warning').textContent).toContain('leaves the channel encryption');
+  });
+
+  it('shows a number field warning next to the input', () => {
+    renderWith({ name: 'n', label: 'Max', kind: 'number', warning: 'LoRa airtime' }, '');
+    expect(screen.getByRole('note').textContent).toContain('LoRa airtime');
+  });
+});

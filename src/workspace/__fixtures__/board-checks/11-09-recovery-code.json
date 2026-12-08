@@ -1,0 +1,15 @@
+{
+  "must": [
+    "Sign in with a recovery code",
+    "Recovery code",
+    "Username",
+    "Choose a new password",
+    "signed in with a recovery code",
+    "New Password",
+    "Confirm New Password",
+    "Minimum 8 characters",
+    "Change Password"
+  ],
+  "absent": [],
+  "source": "checks/s11.json"
+}

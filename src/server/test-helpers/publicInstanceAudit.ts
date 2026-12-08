@@ -118,6 +118,9 @@ export const TEXTS = {
   mtChannel: 'sntl text MT q7x',
   mtDm: 'sntl text MT dm q7x',
   mtReply: 'sntl text MT reply q7x',
+  mtOwn: 'sntl text MT own q7x',
+  mtActivityReply: 'sntl text MT activity reply q7x',
+  mtMention: 'sntl text MT mention q7x',
   mtPreview: 'sntl preview MT q7x',
   mtWaypoint: 'sntl text MT waypoint q7x',
   mtWaypointName: 'sntl text MT waypoint name q7x',
@@ -453,6 +456,20 @@ export async function seedMeshtastic(db: Db): Promise<void> {
   await msg(1, { text: TEXTS.mtChannel, packetId: 1001, requestId: 1001 });
   await msg(2, { text: TEXTS.mtDm, toNodeNum: MT_LOCAL_NUM, toNodeId: nodeIdOf(MT_LOCAL_NUM), channel: -1 });
   await msg(3, { text: TEXTS.mtReply, replyId: 1001 });
+  // Activity feed (#6365): our own message, then a reply to it, a tapback on it
+  // and a mention of us, so the feed carries targetText, fromNames and (at
+  // ?limit=1) nextBefore. The own row goes in first and oldest.
+  await db.messages.insertMessage(
+    {
+      id: `${sid}_${MT_LOCAL_NUM}_2001`, fromNodeNum: MT_LOCAL_NUM, toNodeNum: 0xffffffff, fromNodeId: nodeIdOf(MT_LOCAL_NUM),
+      toNodeId: '!ffffffff', channel: 0, portnum: 1, text: TEXTS.mtOwn, timestamp: tm - 60_000, rxTime: tm - 60_000,
+      createdAt: tm - 60_000, requestId: 2001,
+    } as never,
+    sid,
+  );
+  await msg(4, { text: TEXTS.mtActivityReply, replyId: 2001 });
+  await msg(5, { text: '👍', emoji: 1, replyId: 2001 });
+  await msg(6, { text: `${TEXTS.mtMention} @${nodeIdOf(MT_LOCAL_NUM)}` });
 
   const tel = (type: string, value: number, unit?: string, extra: Record<string, unknown> = {}): Promise<unknown> =>
     db.telemetry.insertTelemetry(
@@ -592,6 +609,9 @@ export async function seedMeshCore(db: Db, sid: string = SOURCES.mc): Promise<vo
   });
   await db.meshcore.insertNeighborsBatch(sid, MC_KEYS.contact, [
     { neighborPublicKey: MC_KEYS.neighbor, snr: 6.5, lastHeardSecs: 42 },
+  ]);
+  await db.meshcorePathLinks.upsertPathLinks(sid, [
+    { nodeA: MC_KEYS.contact, nodeB: MC_KEYS.local, firstSeenAt: tm, lastSeenAt: tm, observations: 4 },
   ]);
 }
 

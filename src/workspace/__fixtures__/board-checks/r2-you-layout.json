@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Sign-in & security",
+    "API Token",
+    "Language",
+    "Appearance",
+    "Help & about",
+    "Only you · on every browser you sign in from",
+    "Both layouts show the same data and settings",
+    "Messages as",
+    "Hops, SNR and route",
+    "Rows"
+  ],
+  "absent": [
+    "⌘K"
+  ],
+  "source": "written"
+}

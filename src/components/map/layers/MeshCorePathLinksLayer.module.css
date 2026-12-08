@@ -1,0 +1,6 @@
+/* MeshCore path segments learned from received relay paths. The stroke
+   overrides Leaflet's `stroke` attribute so the line follows the theme's
+   path (accent) colour. */
+.pathLink {
+  stroke: var(--color-accent);
+}

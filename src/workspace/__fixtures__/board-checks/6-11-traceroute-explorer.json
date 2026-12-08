@@ -1,0 +1,14 @@
+{
+  "must": [
+    "Traceroute Explorer",
+    "Route changed",
+    "Forward",
+    "Return",
+    "Pair history",
+    "% answered",
+    "Copy Both",
+    "Paths this pair has used"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

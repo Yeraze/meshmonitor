@@ -1,0 +1,21 @@
+{
+  "must": [
+    "Reports",
+    "Mesh Issues",
+    "Coverage",
+    "Traceroute Explorer",
+    "Solar",
+    "ok_to_mqtt Violations",
+    "NodeInfo Enrichment",
+    "Last run",
+    "Status",
+    "Result",
+    "Run analysis",
+    "from storage",
+    "Needs a look",
+    "Not run yet",
+    "Open"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

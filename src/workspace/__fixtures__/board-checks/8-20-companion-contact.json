@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Ask the node",
+    "Organise",
+    "Data",
+    "Direct",
+    "Flood",
+    "Discover Path",
+    "Reset path",
+    "Ping",
+    "RTT",
+    "Trace path",
+    "Sends",
+    "Not in the radio",
+    "Add to radio",
+    "Clock offset"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

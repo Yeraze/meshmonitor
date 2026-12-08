@@ -1,0 +1,20 @@
+{
+  "must": [
+    "API Token",
+    "Shown once",
+    "Copy",
+    "will not be shown again",
+    "Dismiss",
+    "Authorization: Bearer",
+    "View API Documentation",
+    "Created",
+    "Last Used",
+    "Active",
+    "Revoke",
+    "Generate"
+  ],
+  "absent": [
+    "Regenerate"
+  ],
+  "source": "checks/s11.json"
+}

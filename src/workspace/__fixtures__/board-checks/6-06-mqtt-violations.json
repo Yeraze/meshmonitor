@@ -1,0 +1,32 @@
+{
+  "must": [
+    "ok_to_mqtt Violations",
+    "Run",
+    "24 h",
+    "7 d",
+    "30 d",
+    "90 d",
+    "From",
+    "To",
+    "Include unproven",
+    "Hide expected",
+    "Export CSV",
+    "Gateways",
+    "Confirmed",
+    "Suspected",
+    "Originators",
+    "Gateway",
+    "Sources",
+    "Broker",
+    "First",
+    "Last",
+    "Channel",
+    "Port",
+    "Bitfield",
+    "Topic",
+    "RX time",
+    "CSV"
+  ],
+  "absent": [],
+  "source": "checks/s06.json"
+}

@@ -1,0 +1,18 @@
+{
+  "must": [
+    "Firmware",
+    "2.8.2",
+    "Update",
+    "Reload from radio",
+    "3 change(s) detected",
+    "Hop Limit",
+    "Enable Automatic Backups",
+    "Create Backup Now",
+    "Download",
+    "Restore",
+    "Delete",
+    "Danger zone"
+  ],
+  "absent": [],
+  "source": "checks/s12.json"
+}

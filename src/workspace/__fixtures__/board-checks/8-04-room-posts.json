@@ -1,0 +1,20 @@
+{
+  "must": [
+    "Logged in",
+    "214 posts",
+    "Last post",
+    "Log out",
+    "Unread posts",
+    "/160",
+    "Sends",
+    "Sort rooms by",
+    "Room name",
+    "Last message",
+    "Message count",
+    "Distance",
+    "Custom",
+    "Mark all as Read"
+  ],
+  "absent": [],
+  "source": "checks/s08.json"
+}

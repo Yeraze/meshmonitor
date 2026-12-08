@@ -27,6 +27,22 @@ describe('NodesTab', () => {
   // so this pins the control wiring at the source boundary (the same strategy
   // used for the node-row contracts below). DashboardMap has the corresponding
   // runtime DOM coverage for this shared 3D behavior.
+  describe('Repeaters only runs inside the shared map filter (#5891 regression)', () => {
+    const src = readFileSync(resolve('src/components/NodesTab.tsx'), 'utf8');
+
+    it('passes showRepeatersOnly to passesDeviceMapFilters instead of re-checking it afterwards', () => {
+      // The shared filter returns early for an aged-out aircraft BEFORE its
+      // repeaters check; re-applying the check after it would hide them again
+      // with "Repeaters only" + "Show aged-out" and drop the "N aged out" count.
+      const filterAt = src.indexOf('const mapNodeFilter: MapNodeFilter = {');
+      expect(filterAt).toBeGreaterThan(-1);
+      const filterBody = src.slice(filterAt, src.indexOf('};', filterAt));
+      expect(filterBody).toContain('showRepeatersOnly');
+      expect(filterBody).toContain('currentNodeId');
+      expect(src).not.toMatch(/showRepeatersOnly && node\.user\?\.id !== currentNodeId/);
+    });
+  });
+
   describe('2D-only map controls are gated while 3D is active (#4794)', () => {
     const src = readFileSync(resolve('src/components/NodesTab.tsx'), 'utf8');
 
