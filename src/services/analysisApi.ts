@@ -1,6 +1,7 @@
 import type { CrossSourceLinksResponse, TracerouteConfirmedLinksResponse } from '../types/crossSourceLinks.js';
 import type { CoverageImportedMode } from '../types/coverageImport.js';
 import api from './api.js';
+import type { MeshCorePathLinkDto } from '../utils/meshcorePathLinks.js';
 import type {
   CoverageHopsMode,
   CoverageReceiverDto,
@@ -122,6 +123,25 @@ export async function fetchMeshCoreNeighbors(
   );
   const items = results.flatMap((r) => (r.success ? r.data.items : []));
   return { items };
+}
+
+/**
+ * MeshCore path segments learned passively from received relay paths, for
+ * each source. A source that fails answers with no segments.
+ */
+export async function fetchMeshCorePathLinks(
+  args: { sources: string[]; maxAgeHours?: number; signal?: AbortSignal },
+): Promise<{ items: MeshCorePathLinkDto[] }> {
+  const qs = args.maxAgeHours ? `?maxAgeHours=${encodeURIComponent(String(args.maxAgeHours))}` : '';
+  const results = await Promise.all(
+    args.sources.map((sourceId) =>
+      authedGet<{ success: boolean; data: { items: MeshCorePathLinkDto[] } }>(
+        `/api/sources/${sourceId}/meshcore/path-links${qs}`,
+        args.signal,
+      ).catch(() => ({ success: false, data: { items: [] as MeshCorePathLinkDto[] } })),
+    ),
+  );
+  return { items: results.flatMap((r) => (r.success ? r.data.items : [])) };
 }
 
 /** One end of a MeshCore hop link (`/hop-snr`). Only resolved ends carry a key. */

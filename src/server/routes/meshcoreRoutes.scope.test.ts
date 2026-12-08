@@ -73,6 +73,7 @@ const { default: filterRoutes } = await import('./meshcoreFilterRoutes.js');
 const { default: traceRoutes } = await import('./meshcoreTraceRoutes.js');
 const { default: hopCandidatesRoutes } = await import('./meshcoreHopCandidatesRoutes.js');
 const { default: estimatedPositionRoutes } = await import('./meshcoreEstimatedPositionRoutes.js');
+const { default: pathLinksRoutes } = await import('./meshcorePathLinksRoutes.js');
 const { perSourceCliHistoryRouter } = await import('./meshcoreCliHistoryRoutes.js');
 const { default: positionOverrideRoutes } = await import('./meshcorePositionOverrideRoutes.js');
 
@@ -174,6 +175,7 @@ describe('MeshCore routes: per-source grants (#5666 / #5667 / #5668)', () => {
     for (const id of [SA, SB]) {
       await databaseService.meshcore.deleteAllNeighbors(id).catch(() => {});
       await databaseService.meshcore.deleteAllPositionHistory(id).catch(() => {});
+      await databaseService.meshcorePathLinks.deleteBySourceId(id).catch(() => {});
     }
     await harness.cleanup();
   });
@@ -371,6 +373,66 @@ describe('MeshCore routes: per-source grants (#5666 / #5667 / #5668)', () => {
       await give(harness.limited.id, 'nodes', ['read'], SA);
       expect((await (await harness.loginAs(harness.limited)).get(url(SA, '/neighbors'))).status).toBe(200);
       expect((await (await harness.loginAs(harness.admin)).get(url(SA, '/neighbors'))).body.data.items).toHaveLength(1);
+    });
+  });
+
+  // ── GET /path-links ──────────────────────────────────────────────────────
+  describe('GET /path-links: nodes:read opens it, both ends need nodes:viewOnMap', () => {
+    const KEY_OTHER = 'e5'.repeat(32);
+    beforeEach(async () => {
+      for (const sid of [SA, SB]) {
+        await databaseService.meshcore.upsertNode({ publicKey: KEY_NODE, name: 'n', advType: 2, lastHeard: Date.now() } as never, sid);
+        await databaseService.meshcore.upsertNode({ publicKey: KEY_NEIGHBOR, name: 'm', advType: 2, lastHeard: Date.now() } as never, sid);
+      }
+      const now = Date.now();
+      await databaseService.meshcorePathLinks.upsertPathLinks(SA, [
+        { nodeA: KEY_NODE, nodeB: KEY_NEIGHBOR, firstSeenAt: now - 1000, lastSeenAt: now, observations: 3 },
+        // KEY_OTHER has no node row on this source: never shown.
+        { nodeA: KEY_NODE, nodeB: KEY_OTHER, firstSeenAt: now, lastSeenAt: now, observations: 1 },
+        // Older than the default 168 h window.
+        { nodeA: KEY_NEIGHBOR, nodeB: 'f6'.repeat(32), firstSeenAt: now - 400 * 3600_000, lastSeenAt: now - 400 * 3600_000, observations: 1 },
+      ]);
+      await databaseService.meshcorePathLinks.upsertPathLinks(SB, [
+        { nodeA: KEY_NODE, nodeB: 'd4'.repeat(32), firstSeenAt: now, lastSeenAt: now, observations: 9 },
+      ]);
+    });
+    afterEach(async () => {
+      for (const sid of [SA, SB]) {
+        for (const k of [KEY_NODE, KEY_NEIGHBOR]) await databaseService.meshcore.deleteNode(k, sid).catch(() => {});
+      }
+    });
+
+    it('serves the links on this source whose both ends the viewer may map', async () => {
+      await give(harness.anonymous.id, 'nodes', ['read', 'viewOnMap'], SA);
+      const res = await (await harness.loginAs(null)).get(url(SA, '/path-links'));
+      expect(res.status).toBe(200);
+      expect(res.body.data.items).toHaveLength(1);
+      expect(res.body.data.items[0]).toMatchObject({ observations: 3 });
+      expect([res.body.data.items[0].nodeAPublicKey, res.body.data.items[0].nodeBPublicKey].sort()).toEqual([KEY_NODE, KEY_NEIGHBOR].sort());
+      expectNone(res.body, ['d4'.repeat(32), KEY_OTHER]);
+      expect(state.deviceCalls).toEqual([]);
+    });
+
+    it('nodes:read without viewOnMap: the route answers, with no links', async () => {
+      await give(harness.anonymous.id, 'nodes', ['read'], SA);
+      const res = await (await harness.loginAs(null)).get(url(SA, '/path-links'));
+      expect(res.status).toBe(200);
+      expect(res.body.data.items).toEqual([]);
+    });
+
+    it('maxAgeHours widens the window (clamped to 720)', async () => {
+      const res = await (await harness.loginAs(harness.admin)).get(url(SA, '/path-links?maxAgeHours=99999'));
+      expect(res.status).toBe(200);
+      // The 400 h old link's far end has no node row, so it is still hidden.
+      expect(res.body.data.items).toHaveLength(1);
+    });
+
+    it('refuses without the grant, and on a grant for another source', async () => {
+      expect((await (await harness.loginAs(null)).get(url(SA, '/path-links'))).status).toBe(403);
+      await give(harness.anonymous.id, 'nodes', ['read', 'viewOnMap'], SB);
+      const res = await (await harness.loginAs(null)).get(url(SA, '/path-links'));
+      expect(res.status).toBe(403);
+      expectNone(res.body, [KEY_NEIGHBOR]);
     });
   });
 
@@ -725,6 +787,10 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
   estimatedPositions: {
     'GET /estimated-positions': 'read',
   },
+  // Path links learned passively from received relay paths. Stored data; sends nothing.
+  pathLinks: {
+    'GET /path-links': 'read',
+  },
   // #6256: remote structured settings over the remote-admin CLI (transmits; remote_admin:write).
   remoteSettings: {
     'POST /admin/settings/:publicKey/read': 'admin',
@@ -774,6 +840,7 @@ describe('guard: every MeshCore route is classified', () => {
     trace: traceRoutes,
     hopCandidates: hopCandidatesRoutes,
     estimatedPositions: estimatedPositionRoutes,
+    pathLinks: pathLinksRoutes,
     cliHistory: perSourceCliHistoryRouter,
     positionOverride: positionOverrideRoutes,
   };

@@ -22,6 +22,8 @@ import type { FlightNodeEntry, PacketFlightStats } from '../../utils/packetFligh
 import { MapLoadingOverlay } from '../map/MapLoadingOverlay';
 import { NodeMarkersLayer, type NodeMarkerDescriptor } from '../map/layers/NodeMarkersLayer';
 import { NeighborLinksLayer, type NeighborLinkDescriptor } from '../map/layers/NeighborLinksLayer';
+import { MeshCorePathLinksLayer } from '../map/layers/MeshCorePathLinksLayer';
+import { mergeMeshCorePathLinks, type MeshCorePathLinkDto } from '../../utils/meshcorePathLinks';
 import PolarGridOverlay from '../PolarGridOverlay';
 import { useSource } from '../../contexts/SourceContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -192,6 +194,8 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
   // #3636: node-to-node LOS distance measurement tool.
   const [measureActive, setMeasureActive] = useState(false);
   const [neighborEdges, setNeighborEdges] = useState<NeighborEdge[]>([]);
+  // Path segments learned passively from received relay paths, drawn under Show Paths.
+  const [pathLinks, setPathLinks] = useState<MeshCorePathLinkDto[]>([]);
 
   // Per-node-type visibility filter (issue #3546), persisted like the other map
   // toggles. Missing/true => visible; a category is hidden only when explicitly
@@ -645,6 +649,40 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
       }));
   }, [showPaths, localPos, positioned]);
 
+  // Passive path segments (relay chains of packets this source heard). Fetched
+  // only while Show Paths is on; refreshed once a minute. Reads stored rows.
+  useEffect(() => {
+    if (!sourceId || !showPaths) {
+      setPathLinks([]);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      api.get<{ success: boolean; data: { items: MeshCorePathLinkDto[] } }>(
+        `/api/sources/${sourceId}/meshcore/path-links`,
+      ).then((resp) => {
+        if (!cancelled && resp?.success && Array.isArray(resp.data?.items)) {
+          setPathLinks(mergeMeshCorePathLinks(resp.data.items));
+        }
+      }).catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [sourceId, showPaths]);
+
+  const pathLinkPositions = useMemo(() => {
+    const pos = new Map<string, [number, number]>();
+    const names = new Map<string, string>();
+    for (const c of positioned) {
+      const k = c.publicKey.toLowerCase();
+      pos.set(k, [c.latitude!, c.longitude!]);
+      const name = c.advName || c.name;
+      if (name) names.set(k, name);
+    }
+    return { pos, names };
+  }, [positioned]);
+
   useEffect(() => {
     if (!sourceId) return;
     let cancelled = false;
@@ -915,6 +953,14 @@ export const MeshCoreMap: React.FC<MeshCoreMapProps> = ({
             <Tooltip sticky>{s.label}</Tooltip>
           </Polyline>
         ))}
+
+        {showPaths && pathLinks.length > 0 && (
+          <MeshCorePathLinksLayer
+            links={pathLinks}
+            positionByKey={pathLinkPositions.pos}
+            nameByKey={pathLinkPositions.names}
+          />
+        )}
 
         <NeighborLinksLayer links={neighborLinks} />
 
