@@ -168,13 +168,19 @@ export function useCopyNodeInfo({
   // Deliberately keyed on the donor rather than on diffRows: diffRows is a new
   // array every render, so depending on it would re-run this effect forever and
   // stomp the user's checkbox edits on each pass.
+  //
+  // currentNode and preselectFields are keyed by value, not identity (#6772):
+  // callers pass them as inline literals, so every parent re-render (polling)
+  // hands us a new object and would otherwise reset the user's selection.
+  const currentNodeKey = currentNode ? JSON.stringify(currentNode) : null;
+  const preselectKey = preselectFields ? JSON.stringify(preselectFields) : null;
   useEffect(() => {
     const changed = diffRows.filter(r => r.differs).map(r => r.key as string);
     setSelectedFields(new Set(
       preselectFields ? changed.filter(k => preselectFields.includes(k)) : changed,
     ));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- #4244 see comment above
-  }, [selectedSourceId, currentNode, fetchedTarget, preselectFields]);
+  }, [selectedSourceId, currentNodeKey, fetchedTarget, preselectKey]);
 
   const toggleField = useCallback((key: string) => {
     setSelectedFields(prev => {
