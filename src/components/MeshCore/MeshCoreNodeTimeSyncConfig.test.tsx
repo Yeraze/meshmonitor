@@ -192,7 +192,7 @@ describe('MeshCoreNodeTimeSyncConfig', () => {
 
   it('PATCHes enabled when the toggle is switched on', async () => {
     renderPanel();
-    const toggle = await screen.findByLabelText('Auto time sync');
+    const toggle = await screen.findByLabelText('Enable auto time sync');
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(csrfFetchMock).toHaveBeenCalledWith(
@@ -241,7 +241,7 @@ describe('MeshCoreNodeTimeSyncConfig', () => {
   it('disables editing without configuration:write', async () => {
     hasPermissionMock.mockReturnValue(false);
     renderPanel();
-    expect(await screen.findByLabelText('Auto time sync')).toBeDisabled();
+    expect(await screen.findByLabelText('Enable auto time sync')).toBeDisabled();
     // The manual sync mutates the remote clock, so it needs the same
     // permission as an edit — unlike the telemetry/neighbours polls.
     expect(screen.getByText('Sync Clock')).toBeDisabled();
