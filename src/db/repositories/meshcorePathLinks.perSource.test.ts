@@ -117,7 +117,7 @@ describe.skipIf(!postgresAvailable)('MeshCorePathLinksRepository — PostgreSQL 
   let db: ReturnType<typeof drizzlePostgres>;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig265-path-links'));
+    ({ pool, cleanup } = await createIsolatedPostgresDatabase('mig265'));
     const client = await pool.connect();
     try {
       await runMigration265Postgres(client);
@@ -141,7 +141,7 @@ describe.skipIf(!mysqlAvailable)('MeshCorePathLinksRepository — MySQL (contain
   let db: ReturnType<typeof drizzleMysql>;
 
   beforeAll(async () => {
-    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig265-path-links'));
+    ({ pool, cleanup } = await createIsolatedMysqlDatabase('mig265'));
     await runMigration265Mysql(pool);
     await runMigration265Mysql(pool);
     db = drizzleMysql(pool, { schema, mode: 'default' });
