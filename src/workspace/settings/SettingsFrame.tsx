@@ -51,6 +51,7 @@ import SettingsList from './SettingsList';
 import { DeviceConfigContext } from './sharedDeviceConfig';
 import { useVisibleCategories } from './useVisibleCategories';
 import { RadioSaveQueueContext, useRadioSaveQueueState } from './useRadioSaveQueue';
+import { setDirtyCategories } from './dirtyCategoriesStore';
 import RadioSaveBar from './RadioSaveBar';
 import LeaveGuard from './LeaveGuard';
 import { useSecuritySaveGuard } from './securitySaveGuard';
@@ -198,6 +199,12 @@ function RadioConfig({ sourceId, deviceName, base, compact, remote, nodes, remot
     runBatch,
     guards: { security: security.guard },
   });
+  // The settings list's change dots: this radio's queued categories, none while a remote node is configured.
+  const dirtyIds = remote ? '' : [...new Set(queue.queue.map((e) => e.categoryId))].join('\n');
+  useEffect(() => {
+    setDirtyCategories(sourceId, dirtyIds ? dirtyIds.split('\n') : []);
+    return () => setDirtyCategories(sourceId, []);
+  }, [sourceId, dirtyIds]);
   // Today's MeshBeacon section never saved an over-long message (the device drops the whole config
   // silently): while MeshBeacon is queued on firmware that has it, that holds Save on every page as
   // an invalid field does, with the same words, so nothing is skipped without a reason on screen.
