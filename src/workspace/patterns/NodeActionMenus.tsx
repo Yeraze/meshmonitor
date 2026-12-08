@@ -18,6 +18,7 @@
  *   peek) MeshCore's asks are listed, off.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -426,8 +427,16 @@ function MenusView({ variant, node, groups, extras, onOpenNodePage }: MenusViewP
 function HeaderMenu({ label, children }: { label: string; children(close: () => void): ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  // The popover goes to <body> at fixed coordinates, so a scrolling parent (the map peek) cannot clip it.
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   useEffect(() => {
     if (!open) return;
+    const place = () => {
+      const r = wrapRef.current?.getBoundingClientRect();
+      if (r) setPos({ top: r.bottom + 6, right: Math.max(16, window.innerWidth - r.right) });
+    };
+    place();
     // Escape closes this menu only (one layer, CR): the drawer listens on window, after the document.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -435,13 +444,18 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
       setOpen(false);
     };
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!wrapRef.current?.contains(target) && !popRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
     };
   }, [open]);
   return (
@@ -449,7 +463,14 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
       <button type="button" className={styles.trigger} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {label} <UiIcon name="chevronDown" size={14} />
       </button>
-      {open && <div className={styles.popover}>{children(() => setOpen(false))}</div>}
+      {open &&
+        pos &&
+        createPortal(
+          <div ref={popRef} className={styles.popover} style={{ top: pos.top, right: pos.right, maxHeight: `min(70vh, ${Math.max(160, window.innerHeight - pos.top - 16)}px)` }}>
+            {children(() => setOpen(false))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
