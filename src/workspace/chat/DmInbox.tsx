@@ -31,6 +31,7 @@ import { useOpenDeviceUnread } from '../shell/shellUnread';
 import { appBasename } from '../../init';
 import type { DeviceInfo } from '../../types/device';
 import type { DmFilter } from '../../types/ui';
+import { BROADCAST_NODE_NUM } from '../../utils/broadcastNode';
 import { formatRelativeTime } from '../../utils/datetime';
 import { compareDmListEntries, matchesDmListSearch, passesDmFilter } from '../../utils/dmListFilter';
 import { getMessageContentMatchNodeIds } from '../../utils/messageContentFilter';
@@ -104,6 +105,8 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
       .flatMap((node): Row[] => {
         const id = node.user?.id;
         if (!id || id === local) return [];
+        // #6771: the synthetic Broadcast row is not a peer you can DM, even when a search reaches it.
+        if (node.nodeNum === BROADCAST_NODE_NUM) return [];
         const last = byPeer.get(id);
         const pinned = sticky.has(node.nodeNum);
         // Without a search, the inbox is conversations (and pins); a search reaches every node.
