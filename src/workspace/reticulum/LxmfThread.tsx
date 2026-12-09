@@ -20,7 +20,7 @@
  * `messages:write`; without it a note says why.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../../components/Reticulum/reticulumDestinationTypes';
 import { useAuth } from '../../contexts/AuthContext';
@@ -48,6 +48,8 @@ import ReadOnlyNote from '../chat/ReadOnlyNote';
 import { composerGate } from '../chat/composerGate';
 import OfflineBanner from '../devices/OfflineBanner';
 import Sheet from '../patterns/Sheet';
+import ConfirmSheet from '../patterns/ConfirmSheet';
+import RowMenu from '../patterns/RowMenu';
 import DestinationPanel from './DestinationPanel';
 import { peerMark, peerTone, peerName, routeLine, shortHash, useRnsRuntime } from './runtime';
 import threadStyles from '../meshcore/MeshCoreThread.module.css';
@@ -76,6 +78,8 @@ export default function LxmfThread({ peer }: { peer: string }) {
   const { timeFormat, dateFormat } = useSettings();
   const { sources } = useShellDevices();
   const { sourceId, deviceName, rns } = useRnsRuntime();
+  const navigate = useNavigate();
+  const [removing, setRemoving] = useState<'hide' | 'delete' | null>(null);
   // Today's mute (ReticulumDmsView): keyed by the peer hash in lower case, the server's mute key.
   const mute = useOptionalMuteSettings();
   const muteKey = peer.toLowerCase();
@@ -180,6 +184,9 @@ export default function LxmfThread({ peer }: { peer: string }) {
     );
   };
 
+  // Today's remove / delete (#6741): a signed-in user who may send here.
+  const canManage = canWrite && authStatus?.authenticated === true;
+  const messageCount = rns.conversations.find((c) => c.peerHash === peer)?.messageCount ?? 0;
   const header = (
     <header className={headStyles.header}>
       {isPhone && (
@@ -195,17 +202,60 @@ export default function LxmfThread({ peer }: { peer: string }) {
           {[app, isPhone ? null : shortHash(peer), route].filter(Boolean).join(' · ')}
         </p>
       </div>
-      {mute && authStatus?.authenticated === true && (
+      {((mute && authStatus?.authenticated === true) || canManage) && (
         <div className={headStyles.tools}>
-          <MuteMenu
-            muted={mute.isDMMuted(muteKey)}
-            onMute={(until) => void mute.muteDM(muteKey, until)}
-            onUnmute={() => void mute.unmuteDM(muteKey)}
-            buttonClassName={headStyles.button}
-            alignRight
-          />
+          {mute && authStatus?.authenticated === true && (
+            <MuteMenu
+              muted={mute.isDMMuted(muteKey)}
+              onMute={(until) => void mute.muteDM(muteKey, until)}
+              onUnmute={() => void mute.unmuteDM(muteKey)}
+              buttonClassName={headStyles.button}
+              alignRight
+            />
+          )}
+          {canManage && (
+            <RowMenu
+              label={t('reticulum.dms.remove_conversation', 'Remove conversation')}
+              items={[
+                { key: 'hide', label: t('reticulum.dms.remove_hide', 'Remove from list'), icon: 'close', onSelect: () => setRemoving('hide') },
+                {
+                  key: 'delete',
+                  label: t('reticulum.dms.remove_delete', 'Delete history ({{count}})', { count: messageCount }),
+                  icon: 'delete',
+                  danger: true,
+                  onSelect: () => setRemoving('delete'),
+                },
+              ]}
+            />
+          )}
         </div>
       )}
+      <ConfirmSheet
+        open={removing !== null}
+        title={t('reticulum.dms.remove_title', 'Remove conversation with {{peer}}?', { peer: name })}
+        body={
+          <p>
+            {removing === 'delete'
+              ? t('reticulum.dms.remove_delete_help', { count: messageCount, peer: name })
+              : t('reticulum.dms.remove_hide_help')}
+          </p>
+        }
+        confirmLabel={
+          removing === 'delete'
+            ? t('reticulum.dms.remove_delete', 'Delete history ({{count}})', { count: messageCount })
+            : t('reticulum.dms.remove_hide', 'Remove from list')
+        }
+        danger={removing === 'delete'}
+        submitOnEnter={false}
+        onCancel={() => setRemoving(null)}
+        onConfirm={async () => {
+          // Database only (today's routes): nothing goes over RNS or LXMF.
+          const ok = removing === 'delete' ? (await rns.deleteConversation(peer)) !== null : await rns.hideConversation(peer);
+          if (!ok) throw new Error();
+          setRemoving(null);
+          void navigate(base);
+        }}
+      />
       {isPhone && destination && (
         <button type="button" className={headStyles.icon} aria-label={t('workspace.reticulum.destination')} onClick={() => setInfo(true)}>
           <UiIcon name="info" size={22} />
