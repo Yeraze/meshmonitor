@@ -281,6 +281,10 @@ export function serverFixtures(log: ServerLog = newServerLog(), settings: Record
     'PUT /api/scripts/:filename/source': write({ success: true }),
     'DELETE /api/scripts/:filename': write({ success: true }),
     'GET /api/scripts/dependencies': read(SCRIPT_DEPENDENCIES),
+    // Script Secrets (#6477): names only, the API never returns a value.
+    'GET /api/script-secrets': read({ success: true, data: { canStore: true, secrets: [{ name: 'WEATHER_API_KEY', updatedAt: Date.UTC(2026, 10, 30, 9, 0), status: 'ok' }] } }),
+    'PUT /api/script-secrets/:name': write({ success: true }),
+    'DELETE /api/script-secrets/:name': write({ success: true }),
     'POST /api/scripts/dependencies/install': write({ success: true, log: 'Installed requests, astral' }),
     'GET /api/settings/position-estimation/status': read(POSITION_ESTIMATION_STATUS),
     'POST /api/settings/position-estimation/run-now': write({ estimatedNodeCount: 14 }),
