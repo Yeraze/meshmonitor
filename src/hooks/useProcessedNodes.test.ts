@@ -219,6 +219,45 @@ describe('useProcessedNodes', () => {
       expect(result.current.processedNodes.find(n => n.nodeNum === 0x3f60a525)).toBeDefined();
     });
 
+    /**
+     * #6771: the synthetic Broadcast row (!ffffffff) only exists so messages
+     * have a valid FK target. A favorite flag used to let it skip the age
+     * filter and show up in the node list and DM picker.
+     */
+    describe('broadcast pseudo-node (#6771)', () => {
+      const broadcastNode = {
+        nodeNum: 0xffffffff,
+        user: { id: '!ffffffff', longName: 'Broadcast', shortName: 'BCAST' },
+        isFavorite: true,
+      } as DeviceInfo;
+
+      it('hides the broadcast row even when it is favorited', () => {
+        mockUseNodesReturn.mockReturnValue({ nodes: [...mockNodes, broadcastNode], isLoading: false });
+
+        const { result } = renderHook(() => useProcessedNodes(), { wrapper: createWrapper() });
+
+        expect(result.current.processedNodes.find(n => n.nodeNum === 0xffffffff)).toBeUndefined();
+        expect(result.current.processedNodes).toHaveLength(4);
+      });
+
+      it('hides the broadcast row when the age filter is off', () => {
+        mockUseNodesReturn.mockReturnValue({ nodes: [...mockNodes, broadcastNode], isLoading: false });
+
+        const { result } = renderHook(() => useProcessedNodes({ maxNodeAgeHours: 0 }), { wrapper: createWrapper() });
+
+        expect(result.current.processedNodes.find(n => n.nodeNum === 0xffffffff)).toBeUndefined();
+        expect(result.current.processedNodes).toHaveLength(5);
+      });
+
+      it('hides the broadcast row when searching for it by name', () => {
+        mockUseNodesReturn.mockReturnValue({ nodes: [...mockNodes, broadcastNode], isLoading: false });
+
+        const { result } = renderHook(() => useProcessedNodes({ textFilter: 'Broadcast' }), { wrapper: createWrapper() });
+
+        expect(result.current.processedNodes).toHaveLength(0);
+      });
+    });
+
     it('still drops a never-heard node that was NOT imported', () => {
       mockUseNodesReturn.mockReturnValue({
         nodes: [

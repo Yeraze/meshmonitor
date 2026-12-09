@@ -508,6 +508,27 @@ describe('FavoritesService.checkAutoFavorite', () => {
     expect(getNode).not.toHaveBeenCalled();
   });
 
+  it('never auto-favorites the broadcast pseudo-node !ffffffff (#6771)', async () => {
+    enable();
+    // Give the broadcast row the same shape as an eligible 0-hop router, so the
+    // only thing keeping it out is the broadcast guard.
+    getNode.mockImplementation(async (nodeNum: number) => {
+      if (nodeNum === 111) return { role: ROUTER };
+      if (nodeNum === 0xffffffff) return { role: ROUTER, hopsAway: 0, viaMqtt: false, isFavorite: false, favoriteLocked: false };
+      return null;
+    });
+    const mgr = makeFakeManager();
+    const adminTx = makeFakeAdminTx();
+    const svc = new FavoritesService(mgr as any, adminTx as any);
+    wireCircular(mgr, svc);
+
+    await svc.checkAutoFavorite(0xffffffff, '!ffffffff');
+
+    expect(setNodeFavorite).not.toHaveBeenCalled();
+    expect(adminTx.sendAdminCommand).not.toHaveBeenCalled();
+    expect(mgr.addAutoFavoritingNode).not.toHaveBeenCalled();
+  });
+
   it('auto-favorites an eligible 0-hop node: marks in DB, syncs to device, tracks it, then clears the in-flight marker', async () => {
     enable();
     getNode.mockImplementation(async (nodeNum: number) => {
