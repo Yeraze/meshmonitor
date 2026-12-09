@@ -184,6 +184,35 @@ describe('useSourceView', () => {
       expect(nodeNums).not.toContain(200); // stale non-favorite is dropped
     });
 
+    it('never lists the broadcast pseudo-node, even when it is favorited (#6771)', () => {
+      const broadcast = makeNode({
+        nodeNum: 0xffffffff,
+        isFavorite: true,
+        lastHeard: 0,
+        user: { id: '!ffffffff', longName: 'Broadcast', shortName: 'BCAST' },
+      });
+      mockUseNodes.mockReturnValue({ nodes: [makeNode(), broadcast], isLoading: false, error: null });
+
+      const { result } = renderHook(() => useSourceView(baseParams()));
+
+      expect(result.current.processedNodes.map(n => n.nodeNum)).toEqual([100]);
+    });
+
+    it('never lists the broadcast pseudo-node when max node age is zero (#6771)', () => {
+      const broadcast = makeNode({
+        nodeNum: 0xffffffff,
+        isFavorite: true,
+        lastHeard: 0,
+        user: { id: '!ffffffff', longName: 'Broadcast', shortName: 'BCAST' },
+      });
+      mockUseNodes.mockReturnValue({ nodes: [makeNode(), broadcast], isLoading: false, error: null });
+      mockUseSettings.mockReturnValue({ maxNodeAgeHours: 0, distanceUnit: 'metric', showIncompleteNodes: true });
+
+      const { result } = renderHook(() => useSourceView(baseParams()));
+
+      expect(result.current.processedNodes.map(n => n.nodeNum)).toEqual([100]);
+    });
+
     it('keeps all nodes when max node age is zero (#5338)', () => {
       const stale = makeNode({ nodeNum: 200, lastHeard: 1 });
       const neverHeard = makeNode({ nodeNum: 300, lastHeard: 0 });

@@ -69,6 +69,7 @@ import { checkAddContact } from './addContactGuard.js';
 import { isAutoFavoriteEligible } from '../constants/autoFavorite.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeLikelyAircraft } from '../../utils/aircraftClassification.js';
+import { BROADCAST_NODE_NUM } from '../../utils/broadcastNode.js';
 import {
   parseAircraftStrikes,
   applyAircraftStrike,
@@ -349,6 +350,9 @@ export class FavoritesService {
   }
 
   async checkAutoFavorite(nodeNum: number, nodeId: string): Promise<void> {
+    // #6771: never auto-favorite the synthetic Broadcast row (!ffffffff).
+    if (nodeNum === BROADCAST_NODE_NUM) return;
+
     try {
       const autoFavoriteEnabled = await databaseService.settings.getSettingForSource(this.mgr.sourceId, 'autoFavoriteEnabled');
       if (autoFavoriteEnabled !== 'true') {

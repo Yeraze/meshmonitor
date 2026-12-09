@@ -48,6 +48,7 @@ import { nodePassesTransportFilter, transportCutoffSec, isMqttOnlySourceType } f
 import { useMeshtasticNodeActions } from './useMeshtasticNodeActions';
 import { isAgedOutAircraft } from '../components/map/agedOutAircraft';
 import { passesNodeFilters, toMeshtasticFilterSubject } from '../utils/nodeAdvancedFilter';
+import { BROADCAST_NODE_NUM } from '../utils/broadcastNode';
 
 export interface UseSourceViewParams {
   /** The deployment base path — App passes `appBasename` (#3962 5.4 PR8
@@ -334,10 +335,15 @@ export function useSourceView(params: UseSourceViewParams) {
     // A window of 0 = "never / show all" (#4947). Keep this per-source view
     // aligned with useProcessedNodes. listAgeHours is maxNodeAgeHours unless
     // the Nodes tab quick filter overrides it (#5387).
+    // #6771: the broadcast address (!ffffffff) is stored as a node row so
+    // messages.toNodeNum has a valid FK target. It isn't a real node, so keep
+    // it out of the list and the DM picker even when it is (auto-)favorited.
+    // Same guard as useProcessedNodes.
+    const realNodes = nodes.filter(node => node.nodeNum !== BROADCAST_NODE_NUM);
     const ageFiltered =
       listAgeHours <= 0
-        ? nodes
-        : nodes.filter(node => {
+        ? realNodes
+        : realNodes.filter(node => {
             if (node.isFavorite) return true;
             // #5317: keep an imported-but-never-heard node visible — see the same
             // guard in useProcessedNodes.
@@ -361,7 +367,7 @@ export function useSourceView(params: UseSourceViewParams) {
     // Nodes already in the list (showIgnored on, still inside the window) are
     // not repeated.
     const inList = new Set(advancedFiltered.map(node => node.nodeNum));
-    const agedOutCandidates = nodes.filter(node => isAgedOutAircraft(node) && !inList.has(node.nodeNum));
+    const agedOutCandidates = realNodes.filter(node => isAgedOutAircraft(node) && !inList.has(node.nodeNum));
     const agedOutText = activeTab === 'nodes' ? filterNodes(agedOutCandidates, nodesNodeFilter) : agedOutCandidates;
     const agedOut = agedOutText.filter(node => passesAdvancedFilters(node, true));
 
