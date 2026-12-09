@@ -640,7 +640,7 @@ export function SolarRows() {
   const [starting, setStarting] = useState(false);
   const usage = useQuery({
     queryKey: ['solar', 'usage'],
-    queryFn: () => apiService.get<{ data?: { freeDailyBudget: number; cellsByGrid: Record<string, number> } }>('/api/solar/usage'),
+    queryFn: () => apiService.get<{ data?: { activeNodes: number; freeDailyBudget: number; cellsByGrid: Record<string, number> } }>('/api/solar/usage'),
     enabled: isAdmin && s.solarMonitoringEnabled,
     staleTime: Infinity,
   });
@@ -718,6 +718,36 @@ export function SolarRows() {
                     cap: freeTierCellCap(hours).toLocaleString(),
                   })}
                 </p>
+              )}
+              {u && (
+                // Today's calls-per-grid table.
+                <div className={styles.solarEstimate} data-testid="solar-usage-estimate">
+                  <p className={pages.infoHelp}>{t('settings.solar_estimate_intro', { nodes: u.activeNodes.toLocaleString(), hours })}</p>
+                  <table className={styles.solarTable}>
+                    <thead>
+                      <tr>
+                        <th>{t('settings.solar_estimate_grid')}</th>
+                        <th>{t('settings.solar_estimate_cells')}</th>
+                        <th>{t('settings.solar_estimate_calls')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {SOLAR_GRID_SIZES.map((g) => {
+                        const key = String(g);
+                        const cells = u.cellsByGrid[key] ?? 0;
+                        const rowCalls = callsPerDay(cells, hours);
+                        const rowClass = [key === grid ? styles.solarSelected : '', rowCalls > budget ? styles.solarOver : ''].filter(Boolean).join(' ');
+                        return (
+                          <tr key={key} className={rowClass || undefined} aria-current={key === grid ? 'true' : undefined}>
+                            <td>{key}°</td>
+                            <td>{cells.toLocaleString()}</td>
+                            <td>{t('settings.solar_estimate_up_to', { calls: rowCalls.toLocaleString() })}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
               <div className={pages.infoRow}>
                 <span className={pages.infoText}>
