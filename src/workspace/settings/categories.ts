@@ -240,6 +240,11 @@ const rnsPage = (id: string, labelKey: string, component: CategoryDef['component
 export const RETICULUM_CATEGORIES: CategoryDef[] = [
   rnsPage('lxmf-identity', 'workspace.reticulum.settings.identity', lazy(() => import('../reticulum/settings/IdentityCategory.tsx'))),
   rnsPage('rnode', 'workspace.reticulum.settings.rnode', lazy(() => import('../reticulum/settings/RNodeCategory.tsx')), (c) => c.reticulum?.mode === 'own'),
+  // Today's Notifications view for this source (signed-in users), beside the Global Settings link.
+  meshmonitor('notifications', 'nav.notifications', lazy(() => import('./categories/NotificationsCategory.tsx')), {
+    sourceTypes: ['reticulum'],
+    gate: (c) => c.isAuthenticated,
+  }),
 ];
 
 export const CATEGORIES: CategoryDef[] = [

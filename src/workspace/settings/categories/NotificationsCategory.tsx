@@ -49,6 +49,20 @@ import { Warn } from './RowParts';
 import { AutosavePage, CommitOnBlur, SavedLine } from './autosave';
 import pages from './SettingsPages.module.css';
 import styles from './Autosave.module.css';
+import { NEW_NODE_CAP_PER_HOUR, NEW_NODE_LEARN_HOURS } from '../../../utils/newNodeAlertLimits';
+
+/**
+ * Today's note under "Newly Found Nodes" and hint under the list, for the
+ * source types this page serves (a MeshCore repeater has its own page).
+ */
+const NEW_NODE_NOTE_KEYS: Partial<Record<string, string>> = {
+  feed_learning: 'notifications.new_nodes_feed_note',
+  reticulum_learning: 'notifications.new_nodes_reticulum_note',
+};
+const UNSUPPORTED_HINT_KEYS: Partial<Record<string, string>> = {
+  ingest: 'notifications.ingest_unsupported_hint_feed',
+  reticulum: 'notifications.reticulum_unsupported_hint',
+};
 
 type Prefs = NotificationPreferenceDefaults;
 type BoolField = { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs];
@@ -68,6 +82,8 @@ function NotificationRows({ sourceId }: { sourceId: string }) {
   const { authStatus, hasPermission } = useAuth();
   const isAdmin = authStatus?.user?.isAdmin ?? false;
   const caps = notificationCapabilities(sourceType);
+  const newNodeNote = caps.newNodeNote ? NEW_NODE_NOTE_KEYS[caps.newNodeNote] : undefined;
+  const unsupportedHint = caps.unsupportedHint ? UNSUPPORTED_HINT_KEYS[caps.unsupportedHint] : undefined;
   const radio = sourceType === 'meshtastic_tcp';
   const { data: prefs, isLoading, isError, refetch } = useNotificationPrefs(sourceId);
   if (isLoading) return <StateView kind="loading" />;
@@ -82,7 +98,7 @@ function NotificationRows({ sourceId }: { sourceId: string }) {
       {prefs.usingDefaults && (
         <p className={pages.note} role="status">
           <UiIcon name="info" size={16} />
-          <span>{t('notifications.using_defaults_notice')}</span>
+          <span>{t(!caps.dm ? 'notifications.using_defaults_notice_no_dm' : !caps.channels ? 'notifications.using_defaults_notice_dm_only' : 'notifications.using_defaults_notice')}</span>
         </p>
       )}
       <SettingGroup title={t('workspace.settings.notifications.delivery')}>
@@ -98,8 +114,13 @@ function NotificationRows({ sourceId }: { sourceId: string }) {
         {radio && toggle('notifyOnMention', t('notifications.notify_on_mention'), t('workspace.settings.notifications.mentions_help'))}
         {caps.emoji && toggle('notifyOnEmoji', t('notifications.emoji_reactions'))}
         {caps.mqtt && toggle('notifyOnMqtt', t('notifications.mqtt_messages'))}
-        {caps.newNode === 'on' && toggle('notifyOnNewNode', t('notifications.new_nodes'))}
-        {toggle(
+        {caps.newNode === 'on' &&
+          toggle(
+            'notifyOnNewNode',
+            t('notifications.new_nodes'),
+            newNodeNote && t(newNodeNote, { hours: NEW_NODE_LEARN_HOURS, cap: NEW_NODE_CAP_PER_HOUR }),
+          )}
+        {caps.nodeMonitoring && toggle(
           'notifyOnLowBattery',
           t('notifications.notify_on_low_battery'),
           t('notifications.low_battery_threshold_hint_percent'),
@@ -109,11 +130,12 @@ function NotificationRows({ sourceId }: { sourceId: string }) {
         )}
         {caps.traceroute && toggle('notifyOnTraceroute', t('notifications.traceroutes'))}
         {caps.waypoint && toggle('notifyOnWaypoint', t('notifications.notify_on_waypoint', 'Waypoint arrivals'))}
-        {toggle('notifyOnInactiveNode', t('notifications.notify_on_inactive_node'), t('workspace.settings.notifications.inactive_help'))}
+        {caps.nodeMonitoring && toggle('notifyOnInactiveNode', t('notifications.notify_on_inactive_node'), t('workspace.settings.notifications.inactive_help'))}
+        {unsupportedHint && <p className={pages.groupNote}>{t(unsupportedHint)}</p>}
       </SettingGroup>
 
       <AdvancedCard label={t('workspace.settings.notifications.advanced')}>
-        {(prefs.notifyOnInactiveNode || prefs.notifyOnLowBattery) && <MonitoredNodesRow sourceId={sourceId} />}
+        {caps.nodeMonitoring && (prefs.notifyOnInactiveNode || prefs.notifyOnLowBattery) && <MonitoredNodesRow sourceId={sourceId} />}
         {caps.waypoint && prefs.notifyOnWaypoint && <WaypointRows sourceId={sourceId} />}
         {toggle(
           'notifyOnServerEvents',
@@ -125,6 +147,9 @@ function NotificationRows({ sourceId }: { sourceId: string }) {
               ...(caps.connectionEvents === 'radio' ? [t('notifications.server_events_disconnect'), t('notifications.server_events_reconnect')] : []),
               ...(caps.connectionEvents === 'broker'
                 ? [t('notifications.server_events_disconnect_broker'), t('notifications.server_events_reconnect_broker')]
+                : []),
+              ...(caps.connectionEvents === 'bridge'
+                ? [t('notifications.server_events_disconnect_bridge'), t('notifications.server_events_reconnect_bridge')]
                 : []),
             ].join(' · ')}
           </>,

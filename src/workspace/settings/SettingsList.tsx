@@ -196,9 +196,13 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
     const openChild = children.find((c) => c.id === open.categoryId);
     if (variant === 'sidebar' && openGroup === g && openChild) radio.push(row(openChild, 'device', true));
   }
-  const meshmonitor: Row[] = reticulum
-    ? [{ key: 'global', to: '/server/general', label: t('nav.global_settings'), icon: 'settings', tone: 'meshmonitor', active: false, chevron: false, readOnly: false, external: true }]
-    : categories.filter((c) => c.scope === 'meshmonitor').map((c) => row(c, 'meshmonitor'));
+  const meshmonitor: Row[] = [
+    ...categories.filter((c) => c.scope === 'meshmonitor').map((c) => row(c, 'meshmonitor')),
+    // A Reticulum device's other MeshMonitor settings are today's Settings view: one link there.
+    ...(reticulum
+      ? [{ key: 'global', to: '/server/general', label: t('nav.global_settings'), icon: 'settings', tone: 'meshmonitor', active: false, chevron: false, readOnly: false, external: true } as Row]
+      : []),
+  ];
   const remoteOnly = meshcore ? [] : categories.filter((c) => c.remote === 'only').map((c) => row(c, 'radio'));
   // Maintenance › closes the list on a remote node, as b-set-d6 draws it.
   const maintenance = remote.node ? radio.findIndex((r) => r.key === 'maintenance') : -1;
