@@ -24,7 +24,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../../components/Reticulum/reticulumDestinationTypes';
 import { useAuth } from '../../contexts/AuthContext';
-import { useSettings } from '../../contexts/SettingsContext';
+import { useOptionalMuteSettings, useSettings } from '../../contexts/SettingsContext';
+import { MuteMenu } from '../../components/notifications/MuteMenu';
 import { ComposeDraftContext, createComposeDraftStore } from '../../contexts/composeDraftStore';
 import { UiIcon } from '../../components/icons';
 import {
@@ -75,6 +76,9 @@ export default function LxmfThread({ peer }: { peer: string }) {
   const { timeFormat, dateFormat } = useSettings();
   const { sources } = useShellDevices();
   const { sourceId, deviceName, rns } = useRnsRuntime();
+  // Today's mute (ReticulumDmsView): keyed by the peer hash in lower case, the server's mute key.
+  const mute = useOptionalMuteSettings();
+  const muteKey = peer.toLowerCase();
   const { loadConversation, destinations, paths, identity } = rns;
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const messageStyle = prefs['workspace.messageStyle'] === 'bubbles' ? 'bubbles' : 'rows';
@@ -191,6 +195,17 @@ export default function LxmfThread({ peer }: { peer: string }) {
           {[app, isPhone ? null : shortHash(peer), route].filter(Boolean).join(' · ')}
         </p>
       </div>
+      {mute && authStatus?.authenticated === true && (
+        <div className={headStyles.tools}>
+          <MuteMenu
+            muted={mute.isDMMuted(muteKey)}
+            onMute={(until) => void mute.muteDM(muteKey, until)}
+            onUnmute={() => void mute.unmuteDM(muteKey)}
+            buttonClassName={headStyles.button}
+            alignRight
+          />
+        </div>
+      )}
       {isPhone && destination && (
         <button type="button" className={headStyles.icon} aria-label={t('workspace.reticulum.destination')} onClick={() => setInfo(true)}>
           <UiIcon name="info" size={22} />
