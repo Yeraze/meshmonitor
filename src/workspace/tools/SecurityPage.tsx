@@ -30,6 +30,7 @@ import { securityNotificationText } from '../../utils/securityNotificationText';
 import { keyPrefix, type FindingNode, type NotifyState, type SecurityIssueView } from '../../components/security/securityTypes';
 import { notifyStateOf, useSecurityData, type KeyMismatchEvent } from '../../components/security/useSecurityData';
 import { useSecurityDigest } from '../../components/security/useSecurityDigest';
+import { SecurityDigestPreview } from '../../components/security/SecurityDigestPreview';
 import { groupDuplicateKeyNodes, mismatchStatusLabel } from '../../components/security/securityHelpers';
 import { useSecurityFormat } from '../../components/security/useSecurityFormat';
 import ToolHead from '../meshcore/ToolHead';
@@ -591,9 +592,13 @@ function DigestCard({ sourceId, deviceName }: { sourceId: string; deviceName: st
             <UiIcon name="forward" size={16} />
             {g.sending ? t('common.sending', 'Sending...') : t('security.digest_send_now')}
           </button>
+          <button type="button" className={mc.button} disabled={g.previewing} onClick={() => void g.loadPreview()}>
+            {g.previewing ? t('security.digest_previewing') : t('security.digest_preview')}
+          </button>
         </div>
         <div className={styles.message}><SendsLine>{t('workspace.security.digest_sends')}</SendsLine></div>
         {g.message && <p className={styles.message} data-error={g.message.type === 'error' || undefined} role="status">{g.message.text}</p>}
+        {g.preview && <SecurityDigestPreview preview={g.preview} dirty={g.dirty} onClose={() => g.setPreview(null)} />}
       </div>
     </section>
   );
