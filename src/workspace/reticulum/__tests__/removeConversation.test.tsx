@@ -28,7 +28,7 @@ const fixtures = (failHide = false) => ({
   },
 });
 const loaded = () => screen.findByText('Bringing water either way', {}, { timeout: 8000 });
-const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Remove conversation' }));
+const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
 
 describe('remove or delete an LXMF conversation', () => {
   it('Remove from list asks, hides it once and returns home', async () => {
@@ -71,6 +71,6 @@ describe('remove or delete an LXMF conversation', () => {
   it('a viewer who may not send here gets no menu', async () => {
     renderReticulum(KIFISIA, { fixtures: fixtures(), permissions: { bySource: { 'src-rns': { nodes: read, messages: read, connection: read } } } });
     await loaded();
-    expect(screen.queryByRole('button', { name: 'Remove conversation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 });

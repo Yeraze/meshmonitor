@@ -245,6 +245,11 @@ export const RETICULUM_CATEGORIES: CategoryDef[] = [
     sourceTypes: ['reticulum'],
     gate: (c) => c.isAuthenticated,
   }),
+  // Today's blocked list (#6743), read with messages:read on this source, as its route.
+  meshmonitor('blocked', 'reticulum.block.list_title', lazy(() => import('../reticulum/settings/BlockedCategory.tsx')), {
+    sourceTypes: ['reticulum'],
+    gate: (c) => c.hasPermission('messages', 'read', { sourceId: c.sourceId }),
+  }),
 ];
 
 export const CATEGORIES: CategoryDef[] = [
@@ -386,6 +391,8 @@ export function categoryById(id: string): CategoryDef | undefined {
 export function readOnlyFor(def: CategoryDef | undefined, hasPermission: GateCtx['hasPermission'], sourceId: string): boolean {
   // The viewer's own notification choices, open to every signed-in user.
   if (def?.id === 'notifications') return false;
+  // Unblocking is a messages write on this source (today's route).
+  if (def?.id === 'blocked') return !hasPermission('messages', 'write', { sourceId });
   // The bridge setup saves to the source row (MqttBridgeConfigurationView checks sources:write).
   if (def?.id === 'mqtt-bridge') return !hasPermission('sources', 'write');
   // A MeshCore remote target writes through today's remote admin routes.

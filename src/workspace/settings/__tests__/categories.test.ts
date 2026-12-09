@@ -127,13 +127,16 @@ describe('categories', () => {
     expect(CATEGORIES.filter((c) => c.remote === 'only').map((c) => c.id)).toEqual(['node-management', 'remote-console', 'node-settings']);
   });
 
-  it('a Reticulum node has LXMF identity, RNode radio in own mode only (Task 7.6), and Notifications when signed in', () => {
+  it('a Reticulum node has LXMF identity, RNode radio in own mode only (Task 7.6), Notifications when signed in, and its blocked list', () => {
     const rns = (mode: string, isAuthenticated = true) =>
       visibleCategories(ctx({ sourceType: 'reticulum', reticulum: { mode }, isAuthenticated })).map((c) => c.id);
-    expect(rns('own')).toEqual(['lxmf-identity', 'rnode', 'notifications']);
-    expect(rns('attach')).toEqual(['lxmf-identity', 'notifications']);
-    expect(rns('tcp_peer')).toEqual(['lxmf-identity', 'notifications']);
-    expect(rns('attach', false)).toEqual(['lxmf-identity']);
+    expect(rns('own')).toEqual(['lxmf-identity', 'rnode', 'notifications', 'blocked']);
+    expect(rns('attach')).toEqual(['lxmf-identity', 'notifications', 'blocked']);
+    expect(rns('tcp_peer')).toEqual(['lxmf-identity', 'notifications', 'blocked']);
+    expect(rns('attach', false)).toEqual(['lxmf-identity', 'blocked']);
+    const asked: unknown[] = [];
+    visibleCategories(ctx({ sourceType: 'reticulum', hasPermission: (r, a, o) => { asked.push([r, a, o]); return r !== 'messages'; } }));
+    expect(asked).toContainEqual(['messages', 'read', { sourceId: 's1' }]);
   });
 
   it('every label has an English string', () => {

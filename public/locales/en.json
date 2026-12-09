@@ -10558,6 +10558,7 @@
   "workspace.reticulum.route_via_other": "{{count}} hops via {{via}}",
   "workspace.reticulum.sends_lxmf": "Sends 1 LXMF message to {{name}}",
   "workspace.reticulum.not_transferred": "not transferred",
+  "workspace.reticulum.block_delete_failed": "Blocked, but the stored history could not be deleted.",
   "workspace.reticulum.destination": "Destination",
   "workspace.reticulum.learned": "learned from announces",
   "workspace.reticulum.direct": "direct",
