@@ -12,6 +12,8 @@ export interface PrefField {
   labelKey: string;
   fallback?: string;
   adminOnly?: boolean;
+  /** Shown to signed-in viewers only (the row saves to a signed-in route). */
+  signedInOnly?: boolean;
 }
 
 /** Each page's title key, for a hit's "Preferences › …" line. */
@@ -31,6 +33,7 @@ export const PREF_FIELDS: PrefField[] = [
   { id: 'sorting.preferredSortDirection', page: 'language', labelKey: 'settings.sort_direction_label' },
   { id: 'sorting.preferredDashboardSortOption', page: 'language', labelKey: 'settings.dashboard_sort_label' },
   { id: 'link-previews.linkPreviewsEnabled', page: 'language', labelKey: 'settings.link_previews_enabled', fallback: 'Show link previews' },
+  { id: 'unread.unreadIncludeReplies', page: 'language', labelKey: 'settings.unread_include_replies', signedInOnly: true },
   { id: 'appearance.appearanceMode', page: 'appearance', labelKey: 'settings.appearance_mode_label' },
   { id: 'appearance.darkTheme', page: 'appearance', labelKey: 'settings.dark_theme_label' },
   { id: 'appearance.lightTheme', page: 'appearance', labelKey: 'settings.light_theme_label' },

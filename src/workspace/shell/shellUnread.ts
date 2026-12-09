@@ -14,6 +14,8 @@ import { appBasename } from '../../init';
 
 export interface ShellMapPreferences {
   unreadIndicatorEnabled?: boolean;
+  /** Classic's "Include replies": device badges also count unread channel replies (#5254). */
+  unreadIncludeReplies?: boolean;
   showMqttMessagesBySource?: Record<string, boolean>;
 }
 

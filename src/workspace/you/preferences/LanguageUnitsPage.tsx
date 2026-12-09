@@ -23,6 +23,11 @@ import SettingSelect from '../../settings/kit/SettingSelect';
 import { AutoSelect, AutoToggle, SavedLine } from '../../settings/categories/autosave';
 import { useAutosaveValue } from '../../settings/useAutosaveSetting';
 import { useIsPhone } from '../../shell/useIsPhone';
+import { useShellMapPreferences, type ShellMapPreferences } from '../../shell/shellUnread';
+import SettingToggle from '../../settings/kit/SettingToggle';
+import apiService from '../../../services/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../../contexts/AuthContext';
 import PrefsFrame from './PrefsFrame';
 import { notOff01, text } from './prefValues';
 import styles from './Preferences.module.css';
@@ -54,6 +59,7 @@ export default function LanguageUnitsPage() {
               onSaved={s.setLinkPreviewsEnabled}
             />
           </SettingGroup>
+          <IncludeRepliesGroup />
         </div>
       </div>
     </PrefsFrame>
@@ -215,5 +221,40 @@ function SortingRows() {
         onSaved={(v) => s.setPreferredDashboardSortOption(v as DashboardSortOption)}
       />
     </SettingGroup>
+  );
+}
+
+/** As Classic's sidebar: only for a signed-in viewer with the unread indicator on (the preference route needs sign-in). */
+function IncludeRepliesGroup() {
+  const { t } = useTranslation();
+  const { authStatus } = useAuth();
+  const { data } = useShellMapPreferences();
+  if (authStatus?.authenticated !== true || data?.unreadIndicatorEnabled === false) return null;
+  return (
+    <SettingGroup title={t('settings.unread_indicator')}>
+      <IncludeRepliesRow />
+    </SettingGroup>
+  );
+}
+
+/** Classic's "Include replies" (#5254): a map preference of this viewer, read by the device badges. */
+function IncludeRepliesRow() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { data } = useShellMapPreferences();
+  const current = data?.unreadIncludeReplies === true;
+  const [value, set, status] = useAutosaveValue<boolean>(current, {
+    commit: 'change',
+    same: (v) => v === current,
+    write: async (v) => {
+      await apiService.post('/api/user/map-preferences', { unreadIncludeReplies: v });
+      queryClient.setQueryData<ShellMapPreferences | null>(['user', 'map-preferences'], (prev) => ({ ...prev, unreadIncludeReplies: v }));
+    },
+  });
+  return (
+    <SettingRow id="unread.unreadIncludeReplies" label={t('settings.unread_include_replies')} help={t('settings.unread_include_replies_help')}>
+      <SavedLine status={status} />
+      <SettingToggle checked={value} onChange={set} />
+    </SettingRow>
   );
 }
