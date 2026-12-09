@@ -31,6 +31,7 @@ import SettingNumber from './kit/SettingNumber';
 import SettingRow from './kit/SettingRow';
 import SettingSelect from './kit/SettingSelect';
 import SettingToggle from './kit/SettingToggle';
+import { Warn } from './categories/RowParts';
 import { formatValue, sameValue } from './radioSections';
 import { useSharedDeviceConfig } from './sharedDeviceConfig';
 import { useRadioSaveQueue } from './useRadioSaveQueue';
@@ -232,6 +233,21 @@ export default function LoraCategory({ target }: CategoryProps) {
         <SettingRow id="lora.txEnabled" label={t('lora_config.tx_enabled')} help={t('lora_config.tx_enabled_description')} was={was('txEnabled')}>
           <SettingToggle checked={s.txEnabled} onChange={onTx} />
         </SettingRow>
+        {target.kind === 'local' && (
+          // Today's read-only row: only another client changes it, and a remote node's config does not carry it.
+          <SettingRow
+            id="lora.transparentMode"
+            label={t('lora_config.transparent_mode')}
+            help={
+              <>
+                {t('lora_config.transparent_mode_description')}
+                {s.transparentMode && <Warn>{t('banners.transparent_mode')}</Warn>}
+              </>
+            }
+          >
+            <SettingToggle checked={s.transparentMode} onChange={() => {}} readOnly />
+          </SettingRow>
+        )}
         <SettingRow id="lora.txPower" label={t('lora_config.tx_power')} help={t('lora_config.tx_power_description')} was={was('txPower')}>
           <SettingNumber value={s.txPower} onChange={s.setTxPower} />
         </SettingRow>
