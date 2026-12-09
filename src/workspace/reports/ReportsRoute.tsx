@@ -7,7 +7,9 @@
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { ANALYSIS_REPORTS, type AnalysisReportId } from '../../components/Analysis/analysisReports';
+import type { AnalysisReportId } from '../../components/Analysis/analysisReports';
+import { useReportDefs, type ExtraReportId } from './extraReports';
+import ReportFrame from './ReportFrame';
 import { parseCoverageDeepLink } from '../../utils/coverageDeepLink';
 import ReportsList from './ReportsList';
 import MeshIssuesPage from './MeshIssuesPage';
@@ -15,19 +17,37 @@ import CoveragePage from './CoveragePage';
 import { useReportsBase } from './reportsPaths';
 
 /** The other reports, one chunk each (recharts and Leaflet stay out of the list's chunk). */
-const PAGES: Record<Exclude<AnalysisReportId, 'mesh-issues' | 'coverage'>, LazyExoticComponent<ComponentType>> = {
+/** One of today's reports as-is, under the Reports frame (it draws its own heading). */
+const classicReport = (load: () => Promise<{ default: ComponentType }>) =>
+  lazy(async () => {
+    const { default: Report } = await load();
+    return {
+      default: () => (
+        <ReportFrame back="reports">
+          <Report />
+        </ReportFrame>
+      ),
+    };
+  });
+
+const PAGES: Record<Exclude<AnalysisReportId | ExtraReportId, 'mesh-issues' | 'coverage'>, LazyExoticComponent<ComponentType>> = {
   'solar-monitoring': lazy(() => import('./SolarPage.tsx')),
   'nodeinfo-enrichment': lazy(() => import('./EnrichmentPage.tsx')),
   'mqtt-oktomqtt-violations': lazy(() => import('./MqttViolationsPage.tsx')),
   'traceroute-explorer': lazy(() => import('./TracerouteExplorerPage.tsx')),
+  walkabout: classicReport(() => import('../../components/Analysis/WalkaboutReport')),
+  'direct-rf-contacts': classicReport(() => import('../../components/Analysis/DirectRfContactsReport')),
+  'firmware-status': classicReport(() => import('../../components/Analysis/FirmwareStatusReport')),
 };
 
 export default function ReportsRoute() {
   const { report } = useParams();
   const [searchParams] = useSearchParams();
   const base = useReportsBase();
+  const defs = useReportDefs();
   const slug = report ?? (parseCoverageDeepLink(searchParams) ? 'coverage' : undefined);
-  const def = ANALYSIS_REPORTS.find((r) => r.slug === slug);
+  // A report this viewer may not open (Classic's gate) is not found: back to the list.
+  const def = defs.find((r) => r.slug === slug);
 
   if (!def) return report ? <Navigate replace to={base} /> : <ReportsList />;
   if (def.id === 'mesh-issues') return <MeshIssuesPage />;
