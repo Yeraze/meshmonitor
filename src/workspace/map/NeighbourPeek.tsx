@@ -10,6 +10,7 @@ import { UiIcon } from '../../components/icons';
 import type { EnrichedNeighborInfo } from '../../contexts/MapContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { calculateDistance, formatDistance } from '../../utils/distance';
 import Sheet from '../patterns/Sheet';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -24,6 +25,7 @@ const signed = (snr: number) => `${snr > 0 ? '+' : ''}${snr.toFixed(1)}`;
 
 export default function NeighbourPeek({ link, onClose }: { link: NeighbourLink; onClose(): void }) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const { distanceUnit, timeFormat, dateFormat } = useSettings();
   const from = link.nodeName ?? link.nodeId ?? '';
@@ -42,7 +44,7 @@ export default function NeighbourPeek({ link, onClose }: { link: NeighbourLink; 
       </span>
       <span>
         <strong>{snr != null ? t('workspace.map.link_snr', { snr: signed(snr) }) : t('workspace.map.link_snr', { snr: '—' })}</strong>
-        {heard ? ` · ${t('workspace.map.heard', { time: formatRelativeTime(heard, timeFormat, dateFormat) })}` : ''}
+        {heard ? ` · ${t('workspace.map.heard', { time: formatRelativeTime(heard, timeFormat, dateFormat, false, { coarseHour: coarseTime }) })}` : ''}
         {last && !hasReverse ? ` · ${t('workspace.map.no_report_back')}` : ''}
       </span>
     </li>

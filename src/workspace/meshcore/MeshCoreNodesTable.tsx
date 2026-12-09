@@ -29,6 +29,7 @@ import { usePersistedListSort } from '../../hooks/usePersistedListSort';
 import { usePersistedNodeFilters } from '../../hooks/usePersistedNodeFilters';
 import type { SecurityFilter, SortField } from '../../types/ui';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { DEFAULT_NODE_FILTERS, passesNodeFilters } from '../../utils/nodeAdvancedFilter';
 import { exportNodeList } from '../../utils/nodeExport';
 import { readGroupNodesByRole, writeGroupNodesByRole } from '../../utils/nodeGrouping';
@@ -103,6 +104,7 @@ function inTileScope(r: MeshCoreNodeRow, scope: TileScope): boolean {
 
 export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const { showToast } = useToast();
   const { hasPermission } = useAuth();
@@ -207,7 +209,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const hops = (r: MeshCoreNodeRow) =>
     typeof r.pathLen === 'number' && r.pathLen >= 0 ? (r.pathLen === 0 ? t('node_details.direct', 'Direct') : String(r.pathLen)) : dash;
   const volts = (r: MeshCoreNodeRow) => (typeof r.batteryMv === 'number' && r.batteryMv > 0 ? `${(r.batteryMv / 1000).toFixed(2)} V` : null);
-  const heard = (r: MeshCoreNodeRow) => (r.lastHeard ? formatRelativeTime(r.lastHeard, timeFormat, dateFormat, false) : null);
+  const heard = (r: MeshCoreNodeRow) => (r.lastHeard ? formatRelativeTime(r.lastHeard, timeFormat, dateFormat, false, { coarseHour: coarseTime }) : null);
   const tags = (r: MeshCoreNodeRow) => (
     <>
       {r.isRepeaterNeighbor && (

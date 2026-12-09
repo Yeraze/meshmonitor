@@ -18,6 +18,7 @@ import { useNodes } from '../../hooks/useServerData';
 import api from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { calculateDistance, formatDistance } from '../../utils/distance';
 import { avatarStyle, nodeIdOf, shortLabel } from '../nodes/nodeColumns';
 import ConfirmSheet from '../patterns/ConfirmSheet';
@@ -33,6 +34,7 @@ export const neighborInfoKey = (sourceId: string | null) => ['workspace', 'neigh
 
 export default function Neighbours({ sourceId, node }: { sourceId: string; node: DeviceInfo }) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const { nodes } = useNodes();
@@ -70,7 +72,7 @@ export default function Neighbours({ sourceId, node }: { sourceId: string; node:
       <div className={styles.head}>
         <h2 className={styles.title}>
           {title}
-          <span className={styles.age}>{formatRelativeTime(newest, timeFormat, dateFormat)}</span>
+          <span className={styles.age}>{formatRelativeTime(newest, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</span>
         </h2>
         <button type="button" className={styles.purge} onClick={() => setConfirming(true)} title={t('messages.purge_neighbors_tooltip', 'Delete neighbor info for this node')}>
           <UiIcon name="delete" size={16} />

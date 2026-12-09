@@ -16,6 +16,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useChannels, useNodes } from '../../hooks/useServerData';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { getDistanceToNode } from '../../utils/distance';
 import { getEffectiveHops } from '../../utils/nodeHops';
 import { parseNodeId } from '../../utils/nodeHelpers';
@@ -37,6 +38,7 @@ const pct = (v: number) => `${v.toFixed(v < 10 ? 1 : 0)}%`;
 
 export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const { currentNodeId } = useData();
   const { traceroutes } = useMapContext();
@@ -124,7 +126,7 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
             )}
             <Fact label={t('node_details.node_id')}>{String(node.nodeNum >>> 0)}</Fact>
             {typeof node.firstHeard === 'number' && (
-              <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false)}</Fact>
+              <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</Fact>
             )}
             <Fact label={t('node_details.remote_admin')}>{remoteAdmin}</Fact>
             {metadata?.firmwareVersion && <Fact label={t('node_details.remote_firmware')}>{metadata.firmwareVersion}</Fact>}

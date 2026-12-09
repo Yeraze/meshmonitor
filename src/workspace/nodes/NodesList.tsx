@@ -75,7 +75,7 @@ export default function NodesList({ sourceId, nodes, ctx }: NodesListProps) {
                   </span>
                 }
                 subtitle={line || undefined}
-                trailing={node.lastHeard ? <span className={styles.time}>{formatRelativeTime(node.lastHeard * 1000, ctx.timeFormat, ctx.dateFormat)}</span> : undefined}
+                trailing={node.lastHeard ? <span className={styles.time}>{formatRelativeTime(node.lastHeard * 1000, ctx.timeFormat, ctx.dateFormat, false, { coarseHour: ctx.coarseTime })}</span> : undefined}
               />
             </li>
           );

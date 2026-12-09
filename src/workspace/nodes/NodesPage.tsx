@@ -53,6 +53,7 @@ import NodeFiltersSheet from './NodeFiltersSheet';
 import NodesList from './NodesList';
 import NodesTable from './NodesTable';
 import { useNodeColumns, type CellContext } from './nodeColumns';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import styles from './NodesTable.module.css';
 
 export interface NodesRouteProps {
@@ -124,6 +125,7 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
   const traceroutes = pollData?.traceroutes as unknown as Traceroutes;
   const currentNodeNum = currentNodeId ? parseNodeId(currentNodeId) : null;
   const { nodeHopsCalculation, distanceUnit, timeFormat, dateFormat } = settings;
+  const { coarseTime } = usePublicInstanceView();
   const hopsOf = useCallback(
     (node: DeviceInfo) => (node.user?.id === currentNodeId ? 0 : getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeNum)),
     [currentNodeId, nodeHopsCalculation, traceroutes, currentNodeNum],
@@ -158,8 +160,8 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
 
   const home = useMemo(() => nodes.find((n) => n.user?.id === currentNodeId), [nodes, currentNodeId]);
   const ctx = useMemo<CellContext>(
-    () => ({ t, hopsOf, home, distanceUnit, timeFormat, dateFormat }),
-    [t, hopsOf, home, distanceUnit, timeFormat, dateFormat],
+    () => ({ t, hopsOf, home, distanceUnit, timeFormat, dateFormat, coarseTime }),
+    [t, hopsOf, home, distanceUnit, timeFormat, dateFormat, coarseTime],
   );
   const onSort = (field: SortField) => (field === ui.sortField ? ui.setSortDirection(ui.sortDirection === 'asc' ? 'desc' : 'asc') : ui.setSortField(field));
   const sort = (

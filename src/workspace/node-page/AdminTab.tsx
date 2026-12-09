@@ -33,6 +33,7 @@ import apiService from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import type { MeshMessage } from '../../types/message';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import DmBanners from '../chat/DmBanners';
 import { nodeIdOf, nodeNameOf } from '../nodes/nodeColumns';
 import SendsLine from '../patterns/SendsLine';
@@ -50,6 +51,7 @@ export interface AdminTabProps {
 
 export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const notesId = useId();
   const { showToast } = useToast();
@@ -174,7 +176,7 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
             <Fact label={t('node_details.store_forward', 'Store & Forward')}>{t('node_details.store_forward_server', 'S&F Server')}</Fact>
           )}
           {typeof node.firstHeard === 'number' && (
-            <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false)}</Fact>
+            <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</Fact>
           )}
         </Facts>
         <div className={styles.classic}>
