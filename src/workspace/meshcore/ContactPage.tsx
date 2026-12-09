@@ -40,6 +40,7 @@ import NodeNameHistory from '../../components/NodeNameHistory';
 import { SignFlipNotice } from '../../components/SignFlipNotice';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
+import { DirectRfSection } from '../../components/DirectRfSection';
 import {
   useMeshCoreIgnoredNodes,
   useRemoveMeshCoreIgnoredNode,
@@ -318,6 +319,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
     );
     const history = (
       <div className={styles.historyRow}>
+        <DirectRfSection sourceId={sourceId} nodeKey={pk} timeFormat={timeFormat} dateFormat={dateFormat} />
         <LinkHistory sourceId={sourceId} publicKey={pk} />
         <MeshCoreTraceSnrCard sourceId={sourceId} publicKey={pk} contacts={contacts} localPublicKey={status?.localNode?.publicKey ?? null}
           canClear={can('traceroute')} />
