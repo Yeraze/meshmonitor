@@ -26,7 +26,7 @@ describe('h1 / i1 add type', () => {
     renderDevices(ADD);
     const dialog = await screen.findByRole('dialog', { name: 'Add device' });
     expect(within(dialog).getByRole('radio', { name: 'Meshtastic node' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getAllByRole('radio')).toHaveLength(6);
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(7);
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Reticulum' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
     expect(await within(dialog).findByText('Through the meshmonitor-rns-bridge sidecar.')).toBeInTheDocument();

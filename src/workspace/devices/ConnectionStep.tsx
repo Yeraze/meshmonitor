@@ -15,6 +15,7 @@ import { NumberInput } from '../../components/common/NumberInput';
 import { PasswordField } from '../../components/shared/config/PasswordField';
 import { DroppedSecretNote, HiddenUrlPartsNote } from '../../components/Dashboard/StoredSecretNotes';
 import HopLimitPolicyFields from '../../components/MQTT/HopLimitPolicyFields';
+import MeshCoreBrokerSourceForm from '../../components/MeshCore/MeshCoreBrokerSourceForm';
 import { MqttDocsLinks } from '../../components/MQTT/MqttDocsLinks';
 import { MqttRootFinder } from '../../components/MQTT/MqttRootFinder';
 import { applyRootToSubscriptions, defaultBridgeRegionRoot } from '../../components/MQTT/mqttRootDefaults';
@@ -291,6 +292,14 @@ export default function ConnectionStep({ form, sources }: { form: SourceForm; so
           <input className={styles.input} type="text" value={f.formMqttRootTopic} onChange={(e) => f.setFormMqttRootTopic(e.target.value)} placeholder="msh" />
         </Field>
         <HopLimitPolicyFields value={f.formMqttHopPolicy} onChange={f.setFormMqttHopPolicy} legacyNotice={f.formMqttLegacyHopNotice} />
+      </>
+    );
+  } else if (f.formType === 'meshcore_mqtt_broker') {
+    // Today's broker form as-is (its fields, checks and the observer key panel when editing). No radio.
+    body = (
+      <>
+        <Head type="meshcore_mqtt_broker" title={t('workspace.devices.type.meshcore_mqtt_broker')} lead={t('workspace.devices.type.meshcore_mqtt_broker_desc')} />
+        <MeshCoreBrokerSourceForm value={f.formMcBroker} onChange={f.setFormMcBroker} sourceId={f.editingSourceId} secretPlaceholder={f.secretPlaceholder} />
       </>
     );
   } else if (f.formType === 'mqtt_bridge') {

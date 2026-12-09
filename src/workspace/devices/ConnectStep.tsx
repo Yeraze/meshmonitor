@@ -31,7 +31,7 @@ export function NameFields({ form: f, sources, locked }: { form: SourceForm; sou
       <Field label={t('source.form.name')} help={t('workspace.devices.name_help')}>
         <input className={styles.input} type="text" value={f.formName} onChange={(e) => f.setFormName(e.target.value)} placeholder={t('source.form.name_placeholder')} />
       </Field>
-      {auto && <Check label={t('source.form.auto_connect')} help={t('source.form.auto_connect_help')} checked={auto.checked} onChange={auto.set} />}
+      {auto && f.formType !== 'meshcore_mqtt_broker' && <Check label={t('source.form.auto_connect')} help={t('source.form.auto_connect_help')} checked={auto.checked} onChange={auto.set} />}
       {f.formType === 'meshtastic_tcp' && (
         <Advanced label={t('workspace.devices.advanced_name')}>
           <Check label={t('source.form.enable_virtual_node')} checked={f.formVnEnabled} onChange={f.setFormVnEnabled} />
