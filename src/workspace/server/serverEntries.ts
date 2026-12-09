@@ -57,6 +57,7 @@ export const SERVER_ALIASES: Record<string, string> = {
   maintenance: 'backup',
   system: 'backup',
   privacy: 'security',
+  'public-instance': 'security',
   'remote-admin': 'security',
   'position-estimation': 'background-jobs',
   'auto-enrichment': 'background-jobs',
