@@ -8988,6 +8988,7 @@
   "workspace.meshcore.reorder": "Reorder…",
   "workspace.meshcore.reorder_title": "Your own order",
   "workspace.meshcore.channels_menu": "Channel list options",
+  "workspace.meshcore.dms_menu": "Direct message list options",
   "workspace.meshcore.virtual_tag": "Virtual · receive-only",
   "workspace.meshcore.room_on": "Logged in",
   "workspace.meshcore.room_saved": "Password saved",

@@ -162,7 +162,7 @@ describe('Task 8.1 fix round 1', () => {
 
   it('I3: MeshCore Nodes opens on a tile\'s scope, with a chip that clears it', async () => {
     renderDashboard('/source/src-heltec/nodes?show=direct', { fixtures: meshcoreFixtures() });
-    const chip = await screen.findByRole('button', { name: /^Direct/ });
+    const chip = await screen.findByRole('button', { name: /^Direct(?! message list)/ });
     expect(chip).toHaveAttribute('aria-pressed', 'true');
     const table = await screen.findByRole('table');
     await within(table).findByText('Lycabettus Repeater');
