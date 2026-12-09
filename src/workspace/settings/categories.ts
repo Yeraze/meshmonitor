@@ -308,6 +308,10 @@ export const CATEGORIES: CategoryDef[] = [
     gate: (c) =>
       canReadSettings(c) && isCoverageMqttSourceType(c.sourceType) && c.hasPermission('settings', 'write', { sourceId: c.sourceId }),
   }),
+  // Classic's MQTT-consent source types are exactly this list's (Meshtastic radio, broker, bridge).
+  meshmonitor('anonymous-viewers', 'settings.anon_mqtt_consent.title', lazy(() => import('./categories/AnonymousViewersCategory.tsx')), {
+    gate: (c) => canReadSettings(c) && c.hasPermission('settings', 'write', { sourceId: c.sourceId }),
+  }),
   ...MESHCORE_CATEGORIES,
   ...RETICULUM_CATEGORIES,
 ];
@@ -357,6 +361,7 @@ export const SECTION_TO_CATEGORY: Readonly<Record<string, string>> = {
   'settings-packet-monitor': 'packet-monitor',
   'settings-reset-ui': 'data',
   'settings-coverage-mqtt': 'coverage-recording',
+  'settings-anon-mqtt-consent': 'anonymous-viewers',
   'settings-management': 'data',
   'settings-danger': 'data',
 };

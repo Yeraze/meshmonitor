@@ -53,7 +53,6 @@ const todaySections = [
  * page yet (known open in the PR): today's settings page still holds them.
  */
 const CLASSIC_ONLY = new Set([
-  'settings-anon-mqtt-consent', // #5156 anonymous-viewer MQTT-consent filter
   'settings-mqtt-native-send', // #4305 send over MQTT with no radio
 ]);
 
@@ -146,7 +145,7 @@ describe('categories', () => {
     expect(radio).not.toContain('mqtt-bridge');
     expect(radio).not.toContain('coverage-recording');
     const broker = visibleCategories(ctx({ sourceType: 'mqtt_broker' })).map((c) => c.id);
-    expect(broker).toEqual(['node-display', 'telemetry', 'notifications', 'packet-monitor', 'data', 'coverage-recording']);
+    expect(broker).toEqual(['node-display', 'telemetry', 'notifications', 'packet-monitor', 'data', 'coverage-recording', 'anonymous-viewers']);
     const bridge = visibleCategories(ctx({ sourceType: 'mqtt_bridge' })).map((c) => c.id);
     expect(bridge[0]).toBe('mqtt-bridge');
     expect(bridge).toContain('coverage-recording');
