@@ -22,6 +22,7 @@ import PacketHiddenChip from '../../components/PacketHiddenChip';
 import { mostLikelyRelayName, usePacketMonitor, type DirectNeighborStats } from '../../components/usePacketMonitor';
 import { useAuth } from '../../contexts/AuthContext';
 import type { DashboardSource } from '../../hooks/useDashboardData';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import apiService from '../../services/api';
 import { clearPackets } from '../../services/packetApi';
 import type { PacketFilters as Filters } from '../../types/packet';
@@ -125,6 +126,8 @@ export default function DevicePacketsRoute({ sourceId, source }: { sourceId: str
 function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  // A public instance refuses exports to signed-out viewers; Classic hides the button.
+  const canExport = !usePublicInstanceView().active;
   const { authStatus, loading: authLoading } = useAuth();
   // The device's status and poll, as on the other device pages; the poll feeds the node filters.
   useChatRuntime(-1);
@@ -241,7 +244,7 @@ function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName:
     // Every control the desktop head has stays reachable: Pause in the bar, the rest under ⋯.
     const menu: RowMenuItem[] = [
       { key: 'filters', label: t('common.filters'), icon: 'filter', onSelect: () => setFiltersOpen(true) },
-      { key: 'export', label: exportLabel, icon: 'download', disabled: m.total === 0, onSelect: m.handleExport },
+      ...(canExport ? [{ key: 'export', label: exportLabel, icon: 'download' as const, disabled: m.total === 0, onSelect: m.handleExport }] : []),
       { key: 'popout', label: popoutLabel, icon: 'maximize', onSelect: () => openPacketMonitorPopout() },
       ...(canCapture ? [{ key: 'capture', label: captureLabel, icon: (m.captureEnabled ? 'statusOff' : 'statusOn') as 'statusOff' | 'statusOn', disabled: m.togglingCapture, onSelect: () => void m.handleToggleCapture() }] : []),
       ...(isAdmin ? [{ key: 'clear', label: t('packet_monitor.clear_all'), icon: 'delete' as const, danger: true, onSelect: () => setClearOpen(true) }] : []),
@@ -307,9 +310,11 @@ function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName:
               {t('common.filters')}
             </button>
             <PacketHiddenChip count={m.hiddenCount} onClick={() => m.setShowFilters(true)} />
-            <button type="button" className={mc.iconButton} aria-label={exportLabel} title={exportLabel} disabled={m.total === 0} onClick={m.handleExport}>
-              <UiIcon name="download" size={18} />
-            </button>
+            {canExport && (
+              <button type="button" className={mc.iconButton} aria-label={exportLabel} title={exportLabel} disabled={m.total === 0} onClick={m.handleExport}>
+                <UiIcon name="download" size={18} />
+              </button>
+            )}
             <button type="button" className={mc.iconButton} aria-label={popoutLabel} title={popoutLabel} onClick={() => openPacketMonitorPopout()}>
               <UiIcon name="maximize" size={18} />
             </button>
