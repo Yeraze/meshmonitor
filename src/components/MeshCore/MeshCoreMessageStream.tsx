@@ -46,10 +46,8 @@ import { requiredRepeatersHeard, RELAY_ADV_TYPES, type RequiredRepeaterMode } fr
 import { HeardByBubble, HeardByList } from './HeardByBubble';
 import { splitMeshCoreContactTokens, type MeshCoreContactTokenMatch } from '../../utils/meshcoreContactToken';
 import { MeshCoreContactTokenModal } from './MeshCoreContactTokenModal';
-import { MeshCoreShareContactPicker } from './MeshCoreShareContactPicker';
-import { selfContactToken } from './meshcoreContactShare';
+import { useContactShareMenu } from './useContactShareMenu';
 import type { AddContactToDeviceResponse } from './hooks/useMeshCore';
-import type { ComposeInsertMenuItem } from '../composeInsertMenuTypes';
 import tokenStyles from './MeshCoreContactToken.module.css';
 import { isNearBottom, DEFAULT_NEAR_BOTTOM_THRESHOLD_PX } from '../../utils/scrollNearBottom';
 
@@ -324,10 +322,8 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
     (name: string) => t('meshcore.contact_token.open', 'Import contact {{name}}', { name }),
     [t],
   );
-  // Share contact picker (#6370). The composer hands over its insert function
-  // when the menu entry is picked; the picker calls it with the token.
-  const [sharePickerOpen, setSharePickerOpen] = useState(false);
-  const shareInsertRef = useRef<((text: string) => void) | null>(null);
+  // Composer + menu (#6370): only when the parent asks for contact sharing.
+  const { insertMenuItems, picker: sharePicker } = useContactShareMenu({ contactShare, contacts: contacts ?? [], selfPublicKey });
   // Outgoing message whose delivery-status icon was clicked — opens the
   // Delivery Details modal (#4816 Phase 1 WP3). Independent of `routeDetail`
   // above, which is the pre-existing route-detail popup.
@@ -785,36 +781,6 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
   // the name-based `@[Name]` this app already renders and prefills on reply
   // (#3851) — deliberately NOT the Meshtastic `@!<id>` token, which has no
   // meaning on a MeshCore mesh.
-  // Composer + menu (#6370): only when the parent asks for contact sharing.
-  const selfShareToken = contactShare ? selfContactToken(contactShare.selfNode) : null;
-  const insertMenuItems = useMemo<ComposeInsertMenuItem[] | undefined>(() => {
-    if (!contactShare) return undefined;
-    return [
-      {
-        id: 'share-contact',
-        label: t('meshcore.contact_token.share_contact', 'Share contact'),
-        icon: 'identity',
-        onSelect: (insert) => {
-          shareInsertRef.current = insert;
-          setSharePickerOpen(true);
-        },
-      },
-      {
-        id: 'share-self',
-        label: t('meshcore.contact_token.share_self', 'Share my contact info'),
-        icon: 'companion',
-        disabled: !selfShareToken,
-        disabledReason: t(
-          'meshcore.contact_token.share_self_unavailable',
-          'Needs this radio\'s public key and name. Connect the Companion first.',
-        ),
-        onSelect: (insert) => {
-          if (selfShareToken) insert(selfShareToken);
-        },
-      },
-    ];
-  }, [contactShare, selfShareToken, t]);
-
   const mentionCandidates = useMemo(
     () => (contacts ?? [])
       .map(c => ({
@@ -1288,22 +1254,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
         />
       )}
       </>)}
-      {contactShare && (
-        <MeshCoreShareContactPicker
-          isOpen={sharePickerOpen}
-          contacts={contacts ?? []}
-          selfPublicKey={contactShare.selfNode?.publicKey ?? selfPublicKey}
-          onPick={(token) => {
-            shareInsertRef.current?.(token);
-            shareInsertRef.current = null;
-            setSharePickerOpen(false);
-          }}
-          onClose={() => {
-            shareInsertRef.current = null;
-            setSharePickerOpen(false);
-          }}
-        />
-      )}
+      {sharePicker}
       <MeshCoreContactTokenModal
         token={tokenDetail?.token ?? null}
         raw={tokenDetail?.raw ?? ''}

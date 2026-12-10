@@ -20,7 +20,8 @@
 import { useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { CliConsoleBody, type ActionCommand } from '../../../components/MeshCore/CliConsoleBody';
+import { CliConsoleBody, type ActionCommand, type CliRunResult } from '../../../components/MeshCore/CliConsoleBody';
+import { MeshCoreFirmwareUpdateSection } from '../../../components/MeshCore/MeshCoreFirmwareUpdateSection';
 import { REMOTE_ACTION_CATALOG } from '../../../components/MeshCore/remoteActionCatalog';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
 import SendsLine from '../../patterns/SendsLine';
@@ -38,6 +39,7 @@ import styles from './McRemote.module.css';
 const CATALOG: ActionCommand[] = REMOTE_ACTION_CATALOG.map((a) => ({ ...a, label: a.command }));
 /** The phone shows these first (8-21); "+N more" opens the rest (note s8n6). */
 const PHONE_FIRST = ['ver', 'neighbors', 'clock_sync', 'advert', 'reboot'];
+const OTA = /^\s*start\s+ota\b/i;
 /** A restart: what the 8-06 confirm says happens (firmware facts, MESHCORE_REMOTE_ADMIN.md). */
 const RESTART = /^\s*(reboot|clkreboot)\b/i;
 
@@ -49,6 +51,8 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
   useTargetHeader(target);
   const [danger, setDanger] = useState<{ command: string; send: () => Promise<void> } | null>(null);
   const [more, setMore] = useState(false);
+  // The latest `start ota` reply (Classic's capture), tied to the node it was sent to: never shown on another.
+  const [ota, setOta] = useState<{ key: string; result: CliRunResult } | null>(null);
   if (!target) return <StateView kind="noPermission" />;
   const { session: s, name, publicKey, blocked } = target;
   // `discover.neighbors` is simple_repeater-only firmware (today's catalog drops it for room servers).
@@ -62,6 +66,18 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
       {slot && s.loggedIn && !isPhone && createPortal(<SessionButtons target={target} />, slot)}
       <RemoteLogin target={target} headerActions={!isPhone} />
       {s.loggedIn && <RemoteStatusPanel target={target} />}
+      {s.loggedIn && !s.nonAdmin && (
+        <MeshCoreFirmwareUpdateSection
+          sourceId={sourceId}
+          deviceType={target.isRepeater ? 'repeater' : 'room'}
+          disabled={!!blocked}
+          result={ota?.key === publicKey ? ota.result : null}
+          onStart={() =>
+            // Through this page's ConfirmSheet (requestConfirm opens the console's own inline modal).
+            setDanger({ command: 'start ota', send: async () => target.bodyRef.current?.runCommand('start ota', { confirm: true }) })
+          }
+        />
+      )}
       <div className={`${styles.columns} ${styles.consoleColumns}`} data-phone={isPhone || undefined}>
         <section className={styles.console} aria-label={t('workspace.meshcore.tab_console')}>
           {s.loggedIn && !s.nonAdmin && (
@@ -78,7 +94,11 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
             ref={target.bodyRef}
             targetId={publicKey}
             targetName={name}
-            runCommand={(text, opts) => target.actions.sendCliCommand(publicKey, text, opts)}
+            runCommand={async (text, opts) => {
+              const result = await target.actions.sendCliCommand(publicKey, text, opts);
+              if (OTA.test(text)) setOta({ key: publicKey, result });
+              return result;
+            }}
             actionCatalog={s.loggedIn && !s.nonAdmin ? shown : []}
             disabled={!s.loggedIn || !!blocked || s.nonAdmin}
             disabledPlaceholder={blocked ?? (s.nonAdmin ? t('meshcore.remoteConsole.cli_needs_admin') : undefined)}
@@ -104,7 +124,9 @@ export default function RepeaterConsoleCategory({ sourceId }: CategoryProps) {
         consequences={
           restart
             ? [t('workspace.meshcore.remote.restart_effect', { name }), t('workspace.meshcore.remote.restart_session')]
-            : undefined
+            : danger && OTA.test(danger.command)
+              ? [t('meshcore.firmware_ota.warning')]
+              : undefined
         }
         confirmWord={name}
         confirmLabel={t('meshcore.remoteConsole.danger_confirm', 'Send {{command}}', { command: danger?.command ?? '' })}

@@ -34,6 +34,7 @@ import { heardByModel } from '../../components/MeshCore/HeardByBubble';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
 import { isReactableRow, reactionEmojiOptions } from '../../components/MeshCore/meshcoreReactionClient';
 import { RESEND_MAX, resendAvailability, type ResendAvailabilityOpts } from '../../components/MeshCore/meshcoreResend';
+import { useContactShareMenu } from '../../components/MeshCore/useContactShareMenu';
 import { SpipImage } from '../../components/Spip/SpipImage';
 import { useAuth } from '../../contexts/AuthContext';
 import { ComposeDraftContext, createComposeDraftStore } from '../../contexts/composeDraftStore';
@@ -326,6 +327,8 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
         .map(({ id, longName, shortName }) => ({ id, longName, shortName })),
     [contacts],
   );
+  // Today's + menu (#6370): inserting a token sends nothing; Send transmits it as any message.
+  const share = useContactShareMenu({ contactShare: { selfNode: meshCore.status?.localNode ?? null }, contacts, selfPublicKey: selfKey });
 
   const muted = mute?.isChannelMuted(idx) ?? false;
   const refreshMutes = () => void queryClient.invalidateQueries({ queryKey: mcKeys.mutes(sourceId) });
@@ -421,7 +424,9 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
           mentionCandidates={mentionCandidates}
           homoglyphEnabled={false}
           inputRef={inputRef}
+          insertMenuItems={share.insertMenuItems}
         />
+        {share.picker}
       </ComposeDraftContext.Provider>
     ) : null;
 
