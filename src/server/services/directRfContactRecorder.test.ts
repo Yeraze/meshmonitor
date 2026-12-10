@@ -101,6 +101,12 @@ describe('evaluateMeshtasticDirectRf', () => {
     expect(evalMt({ relayNode: 0x42 })).toEqual({ skip: 'not-direct' });
   });
 
+  it('a sender whose number ends in 0x00 relays as 0xFF and still counts (#6785)', () => {
+    // NodeDB::getLastByteOfNodeNum maps a 0x00 low byte to 0xFF.
+    expect(evalMt({ from: 0xdead6e00, relayNode: 0xff }).skip).toBeNull();
+    expect(evalMt({ from: 0xdead6e00, relayNode: 0x42 })).toEqual({ skip: 'not-direct' });
+  });
+
   it('a 0-hop copy with relay byte 0, absent, or the sender low byte counts', () => {
     expect(evalMt({ relayNode: 0 }).skip).toBeNull();
     expect(evalMt({ relayNode: null }).skip).toBeNull();

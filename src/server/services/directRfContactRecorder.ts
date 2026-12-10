@@ -44,6 +44,7 @@ import {
   type DirectRfProtocol,
 } from '../../db/repositories/directRfContacts.js';
 import { Ed25519SignatureVerifier } from '@michaelhart/meshcore-decoder';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 /** One qualifying direct reception, before coalescing. */
 export interface DirectRfReception {
@@ -143,7 +144,7 @@ export function evaluateMeshtasticDirectRf(
   // (NextHopRouter.cpp logs "keep hop_limit"). A truly direct copy carries
   // relay byte 0 or the sender's own low byte.
   const relayByte = p.relayNode ? Number(p.relayNode) : 0;
-  if (relayByte !== 0 && relayByte !== (fromNum & 0xff)) return { skip: 'not-direct' };
+  if (relayByte !== 0 && relayByte !== relayByteOf(fromNum)) return { skip: 'not-direct' };
 
   const rxTimeSec = p.rxTime != null ? Number(p.rxTime) : null;
   if (!isLiveReception(rxTimeSec ?? undefined, input.nowMs)) return { skip: 'not-live' };

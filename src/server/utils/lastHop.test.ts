@@ -10,6 +10,10 @@ const node = (over: Partial<LastHopCandidate> & { nodeNum: number }): LastHopCan
 });
 
 describe('resolveLastHopName', () => {
+  it('relay byte 0xFF matches a node ending in 0x00 (#6785)', () => {
+    expect(resolveLastHopName(0xff, [node({ nodeNum: 0xaabb6e00, shortName: 'ZERO' })])).toBe('ZERO');
+  });
+
   it("returns 'unknown' when there is no relay info", () => {
     expect(resolveLastHopName(undefined, [])).toBe('unknown');
     expect(resolveLastHopName(null, [])).toBe('unknown');

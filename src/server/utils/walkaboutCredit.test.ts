@@ -78,6 +78,18 @@ describe('evaluateWalkaboutMeshtastic', () => {
     expect(evalMt({ hopStart: 3, hopLimit: 3, relayNode: 0 })).toMatchObject({ skip: null, credit: { creditKind: 'direct' } });
   });
 
+  it('a sender ending in 0x00 relays as 0xFF, so a 0-hop copy is direct (#6785)', () => {
+    expect(evalMt({ from: 0xdead6e00, hopStart: 2, hopLimit: 2, relayNode: 0xff })).toMatchObject({
+      skip: null, credit: { creditKind: 'direct', creditedKey: '!dead6e00' },
+    });
+  });
+
+  it('relay byte 0xFF resolves to a relayer ending in 0x00 (#6785)', () => {
+    expect(evalMt({ hopStart: 3, hopLimit: 2, relayNode: 0xff }, { candidates: [cand(0xaabb6e00)] })).toMatchObject({
+      skip: null, credit: { creditKind: 'relay', creditedKey: '!aabb6e00' },
+    });
+  });
+
   it('relay byte 0 is relay-none', () => {
     expect(evalMt({ hopStart: 3, hopLimit: 2, relayNode: 0 }, { candidates: [cand(0xaabbcc4f)] })).toEqual({ skip: 'relay-none' });
     expect(evalMt({ hopStart: 3, hopLimit: 2, relayNode: null }, { candidates: [cand(0xaabbcc4f)] })).toEqual({ skip: 'relay-none' });
