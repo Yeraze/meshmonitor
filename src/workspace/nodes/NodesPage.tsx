@@ -55,6 +55,7 @@ import NodesTable from './NodesTable';
 import { useNodeColumns, type CellContext } from './nodeColumns';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import styles from './NodesTable.module.css';
+import PublicInstanceNotice from '../../components/PublicInstanceNotice';
 
 export interface NodesRouteProps {
   sourceId: string;
@@ -297,6 +298,7 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
           </div>
         </>
       )}
+      {isPhone && <PublicInstanceNotice />}
       {body}
       <NodeFiltersSheet
         open={filtersOn}

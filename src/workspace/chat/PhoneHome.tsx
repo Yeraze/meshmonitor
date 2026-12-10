@@ -29,6 +29,7 @@ import DmList from './DmList';
 import { useChatRuntime } from './useChatRuntime';
 import threadStyles from './ChannelThread.module.css';
 import styles from './PhoneHome.module.css';
+import PublicInstanceNotice from '../../components/PublicInstanceNotice';
 
 /** How many recent conversations Home lists (cs2: "Home lists the most recent DMs"). */
 const RECENT_DMS = 5;
@@ -96,6 +97,7 @@ function PhoneHome({ sourceId, sourceType }: { sourceId: string; sourceType: str
           })}
         </nav>
       </div>
+      <PublicInstanceNotice />
       <div className={styles.lists}>
         {channels && (
           <section>

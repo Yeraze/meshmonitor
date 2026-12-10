@@ -16,6 +16,7 @@ import type { DeviceInfo } from '../../types/device';
 import Sheet from '../patterns/Sheet';
 import LayerGroup, { type LayerGroupSpec } from './LayerGroup';
 import { MapNodeRows } from './MapNodeList';
+import PublicInstanceNotice from '../../components/PublicInstanceNotice';
 import { MapSearch } from './MapToolbar';
 import drawerStyles from './LayersDrawer.module.css';
 import styles from './PhoneMap.module.css';
@@ -74,6 +75,7 @@ export default function PhoneMap(p: PhoneMapProps) {
       </Sheet>
       <Sheet open={p.sheet === 'list'} onClose={p.onCloseSheet} title={`${t('workspace.map.on_the_map')} · ${p.nodes.length}`} side="bottom">
         <div className={styles.list}>
+          <PublicInstanceNotice />
           <MapNodeRows sourceId={p.sourceId} nodes={p.nodes} selectedId={p.selectedId} hopsOf={p.hopsOf} onPick={p.onPick} />
         </div>
       </Sheet>

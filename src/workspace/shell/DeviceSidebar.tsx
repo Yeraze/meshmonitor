@@ -38,6 +38,7 @@ import type { WorkspaceSource } from './useWorkspaceSources';
 import { useDeviceTools } from '../tools/deviceTools';
 import styles from './DeviceSidebar.module.css';
 import { isMeshCoreMqttFedSourceType } from '../../utils/meshcoreSourceTypes';
+import PublicInstanceNotice from '../../components/PublicInstanceNotice';
 
 // Its own chunk: today's MeshCore list helpers stay out of the shell.
 const MeshCoreSidebar = lazy(() => import('../meshcore/MeshCoreSidebar.tsx'));
@@ -159,6 +160,7 @@ export default function DeviceSidebar({ mode, source, onNavigate, onSearch }: De
       )}
       {list(rows)}
       {isMeshtasticFamily(source.type) && <MoreTools source={source} onNavigate={onNavigate} />}
+      {isMeshtasticFamily(source.type) && <PublicInstanceNotice />}
       {channels && (
         <SidebarSection title={t('channels.title')}>
           {isMeshtasticFamily(source.type) ? (
