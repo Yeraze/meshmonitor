@@ -84,7 +84,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { authStatus, hasPermission, loading: authLoading } = useAuth();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
-  const { view, actions, homoglyph, deviceConfig } = useChatRuntime(-1);
+  const { view, actions, homoglyph, deviceConfig, pollData, pollFailed } = useChatRuntime(-1);
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
   const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft } = useMessaging();
@@ -117,13 +117,18 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const isMine = (m: MeshMessage) => !m.spoofSuspected && (m.from === currentNodeId || m.isLocalMessage === true);
 
   // Opening a DM selects it, as a click in Classic's list does; wait (latched) for the
-  // first-unread read so the provider pins the "New" line. useMessagingView marks it read.
+  // first-unread read so the provider pins the "New" line, and for the poll's answer so the
+  // DM's messages land with the selection: useMessagingView then marks it read once, not
+  // once on selection and again as the messages load. An offline or disabled device has no
+  // poll to wait for.
   const { showMqttMessages } = useUI();
   const firstUnread = useProviderFirstUnread(sourceId, showMqttMessages);
+  const shellStatus = sources.find((s) => s.id === sourceId)?.status;
+  const pollSettled = pollData !== undefined || pollFailed || shellStatus === 'offline' || shellStatus === 'disabled';
   const [anchorsReady, setAnchorsReady] = useState(false);
   useEffect(() => {
-    if (!authLoading && (!signedIn || !firstUnread.isPending)) setAnchorsReady(true);
-  }, [authLoading, signedIn, firstUnread.isPending]);
+    if (!authLoading && (!signedIn || !firstUnread.isPending) && pollSettled) setAnchorsReady(true);
+  }, [authLoading, signedIn, firstUnread.isPending, pollSettled]);
   useEffect(() => {
     if (!anchorsReady) return;
     setSelectedChannel(-1);

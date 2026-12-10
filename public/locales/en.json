@@ -10036,6 +10036,7 @@
   "workspace.settings.on_radio": "On the radio",
   "workspace.settings.in_meshmonitor": "In MeshMonitor",
   "workspace.settings.view_only": "View only",
+  "workspace.settings.unsaved_changes": "Unsaved changes",
   "workspace.settings.tag_restarts": "Restarts",
   "workspace.settings.tag_may_restart": "May restart",
   "workspace.settings.tag_on": "On",

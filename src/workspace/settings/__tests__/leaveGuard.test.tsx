@@ -80,4 +80,34 @@ describe('leave guard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(realUrl()).toBe(g2));
   });
+
+  // Reload, closing the tab or leaving the site asks through the browser while edits are queued.
+  describe('reload and closing the tab', () => {
+    const unloadPrevented = () => {
+      const ev = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+
+    it('reload asks while edits are queued', async () => {
+      renderSettings(`${g2}/settings/lora`);
+      await editHops();
+      await screen.findByRole('region', { name: 'Unsaved radio changes' });
+      expect(unloadPrevented()).toBe(true);
+    });
+
+    it('no prompt without edits', async () => {
+      renderSettings(`${g2}/settings/lora`);
+      await screen.findByLabelText('Hop Limit', {}, { timeout: 5000 });
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it('no prompt once the edits are discarded', async () => {
+      renderSettings(`${g2}/settings/lora`);
+      await editHops();
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Unsaved radio changes' })).getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Unsaved radio changes' })).toBeNull());
+      expect(unloadPrevented()).toBe(false);
+    });
+  });
 });
