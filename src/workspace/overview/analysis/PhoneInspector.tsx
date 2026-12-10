@@ -8,7 +8,11 @@
  * One at a time (`heldBy`): nothing shows while a tool is on or a tool's
  * panel holds the bottom of the map; while the GNSS DOP panel holds it, the
  * hint says to close it, so a tap that opens nothing is explained.
+ *
+ * The inspect hint shows until the viewer first inspects something, then
+ * stays gone (per browser) to give the phone map its height back (#6787).
  */
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
@@ -17,10 +21,31 @@ import { useMapAnalysisCtx } from '../../../components/MapAnalysis/MapAnalysisCo
 import { nodePageOf } from './nodePage';
 import styles from './PhoneInspector.module.css';
 
+const HINT_SEEN_KEY = 'mm.workspace.inspectHintSeen';
+
+function readHintSeen(): boolean {
+  try {
+    return window.localStorage.getItem(HINT_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function PhoneInspector({ heldBy }: { heldBy: 'tool' | 'dop' | null }) {
   const { t } = useTranslation();
   const { selected, setSelected } = useMapAnalysisCtx();
+  const [hintSeen, setHintSeen] = useState(readHintSeen);
+  useEffect(() => {
+    if (!selected || hintSeen) return;
+    setHintSeen(true);
+    try {
+      window.localStorage.setItem(HINT_SEEN_KEY, '1');
+    } catch {
+      // Storage blocked: the hint comes back next visit, nothing worse.
+    }
+  }, [selected, hintSeen]);
   if (heldBy === 'tool') return null;
+  if (!selected && heldBy !== 'dop' && hintSeen) return null;
   if (heldBy === 'dop' || !selected) {
     return (
       <p className={styles.hint}>

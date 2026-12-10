@@ -13,7 +13,7 @@
 }
 
 .page[data-phone] {
-  min-height: calc(100vh - var(--app-header-height, 0px) - var(--app-nav-bar-height, 0px));
+  min-height: calc(100vh - var(--app-header-height, 0px) - var(--app-nav-bar-height, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 32px 16px;
 }
 

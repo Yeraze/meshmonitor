@@ -9,7 +9,9 @@
  * - Activity: `/source/:id/activity`, the Workspace feed (Task 2.8), on a
  *   Meshtastic-family device the viewer can read messages on. Badge: its
  *   unseen items (`useActivity`).
- * - With no device, DMs and Activity are shown disabled; so is DMs for a
+ * - DMs and Activity follow Home's device, else the first enabled one, so a
+ *   fresh launch on the Overview still reaches them (#6787). With no device
+ *   at all they are shown disabled; so is DMs for a
  *   viewer the sidebar would not show Direct messages to, and Activity on a
  *   MeshCore or Reticulum device (their chat is Phase 7) or without read.
  * - A guest (i6, Task 6.7): Home, and today's Login, which opens the sign-in
@@ -29,29 +31,32 @@ import styles from './TabBar.module.css';
 export type PhoneTab = 'home' | 'dms' | 'activity' | 'you';
 
 interface TabBarProps {
-  /** The device Home, DMs and Activity lead to; null: none yet. */
+  /** The device Home leads to; null: none yet (Home is then the Overview). */
   home: WorkspaceSource | null;
+  /** The device DMs and Activity lead to: Home's, else a fallback (#6787). */
+  device: WorkspaceSource | null;
   active: PhoneTab;
 }
 
-export default function TabBar({ home, active }: TabBarProps) {
+export default function TabBar({ home, device, active }: TabBarProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const base = home && `/source/${encodeURIComponent(home.id)}`;
   // Gated as the desktop sidebar's Direct messages entry (messages:read, type).
-  const dms = useDeviceTab(home)('dms');
+  const dms = useDeviceTab(device)('dms');
+  const deviceBase = device && `/source/${encodeURIComponent(device.id)}`;
   const { authStatus, hasPermission } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const guest = authStatus?.authenticated !== true;
-  const hasActivity = !guest && !!home && isMeshtasticFamily(home.type) && canReadMessages(hasPermission, home.id);
-  const { unseenCount } = useActivity(home?.id, { enabled: hasActivity });
+  const hasActivity = !guest && !!device && isMeshtasticFamily(device.type) && canReadMessages(hasPermission, device.id);
+  const { unseenCount } = useActivity(device?.id, { enabled: hasActivity });
   const tabs: Array<{ key: PhoneTab; to: string | null; icon: UiIconName; badge?: number }> = [
     { key: 'home', to: base ?? '/overview', icon: 'home' },
     ...(guest
       ? []
       : [
-          { key: 'dms' as const, to: dms, icon: 'messages' as const, badge: home?.dmUnread },
-          { key: 'activity' as const, to: hasActivity ? `${base}/activity` : null, icon: 'notifications' as const, badge: unseenCount },
+          { key: 'dms' as const, to: dms, icon: 'messages' as const, badge: device?.dmUnread },
+          { key: 'activity' as const, to: hasActivity ? `${deviceBase}/activity` : null, icon: 'notifications' as const, badge: unseenCount },
           { key: 'you' as const, to: '/you', icon: 'user' as const },
         ]),
   ];

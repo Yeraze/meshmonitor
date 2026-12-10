@@ -197,7 +197,7 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
         )}
         {source && <ConnectionCard source={source} open={cardOpen} onClose={() => setCardOpen(false)} />}
         {children}
-        <TabBar home={home} active={activeTab(pathname, mode, source?.type)} />
+        <TabBar home={home} device={home ?? sources.find((s) => s.status !== 'disabled') ?? null} active={activeTab(pathname, mode, source?.type)} />
         <DeviceSwitcherSheet
           open={switcherOpen}
           onClose={() => setSwitcherOpen(false)}

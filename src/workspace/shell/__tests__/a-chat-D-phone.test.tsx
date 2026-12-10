@@ -6,7 +6,7 @@
  * Direct messages, the quick squares).
  */
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { renderWorkspace, type RenderWorkspaceOptions } from '../../test/renderWorkspace';
@@ -54,6 +54,8 @@ const tabBar = () => screen.findByRole('navigation', { name: 'Tabs' });
 const tab = async (name: RegExp) => within(await tabBar()).getByRole('link', { name });
 
 describe('a-chat-D-phone', () => {
+  beforeEach(() => localStorage.clear());
+
   it('a-chat-D-phone shows the board (the device Home)', async () => {
     const { container } = renderChat(`/source/${SOURCE_IDS.g2}`, { phone: true });
     await screen.findByRole('link', { name: 'Athens Rover, 1 unread' });
@@ -98,17 +100,22 @@ describe('a-chat-D-phone', () => {
     await waitFor(async () => expect(await tab(/^Home/)).not.toHaveAttribute('aria-current'));
   });
 
-  it('Home goes to the last device opened, else the Overview; DMs and Activity need a device', async () => {
+  it('Home goes to the last device opened, else the Overview; DMs fall back to the first enabled device (#6787)', async () => {
     renderShell('/overview');
     expect(await tab(/^Home/)).toHaveAttribute('href', '/overview');
-    const bar = await tabBar();
-    expect(within(bar).getByRole('link', { name: /^DMs/ })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(bar).getByRole('link', { name: /^DMs/ })).not.toHaveAttribute('href');
+    expect(await tab(/^DMs/)).toHaveAttribute('href', expect.stringMatching(/^\/source\/[^/]+\/dms$/));
 
     goTo(`/source/${SOURCE_IDS.rak}/nodes`);
     await waitFor(async () => expect(await tab(/^Home/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}`));
     goTo('/you');
     await waitFor(async () => expect(await tab(/^You/)).toHaveAttribute('aria-current', 'page'));
+    expect(await tab(/^Home/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}`);
+    expect(await tab(/^DMs/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}/dms`);
+  });
+
+  it('remembers the last device across a relaunch (#6787)', async () => {
+    localStorage.setItem('mm.workspace.lastDevice', SOURCE_IDS.rak);
+    renderShell('/overview');
     expect(await tab(/^Home/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}`);
     expect(await tab(/^DMs/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}/dms`);
   });

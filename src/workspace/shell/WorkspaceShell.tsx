@@ -109,6 +109,17 @@ function useLeaveRemovedSource(openId: string | null) {
   }, [data, openId, navigate, showToast, t]);
 }
 
+/** The last device opened, per viewer and browser (#6787). */
+const LAST_DEVICE_KEY = 'mm.workspace.lastDevice';
+
+function readLastDevice(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_DEVICE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -119,7 +130,9 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const { data: allSources } = useDashboardSources();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const [lastId, setLastId] = useState<string | null>(null);
+  // Kept across relaunches (#6787): iOS often kills a Home Screen app, and a
+  // session-only memory left the phone's DMs and Activity tabs disabled.
+  const [lastId, setLastId] = useState<string | null>(readLastDevice);
 
   const source = sources.find((s) => s.id === openId);
   const mode = modeOf(location.pathname, source?.type);
@@ -140,7 +153,13 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (openId) setLastId(openId);
+    if (!openId) return;
+    setLastId(openId);
+    try {
+      window.localStorage.setItem(LAST_DEVICE_KEY, openId);
+    } catch {
+      // Storage blocked (private mode): the session memory still works.
+    }
   }, [openId]);
 
   // App's gate (App.tsx canSearch), on the open device: messages:read or any channel_N:read.
