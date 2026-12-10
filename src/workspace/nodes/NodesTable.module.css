@@ -7,7 +7,7 @@
   position: fixed;
   top: var(--app-header-height);
   right: 0;
-  bottom: var(--app-nav-bar-height);
+  bottom: calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px));
   left: var(--sidebar-width);
   display: flex;
   flex-direction: column;
