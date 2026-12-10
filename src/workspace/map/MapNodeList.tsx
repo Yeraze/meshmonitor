@@ -12,6 +12,7 @@ import { useUI } from '../../contexts/UIContext';
 import type { DeviceInfo } from '../../types/device';
 import { avatarToken } from '../chat/channelLabel';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import styles from './DeviceMap.module.css';
 
@@ -54,6 +55,7 @@ export default function MapNodeList({ sourceId, nodes, selectedId, hopsOf, onPic
 /** The rows and "Open in Nodes": beside the desktop map, and in the phone map's list sheet. */
 export function MapNodeRows({ sourceId, nodes, selectedId, hopsOf, onPick }: MapNodeListProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const { timeFormat, dateFormat } = useSettings();
   const title = t('workspace.map.on_the_map');
   return (
@@ -81,7 +83,7 @@ export function MapNodeRows({ sourceId, nodes, selectedId, hopsOf, onPick }: Map
                   </span>
                   {line && <span className={styles.rowLine}>{line}</span>}
                 </span>
-                {node.lastHeard ? <span className={styles.time}>{formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat)}</span> : null}
+                {node.lastHeard ? <span className={styles.time}>{formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</span> : null}
               </button>
             </li>
           );

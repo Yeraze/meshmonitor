@@ -16,6 +16,10 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useChannels, useNodes } from '../../hooks/useServerData';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
+import { useBatteryEstimate } from '../../hooks/useBatteryChemistry';
+import { BatteryChemistrySelect } from '../../components/nodes/BatteryChemistrySelect';
+import { useAuth } from '../../contexts/AuthContext';
 import { getDistanceToNode } from '../../utils/distance';
 import { getEffectiveHops } from '../../utils/nodeHops';
 import { parseNodeId } from '../../utils/nodeHelpers';
@@ -37,6 +41,9 @@ const pct = (v: number) => `${v.toFixed(v < 10 ? 1 : 0)}%`;
 
 export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
+  const { hasPermission } = useAuth();
+  const batteryEstimate = useBatteryEstimate();
   const isPhone = useIsPhone();
   const { currentNodeId } = useData();
   const { traceroutes } = useMapContext();
@@ -48,6 +55,9 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
   const hops = isHome ? 0 : getEffectiveHops(node, nodeHopsCalculation, traceroutes, currentNodeId ? parseNodeId(currentNodeId) : null);
   const home = nodes.find((n) => n.user?.id === currentNodeId);
   const m = node.deviceMetrics;
+  // NodeDetailsBlock's estimate for a node that reports only its voltage.
+  const voltageOnly = m?.batteryLevel == null && m?.voltage != null;
+  const estimated = voltageOnly ? batteryEstimate(node.user?.id, m?.voltage) : null;
   const uptime = node.uptimeSeconds ?? m?.uptimeSeconds;
   const channel = node.channel != null ? channels.find((c) => c.id === node.channel) : undefined;
   const channelName = node.channel == null ? null : channel?.displayName || channel?.name || t('channels.channel_fallback', { channelNum: node.channel });
@@ -70,7 +80,12 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
         `${node.snr != null ? node.snr.toFixed(1) : '—'} · ${node.rssi ?? '—'}`,
         'dB · dBm',
       ),
-    m?.batteryLevel != null && stat(t('workspace.map.battery'), batteryText(m.batteryLevel, t), m.voltage != null ? `${m.voltage.toFixed(2)} V` : null),
+    (m?.batteryLevel != null || m?.voltage != null) &&
+      stat(
+        t('workspace.map.battery'),
+        estimated != null ? <span title={t('nodes.battery_estimated')}>{`~${estimated}%`}</span> : m?.batteryLevel != null ? batteryText(m.batteryLevel, t) : '—',
+        m?.voltage != null ? `${m.voltage.toFixed(2)} V` : null,
+      ),
     m?.channelUtilization != null &&
       stat(t('workspace.map.ch_util'), pct(m.channelUtilization), m.airUtilTx != null ? `${t('nodes.air_util_tx')} ${pct(m.airUtilTx)}` : null),
   ].filter(Boolean);
@@ -97,6 +112,9 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
           <div className={styles.extras}>
             <SignalTrendBadge nodeId={nodeId} sourceId={sourceId} />
             {node.user?.id && <ShowCoverageLink senderId={node.user.id} />}
+            {voltageOnly && node.user?.id && (
+              <BatteryChemistrySelect nodeId={node.user.id} canEdit={hasPermission('settings', 'write', { anySource: true })} />
+            )}
           </div>
         </FactCard>
         {pos?.latitude != null && pos.longitude != null && (
@@ -124,7 +142,7 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
             )}
             <Fact label={t('node_details.node_id')}>{String(node.nodeNum >>> 0)}</Fact>
             {typeof node.firstHeard === 'number' && (
-              <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false)}</Fact>
+              <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</Fact>
             )}
             <Fact label={t('node_details.remote_admin')}>{remoteAdmin}</Fact>
             {metadata?.firmwareVersion && <Fact label={t('node_details.remote_firmware')}>{metadata.firmwareVersion}</Fact>}

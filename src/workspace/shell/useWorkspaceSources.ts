@@ -28,6 +28,8 @@ export type WorkspaceSource = DashboardSource & {
   unread: number;
   /** DMs only (`/unread-by-source`): the phone's DMs tab badge. */
   dmUnread: number;
+  /** Unread channel replies to this source's messages, with "Include replies" on and the device not open (its channel count has them). */
+  replyUnread: number;
   abbrev: string;
   colorToken: string;
   /** The source's own status reply, when it has one (node number, counts). */
@@ -48,9 +50,9 @@ function statusOf(source: DashboardSource, live: SourceStatus | null, failed: bo
 }
 
 /** The viewer's `unreadIndicatorEnabled` (Classic's map preference): true until it says otherwise. */
-function useUnreadIndicatorEnabled(): { on: boolean; settled: boolean } {
+function useUnreadIndicatorEnabled(): { on: boolean; settled: boolean; includeReplies: boolean } {
   const { data, isPending } = useShellMapPreferences();
-  return { on: data?.unreadIndicatorEnabled !== false, settled: !isPending };
+  return { on: data?.unreadIndicatorEnabled !== false, settled: !isPending, includeReplies: data?.unreadIncludeReplies === true };
 }
 
 export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: boolean; openId: string | null } {
@@ -67,8 +69,8 @@ export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: 
   const statuses = useSourceStatuses(readable.map((s) => s.id));
   const failed = useFailedSourceStatuses(readable.map((s) => s.id));
   const signedIn = authStatus?.authenticated === true;
-  const { on: badges, settled: prefsSettled } = useUnreadIndicatorEnabled();
-  const { data: dms } = useUnreadBySource({ baseUrl: appBasename, enabled: signedIn && badges && prefsSettled });
+  const { on: badges, settled: prefsSettled, includeReplies } = useUnreadIndicatorEnabled();
+  const { data: dms } = useUnreadBySource({ baseUrl: appBasename, enabled: signedIn && badges && prefsSettled, includeReplies });
   const openReadable = readable.some((s) => s.id === openId);
   const showMqtt = useShowMqttMessages(openId);
   const { data: openCounts } = useUnreadCounts({ baseUrl: appBasename, sourceId: openId, excludeMqtt: !showMqtt, enabled: signedIn && openReadable });
@@ -80,12 +82,14 @@ export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: 
       const channelUnread =
         badges && s.id === openId && openCounts ? Object.values(openCounts.channels).reduce((a, n) => a + n, 0) : 0;
       const dmUnread = !badges ? 0 : dms?.sources[s.id]?.directMessages ?? 0;
+      const replyUnread = !badges || (s.id === openId && openCounts) ? 0 : dms?.sources[s.id]?.channelReplies ?? 0;
       return {
         ...s,
         live,
         status: statusOf(s, live, failed.has(s.id)),
-        unread: dmUnread + channelUnread,
+        unread: dmUnread + channelUnread + replyUnread,
         dmUnread,
+        replyUnread,
         abbrev: abbrevOf(s.name),
         // By position in the full list, so a colour does not move when another device is hidden.
         colorToken: `var(--device-${((data ?? []).indexOf(s) % 8) + 1})`,

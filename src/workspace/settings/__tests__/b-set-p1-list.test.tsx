@@ -53,7 +53,7 @@ describe('b-set-p1-list', () => {
     ]);
     const mm = within(nav).getByRole('list', { name: 'In MeshMonitor' });
     expect(within(mm).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Node Display', 'Telemetry', 'Notifications', 'Packet Monitor', 'PKI Direct Message Decryption', 'Reliable PKI', 'Data',
+      'Node Display', 'Telemetry', 'Notifications', 'Packet Monitor', 'PKI Direct Message Decryption', 'Reliable PKI', 'Data', 'Anonymous viewers',
     ]);
   });
 

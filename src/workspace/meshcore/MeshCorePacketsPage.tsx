@@ -24,6 +24,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { useMeshCorePackets, meshCoreFilterParams, type MeshCorePacketFilters, type MeshCorePacketRow } from '../../hooks/useMeshCorePackets';
 import { appBasename } from '../../init';
 import apiService from '../../services/api';
@@ -79,6 +80,8 @@ export interface MeshCorePacketsPageProps {
 
 export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, embedded = false }: MeshCorePacketsPageProps) {
   const { t } = useTranslation();
+  // A public instance refuses exports to signed-out viewers; Classic hides the button.
+  const canExport = !usePublicInstanceView().active;
   const isPhone = useIsPhone();
   const navigate = useNavigate();
   const csrfFetch = useCsrfFetch();
@@ -234,7 +237,7 @@ export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, 
   const tools = (
     <>
       {icon('refresh', t('common.refresh', 'Refresh'), () => void m.refresh())}
-      {icon('download', t('common.export', 'Export'), () => void exportLog())}
+      {canExport && icon('download', t('common.export', 'Export'), () => void exportLog())}
       {!embedded && !isPhone && icon('maximize', t('packet_monitor.popout', 'Pop out'), () => openPacketMonitorPopout(sourceId))}
       {canWriteSettings && icon('settings', t('workspace.meshcore.capture_settings'), () => setSheet('capture'))}
       {canClear && icon('delete', t('common.clear', 'Clear'), () => setSheet('clear'), styles.danger)}

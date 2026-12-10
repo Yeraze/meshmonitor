@@ -14,6 +14,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { ANALYSIS_REPORTS } from '../../../components/Analysis/analysisReports';
+import { EXTRA_REPORTS } from '../extraReports';
 import { meshIssuesStatus } from '../../__fixtures__/reports';
 import { renderReports, reply } from './renderReports';
 
@@ -41,7 +42,8 @@ describe('6-01-reports-list', () => {
       const link = within(list).getByRole('link', { name: en[r.titleKey] ?? r.title });
       expect(link).toHaveAttribute('href', `${route}/${r.slug}`);
     }
-    expect(within(list).getAllByRole('row')).toHaveLength(ANALYSIS_REPORTS.length + 1);
+    // The registry's reports, Classic's three extras (an admin sees all) and the header row.
+    expect(within(list).getAllByRole('row')).toHaveLength(ANALYSIS_REPORTS.length + EXTRA_REPORTS.length + 1);
   });
 
   it.each(['/overview/reports/coverage', '/reports', '/reports/mesh-issues'])('%s marks Reports as the current Overview row', async (route) => {

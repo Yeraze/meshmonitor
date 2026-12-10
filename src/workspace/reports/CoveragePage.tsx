@@ -13,7 +13,11 @@ import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
-import { useCoverageReport, HOPS_OPTIONS, RANGE_PRESETS } from '../../components/Analysis/useCoverageReport';
+import { useCoverageReport, HOPS_OPTIONS, RANGE_PRESETS, type ReportView } from '../../components/Analysis/useCoverageReport';
+import { CoverageImportButton } from '../../components/Analysis/CoverageImportButton';
+import { CoverageImportedChip } from '../../components/Analysis/CoverageImportedChip';
+import { CoverageImportsPanel } from '../../components/Analysis/CoverageImportsPanel';
+import { CoverageWalkaboutPanel, WalkaboutViewButton } from '../../components/Analysis/CoverageWalkabout';
 import { CoverageMap } from '../../components/Analysis/CoverageMap';
 import { CoverageReceiverFilter } from '../../components/Analysis/CoverageReceiverFilter';
 import { CoverageSummaryPanel } from '../../components/Analysis/CoverageSummaryPanel';
@@ -25,7 +29,7 @@ import { CoverageSetupGuidance } from '../../components/Analysis/CoverageSetupGu
 import SearchableSelect from '../../components/common/SearchableSelect';
 import { parseCoverageDeepLink } from '../../utils/coverageDeepLink';
 import { COVERAGE_GRID_CELL_SIZES_M, formatCoverageNodeId } from '../../utils/coverage';
-import type { CoverageGridCellSizeM, CoverageMapView } from '../../types/coverageAnalysis';
+import type { CoverageGridCellSizeM } from '../../types/coverageAnalysis';
 import type { CoverageMetric } from '../../utils/coverage';
 import { useIsPhone } from '../shell/useIsPhone';
 import ReportFrame from './ReportFrame';
@@ -125,15 +129,18 @@ function CoverageControls({ c }: { c: Coverage }) {
         ]}
         onChange={c.setMetric}
       />
-      <Segments<CoverageMapView>
+      <Segments<ReportView>
         label={t('analysis.coverage.view', 'View')}
-        value={c.view}
+        value={c.reportView}
         options={[
           { id: 'dots', label: t('analysis.coverage.view_dots', 'Dots') },
           { id: 'grid', label: t('analysis.coverage.view_grid', 'Grid') },
         ]}
         onChange={c.setView}
       />
+      {/* Today's Walkabout view (signed-in users only; the button hides itself otherwise). */}
+      <WalkaboutViewButton active={c.isWalkabout} onClick={() => c.setView('walkabout')} />
+      {!c.isWalkabout && <CoverageImportedChip value={c.imported} onChange={c.setImported} />}
       {c.view === 'grid' && (
         <label className={styles.field}>
           <span className={styles.fieldLabel}>{t('analysis.coverage.cell_size', 'Cell size')}</span>
@@ -183,10 +190,10 @@ export default function CoveragePage() {
       {c.rangeInvalid && (
         <p className={styles.error} role="alert">{t('analysis.coverage.range_error', 'The start time must be on or before the end time.')}</p>
       )}
-      {c.noReceiversSelected && (
+      {!c.isWalkabout && c.noReceiversSelected && (
         <p className={styles.error} role="alert">{t('analysis.coverage.no_receivers_selected', 'Select at least one receiver.')}</p>
       )}
-      {c.receptionsQuery.data?.truncated && (
+      {!c.isWalkabout && c.receptionsQuery.data?.truncated && (
         <p className={styles.banner}>
           {t(
             'analysis.coverage.truncated',
@@ -195,7 +202,7 @@ export default function CoveragePage() {
           )}
         </p>
       )}
-      {c.isEmpty && (
+      {!c.isWalkabout && c.isEmpty && (
         <div className={styles.banner}>
           <p>{t('analysis.coverage.empty', 'No RF receptions in this window.')}</p>
           <p className={styles.note}>
@@ -221,6 +228,18 @@ export default function CoveragePage() {
       currentReceiversEncoded={c.currentReceiversEncoded}
       selectedSurveyId={c.selectedSurveyId}
       onSelectSurvey={c.handleSelectSurvey}
+    />
+  );
+
+  // Today's imports list (signed-in users; it hides itself otherwise).
+  const importsPanel = <CoverageImportsPanel selectedImportId={c.selectedImportId} onShow={c.handleShowImport} onDeleted={c.handleImportDeleted} />;
+  // Today's walkabout view: the map, receivers and receptions give way to it (h3-js stays in its lazy chunk).
+  const walkabout = c.isWalkabout && !c.rangeInvalid && (
+    <CoverageWalkaboutPanel
+      sinceMs={c.sinceMs}
+      untilMs={c.untilMs}
+      senderId={c.senderId}
+      rangeKey={c.preset === 'custom' ? `custom:${c.customFrom}:${c.customTo}` : c.preset}
     />
   );
 
@@ -271,28 +290,35 @@ export default function CoveragePage() {
             <UiIcon name="refresh" size={16} />
             {t('analysis.coverage.refresh', 'Refresh')}
           </button>
-          <CoverageExportButtons
-            items={c.items}
-            gaps={c.gapResult?.gaps ?? []}
-            ctx={c.exportCtx}
-            senderId={c.senderId || null}
-            sinceMs={c.sinceMs}
-            untilMs={c.untilMs}
-            disabled={c.items.length === 0}
-          />
+          {!c.isWalkabout && (
+            <>
+              <CoverageExportButtons
+                items={c.items}
+                gaps={c.gapResult?.gaps ?? []}
+                ctx={c.exportCtx}
+                senderId={c.senderId || null}
+                sinceMs={c.sinceMs}
+                untilMs={c.untilMs}
+                disabled={c.items.length === 0}
+              />
+              <CoverageImportButton defaultSourceId={c.receiverQuery.sources?.length === 1 ? c.receiverQuery.sources[0] : undefined} />
+            </>
+          )}
         </>
       }
     >
       {isPhone ? (
         <>
           <div className={styles.phoneBar} data-testid="coverage-survey">{surveyBar}</div>
+          {importsPanel}
           {banners}
+          {walkabout}
           {map}
           <section className={styles.panel} data-testid="coverage-panel">
             {summary}
             <h2 className={styles.label}>{t('common.filters')}</h2>
             <CoverageControls c={c} />
-            {receivers}
+            {!c.isWalkabout && receivers}
           </section>
           {below}
         </>
@@ -300,11 +326,16 @@ export default function CoveragePage() {
         <>
           <CoverageControls c={c} />
           {surveyBar}
+          {importsPanel}
           {banners}
-          <div className={styles.split}>
-            {receivers}
-            <div className={styles.main}>{map}</div>
-          </div>
+          {c.isWalkabout ? (
+            walkabout
+          ) : (
+            <div className={styles.split}>
+              {receivers}
+              <div className={styles.main}>{map}</div>
+            </div>
+          )}
           {summary}
           {below}
         </>

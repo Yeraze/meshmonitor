@@ -21,6 +21,14 @@ import {
 } from '../../components/Reticulum/ReticulumDestinationsView';
 import { formatRelativeTime } from '../../utils/datetime';
 import Sheet from '../patterns/Sheet';
+import RowMenu from '../patterns/RowMenu';
+import {
+  UNKNOWN_DESTINATION_TYPE,
+  buildDestinationTypeOptions,
+  destinationTypeKey,
+  loadDestinationTypeFilter,
+  saveDestinationTypeFilter,
+} from '../../components/Reticulum/reticulumDestinationTypes';
 import { useIsPhone } from '../shell/useIsPhone';
 import ToolHead from '../meshcore/ToolHead';
 import DestinationPanel from './DestinationPanel';
@@ -42,19 +50,41 @@ export default function DestinationsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const canFavorite = hasPermission('nodes', 'write', { sourceId });
+  // Today's type filter (#6709), remembered per source in this browser (the screen remounts per source).
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(() => loadDestinationTypeFilter(sourceId));
+  const typeOptions = useMemo(() => buildDestinationTypeOptions(destinations), [destinations]);
+  // A saved type no longer on this network is dropped quietly; before the list loads, keep the saved one.
+  const activeTypes = useMemo(() => {
+    if (destinations.length === 0) return selectedTypes;
+    const present = new Set(typeOptions.map((o) => o.key));
+    return selectedTypes.filter((k) => present.has(k));
+  }, [destinations.length, typeOptions, selectedTypes]);
+  const setTypes = (next: string[]) => {
+    setSelectedTypes(next);
+    saveDestinationTypeFilter(sourceId, next);
+  };
+  const typeLabel = (key: string) => (key === UNKNOWN_DESTINATION_TYPE ? t('reticulum.destinations.filter_unknown_type', 'Unknown') : key);
+  const filtersActive = activeTypes.length > 0 || query.trim().length > 0;
+  const clearFilters = () => {
+    setTypes([]);
+    setQuery('');
+  };
 
+  // Today's pipeline: sort, then type, then search.
   const rows = useMemo(() => {
     const sorted = sortRows(destinations, sortField, sortDirection);
-    if (!query.trim()) return sorted;
+    const wanted = new Set(activeTypes);
+    const typed = wanted.size === 0 ? sorted : sorted.filter((r) => wanted.has(destinationTypeKey(r)));
+    if (!query.trim()) return typed;
     const q = query.toLowerCase();
-    return sorted.filter(
+    return typed.filter(
       (r) =>
         (r.displayName || '').toLowerCase().includes(q) ||
         (r.appName || '').toLowerCase().includes(q) ||
         (r.aspects || '').toLowerCase().includes(q) ||
         r.destinationHash.toLowerCase().includes(q),
     );
-  }, [destinations, sortField, sortDirection, query]);
+  }, [destinations, sortField, sortDirection, query, activeTypes]);
   const favourites = destinations.filter((d) => d.isFavorite).length;
   const open = destinations.find((d) => d.destinationHash === selected) ?? null;
 
@@ -113,6 +143,27 @@ export default function DestinationsPage() {
           <option value="name">{t('reticulum.destinations.sort_name', 'Name')}</option>
         </select>
       </label>
+      <RowMenu
+        label={t('reticulum.destinations.filter_type', 'Filter by type')}
+        triggerClassName={styles.button}
+        trigger={
+          <>
+            <UiIcon name="filter" size={16} />
+            {activeTypes.length === 0
+              ? t('reticulum.destinations.filter_all_types', 'All types')
+              : activeTypes.length === 1
+                ? t('reticulum.destinations.filter_type_one', 'Type: {{type}}', { type: typeLabel(activeTypes[0]) })
+                : t('reticulum.destinations.filter_type_selected', 'Type: {{count}} selected', { count: activeTypes.length })}
+          </>
+        }
+        items={typeOptions.map((o) => ({
+          key: o.key,
+          label: `${typeLabel(o.key)} (${o.count})`,
+          icon: 'filter' as const,
+          checked: activeTypes.includes(o.key),
+          onSelect: () => setTypes(activeTypes.includes(o.key) ? activeTypes.filter((k) => k !== o.key) : [...activeTypes, o.key]),
+        }))}
+      />
       <button type="button" className={styles.button} onClick={() => setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'))}>
         <UiIcon name={sortDirection === 'asc' ? 'sortAscending' : 'sortDescending'} size={16} /> {directionLabel}
       </button>
@@ -124,8 +175,15 @@ export default function DestinationsPage() {
       <p className={styles.empty} role="status">
         {loading
           ? t('reticulum.destinations.loading', 'Loading destinations…')
-          : query
-            ? t('reticulum.destinations.no_search_results', 'No destinations match your search')
+          : filtersActive
+            ? (
+                <>
+                  {t('reticulum.destinations.filter_no_match', 'No destinations match the current filters')}{' '}
+                  <button type="button" className={styles.button} onClick={clearFilters}>
+                    {t('reticulum.destinations.filter_clear', 'Clear filters')}
+                  </button>
+                </>
+              )
             : t('reticulum.destinations.empty', 'No destinations seen yet')}
       </p>
     ) : null;

@@ -23,6 +23,7 @@ import { useSource } from '../../contexts/SourceContext';
 import { useNodes } from '../../hooks/useServerData';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import { getDistanceToNode } from '../../utils/distance';
 import { getEffectiveHops } from '../../utils/nodeHops';
@@ -41,6 +42,7 @@ export interface NodePeekProps {
 
 export default function NodePeek({ node, sourceId, onClose }: NodePeekProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const navigate = useNavigate();
   const { authStatus, hasPermission } = useAuth();
@@ -63,7 +65,7 @@ export default function NodePeek({ node, sourceId, onClose }: NodePeekProps) {
   const battery = node.deviceMetrics?.batteryLevel;
   const chUtil = node.deviceMetrics?.channelUtilization;
   const hw = getHardwareModelName(node.user?.hwModel);
-  const sub = [hw, node.lastHeard ? t('workspace.map.heard', { time: formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat) }) : null]
+  const sub = [hw, node.lastHeard ? t('workspace.map.heard', { time: formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime }) }) : null]
     .filter(Boolean)
     .join(' · ');
   const signedIn = authStatus?.authenticated === true;

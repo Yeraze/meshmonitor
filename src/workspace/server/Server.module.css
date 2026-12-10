@@ -843,3 +843,36 @@
   line-height: 1.45;
   color: var(--color-text-subtle);
 }
+
+/* Solar: today's calls-per-grid table (SolarMonitoringSettings). */
+.solarEstimate {
+  margin: 8px 0 16px;
+}
+
+.solarTable {
+  width: 100%;
+  max-width: 28rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.solarTable th,
+.solarTable td {
+  padding: 0.3rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.solarTable th:first-child,
+.solarTable td:first-child {
+  text-align: left;
+}
+
+.solarSelected td {
+  background: var(--color-accent-muted);
+  font-weight: 600;
+}
+
+.solarOver td:last-child {
+  color: var(--color-warning);
+}

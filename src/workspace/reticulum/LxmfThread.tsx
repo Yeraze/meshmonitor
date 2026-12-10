@@ -20,11 +20,12 @@
  * `messages:write`; without it a note says why.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../../components/Reticulum/reticulumDestinationTypes';
 import { useAuth } from '../../contexts/AuthContext';
-import { useSettings } from '../../contexts/SettingsContext';
+import { useOptionalMuteSettings, useSettings } from '../../contexts/SettingsContext';
+import { MuteMenu } from '../../components/notifications/MuteMenu';
 import { ComposeDraftContext, createComposeDraftStore } from '../../contexts/composeDraftStore';
 import { UiIcon } from '../../components/icons';
 import {
@@ -47,6 +48,10 @@ import ReadOnlyNote from '../chat/ReadOnlyNote';
 import { composerGate } from '../chat/composerGate';
 import OfflineBanner from '../devices/OfflineBanner';
 import Sheet from '../patterns/Sheet';
+import ConfirmSheet from '../patterns/ConfirmSheet';
+import RowMenu from '../patterns/RowMenu';
+import BlockSheet from './BlockSheet';
+import { blockThenDelete } from './blockThenDelete';
 import DestinationPanel from './DestinationPanel';
 import { peerMark, peerTone, peerName, routeLine, shortHash, useRnsRuntime } from './runtime';
 import threadStyles from '../meshcore/MeshCoreThread.module.css';
@@ -75,6 +80,12 @@ export default function LxmfThread({ peer }: { peer: string }) {
   const { timeFormat, dateFormat } = useSettings();
   const { sources } = useShellDevices();
   const { sourceId, deviceName, rns } = useRnsRuntime();
+  const navigate = useNavigate();
+  const [removing, setRemoving] = useState<'hide' | 'delete' | null>(null);
+  const [blocking, setBlocking] = useState(false);
+  // Today's mute (ReticulumDmsView): keyed by the peer hash in lower case, the server's mute key.
+  const mute = useOptionalMuteSettings();
+  const muteKey = peer.toLowerCase();
   const { loadConversation, destinations, paths, identity } = rns;
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const messageStyle = prefs['workspace.messageStyle'] === 'bubbles' ? 'bubbles' : 'rows';
@@ -176,6 +187,11 @@ export default function LxmfThread({ peer }: { peer: string }) {
     );
   };
 
+  // Today's remove / delete (#6741): a signed-in user who may send here.
+  const canManage = canWrite && authStatus?.authenticated === true;
+  const messageCount = rns.conversations.find((c) => c.peerHash === peer)?.messageCount ?? 0;
+  // Today's block (#6743): its messages are dropped on arrival for every user of this source.
+  const blocked = rns.blockedDestinations.some((b) => b.destinationHash === peer);
   const header = (
     <header className={headStyles.header}>
       {isPhone && (
@@ -191,6 +207,73 @@ export default function LxmfThread({ peer }: { peer: string }) {
           {[app, isPhone ? null : shortHash(peer), route].filter(Boolean).join(' · ')}
         </p>
       </div>
+      {((mute && authStatus?.authenticated === true) || canManage) && (
+        <div className={headStyles.tools}>
+          {mute && authStatus?.authenticated === true && (
+            <MuteMenu
+              muted={mute.isDMMuted(muteKey)}
+              onMute={(until) => void mute.muteDM(muteKey, until)}
+              onUnmute={() => void mute.unmuteDM(muteKey)}
+              buttonClassName={headStyles.button}
+              alignRight
+            />
+          )}
+          {canManage && (
+            <RowMenu
+              label={t('workspace.chat.more_actions')}
+              items={[
+                blocked
+                  ? { key: 'unblock', label: t('reticulum.block.unblock', 'Unblock'), icon: 'blocked', onSelect: () => void rns.unblockDestination(peer) }
+                  : { key: 'block', label: t('reticulum.block.action', 'Block'), icon: 'blocked', danger: true, onSelect: () => setBlocking(true) },
+                { key: 'hide', label: t('reticulum.dms.remove_hide', 'Remove from list'), icon: 'visibilityOff', onSelect: () => setRemoving('hide') },
+                {
+                  key: 'delete',
+                  label: t('reticulum.dms.remove_delete', 'Delete history ({{count}})', { count: messageCount }),
+                  icon: 'delete',
+                  danger: true,
+                  onSelect: () => setRemoving('delete'),
+                },
+              ]}
+            />
+          )}
+        </div>
+      )}
+      <BlockSheet
+        open={blocking}
+        peerName={name}
+        onCancel={() => setBlocking(false)}
+        onConfirm={async ({ deleteHistory }) => {
+          await blockThenDelete(rns, peer, deleteHistory, t);
+          setBlocking(false);
+          void navigate(base);
+        }}
+      />
+      <ConfirmSheet
+        open={removing !== null}
+        title={t('reticulum.dms.remove_title', 'Remove conversation with {{peer}}?', { peer: name })}
+        body={
+          <p>
+            {removing === 'delete'
+              ? t('reticulum.dms.remove_delete_help', { count: messageCount, peer: name })
+              : t('reticulum.dms.remove_hide_help')}
+          </p>
+        }
+        confirmLabel={
+          removing === 'delete'
+            ? t('reticulum.dms.remove_delete', 'Delete history ({{count}})', { count: messageCount })
+            : t('reticulum.dms.remove_hide', 'Remove from list')
+        }
+        danger={removing === 'delete'}
+        submitOnEnter={false}
+        onCancel={() => setRemoving(null)}
+        onConfirm={async () => {
+          // Database only (today's routes): nothing goes over RNS or LXMF.
+          const ok = removing === 'delete' ? (await rns.deleteConversation(peer)) !== null : await rns.hideConversation(peer);
+          if (!ok) throw new Error();
+          setRemoving(null);
+          void navigate(base);
+        }}
+      />
       {isPhone && destination && (
         <button type="button" className={headStyles.icon} aria-label={t('workspace.reticulum.destination')} onClick={() => setInfo(true)}>
           <UiIcon name="info" size={22} />
@@ -289,6 +372,12 @@ export default function LxmfThread({ peer }: { peer: string }) {
     <div className={styles.thread}>
       {header}
       <OfflineBanner sourceId={sourceId} />
+      {blocked && (
+        <p className={styles.identityNote} role="status">
+          <UiIcon name="blocked" size={16} />
+          <span>{t('reticulum.block.banner', 'This destination is blocked. Its new messages are dropped.')}</span>
+        </p>
+      )}
       {identity?.destinationHash && (
         <p className={styles.identityNote} role="note">
           <UiIcon name="key" size={16} />
@@ -370,7 +459,7 @@ export default function LxmfThread({ peer }: { peer: string }) {
       {composer}
       {isPhone && destination && (
         <Sheet open={info} onClose={() => setInfo(false)} title={name}>
-          <DestinationPanel destination={destination} embedded />
+          <DestinationPanel destination={destination} embedded noBlock />
         </Sheet>
       )}
     </div>

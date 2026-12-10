@@ -9,6 +9,9 @@
  * speed. Nothing here sends on the network.
  */
 import { useState } from 'react';
+import { isLxmfDeliveryDestination } from '../../components/Reticulum/reticulumDestinationTypes';
+import BlockSheet from './BlockSheet';
+import { blockThenDelete } from './blockThenDelete';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
@@ -26,11 +29,13 @@ export interface DestinationPanelProps {
   onClose?(): void;
   /** In a sheet that draws its own title and Close. */
   embedded?: boolean;
+  /** In a conversation, whose header already has Block (and leaves the thread after it). */
+  noBlock?: boolean;
 }
 
-export default function DestinationPanel({ destination: d, name: nameProp, onClose, embedded }: DestinationPanelProps) {
+export default function DestinationPanel({ destination: d, name: nameProp, onClose, embedded, noBlock }: DestinationPanelProps) {
   const { t } = useTranslation();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
   const { timeFormat, dateFormat } = useSettings();
   const { sourceId, rns } = useRnsRuntime();
   const [copied, setCopied] = useState(false);
@@ -39,6 +44,10 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
   const nextHop = path ? (path.viaHash ? peerName(path.viaHash, rns.destinations) : t('workspace.reticulum.direct')) : null;
   const iface = path?.interfaceName ?? d.nextHopInterface;
   const canFavorite = hasPermission('nodes', 'write', { sourceId });
+  // Today's block (#6743): an LXMF delivery destination, or one already blocked; a signed-in sender only.
+  const [blocking, setBlocking] = useState(false);
+  const isBlocked = rns.blockedDestinations.some((b) => b.destinationHash === d.destinationHash);
+  const canBlock = !noBlock && hasPermission('messages', 'write', { sourceId }) && authStatus?.authenticated === true && (isBlocked || isLxmfDeliveryDestination(d));
   const app = [d.appName, d.aspects].filter(Boolean).join('.');
 
   const copy = async () => {
@@ -111,6 +120,28 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
           <UiIcon name={d.isFavorite ? 'favorite' : 'favoriteOff'} size={20} />
         </button>
       </div>
+      {canBlock && (
+        <div className={styles.panelRow}>
+          <span>{isBlocked ? t('reticulum.block.banner') : t('reticulum.block.column', 'Block')}</span>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => (isBlocked ? void rns.unblockDestination(d.destinationHash) : setBlocking(true))}
+          >
+            <UiIcon name="blocked" size={16} />
+            {isBlocked ? t('reticulum.block.unblock_named', { peer: name }) : t('reticulum.block.action_named', { peer: name })}
+          </button>
+          <BlockSheet
+            open={blocking}
+            peerName={name}
+            onCancel={() => setBlocking(false)}
+            onConfirm={async ({ deleteHistory }) => {
+              await blockThenDelete(rns, d.destinationHash, deleteHistory, t);
+              setBlocking(false);
+            }}
+          />
+        </div>
+      )}
       <dl className={styles.facts}>
         {rows
           .filter(([, v]) => v !== null && v !== '')

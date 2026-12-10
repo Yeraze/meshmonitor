@@ -12,6 +12,7 @@ export const DEVICE_TYPES: ReadonlyArray<{ type: SourceType; icon: UiIconName; t
   { type: 'mqtt_broker', icon: 'server', tone: 6 },
   { type: 'mqtt_bridge', icon: 'link', tone: 3 },
   { type: 'meshcore_mqtt', icon: 'network', tone: 5 },
+  { type: 'meshcore_mqtt_broker', icon: 'server', tone: 7 },
   { type: 'reticulum', icon: 'globe', tone: 4 },
 ];
 

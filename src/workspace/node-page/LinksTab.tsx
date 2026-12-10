@@ -18,6 +18,8 @@ import TracerouteStripD from '../chat/TracerouteStripD';
 import { nodeNameOf } from '../nodes/nodeColumns';
 import { useIsPhone } from '../shell/useIsPhone';
 import Neighbours from './Neighbours';
+import { DirectRfSection } from '../../components/DirectRfSection';
+import { useSettings } from '../../contexts/SettingsContext';
 import styles from './LinksTab.module.css';
 
 export default function LinksTab({ sourceId, node }: { sourceId: string; node: DeviceInfo }) {
@@ -27,6 +29,7 @@ export default function LinksTab({ sourceId, node }: { sourceId: string; node: D
   const { hasPermission } = useAuth();
   const { currentNodeId } = useData();
   const { nodes } = useNodes();
+  const { timeFormat, dateFormat } = useSettings();
   const localNodeNum = currentNodeId ? parseNodeId(currentNodeId) : null;
   const local = nodes.find((n) => n.user?.id === currentNodeId);
   const localName = local ? nodeNameOf(local) : currentNodeId ?? '';
@@ -61,6 +64,8 @@ export default function LinksTab({ sourceId, node }: { sourceId: string; node: D
             />
           </section>
         )}
+        {/* Today's Direct RF section: zero-hop receptions of this node; it reads, it sends nothing. */}
+        <DirectRfSection sourceId={sourceId} nodeKey={node.user?.id ?? null} timeFormat={timeFormat} dateFormat={dateFormat} />
       </div>
       <Neighbours sourceId={sourceId} node={node} />
     </div>

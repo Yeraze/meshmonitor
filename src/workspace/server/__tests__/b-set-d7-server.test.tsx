@@ -75,6 +75,7 @@ describe('b-set-d7-server', () => {
     // Task 6.5: the sections of the last re-hosted categories.
     ['/server/privacy', '/server/security'],
     ['/server/remote-admin', '/server/security'],
+    ['/server/public-instance', '/server/security'],
     ['/server/position-estimation', '/server/background-jobs'],
     ['/server/auto-enrichment', '/server/background-jobs'],
     ['/server/mesh-issues', '/server/background-jobs'],

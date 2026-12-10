@@ -18,6 +18,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useSource } from '../../contexts/SourceContext';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import { getHardwareModelName } from '../../utils/nodeHelpers';
 import { isHeardRecently } from '../chat/channelLabel';
@@ -58,6 +59,7 @@ const TABS: Array<[NodeTab, string]> = [
 
 export default function NodeHeader({ sourceId, node, tab, parts }: NodeHeaderProps) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const { authStatus, hasPermission } = useAuth();
   const { sourceType } = useSource();
@@ -83,7 +85,7 @@ export default function NodeHeader({ sourceId, node, tab, parts }: NodeHeaderPro
   const role = parts?.role !== undefined ? parts.role : node.user?.role != null && String(node.user.role) !== '0' ? getDeviceRoleName(node.user.role) : null;
   const hw = node.user?.hwModel ? getHardwareModelName(node.user.hwModel) : null;
   const fw = node.firmwareVersion ?? node.user?.firmwareVersion;
-  const heard = node.lastHeard ? t('workspace.map.heard', { time: formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat) }) : null;
+  const heard = node.lastHeard ? t('workspace.map.heard', { time: formatRelativeTime(node.lastHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime }) }) : null;
   const signedIn = authStatus?.authenticated === true;
   // A node with no user id (a MeshCore contact) has no DM to open.
   const canMessage = !!node.user?.id && hasPermission('messages', 'read', { sourceId });

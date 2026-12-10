@@ -181,12 +181,12 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
                     to={`/source/${encodeURIComponent(s.id)}`}
                     className={styles.square}
                     style={{ background: s.colorToken }}
-                    aria-label={s.dmUnread ? t('workspace.shell.device_unread', { name: s.name, count: s.dmUnread }) : s.name}
+                    aria-label={s.dmUnread + s.replyUnread ? t('workspace.shell.device_unread', { name: s.name, count: s.dmUnread + s.replyUnread }) : s.name}
                   >
                     {s.abbrev}
-                    {!!s.dmUnread && (
+                    {!!(s.dmUnread + s.replyUnread) && (
                       <span className={styles.badge} aria-hidden="true">
-                        {s.dmUnread > 99 ? '99+' : s.dmUnread}
+                        {s.dmUnread + s.replyUnread > 99 ? '99+' : s.dmUnread + s.replyUnread}
                       </span>
                     )}
                   </Link>

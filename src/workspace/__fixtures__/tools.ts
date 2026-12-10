@@ -110,6 +110,11 @@ export function toolsFixtures(log: ToolsLog = { writes: [] }): Record<string, Fi
       return { success: true, deletedCount: keys.length, results: keys.map((nodeKey) => ({ nodeKey, deleted: true, removedFromDevice: false })) };
     },
     'POST /api/security/digest/send': (url, init) => (write('POST')(url, init), { success: true, message: 'Digest sent' }),
+    // The digest as it would be sent, built from saved settings; sends nothing.
+    'POST /api/security/digest/preview': (url, init) => (write('POST')(url, init), {
+      success: true,
+      data: { title: 'MeshMonitor security digest', body: '2 nodes share a public key: Glyfada Beach, Kifisia Rooftop.', format: 'markdown', reportType: 'summary', length: 89, combined: false, configured: true },
+    }),
     'POST /api/settings': (url, init) => (write('POST')(url, init), { success: true }),
     'GET /api/settings': () => ({ ...A.settings, securityDigestEnabled: 'true', securityDigestAppriseUrl: 'discord://1187/Xk9f', securityDigestTime: '08:00', securityDigestFormat: 'markdown', securityDigestSuppressEmpty: 'false' }),
     // Info (InfoTab's reads), and the poll with the radio's config.
