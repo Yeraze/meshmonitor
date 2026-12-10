@@ -61,6 +61,7 @@ import { logger } from '../../utils/logger.js';
 import { decodeMeshCorePacket } from '../../utils/meshcorePacketDecode.js';
 import { MESHCORE_PAYLOAD_ADVERT } from '../../utils/coverage.js';
 import { Ed25519SignatureVerifier } from '@michaelhart/meshcore-decoder';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 /** How the receiving source got its copy. `rf` and `mqtt_gateway` are real RF hearings. */
 export type CrossSourceTransportClass = 'rf' | 'mqtt_gateway' | 'mqtt' | 'udp';
@@ -104,7 +105,7 @@ export class CrossSourceIndex {
     for (const sourceId of Array.from(this.nodeNumBySource.keys()).sort()) {
       const n = this.nodeNumBySource.get(sourceId)!;
       push(this.sourcesByNodeNum, n, sourceId);
-      push(this.sourcesByRelayByte, n & 0xff, sourceId);
+      push(this.sourcesByRelayByte, relayByteOf(n), sourceId);
     }
     for (const sourceId of Array.from(this.pubKeyBySource.keys()).sort()) {
       push(this.sourcesByPubKey, this.pubKeyBySource.get(sourceId)!, sourceId);

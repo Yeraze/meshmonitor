@@ -36,6 +36,7 @@ import { isLiveReception } from './replayGuard.js';
 import { meshcoreSenderOf } from '../services/packetFlights.js';
 import { resolvePathHash } from '../services/meshcoreTraceIngestService.js';
 import { calculateMeshCorePacketHash } from '../services/meshcoreObserverPacket.js';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 export type WalkaboutSkip =
   | 'no-local-node' | 'replayed' | 'own-packet' | 'via-mqtt' | 'not-rf' | 'no-packet-id'
@@ -106,7 +107,7 @@ export function evaluateWalkaboutMeshtastic(input: {
   // NextHopRouter.cpp ~L280-288, develop at 12f9b997), so a relayed copy can show 0 hops.
   // A direct copy carries the sender's own low byte as relay_node (and 0 when hop_start is 0),
   // so a different non-zero byte means someone else transmitted it.
-  const relayedAtZeroHops = hopsAway === 0 && relayByte !== 0 && relayByte !== (fromNum & 0xff);
+  const relayedAtZeroHops = hopsAway === 0 && relayByte !== 0 && relayByte !== relayByteOf(fromNum);
   if (hopsAway === 0 && !relayedAtZeroHops) {
     return { skip: null, credit: { ...base, creditedKey: nodeNumToId(fromNum), creditedNodeNum: fromNum, creditKind: 'direct' } };
   }

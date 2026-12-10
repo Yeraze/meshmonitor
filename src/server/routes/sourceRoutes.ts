@@ -68,6 +68,7 @@ import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes } from '../util
 import { deleteCoverageImportsForSource } from '../services/coverageImportService.js';
 import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
 import { meshcorePathLinkRecorder } from '../services/meshcorePathLinks.js';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 
 /**
@@ -2561,7 +2562,7 @@ router.get('/:id/messages/:messageId/heard-by', optionalAuth(), requirePermissio
 
     const heardBy = rows.map((row) => {
       const candidates = nodes
-        .filter((node) => (Number(node.nodeNum) & 0xFF) === row.relayByte)
+        .filter((node) => relayByteOf(Number(node.nodeNum)) === row.relayByte)
         .filter((node) => !hidden.hides(sourceId, node.nodeNum))
         .map((node) => ({
           nodeNum: Number(node.nodeNum),

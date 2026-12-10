@@ -7,6 +7,7 @@ import type { MeshMessage } from '../types/message';
 import './RelayNodeModal.css';
 import { UiIcon } from './icons';
 import { formatSenderLabel } from '../utils/nodeHelpers';
+import { relayByteOf } from '../utils/relayByte';
 
 interface Node {
   nodeNum: number;
@@ -112,7 +113,7 @@ const RelayNodeModal: React.FC<RelayNodeModalProps> = ({
 
         // Fall back to byte matching
         // A relay MUST be a direct neighbor, so filter to only plausible candidates
-        const byteMatches = relayCapableNodes.filter(node => (node.nodeNum & 0xFF) === relayNode);
+        const byteMatches = relayCapableNodes.filter(node => relayByteOf(node.nodeNum) === relayNode);
         const plausibleRelays = byteMatches.filter(node =>
           node.heardDirectly === true || (node.hopsAway !== undefined && node.hopsAway <= 1)
         );

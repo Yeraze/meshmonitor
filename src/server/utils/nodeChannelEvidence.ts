@@ -35,6 +35,7 @@
  */
 import { MAX_CHANNEL_INDEX } from '../constants/meshtastic.js';
 import { isFirmwareReplayPacket } from './replayGuard.js';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 export interface ChannelEvidencePacket {
   from?: number | string | null;
@@ -73,7 +74,7 @@ export function isSpoofedZeroHopPacket(packet: ChannelEvidencePacket): boolean {
   if (relayByte === 0) return false;
   const fromNum = Number(packet.from);
   if (!Number.isFinite(fromNum) || fromNum <= 0) return false;
-  return relayByte !== (fromNum & 0xff);
+  return relayByte !== relayByteOf(fromNum);
 }
 
 /**

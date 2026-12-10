@@ -19,6 +19,7 @@
  */
 
 import { DEVICE_ROLE_CLIENT_MUTE } from '../constants/meshtastic.js';
+import { relayByteOf } from '../../utils/relayByte.js';
 
 /** A node considered as a possible relay. */
 export interface LastHopCandidate {
@@ -52,7 +53,7 @@ export function resolveLastHopName(
 
   // Match an exact full nodeNum (defensive) or the stored low byte.
   const matches = relayCapable.filter(
-    (n) => n.nodeNum === relayNode || (n.nodeNum & 0xff) === byte
+    (n) => n.nodeNum === relayNode || relayByteOf(n.nodeNum) === byte
   );
 
   // Prefer named candidates; among them favour plausible (≤1 hop) relays and the
@@ -88,7 +89,7 @@ export function resolveUniqueRelayNode(
   for (const n of candidates) {
     if (n.role === DEVICE_ROLE_CLIENT_MUTE) continue;
     if (skip.has(n.nodeNum)) continue;
-    if ((n.nodeNum & 0xff) !== byte) continue;
+    if (relayByteOf(n.nodeNum) !== byte) continue;
     seen.add(n.nodeNum);
   }
   return { nodeNum: seen.size === 1 ? [...seen][0] : null, matches: seen.size };
