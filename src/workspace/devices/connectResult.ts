@@ -14,6 +14,8 @@ export function autoConnectOf(f: SourceForm): { checked: boolean; set(v: boolean
   if (f.formType === 'meshtastic_tcp' || f.formType === 'meshcore') return { checked: f.formAutoConnect, set: f.setFormAutoConnect };
   if (f.formType === 'meshcore_mqtt') return { checked: f.formMcMqttAutoConnect, set: f.setFormMcMqttAutoConnect };
   if (f.formType === 'reticulum') return { checked: f.formRnsAutoConnect, set: f.setFormRnsAutoConnect };
+  // The broker form draws its own "start listening" switch (step 2); this only reads it.
+  if (f.formType === 'meshcore_mqtt_broker') return { checked: f.formMcBroker.autoConnect, set: (v) => f.setFormMcBroker((b) => ({ ...b, autoConnect: v })) };
   return null;
 }
 

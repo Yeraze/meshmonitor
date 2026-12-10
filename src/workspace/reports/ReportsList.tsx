@@ -12,7 +12,8 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
-import { ANALYSIS_REPORTS, type AnalysisReportId } from '../../components/Analysis/analysisReports';
+import type { AnalysisReportId } from '../../components/Analysis/analysisReports';
+import { useReportDefs, type ExtraReportId } from './extraReports';
 import { useMeshIssuesReport } from '../../components/Analysis/meshIssues/useMeshIssuesReport';
 import SendsLine from '../patterns/SendsLine';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -21,13 +22,16 @@ import { useReportsBase } from './reportsPaths';
 import styles from './ReportsList.module.css';
 
 /** How a report gets its data (s6n0). Typed by the registry, so a new report needs an entry. */
-const MODE: Record<AnalysisReportId, 'scheduled' | 'run' | 'live'> = {
+const MODE: Record<AnalysisReportId | ExtraReportId, 'scheduled' | 'run' | 'live'> = {
   'mesh-issues': 'scheduled',
   'solar-monitoring': 'run',
   'mqtt-oktomqtt-violations': 'run',
   coverage: 'live',
   'traceroute-explorer': 'live',
   'nodeinfo-enrichment': 'live',
+  walkabout: 'live',
+  'direct-rf-contacts': 'live',
+  'firmware-status': 'live',
 };
 
 type Tone = 'warn' | 'ok' | 'neutral';
@@ -45,8 +49,9 @@ export default function ReportsList() {
   const isPhone = useIsPhone();
   const base = useReportsBase();
   const mesh = useMeshIssuesReport();
+  const defs = useReportDefs();
 
-  const state = (id: AnalysisReportId): RowState => {
+  const state = (id: AnalysisReportId | ExtraReportId): RowState => {
     const mode = MODE[id];
     if (mode === 'live') {
       return { lastRun: t('workspace.reports.on_open'), status: t('workspace.reports.status_live'), tone: 'neutral',
@@ -82,7 +87,7 @@ export default function ReportsList() {
   const chip = (s: RowState) => s.status && <span className={styles.chip} data-tone={s.tone}>{s.status}</span>;
   const pageTitle = t('analysis.title', 'Analysis & Reports');
 
-  const rows = ANALYSIS_REPORTS.map((r) => ({ r, s: state(r.id), to: `${base}/${r.slug}`, title: t(r.titleKey, r.title) }));
+  const rows = defs.map((r) => ({ r, s: state(r.id), to: `${base}/${r.slug}`, title: t(r.titleKey, r.title) }));
 
   return (
     <ReportFrame

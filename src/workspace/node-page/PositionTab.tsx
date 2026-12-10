@@ -18,6 +18,7 @@ import { useMapContext } from '../../contexts/MapContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { nodePositionSource } from '../../utils/nodePositionSource';
 import { useIsPhone } from '../shell/useIsPhone';
 import { Fact, FactCard, Facts } from './Facts';
@@ -26,6 +27,7 @@ import styles from './PositionTab.module.css';
 
 export default function PositionTab({ sourceId, node, mapNodes }: { sourceId: string; node: DeviceInfo; mapNodes: DeviceInfo[] }) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const map = useMapContext();
   const { distanceUnit, timeFormat, dateFormat } = useSettings();
@@ -83,7 +85,7 @@ export default function PositionTab({ sourceId, node, mapNodes }: { sourceId: st
               </Fact>
               {node.positionTimestamp != null && (
                 <Fact label={t('workspace.node.updated')}>
-                  {formatRelativeTime(node.positionTimestamp, timeFormat, dateFormat, false)}
+                  {formatRelativeTime(node.positionTimestamp, timeFormat, dateFormat, false, { coarseHour: coarseTime })}
                 </Fact>
               )}
             </Facts>

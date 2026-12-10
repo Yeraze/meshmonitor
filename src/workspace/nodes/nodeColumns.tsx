@@ -30,6 +30,8 @@ export interface CellContext {
   distanceUnit: 'km' | 'mi';
   timeFormat: TimeFormat;
   dateFormat: DateFormat;
+  /** A signed-out viewer of a public instance: times are floored to the hour. */
+  coarseTime: boolean;
 }
 
 export interface NodeColumn {
@@ -87,7 +89,7 @@ export const NODE_COLUMNS: NodeColumn[] = [
     id: 'lastHeard',
     label: 'nodes.last_heard',
     sort: 'lastHeard',
-    cell: (n, c) => (n.lastHeard ? formatRelativeTime(n.lastHeard * 1000, c.timeFormat, c.dateFormat) : c.t('time.never')),
+    cell: (n, c) => (n.lastHeard ? formatRelativeTime(n.lastHeard * 1000, c.timeFormat, c.dateFormat, false, { coarseHour: c.coarseTime }) : c.t('time.never')),
   },
   { id: 'distance', label: 'workspace.nodes.col_distance', cell: (n, c) => getDistanceToNode(c.home, n, c.distanceUnit) ?? dash },
   { id: 'hardware', label: 'nodes.hardware', sort: 'hwModel', cell: (n) => (n.user?.hwModel ? getHardwareModelName(n.user.hwModel) : dash) },

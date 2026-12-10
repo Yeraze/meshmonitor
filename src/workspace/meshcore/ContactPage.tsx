@@ -40,6 +40,7 @@ import NodeNameHistory from '../../components/NodeNameHistory';
 import { SignFlipNotice } from '../../components/SignFlipNotice';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
+import { DirectRfSection } from '../../components/DirectRfSection';
 import {
   useMeshCoreIgnoredNodes,
   useRemoveMeshCoreIgnoredNode,
@@ -50,6 +51,7 @@ import api from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import type { ResourceType } from '../../types/permission';
 import { formatRelativeTime } from '../../utils/datetime';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { meshcoreLastHeardMs } from '../../utils/meshcoreAge';
 import { isHiddenByPositionlessAdvert, readHidePositionlessAdverts } from '../../utils/meshcoreAdvertPosition';
 import { companionHasNativeCli } from '../../utils/meshcoreCompanionCli';
@@ -90,6 +92,7 @@ type Dialog = 'reset' | 'share' | 'remove' | 'block' | 'override' | 'path' | nul
 
 export default function ContactPage({ publicKey, tab }: { publicKey: string; tab: string }) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const navigate = useNavigate();
   const { hasPermission, authStatus } = useAuth();
@@ -147,7 +150,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
     && !shouldDiscardPosition(contact.latitude!, contact.longitude!, undefined, getDiscardInvalidPositions())
     && (contact.isLocal === true || !isHiddenByPositionlessAdvert(contact, readHidePositionlessAdverts()));
   const heardMs = meshcoreLastHeardMs(contact);
-  const ago = (ms: number | null | undefined) => (typeof ms === 'number' ? formatRelativeTime(ms, timeFormat, dateFormat, false) : null);
+  const ago = (ms: number | null | undefined) => (typeof ms === 'number' ? formatRelativeTime(ms, timeFormat, dateFormat, false, { coarseHour: coarseTime }) : null);
   const isRepeater = advType === REPEATER;
   const hasConsole = advType === REPEATER || advType === ROOM_SERVER;
   const consoleUrl = `${base}/settings/console?node=${encodeURIComponent(pk)}`;
@@ -316,6 +319,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
     );
     const history = (
       <div className={styles.historyRow}>
+        <DirectRfSection sourceId={sourceId} nodeKey={pk} timeFormat={timeFormat} dateFormat={dateFormat} />
         <LinkHistory sourceId={sourceId} publicKey={pk} />
         <MeshCoreTraceSnrCard sourceId={sourceId} publicKey={pk} contacts={contacts} localPublicKey={status?.localNode?.publicKey ?? null}
           canClear={can('traceroute')} />
@@ -787,6 +791,7 @@ interface StoredNeighbour {
 /** Neighbours tab (repeater): today's stored table (a server read) and the paged fetch with Cancel. */
 function NeighboursPane({ publicKey, sourceId, reason }: { publicKey: string; sourceId: string; reason?: string }) {
   const { t } = useTranslation();
+  const { coarseTime } = usePublicInstanceView();
   const { timeFormat, dateFormat } = useSettings();
   const { meshCore } = useMeshCoreRuntime();
   const { actions } = meshCore;
@@ -816,7 +821,7 @@ function NeighboursPane({ publicKey, sourceId, reason }: { publicKey: string; so
         snr: n.snr ?? 0,
         ago: (n.lastHeardSecs ?? 0) + Math.max(0, Math.floor((now - n.timestamp) / 1000)),
       }));
-  const agoText = (secs: number) => formatRelativeTime(now - secs * 1000, timeFormat, dateFormat, false);
+  const agoText = (secs: number) => formatRelativeTime(now - secs * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime });
   return (
     <div className={styles.stack}>
       <div className={styles.action}>

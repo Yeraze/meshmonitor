@@ -18,6 +18,7 @@
  */
 import { useRef, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import ScriptSecretsPanel from '../../components/settings/ScriptSecretsPanel';
 import { UiIcon } from '../../components/icons';
 import {
   describeRef,
@@ -133,6 +134,8 @@ function Scripts() {
       </p>
 
       <Dependencies />
+      {/* Today's panel as-is: it owns its state and the admin-only routes; the page is admin-gated. */}
+      <ScriptSecretsPanel />
 
       <ConfirmSheet
         open={deleting !== null}

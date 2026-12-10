@@ -139,7 +139,8 @@ describe('9-13-settings-list', () => {
 });
 
 describe('settings search over Reticulum pages (RETICULUM_FIELDS)', () => {
-  it.each(RETICULUM_CATEGORIES.map((c) => c.id))('RETICULUM_FIELDS lists every row of %s', async (id) => {
+  // The device's own pages; Notifications is the shared In MeshMonitor page, found by its name.
+  it.each(RETICULUM_CATEGORIES.filter((c) => c.scope === 'radio').map((c) => c.id))('RETICULUM_FIELDS lists every row of %s', async (id) => {
     renderReticulum(`${RNS_URL}/settings/${id}`);
     const first = RETICULUM_FIELDS.find((f) => f.categoryId === id)!;
     await waitFor(() => expect(document.querySelector(`[data-setting-id="${first.id}"]`)).not.toBeNull());

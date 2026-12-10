@@ -38,6 +38,8 @@ import { getEffectivePosition, hasValidEffectivePosition, parseNodeId } from '..
 import { categoryGlyphFamily, getNodeTypeCategory, markerRoleProps } from '../../utils/nodeTypeCategory';
 import { isMqttOnlySourceType, transportCutoffSec } from '../../utils/nodeTransport';
 import { applyPrecisionCellOffsets } from '../../utils/precisionOffset';
+import { viewerPrecisionBits } from '../../utils/publicInstanceMode';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { effectiveMapMaxAgeHours } from '../../utils/mapAge';
 import { resolveNodeListAgeHours } from '../../utils/nodeQuickAgeFilter';
 import { resolveClusterZoomThreshold } from '../../utils/mapZoomAnimation';
@@ -55,6 +57,7 @@ export interface DeviceMapInputs {
 
 export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteNodeNums, visibleNodeNums, onLinkClick }: DeviceMapInputs) {
   const map = useMapContext();
+  const publicView = usePublicInstanceView();
   const settings = useSettings();
   const { sourceType } = useSource();
   const { currentNodeId } = useData();
@@ -92,14 +95,14 @@ export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteN
           item: node,
           id: unifiedNodeKey(node) ?? String(node.nodeNum),
           latLng: [eff.latitude as number, eff.longitude as number] as [number, number],
-          bits: node.positionPrecisionBits,
-          isOverride: node.positionIsOverride,
+          bits: viewerPrecisionBits(node.positionPrecisionBits, publicView.active),
+          isOverride: !publicView.active && node.positionIsOverride,
         })),
       { enabled: map.spreadNodes },
     );
     return new Map(offset.map(({ item, latLng }) => [item.nodeNum, latLng] as const));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 keyed on positions like NodesTab's memo
-  }, [nodesWithPosition.map((n) => { const p = getEffectivePosition(n); return `${n.nodeNum}:${p.latitude}:${p.longitude}:${n.positionPrecisionBits}`; }).join(','), map.spreadNodes]);
+  }, [nodesWithPosition.map((n) => { const p = getEffectivePosition(n); return `${n.nodeNum}:${p.latitude}:${p.longitude}:${n.positionPrecisionBits}`; }).join(','), map.spreadNodes, publicView.active]);
 
   const mapNodeFilter: MapNodeFilter = {
     transport,
@@ -112,6 +115,7 @@ export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteN
     aircraftDisplayMode: map.aircraftDisplayMode,
     showRepeatersOnly: map.showRepeatersOnly,
     currentNodeId,
+    publicViewActive: publicView.active,
   };
   const passesMapFilters = (node: DeviceInfo): boolean => passesDeviceMapFilters(node, mapNodeFilter);
   const visibleMapNodes = nodesWithPosition.filter(passesMapFilters);

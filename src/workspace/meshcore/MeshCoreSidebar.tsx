@@ -24,7 +24,7 @@ import { UiIcon, type UiIconName } from '../../components/icons';
 import { mapNav } from '../../components/nav/sourceNavEntries';
 import { visibleMeshCoreViews, type MeshCoreView } from '../../components/MeshCore/meshCoreViewAccess';
 import { MeshCoreChannelReorderList } from '../../components/MeshCore/MeshCoreChannelReorderList';
-import { markManyRead } from '../../components/MeshCore/meshcoreUnreadStore';
+import { loadDmLastRead, markManyRead } from '../../components/MeshCore/meshcoreUnreadStore';
 import {
   loadChannelCustomOrder,
   loadChannelSortMode,
@@ -41,6 +41,7 @@ import {
 import { calculateDistance, formatDistance } from '../../utils/distance';
 import { useSettingsOptional } from '../../contexts/SettingsContext';
 import { advertHasPosition } from '../../utils/meshcoreAdvertPosition';
+import { announceMarkedAll } from './markedAllSignal';
 import RowMenu, { type RowMenuItem } from '../patterns/RowMenu';
 import Sheet from '../patterns/Sheet';
 import { useDeviceTab } from '../shell/deviceTabs';
@@ -155,13 +156,25 @@ export default function MeshCoreSidebar({ source, onNavigate, variant = 'sidebar
   };
   const dms = [...lists.dmPeers].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
-  const markAllChannels = () =>
+  // Each also takes the open thread to its newest message, as Classic's views do.
+  const markAllChannels = () => {
     markManyRead(
       sourceId,
       Object.entries(lists.unread.channelLatest).map(([idx, ts]) => ({ kind: 'meshcore_channel' as const, key: idx, ts })),
     );
-  const markAllRooms = () =>
+    announceMarkedAll(sourceId, 'channel');
+  };
+  const markAllRooms = () => {
     markManyRead(sourceId, [...lists.unread.roomLatest].map(([key, ts]) => ({ kind: 'meshcore_room' as const, key, ts })));
+    announceMarkedAll(sourceId, 'room');
+  };
+  // Classic's DM mark-all (#6261): every peer with a message past its marker, muted peers included
+  // (muting hides the dot, not the backlog).
+  const dmLastRead = loadDmLastRead(sourceId);
+  const unreadDmEntries = dms
+    .filter((p) => p.lastMessageAt > (dmLastRead[p.publicKey] ?? 0))
+    .map((p) => ({ kind: 'meshcore_dm' as const, key: p.publicKey, ts: p.lastMessageAt }));
+  const markAllDms = () => markManyRead(sourceId, unreadDmEntries);
 
   const channelSortItem = (mode: ChannelSortMode, key: string, fallback: string): RowMenuItem => ({
     key: mode,
@@ -383,7 +396,12 @@ export default function MeshCoreSidebar({ source, onNavigate, variant = 'sidebar
 
       {tab('dms') && (
         <section className={styles.section}>
-          {heading(t('workspace.shell.direct_messages'), lists.unreadDms.size > 0)}
+          {heading(t('workspace.shell.direct_messages'), lists.unreadDms.size > 0, {
+            label: t('workspace.meshcore.dms_menu'),
+            items: [
+              { key: 'read', label: t('channels.mark_all_read_button', 'Mark all as Read'), icon: 'checkAll', disabled: unreadDmEntries.length === 0, onSelect: markAllDms },
+            ],
+          })}
           <ul className={listStyles.list}>
             {dms.map((p) => {
               const unread = lists.unreadDms.has(p.publicKey);

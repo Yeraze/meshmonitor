@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { ANALYSIS_REPORTS } from '../../../components/Analysis/analysisReports';
+import { EXTRA_REPORTS } from '../extraReports';
 import { renderReports } from './renderReports';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -33,7 +34,7 @@ describe('6-08-reports-list', () => {
   it('lists every registry report as a row', async () => {
     renderReports('/overview/reports', { phone: true });
     const list = await screen.findByRole('list', { name: 'Analysis & Reports' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(ANALYSIS_REPORTS.length);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(ANALYSIS_REPORTS.length + EXTRA_REPORTS.length);
     // The row renders before its action loads; wait for the button (CI flake).
     expect(await within(await screen.findByTestId('report-row-mesh-issues')).findByRole('button', { name: 'Run analysis now' }, { timeout: 5000 })).toBeInTheDocument();
   });

@@ -142,6 +142,7 @@ export default function RoomPosts({ room, name, roomKey, readOnly = false }: { r
     <div className={threadStyles.column}>
       <MeshCoreThread
         conversationKey={`${sourceId}:room-${roomKey}`}
+        markedAll={{ sourceId, kind: 'room' }}
         ariaLabel={name}
         messages={room.posts}
         contacts={meshCore.contacts}

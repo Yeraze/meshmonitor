@@ -240,6 +240,16 @@ const rnsPage = (id: string, labelKey: string, component: CategoryDef['component
 export const RETICULUM_CATEGORIES: CategoryDef[] = [
   rnsPage('lxmf-identity', 'workspace.reticulum.settings.identity', lazy(() => import('../reticulum/settings/IdentityCategory.tsx'))),
   rnsPage('rnode', 'workspace.reticulum.settings.rnode', lazy(() => import('../reticulum/settings/RNodeCategory.tsx')), (c) => c.reticulum?.mode === 'own'),
+  // Today's Notifications view for this source (signed-in users), beside the Global Settings link.
+  meshmonitor('notifications', 'nav.notifications', lazy(() => import('./categories/NotificationsCategory.tsx')), {
+    sourceTypes: ['reticulum'],
+    gate: (c) => c.isAuthenticated,
+  }),
+  // Today's blocked list (#6743), read with messages:read on this source, as its route.
+  meshmonitor('blocked', 'reticulum.block.list_title', lazy(() => import('../reticulum/settings/BlockedCategory.tsx')), {
+    sourceTypes: ['reticulum'],
+    gate: (c) => c.hasPermission('messages', 'read', { sourceId: c.sourceId }),
+  }),
 ];
 
 export const CATEGORIES: CategoryDef[] = [
@@ -308,6 +318,10 @@ export const CATEGORIES: CategoryDef[] = [
     gate: (c) =>
       canReadSettings(c) && isCoverageMqttSourceType(c.sourceType) && c.hasPermission('settings', 'write', { sourceId: c.sourceId }),
   }),
+  // Classic's MQTT-consent source types are exactly this list's (Meshtastic radio, broker, bridge).
+  meshmonitor('anonymous-viewers', 'settings.anon_mqtt_consent.title', lazy(() => import('./categories/AnonymousViewersCategory.tsx')), {
+    gate: (c) => canReadSettings(c) && c.hasPermission('settings', 'write', { sourceId: c.sourceId }),
+  }),
   ...MESHCORE_CATEGORIES,
   ...RETICULUM_CATEGORIES,
 ];
@@ -357,6 +371,7 @@ export const SECTION_TO_CATEGORY: Readonly<Record<string, string>> = {
   'settings-packet-monitor': 'packet-monitor',
   'settings-reset-ui': 'data',
   'settings-coverage-mqtt': 'coverage-recording',
+  'settings-anon-mqtt-consent': 'anonymous-viewers',
   'settings-management': 'data',
   'settings-danger': 'data',
 };
@@ -376,6 +391,8 @@ export function categoryById(id: string): CategoryDef | undefined {
 export function readOnlyFor(def: CategoryDef | undefined, hasPermission: GateCtx['hasPermission'], sourceId: string): boolean {
   // The viewer's own notification choices, open to every signed-in user.
   if (def?.id === 'notifications') return false;
+  // Unblocking is a messages write on this source (today's route).
+  if (def?.id === 'blocked') return !hasPermission('messages', 'write', { sourceId });
   // The bridge setup saves to the source row (MqttBridgeConfigurationView checks sources:write).
   if (def?.id === 'mqtt-bridge') return !hasPermission('sources', 'write');
   // A MeshCore remote target writes through today's remote admin routes.

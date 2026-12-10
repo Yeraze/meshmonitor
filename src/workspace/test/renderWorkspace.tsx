@@ -55,15 +55,26 @@ export interface RenderWorkspaceOptions {
   /** Default: true, or false when `permissions` is given. */
   isAdmin?: boolean;
   anonymous?: boolean;
+  /** Public-instance mode on, every switch on unless given (the server reports it to every viewer). */
+  publicInstance?: { roundTimestamps?: boolean };
   fixtures?: Parameters<typeof fixtureApi>[0];
 }
 
 function authStatusFor(opts: RenderWorkspaceOptions): AuthStatus {
   const base = athensFixture.authStatus;
   const permissions = { global: {}, bySource: {}, ...opts.permissions };
-  if (opts.anonymous) return { ...base, authenticated: false, user: null, permissions };
+  const publicInstance = opts.publicInstance && {
+    publicInstance: {
+      enabled: true,
+      hideLongNames: true,
+      hidePublicKeys: true,
+      roundTimestamps: opts.publicInstance.roundTimestamps ?? true,
+      hideMessageText: true,
+    },
+  };
+  if (opts.anonymous) return { ...base, authenticated: false, user: null, permissions, ...publicInstance };
   const isAdmin = opts.isAdmin ?? !opts.permissions;
-  return { ...base, user: { ...base.user!, isAdmin }, permissions };
+  return { ...base, user: { ...base.user!, isAdmin }, permissions, ...publicInstance };
 }
 
 /**

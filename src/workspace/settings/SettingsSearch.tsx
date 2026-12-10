@@ -234,7 +234,7 @@ export default function SettingsSearch({ sources, openId, phone, initialQuery, o
       firmwareOtaEnabled: health?.firmwareOtaEnabled === true,
     }).flatMap((s) => s.items);
     // Every Preferences row is known, mounted or not (s13n0), and opens at its anchor.
-    const prefFields: Hit[] = PREF_FIELDS.filter((f) => !f.adminOnly || isAdmin).flatMap((f) => {
+    const prefFields: Hit[] = PREF_FIELDS.filter((f) => (!f.adminOnly || isAdmin) && (!f.signedInOnly || isAuthenticated)).flatMap((f) => {
       const label = t(f.labelKey, f.fallback ?? f.labelKey);
       const [pageKey, pageFallback] = PREF_PAGE_LABELS[f.page];
       const page = t(pageKey, pageFallback ?? pageKey);
