@@ -60,6 +60,11 @@ describe('resolveFlightEdge: Meshtastic', () => {
     expect(resolveFlightEdge(mt({ hopsUsed: 2, relay: 0x42 }), index)).toEqual({ from: P.relay, to: P.local, viaMesh: false });
   });
 
+  it('relay byte 0xFF matches a drawn node ending in 0x00 (#6785)', () => {
+    const idx = buildFlightNodeIndex([...nodes, { nodeNum: 0x55666e00, ...P.other }]);
+    expect(resolveFlightEdge(mt({ hopsUsed: 1, relay: 0xff }), idx)).toEqual({ from: P.other, to: P.local, viaMesh: false });
+  });
+
   it('an ambiguous relay byte: sender to local, dashed', () => {
     const ambiguous = buildFlightNodeIndex([...nodes, { nodeNum: OTHER_42, ...P.other }]);
     expect(resolveFlightEdge(mt({ hopsUsed: 2, relay: 0x42 }), ambiguous)).toEqual({ from: P.sender, to: P.local, viaMesh: true });
