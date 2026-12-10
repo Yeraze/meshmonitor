@@ -11,7 +11,8 @@
  *   Notifications, gated as `settingsNavItems(mode: 'source')` and App's tabs.
  *
  * Every page is built on the row kit (Tasks 5.3–5.8, `categories/`) but
- * Modules › MQTT, which keeps today's section (`ClassicCategories`, Ruling 5.6).
+ * Modules › MQTT, which keeps today's section (`ClassicCategories`, Ruling 5.6),
+ * and Send over MQTT (no radio), today's self-saving section as-is (#4305).
  * The In MeshMonitor pages save as you go (Task 5.8, useAutosaveSetting).
  *
  * A remote target (Task 5.9, `?node=`) shows only `remote` categories: those
@@ -322,6 +323,12 @@ export const CATEGORIES: CategoryDef[] = [
   meshmonitor('anonymous-viewers', 'settings.anon_mqtt_consent.title', lazy(() => import('./categories/AnonymousViewersCategory.tsx')), {
     gate: (c) => canReadSettings(c) && c.hasPermission('settings', 'write', { sourceId: c.sourceId }),
   }),
+  // Classic's section as-is, last as in Classic (#4305); writes need `sources` write, which the section checks.
+  // Its status read needs `messages` read on this source.
+  meshmonitor('mqtt-native-send', 'settings.mqtt_native.title', lazy(() => import('./categories/MqttNativeSendCategory.tsx')), {
+    sourceTypes: ['mqtt_broker', 'mqtt_bridge'],
+    gate: (c) => c.hasPermission('sources', 'read') && c.hasPermission('messages', 'read', { sourceId: c.sourceId }),
+  }),
   ...MESHCORE_CATEGORIES,
   ...RETICULUM_CATEGORIES,
 ];
@@ -363,6 +370,7 @@ export const SECTION_TO_CATEGORY: Readonly<Record<string, string>> = {
   'config-firmware': 'maintenance/firmware',
   'config-danger': 'maintenance/danger',
   'settings-mqtt-bridge': 'mqtt-bridge',
+  'settings-mqtt-native-send': 'mqtt-native-send',
   'settings-node-display': 'node-display',
   'settings-telemetry': 'telemetry',
   'settings-pki-dm': 'pki-dm',
@@ -395,6 +403,8 @@ export function readOnlyFor(def: CategoryDef | undefined, hasPermission: GateCtx
   if (def?.id === 'blocked') return !hasPermission('messages', 'write', { sourceId });
   // The bridge setup saves to the source row (MqttBridgeConfigurationView checks sources:write).
   if (def?.id === 'mqtt-bridge') return !hasPermission('sources', 'write');
+  // Send over MQTT saves through its own route (MqttNativeSendSection's canWrite is sources:write).
+  if (def?.id === 'mqtt-native-send') return !hasPermission('sources', 'write');
   // A MeshCore remote target writes through today's remote admin routes.
   if (def?.remote === 'only' && def.sourceTypes.includes('meshcore')) return !hasPermission('remote_admin', 'write', { sourceId });
   // The serial console sends commands (MeshCoreLocalConsole's gate); a MeshCore page of today's Settings tab saves settings.

@@ -48,14 +48,6 @@ const todaySections = [
   ),
 ].map((i) => i.id);
 
-/**
- * Upstream sections that arrived with the 2026-12 merge and have no Workspace
- * page yet (known open in the PR): today's settings page still holds them.
- */
-const CLASSIC_ONLY = new Set([
-  'settings-mqtt-native-send', // #4305 send over MQTT with no radio
-]);
-
 const ctx = (over: Partial<GateCtx> = {}): GateCtx => ({
   sourceId: 's1',
   sourceType: 'meshtastic_tcp',
@@ -71,7 +63,6 @@ describe('categories', () => {
     const ids = MESHTASTIC.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const section of new Set(todaySections)) {
-      if (CLASSIC_ONLY.has(section)) continue;
       const target = SECTION_TO_CATEGORY[section];
       expect(target, section).toBeDefined();
       expect(MESHTASTIC.filter((c) => c.id === target), section).toHaveLength(1);
@@ -150,7 +141,7 @@ describe('categories', () => {
     expect(radio).not.toContain('mqtt-bridge');
     expect(radio).not.toContain('coverage-recording');
     const broker = visibleCategories(ctx({ sourceType: 'mqtt_broker' })).map((c) => c.id);
-    expect(broker).toEqual(['node-display', 'telemetry', 'notifications', 'packet-monitor', 'data', 'coverage-recording', 'anonymous-viewers']);
+    expect(broker).toEqual(['node-display', 'telemetry', 'notifications', 'packet-monitor', 'data', 'coverage-recording', 'anonymous-viewers', 'mqtt-native-send']);
     const bridge = visibleCategories(ctx({ sourceType: 'mqtt_bridge' })).map((c) => c.id);
     expect(bridge[0]).toBe('mqtt-bridge');
     expect(bridge).toContain('coverage-recording');
@@ -164,8 +155,11 @@ describe('categories', () => {
     const configOnly = visibleCategories(ctx({ hasPermission: (r) => r === 'configuration' })).map((c) => c.id);
     expect(configOnly).toContain('lora');
     expect(configOnly.filter((id) => CATEGORIES.find((c) => c.id === id)!.scope !== 'radio')).toEqual(['notifications', 'pki-dm']);
-    // A bridge viewer with sources:read only keeps the bridge setup.
-    expect(visibleCategories(ctx({ sourceType: 'mqtt_bridge', isAuthenticated: false, hasPermission: (r) => r === 'sources' })).map((c) => c.id)).toEqual(['mqtt-bridge']);
+    // A bridge viewer with sources:read only keeps the bridge setup; send over MQTT also needs messages:read.
+    expect(visibleCategories(ctx({ sourceType: 'mqtt_bridge', isAuthenticated: false, hasPermission: (r) => r === 'sources' })).map((c) => c.id))
+      .toEqual(['mqtt-bridge']);
+    expect(visibleCategories(ctx({ sourceType: 'mqtt_bridge', isAuthenticated: false, hasPermission: (r) => r === 'sources' || r === 'messages' })).map((c) => c.id))
+      .toEqual(['mqtt-bridge', 'mqtt-native-send']);
     // The per-source check is asked for this source.
     const asked: unknown[] = [];
     visibleCategories(ctx({ hasPermission: (r, a, o) => { asked.push([r, a, o]); return false; } }));
@@ -212,6 +206,11 @@ describe('categories', () => {
     it('the bridge setup uses the sources grant', () => {
       expect(ro('mqtt-bridge', 'settings:write', 'configuration:write')).toBe(true);
       expect(ro('mqtt-bridge', 'sources:write')).toBe(false);
+    });
+
+    it('send over MQTT uses the sources grant, as its section does', () => {
+      expect(ro('mqtt-native-send', 'sources:write')).toBe(false);
+      expect(ro('mqtt-native-send', 'settings:write')).toBe(true);
     });
 
     it('notifications are the viewer\'s own, never View only', () => {

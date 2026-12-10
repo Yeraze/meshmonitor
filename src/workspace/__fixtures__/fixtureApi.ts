@@ -76,6 +76,9 @@ const defaults: Record<string, FixtureHandler> = {
     success: true, data: { packets: P.mqttPackets, total: 214, offset: 0, limit: 5000, enabled: true, maxCount: 5000, maxAgeHours: 24 },
   }),
   'GET /api/sources/:id/mqtt/packets/gateways': () => ({ success: true, data: { gateways: P.mqttGateways } }),
+  // Send over MQTT with no radio (#4305): Athens MQTT has it off.
+  'GET /api/sources/:id/mqtt/native': (url) =>
+    url.pathname.split('/')[3] === SOURCE_IDS.mqtt ? { success: true, data: A.mqttNative } : undefined,
   'GET /api/sources/:id/mqtt/packets/receptions': () => ({ success: true, data: { receptions: P.mqttReceptions } }),
   'GET /api/messages/unread-by-source': () => A.unreadBySource,
   'GET /api/messages/unread-counts': () => A.unreadCounts,
