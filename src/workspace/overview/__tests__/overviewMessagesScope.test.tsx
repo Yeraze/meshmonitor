@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { SOURCE_IDS as S } from '../../__fixtures__/athens';
-import { unifiedMessagesReply } from '../../__fixtures__/messages';
+import { unifiedMessagesReply, unifiedSenders } from '../../__fixtures__/messages';
 import { feedRow, renderMessages } from './renderMessages';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -22,6 +22,11 @@ vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
 const PSY = 'Anyone hearing the Hymettus relay this morning?';
 const G2_ONLY = { global: {}, bySource: { [S.g2]: { messages: { read: true, write: false } } } };
 const RAK_ONLY_TEXT = 'Heard by the RAK alone';
+/** The server's senders reply for this viewer: no channel write on any source, so every ref is FORBIDDEN. */
+const forbiddenSenders = () => ({
+  success: true,
+  data: { channels: unifiedSenders.map((c) => ({ ...c, sources: c.sources.map((r) => ({ ...r, canSend: false, sendKind: null, sendBlockedReason: 'FORBIDDEN' })) })) },
+});
 
 /** The fixture reply plus a row heard only by Rooftop RAK: what a leaking server would send. */
 const leakyReply = (url: URL) => [
@@ -35,7 +40,10 @@ const leakyReply = (url: URL) => [
 
 describe('Overview › Messages: per-source read (Review Focus 2)', () => {
   it('shows no row, tag or name from a device the viewer cannot read', async () => {
-    renderMessages('/overview/messages', { permissions: G2_ONLY, fixtures: { 'GET /api/unified/messages': leakyReply } });
+    renderMessages('/overview/messages', {
+      permissions: G2_ONLY,
+      fixtures: { 'GET /api/unified/messages': leakyReply, 'GET /api/unified/senders': forbiddenSenders },
+    });
     const row = await feedRow(PSY);
     expect(row).toHaveTextContent('SG2 hops');
     expect(row).not.toHaveTextContent('RR');

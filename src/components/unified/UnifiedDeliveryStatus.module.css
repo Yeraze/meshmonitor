@@ -1,0 +1,34 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+}
+
+/* messages.css is not loaded on this route: same colours as its .status-* rules. */
+.status :global(.status-pending) {
+  color: var(--color-warning);
+  font-size: 0.8rem;
+}
+
+.status :global(.status-delivered) {
+  color: var(--color-success);
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.status :global(.status-failed) {
+  color: var(--color-error);
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.status :global(.status-confirmed) {
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.status :global(.status-timeout) {
+  color: var(--color-caution);
+  font-size: 0.8rem;
+}

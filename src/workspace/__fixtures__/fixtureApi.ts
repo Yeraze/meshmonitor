@@ -60,6 +60,7 @@ const defaults: Record<string, FixtureHandler> = {
   // Overview › Messages (7-01 … 7-09): the unified feed, its channel list and Station G2's key collision.
   'GET /api/unified/channels': () => M.unifiedChannels,
   'GET /api/unified/messages': (url) => M.unifiedMessagesReply(url),
+  'GET /api/unified/senders': () => ({ success: true, data: { channels: M.unifiedSenders } }),
   'GET /api/channels/collisions': (url) => ({ collisions: M.channelCollisions[url.searchParams.get('sourceId') ?? ''] ?? [] }),
   // Overview › Telemetry (7-03, 7-04, 7-07): favorited series and the latest readings.
   'GET /api/unified/telemetry/series': () => ({ success: true, data: { series: T.telemetrySeries } }),

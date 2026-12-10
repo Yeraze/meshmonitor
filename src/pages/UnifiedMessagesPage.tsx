@@ -49,7 +49,7 @@ import {
 } from '../components/MeshCore/MeshCoreReactionChips';
 import HopBadge from '../components/unified/HopBadge';
 import UnifiedSendComposer, { type UnifiedSendTarget } from '../components/unified/UnifiedSendComposer';
-import { MessageStatusIndicator } from '../components/MessageStatusIndicator';
+import { UnifiedDeliveryStatus } from '../components/unified/UnifiedDeliveryStatus';
 import { useUnifiedSenders, sendersForChannel } from '../hooks/useUnifiedSenders';
 import { rowActionAvailability } from './unifiedRowActions';
 import rowStyles from './UnifiedMessageRow.module.css';
@@ -88,20 +88,6 @@ interface UnifiedMessageRowProps {
   canReact: boolean;
   onReply: (msg: UnifiedMessage) => void;
   onReact: (msg: UnifiedMessage) => void;
-}
-
-/** Delivery icon for our own sent rows. Own component so its hooks sit before no early return. */
-function UnifiedDeliveryStatus({ msg }: { msg: UnifiedMessage }) {
-  const { deliveryState, ackFailed, routingErrorReceived, createdAt } = msg;
-  const message = useMemo(
-    () => ({ deliveryState, ackFailed, routingErrorReceived, timestamp: new Date(createdAt) }),
-    [deliveryState, ackFailed, routingErrorReceived, createdAt],
-  );
-  return (
-    <span className={rowStyles.status}>
-      <MessageStatusIndicator message={message} />
-    </span>
-  );
 }
 
 /**
