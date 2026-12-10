@@ -24,6 +24,8 @@ import {
   MAX_INFRA_NODE_AGE_HOURS_DEFAULT,
   MAX_INFRA_NODE_AGE_HOURS_RANGE,
   parseMaxInfraNodeAgeHours,
+  NODE_DETAILS_MAX_AGE_HOURS_RANGE,
+  parseNodeDetailsMaxAgeHours,
   parseTxTargetMaxAgeHoursWhenUnlimited,
   resolveTxTargetMaxAgeHours,
   SETTINGS_TAB_PER_SOURCE_KEYS,
@@ -242,12 +244,31 @@ describe('TX-target window when maxNodeAgeHours is 0 (#5376)', () => {
     expect(resolveTxTargetMaxAgeHours(Number.NaN, 24)).toBe(24);
   });
 
-  it('SETTINGS_TAB_PER_SOURCE_KEYS = the Node Display keys plus the TX-target window', () => {
-    expect(SETTINGS_TAB_PER_SOURCE_KEYS).toEqual([...NODE_DISPLAY_SETTING_KEYS, 'txTargetMaxAgeHoursWhenUnlimited']);
+  it('SETTINGS_TAB_PER_SOURCE_KEYS = the Node Display keys plus standalone per-source windows', () => {
+    expect(SETTINGS_TAB_PER_SOURCE_KEYS).toEqual([
+      ...NODE_DISPLAY_SETTING_KEYS,
+      'nodeDetailsMaxAgeHours',
+      'txTargetMaxAgeHoursWhenUnlimited',
+    ]);
     // The frozen ten stay ten (migration 131 seed parity); the three
     // likely-aircraft keys (#5364/#5365) ride on top of them (3 in P1, 3 in P2),
     // then the four sign-flip keys (#5363).
     expect(NODE_DISPLAY_SEEDED_KEYS).toHaveLength(10);
     expect(NODE_DISPLAY_SETTING_KEYS).toHaveLength(21);
+  });
+});
+
+describe('Independent Node Details window (#5728)', () => {
+  it('parseNodeDetailsMaxAgeHours falls back to maxNodeAgeHours when unset/invalid and preserves 0', () => {
+    expect(NODE_DETAILS_MAX_AGE_HOURS_RANGE).toEqual({ min: 0, max: 720, integer: true });
+    expect(parseNodeDetailsMaxAgeHours(null, 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours(undefined, 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours('', 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours('abc', 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours('-1', 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours('721', 48)).toBe(48);
+    expect(parseNodeDetailsMaxAgeHours('0', 48)).toBe(0);
+    expect(parseNodeDetailsMaxAgeHours('168', 24)).toBe(168);
+    expect(parseNodeDetailsMaxAgeHours('720', 24)).toBe(720);
   });
 });

@@ -72,7 +72,7 @@ import {
   normalizeBaseUrl as normalizeMeshWarsBaseUrl,
 } from '../services/meshwarsForwarder.js';
 import { autoDeleteByDistanceService } from '../services/autoDeleteByDistanceService.js';
-import { NODE_DISPLAY_RANGES, SETTINGS_TAB_PER_SOURCE_KEYS, MAX_INFRA_NODE_AGE_HOURS_RANGE, TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE } from '../../constants/nodeDisplayDefaults.js';
+import { NODE_DISPLAY_RANGES, SETTINGS_TAB_PER_SOURCE_KEYS, MAX_INFRA_NODE_AGE_HOURS_RANGE, NODE_DETAILS_MAX_AGE_HOURS_RANGE, TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE } from '../../constants/nodeDisplayDefaults.js';
 import { resolveAppriseServerUrl } from '../services/appriseNotificationService.js';
 import {
   AIRCRAFT_AGL_RANGE,
@@ -750,6 +750,17 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
       && !isAircraftAgeOutAction(filteredSettings.aircraftAgeOutAction)) {
       return fail(res, 400, 'INVALID_AIRCRAFT_AGE_OUT_ACTION',
         `aircraftAgeOutAction must be 'ignore' or 'delete'`);
+    }
+
+    // #5728: Independent age window for the Node Details page. 0 = show all.
+    if ('nodeDetailsMaxAgeHours' in filteredSettings) {
+      const raw = filteredSettings.nodeDetailsMaxAgeHours;
+      const hours = Number(raw);
+      const R = NODE_DETAILS_MAX_AGE_HOURS_RANGE;
+      if (raw.trim() === '' || !Number.isInteger(hours) || hours < R.min || hours > R.max) {
+        return fail(res, 400, 'INVALID_NODE_DETAILS_MAX_AGE_HOURS',
+          `nodeDetailsMaxAgeHours must be a whole number between ${R.min} and ${R.max} hours`);
+      }
     }
 
     // #5376: TX-target window used when maxNodeAgeHours is 0 ("unlimited").
