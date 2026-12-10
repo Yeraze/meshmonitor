@@ -19,6 +19,7 @@
  * - Nothing is drawn when either end has no position on this map.
  */
 import type { PacketFlight } from '../types/packetFlight.js';
+import { relayByteOf } from './relayByte.js';
 
 export interface FlightLatLng {
   lat: number;
@@ -70,7 +71,7 @@ export function buildFlightNodeIndex(entries: Iterable<FlightNodeEntry>): Flight
       const num = e.nodeNum >>> 0;
       if (!index.byNum.has(num)) {
         index.byNum.set(num, pos);
-        const low = num & 0xff;
+        const low = relayByteOf(num);
         const list = index.numsByLowByte.get(low);
         if (list) list.push(num);
         else index.numsByLowByte.set(low, [num]);

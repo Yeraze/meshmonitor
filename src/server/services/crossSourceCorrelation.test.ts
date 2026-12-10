@@ -130,6 +130,14 @@ describe('classifyMeshtasticReception', () => {
     expect(tags?.likelyRelaySourceId).toBe(C);
   });
 
+  it('relay byte 0xFF names a source whose node ends in 0x00 (#6785)', () => {
+    const idx = new CrossSourceIndex(new Map([[A, NUM_A], [B, NUM_B], [C, 0x12346e00]]), new Map());
+    const tags = classifyMeshtasticReception(idx, {
+      sourceId: B, fromNode: NUM_A, relayNode: 0xff, hopStart: 3, hopLimit: 2,
+    });
+    expect(tags?.likelyRelaySourceId).toBe(C);
+  });
+
   it('the origin is never also its own relay candidate', () => {
     const tags = classifyMeshtasticReception(mtIndex(), {
       sourceId: B, fromNode: NUM_A, relayNode: NUM_A & 0xff, hopStart: 3, hopLimit: 1,

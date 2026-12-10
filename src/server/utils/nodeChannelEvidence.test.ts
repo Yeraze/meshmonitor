@@ -93,6 +93,10 @@ describe('isSpoofedZeroHopPacket (#5923)', () => {
     expect(isSpoofedZeroHopPacket(packet({ hopStart: 0, hopLimit: 0, relayNode: FROM & 0xff }))).toBe(false);
   });
 
+  it('accepts a node ending in 0x00 that relays as 0xFF (#6785)', () => {
+    expect(isSpoofedZeroHopPacket(packet({ from: 0xdead6e00, hopStart: 0, hopLimit: 0, relayNode: 0xff }))).toBe(false);
+  });
+
   it('accepts a relayed packet (hops > 0) whatever the relay byte', () => {
     expect(isSpoofedZeroHopPacket(packet({ hopStart: 3, hopLimit: 1, relayNode: 0x42 }))).toBe(false);
   });

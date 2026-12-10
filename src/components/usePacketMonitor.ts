@@ -21,6 +21,7 @@ import type { SearchableSelectOption } from './common/SearchableSelect';
 import type { DeviceInfo } from '../types/device';
 import { getUserDisplayName } from '../utils/nodeHelpers';
 import { DeviceRole } from '../constants';
+import { relayByteOf } from '../utils/relayByte';
 
 /** Direct-neighbour stats by node number, as `/api/direct-neighbors` returns them. */
 export type DirectNeighborStats = Record<number, { avgRssi: number; packetCount: number; lastHeard: number }>;
@@ -101,7 +102,7 @@ export function mostLikelyRelayName(
 
   // Fall back to matching just the lowest byte
   // A relay MUST be a direct neighbor, so filter to only plausible candidates
-  const byteMatches = relayCapableNodes.filter(node => (node.nodeNum & 0xFF) === relayNode);
+  const byteMatches = relayCapableNodes.filter(node => relayByteOf(node.nodeNum) === relayNode);
 
   // Filter to only direct neighbors or nodes within 1 hop - a relay must be directly connected
   const plausibleRelays = byteMatches.filter(node =>

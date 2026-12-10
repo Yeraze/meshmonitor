@@ -16,6 +16,7 @@ import { DeviceRole, isRelayRole } from '../../constants';
 import { UiIcon } from '../icons';
 import styles from './RelayCandidateList.module.css';
 import { formatSenderLabel } from '../../utils/nodeHelpers';
+import { relayByteOf } from '../../utils/relayByte';
 
 export interface RelayCandidateNode {
   nodeNum: number;
@@ -79,7 +80,7 @@ const RelayCandidateList: React.FC<Props> = ({
         }
         const exactMatches = relayCapableNodes.filter((node) => node.nodeNum === relayNode);
         if (exactMatches.length > 0) return sortByLikelihood(exactMatches);
-        const byteMatches = relayCapableNodes.filter((node) => (node.nodeNum & 0xff) === relayNode);
+        const byteMatches = relayCapableNodes.filter((node) => relayByteOf(node.nodeNum) === relayNode);
         const plausibleRelays = byteMatches.filter(
           (node) => node.heardDirectly === true || (node.hopsAway !== undefined && node.hopsAway <= 1),
         );
