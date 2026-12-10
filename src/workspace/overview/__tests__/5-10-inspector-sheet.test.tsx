@@ -7,7 +7,7 @@
  * the next thing. One sheet at a time: a tool's panel takes its place.
  */
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { lineIn, marker, nonGets, ON_24H, openPhoneSheet, renderOverview } from './renderOverview';
@@ -29,6 +29,8 @@ async function openNeighbourLink() {
 }
 
 describe('5-10-inspector-sheet', () => {
+  beforeEach(() => localStorage.clear());
+
   it('5-10-inspector-sheet shows the board', async () => {
     const { container } = renderOverview('/overview/map', { phone: true, layers: { neighbors: ON_24H } });
     await openNeighbourLink();
@@ -46,12 +48,14 @@ describe('5-10-inspector-sheet', () => {
     expect(inspector.getByRole('link', { name: /Open node page/ })).toHaveAttribute('href', '/source/src-g2/node/!a1b2c301');
   });
 
-  it('Close clears the selection and the hint comes back', async () => {
+  it('Close clears the selection; the hint stays gone once something was inspected (#6787)', async () => {
     renderOverview('/overview/map', { phone: true, layers: { neighbors: ON_24H } });
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
     const inspector = await openNeighbourLink();
     fireEvent.click(inspector.getByRole('button', { name: 'Close details' }));
     expect(screen.queryByTestId('analysis-inspector')).toBeNull();
-    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(screen.queryByText(HINT)).toBeNull();
+    expect(localStorage.getItem('mm.workspace.inspectHintSeen')).toBe('1');
   });
 
   it('View terrain profile opens the Link Profile in its place (one sheet at a time)', async () => {
