@@ -425,3 +425,12 @@
   flex: none;
   margin-top: 2px;
 }
+
+/* A category with queued radio edits, in the save bar's warning tone. */
+.dirtyDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}

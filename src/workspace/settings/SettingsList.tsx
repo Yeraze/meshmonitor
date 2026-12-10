@@ -42,6 +42,7 @@ import { useVisibleCategories } from './useVisibleCategories';
 import TargetPickerTrigger from './remote/TargetPickerTrigger';
 import { meshcoreCategoryKeywords } from '../meshcore/settings/meshcoreSearch';
 import { useRemoteEntry } from './remote/remoteTargetStore';
+import { useDirtyCategories } from './dirtyCategoriesStore';
 import styles from './SettingsList.module.css';
 
 const ICONS: Record<string, UiIconName> = {
@@ -96,6 +97,8 @@ interface Row {
   child?: boolean;
   /** The viewer may only look (shown per row when its group is mixed). */
   readOnly: boolean;
+  /** Holds queued radio edits: drawn as a dot after the label. */
+  dirty?: boolean;
   /** A remote category's last Send to node. */
   status?: { text: string; tone: string };
   /** What the page holds now (a MeshCore device's list page, 8-22). */
@@ -157,6 +160,7 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
   // A MeshCore device has no groups: its `maintenance` page reads as Meshtastic's group name.
   const openId = open.categoryId ?? (meshcore ? open.group : undefined);
   const canRemote = hasPermission('remote_admin', 'write', { sourceId });
+  const dirty = useDirtyCategories(sourceId);
 
   const row = (c: CategoryDef, tone: Row['tone'], child = false): Row => ({
     key: c.id,
@@ -171,6 +175,7 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
     status: remote.sent[c.id] ? { text: t(SENT[remote.sent[c.id]]), tone: remote.sent[c.id] } : undefined,
     summary: meshcore && !remote.node ? remote.device?.summaries[c.id] : undefined,
     tag: reticulum && c.id === 'rnode' ? t('workspace.reticulum.settings.own_mode') : undefined,
+    dirty: dirty.has(c.id),
   });
 
   const pinned: Row[] = pins
@@ -183,6 +188,8 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
   for (const g of GROUPS) {
     const children = categories.filter((c) => c.group === g);
     if (children.length === 0) continue;
+    const openChild = children.find((c) => c.id === open.categoryId);
+    const listedChild = variant === 'sidebar' && openGroup === g ? openChild : undefined;
     radio.push({
       key: g,
       to: `${base}/${g}`,
@@ -192,9 +199,10 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
       active: open.group === g,
       chevron: true,
       readOnly: children.every((c) => readOnlyFor(c, hasPermission, sourceId)),
+      // A queued child not listed under the group shows its dot here.
+      dirty: children.some((c) => c !== listedChild && dirty.has(c.id)),
     });
-    const openChild = children.find((c) => c.id === open.categoryId);
-    if (variant === 'sidebar' && openGroup === g && openChild) radio.push(row(openChild, 'device', true));
+    if (listedChild) radio.push(row(listedChild, 'device', true));
   }
   const meshmonitor: Row[] = reticulum
     ? [{ key: 'global', to: '/server/general', label: t('nav.global_settings'), icon: 'settings', tone: 'meshmonitor', active: false, chevron: false, readOnly: false, external: true }]
@@ -353,6 +361,7 @@ function Section({ title, rows, sidebar, count, note, onNavigate }: { title: str
               )}
               {sidebar && r.tone === 'pin' && <UiIcon name="favorite" size={14} />}
               <span className={styles.label}>{r.label}</span>
+              {r.dirty && <span className={styles.dirtyDot} role="img" aria-label={t('workspace.settings.unsaved_changes')} />}
               {r.tag && <span className={styles.tag}>{r.tag}</span>}
               {r.summary && !sidebar && <span className={styles.summary}>{r.summary}</span>}
               {r.status && <span className={styles.status} data-tone={r.status.tone}>{r.status.text}</span>}

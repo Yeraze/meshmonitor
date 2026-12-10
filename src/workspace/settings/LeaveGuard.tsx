@@ -9,8 +9,11 @@
  * Link then skips its navigation, while the link's own onClick still runs (the
  * phone switcher closes, so one sheet shows at a time, D9c). Discard changes
  * navigates to the link's path itself, as the link may be gone by then.
- * shortcut: browser Back and code that navigates without a link are not
- * caught; upgrade to useBlocker if the app moves to a data router.
+ * Reload, closing the tab and leaving the site ask through the browser's own
+ * prompt (beforeunload) while the same edits are held.
+ * shortcut: in-app browser Back and code that navigates without a link are
+ * not caught (BrowserRouter handles popstate first and the frame unmounts with
+ * its queue); upgrade to useBlocker if the app moves to a data router.
  *
  * A page's own unsaved edits (`pending`: a channel's draft, Task 5.5) ask the
  * same way before a link leaves that page, and are listed with the queue.
@@ -58,6 +61,16 @@ export default function LeaveGuard({ base, pending }: { base: string; pending?: 
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
   }, [active, queued, pendingHref, baseHref, basename]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ''; // older browsers show the prompt only when this is set
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [active]);
 
   // A MeshCore target (Task 7.3) has no radio queue, only its page's own edits.
   if (!q && !pending) return null;

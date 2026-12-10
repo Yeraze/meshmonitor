@@ -2922,6 +2922,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return {
         success: !!data.success,
         persisted: data.persisted,
+        syncReenabled: data.syncReenabled === true,
         error: data.error,
         code: data.code,
         reason: data.reason,
@@ -2944,6 +2945,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       return {
         success: !!data.success,
         usedStored: data.usedStored,
+        syncReenabled: data.syncReenabled === true,
         error: data.error,
         code: data.code,
         reason: data.reason,
