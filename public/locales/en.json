@@ -9769,6 +9769,7 @@
   "workspace.chat.sends_dm": "Sends 1 message to {{name}}, asks for an ACK",
   "workspace.chat.sends_mqtt_native": "Publishes to the broker as {{name}}. It reaches radios only through a gateway that downlinks this channel.",
   "workspace.chat.mqtt_native_db_only": "Sending over MQTT works only on Channel Database channels.",
+  "workspace.chat.mqtt_native_no_identity": "This source has no MQTT node identity yet, so it cannot send.",
   "workspace.chat.sends_mqtt_native_dm": "Publishes a direct message to the broker as {{name}}. It reaches radios only through a gateway that downlinks it. No ACK is asked for.",
   "workspace.chat.hop_limit": "hop limit {{count}}",
   "workspace.chat.send_position": "Send position",

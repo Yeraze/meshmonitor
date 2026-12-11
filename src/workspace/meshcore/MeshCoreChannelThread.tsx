@@ -328,7 +328,9 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
     [contacts],
   );
   // Today's + menu (#6370): inserting a token sends nothing; Send transmits it as any message.
-  const share = useContactShareMenu({ contactShare: { selfNode: meshCore.status?.localNode ?? null }, contacts, selfPublicKey: selfKey });
+  const selfNode = meshCore.status?.localNode ?? null;
+  const contactShare = useMemo(() => ({ selfNode }), [selfNode]);
+  const share = useContactShareMenu({ contactShare, contacts, selfPublicKey: selfKey });
 
   const muted = mute?.isChannelMuted(idx) ?? false;
   const refreshMutes = () => void queryClient.invalidateQueries({ queryKey: mcKeys.mutes(sourceId) });

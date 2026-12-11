@@ -50,7 +50,7 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
   const isBlocked = rns.blockedDestinations.some((b) => b.destinationHash === d.destinationHash);
   const canBlock = !noBlock && hasPermission('messages', 'write', { sourceId }) && authStatus?.authenticated === true && (isBlocked || isLxmfDeliveryDestination(d));
   // Classic's Send message: opens the thread, sends nothing.
-  const canMessage = !noBlock && hasPermission('messages', 'write', { sourceId }) && isLxmfDeliveryDestination(d);
+  const canMessage = !noBlock && hasPermission('messages', 'write', { sourceId }) && authStatus?.authenticated === true && isLxmfDeliveryDestination(d);
   const app = [d.appName, d.aspects].filter(Boolean).join('.');
 
   const copy = async () => {

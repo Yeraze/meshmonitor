@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { useData } from '../../contexts/DataContext';
 import { useSource } from '../../contexts/SourceContext';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
@@ -18,6 +19,7 @@ import { useShellDevices } from '../shell/shellDevices';
 
 /** `selectedChannel` is the open channel, or -1 on a DM (App's selectedChannelRef). */
 export function useChatRuntime(selectedChannel: number) {
+  const { t } = useTranslation();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
   const linkUp = sources.find((s) => s.id === sourceId)?.status === 'connected';
@@ -43,8 +45,22 @@ export function useChatRuntime(selectedChannel: number) {
   const mqttNativeEnabled = isMqtt && !!mqttNative?.enabled;
   const mqttNativeIdentity = mqttNativeEnabled ? mqttNative?.identity ?? null : null;
   const mqttNativeNodeId = mqttNativeIdentity?.nodeId;
+  // Why native send would fail right now (read-only link, broker down, no identity yet); null when it can send.
+  const mqttNativeBlocker = !mqttNativeEnabled || !mqttNative
+    ? null
+    : !mqttNative.readiness.ok
+      ? mqttNative.readiness.reason
+      : !mqttNativeIdentity
+        ? mqttNative.identityBlocker || t('workspace.chat.mqtt_native_no_identity')
+        : null;
 
+  const prevNativeNodeIdRef = useRef(mqttNativeNodeId);
   useEffect(() => {
+    // Native send turned off: drop its generated id, so the poll's own node (or none) is ours again.
+    const nativeDropped = !mqttNativeNodeId && !!prevNativeNodeIdRef.current
+      && localNodeIdRef.current === prevNativeNodeIdRef.current;
+    prevNativeNodeIdRef.current = mqttNativeNodeId;
+    if (nativeDropped) localNodeIdRef.current = '';
     const localNodeId =
       mqttNativeNodeId ||
       (pollData?.deviceConfig?.basic?.nodeId as string | undefined) ||
@@ -53,6 +69,8 @@ export function useChatRuntime(selectedChannel: number) {
     if (localNodeId) {
       localNodeIdRef.current = localNodeId;
       setCurrentNodeId(localNodeId);
+    } else if (nativeDropped) {
+      setCurrentNodeId('');
     }
     if (!pollData) return;
     if (pollData.messages) applyPollMessages(pollData, localNodeId, selectedChannelRef.current);
@@ -87,5 +105,5 @@ export function useChatRuntime(selectedChannel: number) {
     homoglyphEnabledRef,
   });
 
-  return { view, actions, homoglyph, deviceConfig: pollData?.deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity };
+  return { view, actions, homoglyph, deviceConfig: pollData?.deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity, mqttNativeBlocker };
 }
