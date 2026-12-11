@@ -85,7 +85,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { authStatus, hasPermission, loading: authLoading } = useAuth();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
-  const { view, actions, homoglyph, deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity } = useChatRuntime(-1);
+  const { view, actions, homoglyph, deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity, mqttNativeBlocker } = useChatRuntime(-1);
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
   const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft } = useMessaging();
@@ -188,7 +188,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const canWrite = hasPermission('messages', 'write', scope);
   // One gate (composerGate) for the composer and a row's sends.
   const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
-  const sendReason = gate.sendReason;
+  const sendReason = mqttNativeBlocker ?? gate.sendReason;
   const actionContext = useMemo<MessageActionContext>(() => {
     const writeReason = canWrite ? undefined : t('workspace.node_menu.needs', { permission: 'messages:write' });
     return {
@@ -340,12 +340,14 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
             showLog && canWrite && gate.show && (
               <Composer
                 target={{ kind: 'dm', nodeId, name }}
-                disabledReason={gate.disabledReason}
+                disabledReason={mqttNativeBlocker ?? gate.disabledReason}
                 onSend={(text, replyTo) => void actions.sendDirectMessage(nodeId, text, replyIdOf(replyTo))}
                 imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
                 // The bell goes to the radio's route, which an MQTT source has not.
                 onBell={isMqtt ? undefined : (text) => void actions.sendBell({ nodeId, text })}
-                sends={isMqtt ? t('workspace.chat.sends_mqtt_native_dm', { name: mqttNativeIdentity?.longName ?? deviceName }) : undefined}
+                sends={isMqtt && mqttNativeIdentity
+                  ? t('workspace.chat.sends_mqtt_native_dm', { name: mqttNativeIdentity.longName || mqttNativeIdentity.nodeId })
+                  : undefined}
                 hopLimit={hopLimit}
                 replyName={replyingTo ? nodeName(replyingTo.from) : undefined}
                 canTranslate={translationSettings.canTranslate}

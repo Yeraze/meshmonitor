@@ -43,6 +43,14 @@ describe('start a Reticulum conversation from a destination', () => {
     expect(screen.queryByRole('link', { name: 'Send message' })).toBeNull();
   });
 
+  // A guest cannot compose in the thread (LxmfThread asks them to log in), even with an anonymous write grant.
+  it('no Send message for a guest granted messages write', async () => {
+    renderReticulum(DESTINATIONS, { anonymous: true, permissions: { bySource: { 'src-rns': { nodes: { read: true, write: false }, messages: { read: true, write: true } } } } });
+    await open('Marousi Sideband');
+    await screen.findByRole('complementary', { name: 'Marousi Sideband' });
+    expect(screen.queryByRole('link', { name: 'Send message' })).toBeNull();
+  });
+
   it('no Send message for a non-LXMF destination', async () => {
     renderReticulum(DESTINATIONS);
     await open('Psychiko NomadNet');

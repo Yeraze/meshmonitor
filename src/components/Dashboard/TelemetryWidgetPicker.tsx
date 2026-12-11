@@ -55,7 +55,7 @@ export interface TelemetryWidgetPickerProps {
   dataSource: DashboardDataSource;
   favorites: FavoriteChart[];
   /** Star the metric (adds the widget). */
-  onAdd: (nodeId: string, telemetryType: string) => Promise<void> | void;
+  onAdd: (nodeId: string, telemetryType: string) => Promise<unknown> | void;
   onShowHelp: () => void;
   onBack: () => void;
   /** Close the modal after a widget was added. */

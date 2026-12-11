@@ -126,6 +126,33 @@ describe('send over MQTT with no radio', () => {
     expect(document.querySelector('textarea')).toBeNull();
   });
 
+  // #6792 review: the composer must not look ready when the native send would be refused.
+  const nativeWith = (extra: object) => ({
+    ...nativeOn,
+    'GET /api/sources/:id/mqtt/native': () => ({ success: true, data: { ...athensFixture.mqttNative, enabled: true, ...extra } }),
+  });
+
+  it('a read-only broker link disables the composer with the server reason', async () => {
+    renderChat(dbChannel, {
+      fixtures: nativeWith({ readiness: { ok: false, code: 'READ_ONLY', reason: 'This broker link is read-only.' } }),
+    });
+    expect(await screen.findAllByText('This broker link is read-only.')).not.toHaveLength(0);
+    await waitFor(() => expect(document.querySelector('textarea')).toBeDisabled());
+  });
+
+  it('with no identity yet, the composer is disabled and no "Publishes as" line names the source', async () => {
+    renderChat(dbChannel, { fixtures: nativeWith({ identity: null, identityBlocker: 'Set a long name first.' }) });
+    expect(await screen.findAllByText('Set a long name first.')).not.toHaveLength(0);
+    await waitFor(() => expect(document.querySelector('textarea')).toBeDisabled());
+    expect(screen.queryByText(/Publishes to the broker as/)).toBeNull();
+  });
+
+  it('a device channel keeps the receive-only chip while native send is on', async () => {
+    renderChat(`/source/${SOURCE_IDS.mqtt}/channel/0`, { fixtures: nativeOn });
+    await screen.findByText('Sending over MQTT works only on Channel Database channels.');
+    expect(screen.getByText('Receive-only')).toBeInTheDocument();
+  });
+
   it('a guest still sees the guest note', async () => {
     renderChat(dbChannel, { fixtures: nativeOn, anonymous: true });
     await screen.findByText("You're viewing as a guest. Log in to send messages, see DMs and get notifications.");

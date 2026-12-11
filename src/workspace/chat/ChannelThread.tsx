@@ -105,7 +105,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const { authStatus, hasPermission, loading: authLoading } = useAuth();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
-  const { view, actions, homoglyph, deviceConfig, mqttNativeEnabled, mqttNativeIdentity } = useChatRuntime(channel);
+  const { view, actions, homoglyph, deviceConfig, mqttNativeEnabled, mqttNativeIdentity, mqttNativeBlocker } = useChatRuntime(channel);
   const { channels } = useChannels();
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
@@ -219,7 +219,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   // sends only with Classic's native send on, and only on a Channel Database channel, the only ones the
   // server's native send takes. One gate (composerGate) for the composer and a row's sends.
   const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
-  const sendReason = gate.sendReason;
+  const sendReason = mqttNativeBlocker ?? gate.sendReason;
   const canSend = isMqtt ? mqttNativeEnabled && channel >= CHANNEL_DB_OFFSET : channel < CHANNEL_DB_OFFSET;
   const actionContext = useMemo<MessageActionContext>(() => {
     const writeReason = canSendWrite ? undefined : t('workspace.node_menu.needs', { permission: sendPermission });
@@ -307,7 +307,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
             {isMqtt ? (
               <>
                 {deviceName}
-                {!mqttNativeEnabled && <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>}
+                {!canSend && <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>}
               </>
             ) : (
               [config?.roleName, t('workspace.chat.heard_today', { count: heardToday(nodes) })].filter(Boolean).join(' · ')
@@ -406,13 +406,15 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
         ) : canSendWrite && canSend && gate.show ? (
           <Composer
             target={{ kind: 'channel', channel, name }}
-            disabledReason={gate.disabledReason}
+            disabledReason={mqttNativeBlocker ?? gate.disabledReason}
             onSend={(text, replyTo) => void actions.sendChannelMessage(channel, text, replyIdOf(replyTo))}
             imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
             // Bell and position go to the radio's routes, which an MQTT source has not.
             onBell={isMqtt ? undefined : (text) => void actions.sendBell({ channel, text })}
             onSendPosition={isMqtt ? undefined : () => void actions.sendPosition(channel)}
-            sends={isMqtt ? t('workspace.chat.sends_mqtt_native', { name: mqttNativeIdentity?.longName ?? deviceName }) : undefined}
+            sends={isMqtt && mqttNativeIdentity
+              ? t('workspace.chat.sends_mqtt_native', { name: mqttNativeIdentity.longName || mqttNativeIdentity.nodeId })
+              : undefined}
             hopLimit={hopLimit}
             replyName={replyingTo ? nodeName(replyingTo.from) : undefined}
             canTranslate={translationSettings.canTranslate}
