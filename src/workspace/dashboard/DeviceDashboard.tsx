@@ -393,10 +393,11 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
             favorites: favorites.filter((f) => draft.items.some((i) => i.key === chartKey(f))),
             // The star is written now, as on the node page; the chart joins this edit's rows so Done keeps its place.
             onAdd: async (nodeId, telemetryType) => {
-              await addTelemetryWidget(nodeId, telemetryType);
+              // Only a star this pick wrote counts as picked: Done must not unstar one that already existed.
+              const wrote = await addTelemetryWidget(nodeId, telemetryType);
               const favorite = { nodeId, telemetryType };
               const key = chartKey(favorite);
-              setDraft((d) => (d && !d.items.some((i) => i.key === key) ? { ...d, items: [...d.items, { key, kind: 'chart', favorite }], picked: [...d.picked, key] } : d));
+              setDraft((d) => (d && !d.items.some((i) => i.key === key) ? { ...d, items: [...d.items, { key, kind: 'chart', favorite }], picked: wrote ? [...d.picked, key] : d.picked } : d));
             },
           }}
         />
