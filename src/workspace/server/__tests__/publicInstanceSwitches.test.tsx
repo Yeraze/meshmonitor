@@ -57,4 +57,19 @@ describe('public-instance switches on Security & privacy', () => {
     expect(heading.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(heading.compareDocumentPosition(sw('Discourage search engine & LLM indexing')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
+
+  it('allow anonymous sending is off by default and saves 1 when turned on', async () => {
+    const { log } = renderServer(PATH);
+    const s = await screen.findByRole('switch', { name: 'Allow anonymous sending' }, { timeout: 10_000 });
+    expect(s).not.toBeChecked();
+    fireEvent.click(s);
+    await waitFor(() => expect(settingsWrites(log)).toEqual([{ allowAnonymousSend: '1' }]));
+  });
+
+  it('shows the radio warning next to it, and the switch stays enabled with public-instance mode off', async () => {
+    renderServer(PATH);
+    const s = await screen.findByRole('switch', { name: 'Allow anonymous sending' }, { timeout: 10_000 });
+    expect(s).toBeEnabled();
+    expect(screen.getByText(/^Visitors who are not signed in can send messages to the mesh\./)).toBeInTheDocument();
+  });
 });

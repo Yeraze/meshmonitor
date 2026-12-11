@@ -140,8 +140,12 @@ export interface MeshCoreFixtureOptions {
   loginRole?: 'guest' | 'read_only' | 'read_write' | 'admin';
   /** Remote settings read: the repeater's firmware (default v1.8.2; v1.19+ opens the read-only password, #6682). */
   remoteFirmware?: string;
+  /** The reply to `start ota` (#4943): an ESP32 URL, an nRF52 MAC, or no reply. */
+  otaReply?: 'esp32' | 'nrf52' | 'timeout';
   /** Slot 0 holds a renamed Public channel, so Reset to Public shows (boards 8-09, 8-26; today hides it on a stock slot 0). */
   slot0Renamed?: boolean;
+  /** The radio has not reported its public key yet, so Share my contact info is off (#6370). */
+  selfKeyMissing?: boolean;
 }
 
 /** Lycabettus Repeater's settings as a remote read returns them, per group (boards 8-07, 8-25). */
@@ -164,7 +168,7 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     connected,
     deviceType,
     deviceTypeName: deviceType === 2 ? 'Repeater' : 'Companion',
-    localNode: { ...mcStatus.localNode, advType: deviceType },
+    localNode: { ...mcStatus.localNode, advType: deviceType, ...(opts.selfKeyMissing ? { publicKey: null } : {}) },
   };
   const body = (init?: RequestInit) => (typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
   const write = (reply: (u: URL, b: unknown) => unknown = () => ok()): FixtureHandler => (u, init) => {
@@ -314,8 +318,15 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     'POST /api/sources/:id/meshcore/cli': only(write((_u, b) => ok({ reply: (b as { command?: string })?.command === 'ver' ? 'MeshCore v1.8.2' : 'OK', elapsedMs: 40 }))),
     'POST /api/sources/:id/meshcore/admin/cli': only(write((_u, b) => {
       const cmd = (b as { command?: string })?.command ?? '';
+      if (/^start ota\b/.test(cmd)) {
+        if (opts.otaReply === 'timeout') return { success: false, code: 'CLI_TIMEOUT', error: 'No reply' };
+        return ok({ reply: opts.otaReply === 'nrf52' ? 'OK - mac: c4:aa:01:02:03:fe' : 'Started: http://192.168.4.1/update', elapsedMs: 900 });
+      }
       return ok({ reply: cmd === 'ver' ? 'MeshCore v1.8.2 (Build: 14-Sep-2026)' : cmd === 'get radio' ? '869.618,62.5,8,8' : 'OK', elapsedMs: 900 });
     })),
+    'GET /api/sources/:id/meshcore/admin/firmware/latest': only(() =>
+      ok({ role: 'repeater', channel: 'stable', latest: { version: 'v1.9.1', tagName: 'repeater-v1.9.1', htmlUrl: 'https://github.com/meshcore-dev/MeshCore/releases/tag/repeater-v1.9.1' } }),
+    ),
     'GET /api/sources/:id/meshcore/admin/status/:pk': only(() =>
       ok({
         batteryMv: 4110, uptimeSecs: 23 * 86_400, queueLen: 0, noiseFloor: -112, lastRssi: -88, lastSnr: 6.5, airTimeSecs: 83_000,

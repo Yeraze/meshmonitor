@@ -192,6 +192,7 @@ function PublicInstanceRows() {
     [k.hideMessageText, t('settings.public_instance_hide_message_text', 'Hide message text')],
   ];
   return (
+    <>
     <AutoToggle
       k={k.enabled}
       id={`security.${k.enabled}`}
@@ -208,6 +209,16 @@ function PublicInstanceRows() {
         </>
       )}
     />
+    {/* Classic's global switch: independent of public-instance mode, warning always shown. */}
+    <AutoToggle
+      k="allowAnonymousSend"
+      id="security.allowAnonymousSend"
+      label={t('settings.allow_anonymous_send')}
+      parse={isOn}
+      serialize={to01}
+      render={() => <Warn>{t('settings.allow_anonymous_send_warning')}</Warn>}
+    />
+    </>
   );
 }
 

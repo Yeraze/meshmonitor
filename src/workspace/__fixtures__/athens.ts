@@ -19,6 +19,7 @@ import type { ActivityItem } from '../../types/activity';
 import type { EnrichedNeighborInfo } from '../../contexts/MapContext';
 import type { MergePreview } from '../../types/nodeIdentityChange';
 import type { Waypoint } from '../../types/waypoint';
+import type { MqttNativeStatus } from '../../hooks/useMqttNativeSendStatus';
 import { PortNum } from '../../server/constants/meshtastic.js';
 
 export const SOURCE_IDS = {
@@ -424,8 +425,19 @@ const waypoints: Waypoint[] = [
     lastBroadcastAt: null, firstSeenAt: NOW_S - 7200, lastUpdatedAt: NOW_S - 7200 },
 ];
 
+/** Athens MQTT's send over MQTT with no radio (#4305): off, as by default; a test turns it on. */
+const mqttNative: MqttNativeStatus = {
+  sourceId: SOURCE_IDS.mqtt, enabled: false, readiness: { ok: true },
+  identity: { nodeNum: 0x0e57a7e1, nodeId: '!0e57a7e1', publicKey: 'fixture-public-key', longName: 'MeshMonitor a7e1', shortName: 'a7e1', lastNodeInfoAt: null },
+  identityBlocker: null,
+  config: { hopLimit: 3, maxPerMinute: 6, maxPerHour: 60, longName: '', shortName: '', rootTopic: null, announceChannelId: null },
+  rootTopicHint: 'msh/EU_868/GR', effectiveRootTopic: 'msh/EU_868/GR',
+  limits: { hardMaxPerMinute: 6, hardMaxPerHour: 60, maxHopLimit: 7, nodeInfoIntervalMs: 10_800_000, longNameMaxBytes: 24, shortNameMaxBytes: 4 },
+};
+
 export const athensFixture = {
   waypoints,
+  mqttNative,
   sources,
   statuses,
   unifiedStatus,

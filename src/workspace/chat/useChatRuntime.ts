@@ -10,6 +10,7 @@ import { useSource } from '../../contexts/SourceContext';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { useMeshtasticMessageActions } from '../../hooks/useMeshtasticMessageActions';
 import { useMessagingView } from '../../hooks/useMessagingView';
+import { useMqttNativeSendStatus } from '../../hooks/useMqttNativeSendStatus';
 import { usePoll } from '../../hooks/usePoll';
 import { appBasename } from '../../init';
 import apiService from '../../services/api';
@@ -17,7 +18,7 @@ import { useShellDevices } from '../shell/shellDevices';
 
 /** `selectedChannel` is the open channel, or -1 on a DM (App's selectedChannelRef). */
 export function useChatRuntime(selectedChannel: number) {
-  const { sourceId } = useSource();
+  const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
   const linkUp = sources.find((s) => s.id === sourceId)?.status === 'connected';
   const { connectionStatus, setConnectionStatus, setCurrentNodeId, setDeviceInfo, setDeviceConfig } = useData();
@@ -35,20 +36,29 @@ export function useChatRuntime(selectedChannel: number) {
     selectedChannelRef.current = selectedChannel;
   }, [selectedChannel]);
 
+  // App's MQTT-native send (#4305): with it on, an MQTT source sends as its own generated node,
+  // which is then our node (ahead of the poll's) so ours/theirs and DM threads line up.
+  const isMqtt = sourceType === 'mqtt_bridge' || sourceType === 'mqtt_broker';
+  const mqttNative = useMqttNativeSendStatus(sourceId, isMqtt);
+  const mqttNativeEnabled = isMqtt && !!mqttNative?.enabled;
+  const mqttNativeIdentity = mqttNativeEnabled ? mqttNative?.identity ?? null : null;
+  const mqttNativeNodeId = mqttNativeIdentity?.nodeId;
+
   useEffect(() => {
-    if (!pollData) return;
     const localNodeId =
-      (pollData.deviceConfig?.basic?.nodeId as string | undefined) ||
-      pollData.config?.localNodeInfo?.nodeId ||
+      mqttNativeNodeId ||
+      (pollData?.deviceConfig?.basic?.nodeId as string | undefined) ||
+      pollData?.config?.localNodeInfo?.nodeId ||
       localNodeIdRef.current;
     if (localNodeId) {
       localNodeIdRef.current = localNodeId;
       setCurrentNodeId(localNodeId);
     }
+    if (!pollData) return;
     if (pollData.messages) applyPollMessages(pollData, localNodeId, selectedChannelRef.current);
     if (pollData.config) setDeviceInfo(pollData.config);
     if (pollData.deviceConfig) setDeviceConfig(pollData.deviceConfig);
-  }, [pollData, applyPollMessages, setCurrentNodeId, setDeviceInfo, setDeviceConfig]);
+  }, [pollData, mqttNativeNodeId, applyPollMessages, setCurrentNodeId, setDeviceInfo, setDeviceConfig]);
 
   // The homoglyph setting, read at send time (App keeps it in a ref too). Same query as useTranslationSettings.
   const { data: homoglyph = false } = useQuery({
@@ -77,5 +87,5 @@ export function useChatRuntime(selectedChannel: number) {
     homoglyphEnabledRef,
   });
 
-  return { view, actions, homoglyph, deviceConfig: pollData?.deviceConfig, pollData, pollFailed };
+  return { view, actions, homoglyph, deviceConfig: pollData?.deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity };
 }

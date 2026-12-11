@@ -15,6 +15,7 @@ import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import MessageComposeInput from '../../components/MessageComposeInput';
 import { UiIcon } from '../../components/icons';
+import type { ComposeInsertMenuItem } from '../../components/composeInsertMenuTypes';
 import { useComposeDraftStore } from '../../contexts/composeDraftStore';
 import { useOptionalReply } from '../../contexts/MessagingContext';
 import type { MeshMessage } from '../../types/message';
@@ -60,6 +61,8 @@ export interface ComposerProps {
   imageByteLimit?: number;
   /** MeshCore channel: a picture leaves as group data under this node name (#6680). */
   imageChannelDataSenderName?: string;
+  /** Today's + menu entries (MeshCore channel: Share contact, #6370), beside Insert image. */
+  insertMenuItems?: readonly ComposeInsertMenuItem[];
 }
 
 export default function Composer(props: ComposerProps) {
@@ -155,6 +158,7 @@ export default function Composer(props: ComposerProps) {
           showByteCounter={props.showByteCounter}
           imageByteLimit={props.imageByteLimit}
           imageChannelDataSenderName={props.imageChannelDataSenderName}
+          insertMenuItems={props.insertMenuItems}
           disabled={off}
           disabledTitle={disabledReason}
           onFocus={scrollInputIntoView}

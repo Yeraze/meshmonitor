@@ -6,6 +6,8 @@
  */
 import { SOURCE_IDS as S } from './athens';
 import type { ChannelCollisionRow, Reception, UnifiedChannel, UnifiedMessage } from '../../pages/useUnifiedMessagesFeed';
+import type { UnifiedSenderChannel } from '../../hooks/useUnifiedSenders';
+import type { SenderRef } from '../../pages/unifiedSendRequest';
 
 const MIDNIGHT = new Date().setHours(0, 0, 0, 0);
 const at = (h: number, m: number, s = 0) => MIDNIGHT + ((h * 60 + m) * 60 + s) * 1000;
@@ -85,6 +87,20 @@ export const unifiedChannels: UnifiedChannel[] = [
   channel('Hiking', [S.g2, S.rak]),
   channel('Public', [S.heltec]),
   channel('Athens', [S.mqtt]),
+];
+
+const sender = (sourceId: string, channelNumber: number, extra: Partial<SenderRef> = {}): SenderRef => ({
+  sourceId, sourceName: NAMES[sourceId][0], channelNumber, canSend: true, sendKind: 'meshtastic', sendBlockedReason: null,
+  reactionsOutbound: null, ...extra,
+});
+
+/** `GET /api/unified/senders`: both radios send on LongFast and Hiking; Athens MQTT has its native send off. */
+export const unifiedSenders: UnifiedSenderChannel[] = [
+  { name: 'LongFast', sources: [
+    sender(S.g2, 0), sender(S.rak, 1),
+    sender(S.mqtt, 2, { canSend: false, sendKind: 'mqtt_native', sendBlockedReason: 'MQTT_NATIVE_DISABLED' }),
+  ] },
+  { name: 'Hiking', sources: [sender(S.g2, 0), sender(S.rak, 1)] },
 ];
 
 /** Station G2's LongFast shares its key with the Channel Database entry "AthensNet" (#3644). */

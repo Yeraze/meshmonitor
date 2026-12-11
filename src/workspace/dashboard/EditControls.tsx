@@ -3,7 +3,8 @@
  * each with a drag handle (dnd-kit, as today's grid), ↑/↓ and remove; the
  * Add widget sheet (today's AddWidgetModal types for the device, its
  * `supported` set); the Health tiles sheet. Everything here changes the
- * draft only: Done in DeviceDashboard saves it.
+ * draft only: Done in DeviceDashboard saves it. The exception is the node
+ * picker, which stars a metric at once, as the node page does.
  */
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,6 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useState } from 'react';
 import { UiIcon } from '../../components/icons';
 import { WIDGET_OPTIONS, type WidgetType } from '../../components/widgetOptions';
+import TelemetryWidgetPicker, { type TelemetryWidgetPickerProps } from '../../components/Dashboard/TelemetryWidgetPicker';
 import Sheet from '../patterns/Sheet';
 import { useIsPhone } from '../shell/useIsPhone';
 import { HEALTH_TILES, tileTitle, type HealthTileId } from './healthTiles';
@@ -125,19 +127,24 @@ export interface AddWidgetSheetProps {
   device?: { name: string; onChange(): void };
   /** Overview: the device's starred charts, offered under Telemetry chart before the starring help. */
   starred?: Array<{ key: string; title: string; onAdd(): void }>;
+  /** Device dashboard: Telemetry chart opens Classic's node picker (#6599), with the starring help a link inside it. */
+  telemetryPicker?: Pick<TelemetryWidgetPickerProps, 'nodes' | 'dataSource' | 'favorites' | 'onAdd'>;
 }
 
 /**
  * Add widget (k3, j2's panel): a telemetry chart is a star on a node page, so
- * its row explains how, as today's modal's help does; each widget type adds
- * one and closes the sheet, as today.
+ * its row explains how, as today's modal's help does, or, given
+ * `telemetryPicker`, opens today's node picker; each widget type adds one and
+ * closes the sheet, as today.
  */
-export function AddWidgetSheet({ open, onClose, supported, onAdd, device, starred }: AddWidgetSheetProps) {
+export function AddWidgetSheet({ open, onClose, supported, onAdd, device, starred, telemetryPicker }: AddWidgetSheetProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const [help, setHelp] = useState(false);
+  const [picker, setPicker] = useState(false);
   const close = () => {
     setHelp(false);
+    setPicker(false);
     onClose();
   };
   return (
@@ -163,7 +170,14 @@ export function AddWidgetSheet({ open, onClose, supported, onAdd, device, starre
             </button>
           </p>
         )}
-        {help ? (
+        {picker && telemetryPicker && !help ? (
+          <TelemetryWidgetPicker
+            {...telemetryPicker}
+            onShowHelp={() => setHelp(true)}
+            onBack={() => setPicker(false)}
+            onDone={close}
+          />
+        ) : help ? (
           <>
             {starred && starred.length > 0 && (
               <ul className={styles.options}>
@@ -198,7 +212,7 @@ export function AddWidgetSheet({ open, onClose, supported, onAdd, device, starre
         ) : (
           <ul className={styles.options}>
             <li>
-              <button type="button" className={styles.option} onClick={() => setHelp(true)}>
+              <button type="button" className={styles.option} onClick={() => (telemetryPicker ? setPicker(true) : setHelp(true))}>
                 <span className={styles.optionIcon}><UiIcon name="telemetry" size={22} /></span>
                 <span className={styles.optionText}>
                   <span className={styles.optionTitle}>{t('workspace.dashboard.chart_title')}</span>
