@@ -52,6 +52,7 @@ import { useMeshCoreLists } from './useMeshCoreLists';
 import listStyles from '../chat/ChannelList.module.css';
 import homeStyles from '../chat/PhoneHome.module.css';
 import styles from './MeshCoreSidebar.module.css';
+import PublicInstanceNotice from '../../components/PublicInstanceNotice';
 
 /** Today's "unread first" switch (MeshCoreChannelsView). */
 const SORT_UNREAD_FIRST_KEY = 'meshmonitor-meshcore-channel-sort-unread-first';
@@ -297,6 +298,7 @@ export default function MeshCoreSidebar({ source, onNavigate, variant = 'sidebar
 
   return (
     <div className={styles.lists} data-variant={variant}>
+      <PublicInstanceNotice />
       {home ? (
         <nav className={homeStyles.tiles} aria-label={t('workspace.home.tools_label')}>
           {tools.flatMap(({ key, icon, label: text }) => {

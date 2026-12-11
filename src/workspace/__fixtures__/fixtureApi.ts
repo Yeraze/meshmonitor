@@ -60,6 +60,7 @@ const defaults: Record<string, FixtureHandler> = {
   // Overview › Messages (7-01 … 7-09): the unified feed, its channel list and Station G2's key collision.
   'GET /api/unified/channels': () => M.unifiedChannels,
   'GET /api/unified/messages': (url) => M.unifiedMessagesReply(url),
+  'GET /api/unified/senders': () => ({ success: true, data: { channels: M.unifiedSenders } }),
   'GET /api/channels/collisions': (url) => ({ collisions: M.channelCollisions[url.searchParams.get('sourceId') ?? ''] ?? [] }),
   // Overview › Telemetry (7-03, 7-04, 7-07): favorited series and the latest readings.
   'GET /api/unified/telemetry/series': () => ({ success: true, data: { series: T.telemetrySeries } }),
@@ -76,6 +77,9 @@ const defaults: Record<string, FixtureHandler> = {
     success: true, data: { packets: P.mqttPackets, total: 214, offset: 0, limit: 5000, enabled: true, maxCount: 5000, maxAgeHours: 24 },
   }),
   'GET /api/sources/:id/mqtt/packets/gateways': () => ({ success: true, data: { gateways: P.mqttGateways } }),
+  // Send over MQTT with no radio (#4305): Athens MQTT has it off.
+  'GET /api/sources/:id/mqtt/native': (url) =>
+    url.pathname.split('/')[3] === SOURCE_IDS.mqtt ? { success: true, data: A.mqttNative } : undefined,
   'GET /api/sources/:id/mqtt/packets/receptions': () => ({ success: true, data: { receptions: P.mqttReceptions } }),
   'GET /api/messages/unread-by-source': () => A.unreadBySource,
   'GET /api/messages/unread-counts': () => A.unreadCounts,

@@ -16,8 +16,10 @@
  * through `applyPollMessages`, and its config sets the local node.
  *
  * Read-only states (note s10n3): an MQTT mirror shows its reason instead of
- * the composer; TX disabled keeps the composer, off, with today's tooltip; a
- * guest sees the channel and Login. Nothing here sends without a click.
+ * the composer, unless Classic's send over MQTT (#4305) is on, when its
+ * Channel Database channels get the composer; TX disabled keeps the
+ * composer, off, with today's tooltip; a guest sees the channel and Login.
+ * Nothing here sends without a click.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -103,7 +105,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const { authStatus, hasPermission, loading: authLoading } = useAuth();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
-  const { view, actions, homoglyph, deviceConfig } = useChatRuntime(channel);
+  const { view, actions, homoglyph, deviceConfig, mqttNativeEnabled, mqttNativeIdentity } = useChatRuntime(channel);
   const { channels } = useChannels();
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
@@ -132,6 +134,10 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
     hasPermission: (resource, action) => hasPermission(resource, action, scope),
   });
   const canWrite = hasPermission(`channel_${channel}` as ResourceType, 'write', scope);
+  // The native send takes messages:write on the source; channel_N is grantable only for device channels 0-7.
+  const nativeDbChannel = isMqtt && mqttNativeEnabled && dbChannel;
+  const sendPermission = nativeDbChannel ? 'messages:write' : `channel_${channel}:write`;
+  const canSendWrite = nativeDbChannel ? hasPermission('messages', 'write', scope) : canWrite;
   const config = channels.find((c) => c.id === channel);
   const name = channelLabel(t, config, channel, dbEntries);
   const messageStyle = prefs['workspace.messageStyle'] === 'bubbles' ? 'bubbles' : 'rows';
@@ -209,19 +215,22 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   }, [rows, pinnedFirstUnread, currentNodeId]);
 
   // Today's gates (ChannelsTab): channel_N:write for reply, react, resend and delete; sends on a device
-  // channel only, never on an MQTT mirror; off while TX is disabled or the device is not connected (composerGate).
-  // One gate (composerGate) for the composer and a row's sends.
-  const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled);
+  // channel only; off while TX is disabled or the device is not connected (composerGate). An MQTT source
+  // sends only with Classic's native send on, and only on a Channel Database channel, the only ones the
+  // server's native send takes. One gate (composerGate) for the composer and a row's sends.
+  const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
   const sendReason = gate.sendReason;
+  const canSend = isMqtt ? mqttNativeEnabled && channel >= CHANNEL_DB_OFFSET : channel < CHANNEL_DB_OFFSET;
   const actionContext = useMemo<MessageActionContext>(() => {
-    const writeReason = canWrite ? undefined : t('workspace.node_menu.needs', { permission: `channel_${channel}:write` });
+    const writeReason = canSendWrite ? undefined : t('workspace.node_menu.needs', { permission: sendPermission });
     return {
-      canSend: channel < CHANNEL_DB_OFFSET && !isMqtt,
+      canSend,
       writeReason,
       sendReason:
         writeReason ??
         sendReason,
-      deleteReason: writeReason,
+      // Delete stays on channel_N:write, the delete route's own check.
+      deleteReason: canWrite ? undefined : t('workspace.node_menu.needs', { permission: `channel_${channel}:write` }),
       canTranslate: translationSettings.canTranslate,
       translateHint: t('workspace.chat.translate_hint', {
         language: STANDARD_LANGUAGES.find((l) => l.code === viewerLang)?.name ?? viewerLang,
@@ -229,7 +238,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       sendsTapback: t('workspace.chat.sends_tapback_channel', { channel: name }),
       sendsResend: t('workspace.chat.sends_resend_channel', { channel: name }),
     };
-  }, [t, canWrite, channel, isMqtt, sendReason, translationSettings.canTranslate, viewerLang, name]);
+  }, [t, canWrite, canSendWrite, sendPermission, channel, canSend, sendReason, translationSettings.canTranslate, viewerLang, name]);
   const translationActions = useMemo<RowTranslationActions>(
     () => ({ dismiss: dismissTranslation, translate: translationSettings.canTranslate ? translateMessage : undefined }),
     [dismissTranslation, translateMessage, translationSettings.canTranslate],
@@ -298,7 +307,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
             {isMqtt ? (
               <>
                 {deviceName}
-                <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>
+                {!mqttNativeEnabled && <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>}
               </>
             ) : (
               [config?.roleName, t('workspace.chat.heard_today', { count: heardToday(nodes) })].filter(Boolean).join(' · ')
@@ -389,19 +398,21 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
             );
           })}
         </div>
-        {isMqtt ? (
+        {isMqtt && !mqttNativeEnabled ? (
           <ReadOnlyNote
             kind="receive-only"
             switchTo={radioDevice && `/source/${encodeURIComponent(radioDevice.id)}/channel/0`}
           />
-        ) : canWrite && channel < CHANNEL_DB_OFFSET && gate.show ? (
+        ) : canSendWrite && canSend && gate.show ? (
           <Composer
             target={{ kind: 'channel', channel, name }}
             disabledReason={gate.disabledReason}
             onSend={(text, replyTo) => void actions.sendChannelMessage(channel, text, replyIdOf(replyTo))}
             imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
-            onBell={(text) => void actions.sendBell({ channel, text })}
-            onSendPosition={() => void actions.sendPosition(channel)}
+            // Bell and position go to the radio's routes, which an MQTT source has not.
+            onBell={isMqtt ? undefined : (text) => void actions.sendBell({ channel, text })}
+            onSendPosition={isMqtt ? undefined : () => void actions.sendPosition(channel)}
+            sends={isMqtt ? t('workspace.chat.sends_mqtt_native', { name: mqttNativeIdentity?.longName ?? deviceName }) : undefined}
             hopLimit={hopLimit}
             replyName={replyingTo ? nodeName(replyingTo.from) : undefined}
             canTranslate={translationSettings.canTranslate}
@@ -413,8 +424,19 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
             homoglyphEnabled={homoglyph}
             inputRef={inputRef}
           />
+        ) : !signedIn ? (
+          <ReadOnlyNote kind="guest" />
         ) : (
-          !signedIn && <ReadOnlyNote kind="guest" />
+          isMqtt && (
+            <ReadOnlyNote
+              kind="reason"
+              text={
+                canSend
+                  ? actionContext.writeReason ?? sendReason ?? ''
+                  : t('workspace.chat.mqtt_native_db_only')
+              }
+            />
+          )
         )}
       </div>
       {messageActions.panel}

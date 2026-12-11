@@ -3,7 +3,7 @@
  *
  * Board 7-01-messages (desktop, s7n0–s7n2): the cross-source feed with its
  * channel list, device tags with hops, "heard by N", and the receptions side
- * panel. Read-only: no composer, and reactions do not send.
+ * panel. Reactions do not send (the composer is in overviewComposer.test.tsx).
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -55,10 +55,9 @@ describe('7-01-messages', () => {
     expect(screen.queryByRole('complementary', { name: 'Reception details' })).toBeNull();
   });
 
-  it('has no composer, and its reactions do not send', async () => {
+  it('its reactions do not send', async () => {
     renderMessages();
     const row = await feedRow('Morning all, rover is back on LongFast');
-    expect(screen.queryByRole('textbox')).toBeNull();
     expect(within(row).getAllByText('👋')).toHaveLength(3);
     expect(within(row).queryByRole('button', { name: /👋/ })).toBeNull();
     expect(within(row).queryByRole('button', { name: 'Reply' })).toBeNull();

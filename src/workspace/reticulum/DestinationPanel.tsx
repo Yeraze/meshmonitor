@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { isLxmfDeliveryDestination } from '../../components/Reticulum/reticulumDestinationTypes';
 import BlockSheet from './BlockSheet';
 import { blockThenDelete } from './blockThenDelete';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
@@ -48,6 +49,8 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
   const [blocking, setBlocking] = useState(false);
   const isBlocked = rns.blockedDestinations.some((b) => b.destinationHash === d.destinationHash);
   const canBlock = !noBlock && hasPermission('messages', 'write', { sourceId }) && authStatus?.authenticated === true && (isBlocked || isLxmfDeliveryDestination(d));
+  // Classic's Send message: opens the thread, sends nothing.
+  const canMessage = !noBlock && hasPermission('messages', 'write', { sourceId }) && isLxmfDeliveryDestination(d);
   const app = [d.appName, d.aspects].filter(Boolean).join('.');
 
   const copy = async () => {
@@ -105,6 +108,13 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
           <UiIcon name="copy" size={16} /> {copied ? t('common.copied') : t('common.copy')}
         </button>
       </div>
+      {canMessage && (
+        <div className={styles.panelRow}>
+          <Link className={styles.button} to={`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(d.destinationHash)}`}>
+            <UiIcon name="messages" size={16} /> {t('reticulum.destinations.message', 'Send message')}
+          </Link>
+        </div>
+      )}
       <div className={styles.panelRow}>
         <span>{t('workspace.reticulum.favourite')}</span>
         <button

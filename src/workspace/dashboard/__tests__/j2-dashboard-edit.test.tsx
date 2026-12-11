@@ -117,9 +117,12 @@ describe('j2-dashboard-edit', () => {
     for (const name of ['Node Status', 'Traceroute', 'Hop Distribution', 'Distance Distribution', 'Hop/Distance Heatmap', 'Live Mesh Activity']) {
       expect(within(sheet).getByRole('button', { name: `Add ${name}` })).toBeInTheDocument();
     }
-    // Telemetry chart explains starring, as today's help does.
+    // Telemetry chart opens today's node picker; its help link explains starring, as today's help does.
     fireEvent.click(within(sheet).getByRole('button', { name: /Telemetry chart/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /Or star a metric from a node's details/ }));
     expect(within(sheet).getByText(/Star the chart/)).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    expect(within(sheet).getByRole('searchbox')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add Traceroute' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add widget' })).toBeNull());

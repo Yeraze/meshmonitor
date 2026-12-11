@@ -3,7 +3,11 @@
  * every device the viewer can read, built on today's Unified Messages data
  * (`useUnifiedMessagesFeed`, its 10 s poll and paging). Each message is a
  * layout D row with each device's tag and hops, "heard by N", and today's
- * reactions; no composer, and reactions do not send (s7n1).
+ * reactions; reactions and rows do not send (s7n1).
+ *
+ * Under the feed, the composer (`OverviewComposer`) sends one message on the
+ * selected channel from the source in "Send from", under Classic's
+ * `showComposer` conditions; "All channels" asks for one channel first.
  *
  * - Desktop: today's channel list on the left, the feed, and the receptions
  *   side panel; Export opens today's export form over the page (7-02).
@@ -20,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreReactionChips, MeshCoreUnmatchedReaction } from '../../components/MeshCore/MeshCoreReactionChips';
 import { useSettings } from '../../contexts/SettingsContext';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import type { ReactionChip } from '../../components/MeshCore/meshcoreReactionGroups';
 import type { MeshMessage } from '../../types/message';
 import type { TranslateFn } from '../../types/translate';
@@ -36,6 +41,7 @@ import {
   useUnifiedMessagesFeed,
   type UnifiedMessage,
 } from '../../pages/useUnifiedMessagesFeed';
+import { UnifiedDeliveryStatus } from '../../components/unified/UnifiedDeliveryStatus';
 import MessageRowD from '../chat/MessageRowD';
 import type { MessageActionContext } from '../chat/messageActions';
 import DeviceTag from '../patterns/DeviceTag';
@@ -43,6 +49,7 @@ import { useShellDevices } from '../shell/shellDevices';
 import { useIsPhone } from '../shell/useIsPhone';
 import { ExportMessagesDialog } from './ExportMessagesPage';
 import ReceptionsPanel from './ReceptionsPanel';
+import OverviewComposer from './OverviewComposer';
 import { readableChannels, readableMessage, useReadableSourceIds } from './readableSources';
 import styles from './OverviewMessages.module.css';
 import StateView from '../patterns/StateView';
@@ -138,12 +145,16 @@ const FeedRow = memo(function FeedRow({ message: m, parent, reactions, chips, al
         onAction={noop}
         readOnly
         headExtra={
-          (allChannels || clock) && (
-            <>
-              {allChannels && <span className={styles.channelTag}>#{channelTag(m)}</span>}
-              {clock && <span className={styles.clock}>{clock}</span>}
-            </>
-          )
+          <>
+            {allChannels && <span className={styles.channelTag}>#{channelTag(m)}</span>}
+            {clock && <span className={styles.clock}>{clock}</span>}
+            {m.isAutomation && (
+              <span className={styles.automation} title={t('messages.sent_by_automation')} aria-label={t('messages.sent_by_automation')} role="img">
+                <UiIcon name="bot" size={14} />
+              </span>
+            )}
+            {(m.deliveryState != null || m.ackFailed || m.routingErrorReceived) && <UnifiedDeliveryStatus msg={m} />}
+          </>
         }
         footer={
           <>
@@ -186,6 +197,7 @@ export default function OverviewMessages() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const { selectedChannel, setSelectedChannel, canReadAnyMessages } = feed;
+  const publicView = usePublicInstanceView();
 
   const channels = useMemo(() => readableChannels(feed.channels, readable), [feed.channels, readable]);
   const rows = useMemo(
@@ -215,6 +227,13 @@ export default function OverviewMessages() {
     else if (row.bottom > box.bottom) el.scrollTop += Math.min(row.bottom - box.bottom, row.top - box.top);
   }, [panelOpen, scrollRef, wasAtBottomRef]);
   const allChannels = selectedChannel === ALL_CHANNELS_PARAM;
+  const handleSent = useCallback(() => {
+    wasAtBottomRef.current = true;
+  }, [wasAtBottomRef]);
+  // Classic's `showComposer` gate, less the channel checks the composer makes itself.
+  const composer = feed.isAuthenticated && !publicView.active && canReadAnyMessages && (
+    <OverviewComposer channelName={selectedChannel} onSent={handleSent} />
+  );
   const collided = useMemo(() => {
     const names = new Set<string>();
     for (const c of feed.channelCollisions) names.add(c.channelName.trim().toLowerCase()).add(c.dbName.trim().toLowerCase());
@@ -374,6 +393,7 @@ export default function OverviewMessages() {
           {refresh}
         </div>
         {feedPane}
+        {composer}
         {opened && <ReceptionsPanel message={opened} onClose={() => setOpenKey(null)} />}
       </div>
     );
@@ -440,6 +460,7 @@ export default function OverviewMessages() {
         {feedPane}
         {opened && <ReceptionsPanel message={opened} onClose={() => setOpenKey(null)} />}
       </div>
+      {composer}
       <p className={styles.note}>
         <UiIcon name="info" size={16} />
         {t('workspace.overview.messages.read_only_note')}

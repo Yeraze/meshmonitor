@@ -10,7 +10,8 @@
  * the user's order, drawn as Workspace cards around today's widget renderers
  * (`bare`). The board is per user (`useUserBoard`); stars stay install-wide
  * (D19). Edit mode drafts the board (↑/↓, drag, remove, Add widget, Health
- * tiles); Done saves it once. Reading only: nothing here sends on the mesh.
+ * tiles); Done saves it once. The only send is the Add widget node picker's
+ * ask-the-node step, today's, behind today's confirm.
  *
  * Reads are today's Dashboard's, at today's cadence (GQ): the source's
  * settings and nodes every 30 s (useDashboardData), the solar estimates every
@@ -27,6 +28,7 @@ import { useToast } from '../../components/ToastContainer';
 import { SourceNotConnectedNotice } from '../../components/common/SourceNotConnectedNotice';
 import { useDashboardData } from '../../components/Dashboard/hooks/useDashboardData';
 import { createWidget, useCustomWidgets } from '../../components/Dashboard/hooks/useCustomWidgets';
+import { useAddTelemetryWidget } from '../../components/Dashboard/hooks/useAddTelemetryWidget';
 import { useChartSettings, useGlobalTimeRange } from '../../components/Dashboard/hooks/useChartSettings';
 import { meshtasticDashboardSource, type DashboardDataSource } from '../../components/Dashboard/dataSources';
 import type { CustomWidget, NodeInfo } from '../../components/Dashboard/types';
@@ -119,6 +121,8 @@ interface Draft {
   tiles: HealthTileId[];
   /** The board as the edit found it: Done measures its changes and removals against this. */
   start: { items: BoardItem[]; widgets: CustomWidget[]; tiles: HealthTileId[] };
+  /** Charts the node picker starred during this edit: taken off again, Done unstars them like the start's. */
+  picked: string[];
 }
 
 function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isPhone }: DeviceDashboardProps & { isPhone: boolean }) {
@@ -134,6 +138,7 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
   const data = useDashboardData({ dataSource });
   const { favorites, setFavorites, nodes } = data;
   const board = useUserBoard(sourceId);
+  const addTelemetryWidget = useAddTelemetryWidget({ baseUrl: appBasename, favorites, setFavorites });
   // The shell polls the device's status; this reads its answer and adds no timer (N/DM).
   const status = useCachedSourceStatus(sourceId);
   const localId = currentNodeId !== undefined ? currentNodeId : status?.nodeNum !== undefined ? `!${status.nodeNum.toString(16).padStart(8, '0')}` : null;
@@ -213,7 +218,7 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
   };
   const openNode = hasNodePages ? (id: string) => void navigate(`${base}/node/${encodeURIComponent(id)}`) : undefined;
 
-  const startEdit = () => setDraft({ items, tiles: [...tiles], start: { items, widgets: board.widgets, tiles: [...tiles] } });
+  const startEdit = () => setDraft({ items, tiles: [...tiles], start: { items, widgets: board.widgets, tiles: [...tiles] }, picked: [] });
   const cancel = () => {
     setSheet(null);
     setDraft(null);
@@ -226,13 +231,17 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
     const order = draft.items.map((i) => i.key);
     // Only the charts this edit took off are unstarred: a star that arrived meanwhile stays (D19).
     const kept = new Set(order);
-    const removed = new Set(draft.start.items.flatMap((i) => (i.kind === 'chart' && !kept.has(i.key) ? [i.key] : [])));
+    const removed = new Set([
+      ...draft.start.items.flatMap((i) => (i.kind === 'chart' ? [i.key] : [])),
+      ...draft.picked,
+    ].filter((k) => !kept.has(k)));
     const remaining = favorites.filter((f) => !removed.has(chartKey(f)));
     const { start } = draft;
     const changed =
       JSON.stringify(order) !== JSON.stringify(start.items.map((i) => i.key)) ||
       JSON.stringify(widgets) !== JSON.stringify(start.widgets) ||
-      JSON.stringify(draft.tiles) !== JSON.stringify(start.tiles);
+      JSON.stringify(draft.tiles) !== JSON.stringify(start.tiles) ||
+      removed.size > 0;
     if (!changed) {
       setDraft(null);
       return;
@@ -376,6 +385,19 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
           onAdd={(type) => {
             const widget = createWidget(type);
             setDraft({ ...draft, items: [...draft.items, { key: widget.id, kind: 'widget', widget }] });
+          }}
+          telemetryPicker={{
+            nodes,
+            dataSource,
+            // Only charts still on the draft count as on the board: one taken off this edit can be picked back.
+            favorites: favorites.filter((f) => draft.items.some((i) => i.key === chartKey(f))),
+            // The star is written now, as on the node page; the chart joins this edit's rows so Done keeps its place.
+            onAdd: async (nodeId, telemetryType) => {
+              await addTelemetryWidget(nodeId, telemetryType);
+              const favorite = { nodeId, telemetryType };
+              const key = chartKey(favorite);
+              setDraft((d) => (d && !d.items.some((i) => i.key === key) ? { ...d, items: [...d.items, { key, kind: 'chart', favorite }], picked: [...d.picked, key] } : d));
+            },
           }}
         />
         <TilesSheet open={sheet === 'tiles'} onClose={() => setSheet(null)} tiles={draft.tiles} onChange={(next) => setDraft({ ...draft, tiles: next })} />

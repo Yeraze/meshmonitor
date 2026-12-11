@@ -8,7 +8,8 @@
  * scroll, paging) and runs App's poll processing (useChatRuntime).
  *
  * Read-only states, as today (s10n3): an MQTT mirror hides the DM log, the
- * composer and Ask the node, and says why; an unmessageable node hides the log
+ * composer and Ask the node, and says why, unless Classic's send over MQTT
+ * (#4305) is on, when it gets the composer and sends through that route; an unmessageable node hides the log
  * and composer until "Message anyway" (per node, this visit, as today; both
  * through today's computeMessagesReadOnlyState); TX
  * disabled keeps the composer, off, with today's tooltip; without
@@ -84,7 +85,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { authStatus, hasPermission, loading: authLoading } = useAuth();
   const { sourceId, sourceType } = useSource();
   const { sources } = useShellDevices();
-  const { view, actions, homoglyph, deviceConfig, pollData, pollFailed } = useChatRuntime(-1);
+  const { view, actions, homoglyph, deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity } = useChatRuntime(-1);
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
   const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft } = useMessaging();
@@ -104,6 +105,8 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const sid = sourceId ?? '';
   const scope = { sourceId: sid };
   const isMqtt = sourceType === 'mqtt_bridge' || sourceType === 'mqtt_broker';
+  // An MQTT source is read-only unless Classic's native send is on (#4305).
+  const mqttReadOnly = isMqtt && !mqttNativeEnabled;
   const node = nodes.find((n) => n.user?.id === nodeId);
   const nodeName = useCallback(
     (id: string) => {
@@ -184,12 +187,12 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   // MQTT mirror; off while TX is disabled or the device is not connected (composerGate).
   const canWrite = hasPermission('messages', 'write', scope);
   // One gate (composerGate) for the composer and a row's sends.
-  const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled);
+  const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
   const sendReason = gate.sendReason;
   const actionContext = useMemo<MessageActionContext>(() => {
     const writeReason = canWrite ? undefined : t('workspace.node_menu.needs', { permission: 'messages:write' });
     return {
-      canSend: !isMqtt,
+      canSend: !mqttReadOnly,
       writeReason,
       sendReason:
         writeReason ??
@@ -202,7 +205,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
       sendsTapback: t('workspace.chat.sends_tapback_dm', { name }),
       sendsResend: t('workspace.chat.sends_resend_dm', { name }),
     };
-  }, [t, canWrite, isMqtt, sendReason, translationSettings.canTranslate, viewerLang, name]);
+  }, [t, canWrite, mqttReadOnly, sendReason, translationSettings.canTranslate, viewerLang, name]);
   const translationActions = useMemo<RowTranslationActions>(
     () => ({ dismiss: dismissTranslation, translate: translationSettings.canTranslate ? translateMessage : undefined }),
     [dismissTranslation, translateMessage, translationSettings.canTranslate],
@@ -235,9 +238,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
     );
   }
 
-  // Today's rule (MessagesTab): MQTT always hides the log; "Message anyway" lifts only the self-report.
+  // Today's rule (MessagesTab): MQTT without native send hides the log; "Message anyway" lifts only the self-report.
   const { dmReadOnly, dmReadOnlyReason } = computeMessagesReadOnlyState({
-    mqttReadOnly: isMqtt,
+    mqttReadOnly,
     isUnmessagable: node?.isUnmessagable,
     overrideUnmessageable: overrides.has(nodeId),
   });
@@ -327,7 +330,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
               })}
             </div>
           )}
-          {isMqtt ? (
+          {mqttReadOnly ? (
             <ReadOnlyNote
               kind="mqtt"
               deviceName={deviceName}
@@ -340,7 +343,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
                 disabledReason={gate.disabledReason}
                 onSend={(text, replyTo) => void actions.sendDirectMessage(nodeId, text, replyIdOf(replyTo))}
                 imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
-                onBell={(text) => void actions.sendBell({ nodeId, text })}
+                // The bell goes to the radio's route, which an MQTT source has not.
+                onBell={isMqtt ? undefined : (text) => void actions.sendBell({ nodeId, text })}
+                sends={isMqtt ? t('workspace.chat.sends_mqtt_native_dm', { name: mqttNativeIdentity?.longName ?? deviceName }) : undefined}
                 hopLimit={hopLimit}
                 replyName={replyingTo ? nodeName(replyingTo.from) : undefined}
                 canTranslate={translationSettings.canTranslate}
