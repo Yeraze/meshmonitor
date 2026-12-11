@@ -37,6 +37,8 @@ import {
 import { useSource } from './SourceContext';
 import {
   NODE_DISPLAY_STRING_DEFAULTS,
+  NODE_DETAILS_MAX_AGE_HOURS_RANGE,
+  parseNodeDetailsMaxAgeHours,
   parseNodeDisplayNumber,
   parseNodeDisplayBoolean,
 } from '../constants/nodeDisplayDefaults';
@@ -158,6 +160,7 @@ export interface CustomTheme {
 
 interface SettingsContextType {
   maxNodeAgeHours: number;
+  nodeDetailsMaxAgeHours: number;
   inactiveNodeThresholdHours: number;
   inactiveNodeCheckIntervalMinutes: number;
   inactiveNodeCooldownHours: number;
@@ -250,6 +253,7 @@ interface SettingsContextType {
   setTemporaryTileset: (tilesetId: TilesetId | null) => void;
   isLoading: boolean;
   setMaxNodeAgeHours: (hours: number) => void;
+  setNodeDetailsMaxAgeHours: (hours: number) => void;
   setInactiveNodeThresholdHours: (hours: number) => void;
   setInactiveNodeCheckIntervalMinutes: (minutes: number) => void;
   setInactiveNodeCooldownHours: (hours: number) => void;
@@ -523,6 +527,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     parseNodeDisplayNumber('maxNodeAgeHours', readNodeDisplayLocal(sourceId, 'maxNodeAgeHours')),
   );
 
+  const [nodeDetailsMaxAgeHoursRaw, setNodeDetailsMaxAgeHoursRaw] = useState<number | null>(() => {
+    const raw = readNodeDisplayLocal(sourceId, 'nodeDetailsMaxAgeHours');
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    const R = NODE_DETAILS_MAX_AGE_HOURS_RANGE;
+    return Number.isFinite(n) && n >= R.min && n <= R.max ? Math.trunc(n) : null;
+  });
+  const nodeDetailsMaxAgeHours = nodeDetailsMaxAgeHoursRaw ?? maxNodeAgeHours;
+
   const [inactiveNodeThresholdHours, setInactiveNodeThresholdHoursState] = useState<number>(() =>
     parseNodeDisplayNumber('inactiveNodeThresholdHours', readNodeDisplayLocal(sourceId, 'inactiveNodeThresholdHours')),
   );
@@ -790,6 +803,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
   const setMaxNodeAgeHours = React.useCallback((value: number) => {
     setMaxNodeAgeHoursState(value);
     writeNodeDisplayLocal(sourceId, 'maxNodeAgeHours', value.toString());
+  }, [sourceId]);
+
+  const setNodeDetailsMaxAgeHours = React.useCallback((value: number) => {
+    setNodeDetailsMaxAgeHoursRaw(value);
+    writeNodeDisplayLocal(sourceId, 'nodeDetailsMaxAgeHours', value.toString());
   }, [sourceId]);
 
   const setInactiveNodeThresholdHours = React.useCallback((value: number) => {
@@ -1603,6 +1621,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     // hardcoded default) both when sourceId is null and when nothing has
     // been saved locally for it yet.
     setMaxNodeAgeHoursState(parseNodeDisplayNumber('maxNodeAgeHours', readNodeDisplayLocal(sourceId, 'maxNodeAgeHours')));
+    {
+      const raw = readNodeDisplayLocal(sourceId, 'nodeDetailsMaxAgeHours');
+      const n = raw !== null && raw !== '' ? Number(raw) : NaN;
+      const R = NODE_DETAILS_MAX_AGE_HOURS_RANGE;
+      setNodeDetailsMaxAgeHoursRaw(Number.isFinite(n) && n >= R.min && n <= R.max ? Math.trunc(n) : null);
+    }
     setInactiveNodeThresholdHoursState(parseNodeDisplayNumber('inactiveNodeThresholdHours', readNodeDisplayLocal(sourceId, 'inactiveNodeThresholdHours')));
     setInactiveNodeCheckIntervalMinutesState(parseNodeDisplayNumber('inactiveNodeCheckIntervalMinutes', readNodeDisplayLocal(sourceId, 'inactiveNodeCheckIntervalMinutes')));
     setInactiveNodeCooldownHoursState(parseNodeDisplayNumber('inactiveNodeCooldownHours', readNodeDisplayLocal(sourceId, 'inactiveNodeCooldownHours')));
@@ -1642,6 +1666,13 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
               const value = parseNodeDisplayNumber('maxNodeAgeHours', settings.maxNodeAgeHours);
               setMaxNodeAgeHoursState(value);
               writeNodeDisplayLocal(sourceId, 'maxNodeAgeHours', value.toString());
+            }
+
+            if (settings.nodeDetailsMaxAgeHours !== undefined) {
+              const fallback = parseNodeDisplayNumber('maxNodeAgeHours', settings.maxNodeAgeHours);
+              const value = parseNodeDetailsMaxAgeHours(settings.nodeDetailsMaxAgeHours, fallback);
+              setNodeDetailsMaxAgeHoursRaw(value);
+              writeNodeDisplayLocal(sourceId, 'nodeDetailsMaxAgeHours', value.toString());
             }
 
             if (settings.inactiveNodeThresholdHours !== undefined) {
@@ -2132,6 +2163,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
 
   const value: SettingsContextType = React.useMemo(() => ({
     maxNodeAgeHours,
+    nodeDetailsMaxAgeHours,
     inactiveNodeThresholdHours,
     inactiveNodeCheckIntervalMinutes,
     inactiveNodeCooldownHours,
@@ -2196,6 +2228,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     setTemporaryTileset,
     isLoading,
     setMaxNodeAgeHours,
+    setNodeDetailsMaxAgeHours,
     setInactiveNodeThresholdHours,
     setInactiveNodeCheckIntervalMinutes,
     setInactiveNodeCooldownHours,
@@ -2256,6 +2289,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     setTapbackEmojis,
   }), [
     maxNodeAgeHours,
+    nodeDetailsMaxAgeHours,
     inactiveNodeThresholdHours,
     inactiveNodeCheckIntervalMinutes,
     inactiveNodeCooldownHours,
@@ -2319,6 +2353,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     setTemporaryTileset,
     isLoading,
     setMaxNodeAgeHours,
+    setNodeDetailsMaxAgeHours,
     setInactiveNodeThresholdHours,
     setInactiveNodeCheckIntervalMinutes,
     setInactiveNodeCooldownHours,
@@ -2461,6 +2496,7 @@ export const useNodeSettings = () => {
   const s = useSettings();
   return {
     maxNodeAgeHours: s.maxNodeAgeHours, setMaxNodeAgeHours: s.setMaxNodeAgeHours,
+    nodeDetailsMaxAgeHours: s.nodeDetailsMaxAgeHours, setNodeDetailsMaxAgeHours: s.setNodeDetailsMaxAgeHours,
     inactiveNodeThresholdHours: s.inactiveNodeThresholdHours, setInactiveNodeThresholdHours: s.setInactiveNodeThresholdHours,
     inactiveNodeCheckIntervalMinutes: s.inactiveNodeCheckIntervalMinutes, setInactiveNodeCheckIntervalMinutes: s.setInactiveNodeCheckIntervalMinutes,
     inactiveNodeCooldownHours: s.inactiveNodeCooldownHours, setInactiveNodeCooldownHours: s.setInactiveNodeCooldownHours,

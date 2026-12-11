@@ -271,6 +271,36 @@ describe('useSourceView', () => {
         const { result } = renderHook(() => useSourceView(baseParams()));
         expect(result.current.processedNodes.map(n => n.nodeNum)).toEqual([100]);
       });
+
+      it('uses nodeDetailsMaxAgeHours on the Messages (Node Details) tab independently of maxNodeAgeHours (#5728)', () => {
+        const older = makeNode({ nodeNum: 200, lastHeard: threeDaysAgo() });
+        mockUseNodes.mockReturnValue({ nodes: [makeNode(), older], isLoading: false, error: null });
+        mockUseSettings.mockReturnValue({
+          maxNodeAgeHours: 24,
+          nodeDetailsMaxAgeHours: 168,
+          distanceUnit: 'km',
+          showIncompleteNodes: true,
+        });
+        mockUseUI.mockReturnValue({
+          activeTab: 'messages',
+          nodesNodeFilter: '',
+          sortField: 'longName',
+          sortDirection: 'asc',
+          setTracerouteLoading,
+        });
+        const { result: onMessages } = renderHook(() => useSourceView(baseParams()));
+        expect(onMessages.current.processedNodes.map(n => n.nodeNum).sort()).toEqual([100, 200]);
+
+        mockUseUI.mockReturnValue({
+          activeTab: 'nodes',
+          nodesNodeFilter: '',
+          sortField: 'longName',
+          sortDirection: 'asc',
+          setTracerouteLoading,
+        });
+        const { result: onNodes } = renderHook(() => useSourceView(baseParams()));
+        expect(onNodes.current.processedNodes.map(n => n.nodeNum)).toEqual([100]);
+      });
     });
 
     it('applies nodesNodeFilter text search only when activeTab is "nodes"', () => {

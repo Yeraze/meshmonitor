@@ -16,6 +16,7 @@ export const VALID_SETTINGS_KEYS = [
   'defaultLayout', // #6365 — install default layout: classic | workspace
   'offerWorkspaceBanner', // #6365 — show the Workspace-layout banner to Classic users
   'maxNodeAgeHours',
+  'nodeDetailsMaxAgeHours', // #5728 — independent age window for Node Details page
   // P7a (#6254): Security tab dead-node threshold, per source, whole days.
   // Unset reads as the protocol default (see securityDeadNodeDays below).
   'securityDeadNodeDays',
@@ -875,6 +876,9 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   // the server reads to getSettingForSource(). `localStatsIntervalMinutes` is
   // already listed under "Misc per-source" below — do not duplicate it.
   'maxNodeAgeHours',
+  // #5728 — standalone per-source Node Details page age cutoff (defaults to
+  // maxNodeAgeHours when unstored), outside the frozen ten migration-131 keys.
+  'nodeDetailsMaxAgeHours',
   // #4899 — standalone per-source Infrastructure age cutoff (advType 2/3),
   // NOT one of the frozen ten Node Display keys / migration-131 seed.
   'maxInfraNodeAgeHours',

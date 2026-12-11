@@ -13,9 +13,11 @@
 import { useTranslation } from 'react-i18next';
 import { useSettings, type NodeHopsCalculation } from '../../../contexts/SettingsContext';
 import {
+  parseNodeDetailsMaxAgeHours,
   parseNodeDisplayBoolean,
   parseNodeDisplayNumber,
   parseTxTargetMaxAgeHoursWhenUnlimited,
+  NODE_DETAILS_MAX_AGE_HOURS_RANGE,
   NODE_DIMMING_RANGES,
   NODE_DISPLAY_RANGES,
   NODE_DISPLAY_STRING_DEFAULTS,
@@ -84,6 +86,16 @@ function NodeDisplayRows() {
           max={R.maxNodeAgeHours!.max}
           parse={num('maxNodeAgeHours')}
           onSaved={s.setMaxNodeAgeHours}
+        />
+        <AutoNumber
+          k="nodeDetailsMaxAgeHours"
+          id="node-display.nodeDetailsMaxAgeHours"
+          label={t('settings.node_details_window_label')}
+          help={t('settings.node_details_window_description')}
+          min={NODE_DETAILS_MAX_AGE_HOURS_RANGE.min}
+          max={NODE_DETAILS_MAX_AGE_HOURS_RANGE.max}
+          parse={(raw) => parseNodeDetailsMaxAgeHours(raw, s.maxNodeAgeHours)}
+          onSaved={s.setNodeDetailsMaxAgeHours}
         />
         <AutoToggle
           k="hideIncompleteNodes"
