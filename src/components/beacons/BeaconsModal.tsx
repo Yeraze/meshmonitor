@@ -263,10 +263,11 @@ function BeaconRow({
       </td>
 
       <td>
-        {offer.offerChannelName
+        {offer.offerChannelName || verdict.defaultChannelName
           ? (
             <span className={styles.beaconOfferChannel}>
-              <UiIcon name="channels" /> {offer.offerChannelName}
+              {/* An empty offered name is the preset's default channel (#6795). */}
+              <UiIcon name="channels" /> {offer.offerChannelName || verdict.defaultChannelName}
               {offer.hasChannelKey && <UiIcon name="encryptedKey" />}
             </span>
           )

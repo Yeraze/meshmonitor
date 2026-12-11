@@ -68,6 +68,10 @@ describe('computeHasOffer', () => {
     expect(computeHasOffer({ ...bare, offerChannelName: 'Mesh' })).toBe(true);
   });
 
+  it('reads an unnamed channel with a key as an offer — the preset default channel (#6795)', () => {
+    expect(computeHasOffer({ ...bare, offerChannelName: '', offerChannelPsk: 'AQ==' })).toBe(true);
+  });
+
   it('reads a bare text beacon as no offer', () => {
     expect(computeHasOffer(bare)).toBe(false);
   });
