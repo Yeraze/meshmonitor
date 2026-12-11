@@ -14943,9 +14943,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       env.FROM_LONG_NAME = message.fromName;
       env.LONG_NAME = message.fromName;
     }
-    // Resolve the sender contact to fill in the names — handleBridgeEvent
-    // only carries `pubkey_prefix`, so the friendly name lives on the
-    // cached contact, not the message itself.
+    // Resolve the sender contact to fill in the names: the friendly name
+    // lives on the cached contact, not always on the message itself.
     const contact = this.resolveContactByPrefix(message.fromPublicKey);
     if (contact) {
       if (contact.advName || contact.name) {
@@ -15949,8 +15948,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
       let dmPublicKey: string | undefined;
       if (sendAsDM) {
-        // Need the full contact pubkey to address a DM. The DM event
-        // gives us a prefix; resolve via the contact map.
+        // Need the full contact pubkey to address a DM. fromPublicKey is
+        // already the full key for a known contact (#6790); an unknown
+        // sender's prefix resolves to nothing here.
         const contact = this.resolveContactByPrefix(message.fromPublicKey);
         if (!contact) {
           logger.warn(`[MeshCore:${sourceId}] Auto-ack: cannot DM unknown contact ${message.fromPublicKey}`);
