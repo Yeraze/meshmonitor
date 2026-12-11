@@ -97,6 +97,9 @@ export interface BeaconOfferInput {
  */
 export function computeHasOffer(offer: BeaconOfferInput): boolean {
   return Boolean(offer.offerChannelName)
+    // A key with an empty name is a preset's default channel (#6795) — still
+    // a channel offer.
+    || Boolean(offer.offerChannelPsk)
     || Boolean(offer.offerRegion)
     || offer.offerPreset != null;
 }
