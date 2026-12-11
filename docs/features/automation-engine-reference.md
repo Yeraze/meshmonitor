@@ -1093,8 +1093,11 @@ bridge](/features/automation-engine-recipes#recipe-mt-mc-bridge).
 to something usable. Prefer it (or `{{ trigger.fromName }}`) over the **raw identity** tokens:
 
 - `{{ trigger.from }}` / `{{ trigger.fromId }}` are **raw identity**: on Meshtastic the node number /
-  `!hex` id; on MeshCore the sender's public key — or, for a channel message (which carries no
+  `!hex` id; on MeshCore the sender's full 64-hex public key — or, for a channel message (which carries no
   per-sender key on the wire), the synthetic `channel-<idx>` slot key, **not** a sender identity.
+  A MeshCore DM carries only a 12-hex key prefix on the wire; MeshMonitor swaps in the full key from
+  the contact list. A DM from a sender that is not in the contact list keeps the 12-hex prefix, so a
+  full-key **is one of** list will not match it until the contact is known.
 
 ### MeshCore packet hash — `{{ trigger.packetHash }}`
 

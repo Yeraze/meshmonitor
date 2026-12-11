@@ -2871,10 +2871,15 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (event_type === 'contact_message') {
       const hopCount = decodePathLenHopCount(data.path_len);
       const senderContact = this.resolveContactByPrefix(data.pubkey_prefix);
+      // The firmware sends only a 6-byte prefix. Store and emit the contact's
+      // full key so the Automation Engine (`trigger.fromId`), node-scoped
+      // variables and per-node cooldowns see the same identity as everywhere
+      // else (#6790). An unknown sender keeps the prefix.
+      const senderKey: string = senderContact?.publicKey ?? data.pubkey_prefix;
       // Ignore / Block (#5408). Block drops the message here: nothing stored,
       // emitted, acked or answered. Ignore stores it but fires nothing.
       const verdict = meshcoreMessageFilter.classify(this.sourceId, {
-        fromPublicKey: senderContact?.publicKey ?? data.pubkey_prefix,
+        fromPublicKey: senderKey,
         fromName: senderContact?.advName ?? senderContact?.name ?? null,
         text: data.text,
         kind: 'dm',
@@ -2896,7 +2901,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       const dmWireSec = meshcoreWireSecond(data.sender_timestamp);
       const message: MeshCoreMessage = {
         id: `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
-        fromPublicKey: data.pubkey_prefix,
+        fromPublicKey: senderKey,
         fromName: senderContact?.advName ?? senderContact?.name ?? undefined,
         toPublicKey: this.localNode?.publicKey || 'local',
         text: data.text,
@@ -2943,8 +2948,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         void this.ingestPossibleReaction(message, {
           ...dmOpts,
           parseBody: data.text,
-          peerKey: data.pubkey_prefix,
-          reactorKey: data.pubkey_prefix,
+          peerKey: senderKey,
+          reactorKey: senderKey,
         });
       } else {
         this.deliverReceivedMessage(message, dmOpts);
@@ -5515,16 +5520,18 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   private handleIncomingMessage(data: string): void {
     const match = data.match(/^MSG:([a-f0-9]+):(.+)$/i);
     if (match) {
+      // Same full-key resolution as the companion DM path (#6790).
+      const senderKey = this.resolveContactByPrefix(match[1])?.publicKey ?? match[1];
       const message: MeshCoreMessage = {
         id: `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
-        fromPublicKey: match[1],
+        fromPublicKey: senderKey,
         text: match[2],
         timestamp: Date.now(),
         receivedAt: Date.now(),
         sourceId: this.sourceId,
       };
       const verdict = meshcoreMessageFilter.classify(this.sourceId, {
-        fromPublicKey: match[1],
+        fromPublicKey: senderKey,
         text: match[2],
         kind: 'dm',
       });
@@ -5539,7 +5546,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         logLine: `[MeshCore] Message from ${match[1].substring(0, 8)}... (${match[2].length} chars)`,
       };
       if (isReactionText(match[2])) {
-        void this.ingestPossibleReaction(message, { ...opts, parseBody: match[2], peerKey: match[1], reactorKey: match[1] });
+        void this.ingestPossibleReaction(message, { ...opts, parseBody: match[2], peerKey: senderKey, reactorKey: senderKey });
       } else {
         this.deliverReceivedMessage(message, opts);
       }
