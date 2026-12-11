@@ -61,6 +61,13 @@ export interface OfferActionability {
    * neighbour's mesh, not anything this node is about to do.
    */
   complianceNote?: string;
+  /**
+   * Set when the beacon offers a preset's DEFAULT channel (#6795): the offered
+   * `ChannelSettings` arrived with a key but an empty name. Meshtastic names
+   * such a channel after its modem preset ("NarrowSlow"), so the card shows
+   * that derived name rather than "no channel". Undefined for any other offer.
+   */
+  defaultChannelName?: string;
 }
 
 export function presetName(preset: number | null | undefined): string {
@@ -127,10 +134,42 @@ function buildPresetNote(offer: BeaconOfferLike): string | undefined {
   return `Advertises a mesh in ${regionName(offer.offerRegion)}.`;
 }
 
+/**
+ * The name Meshtastic shows for a preset's default (unnamed) channel — the
+ * firmware's `DisplayFormatters::getModemPresetDisplayName`, which is the enum
+ * name in PascalCase except for the abbreviated LongMod / VLongSlow.
+ */
+const PRESET_DISPLAY_OVERRIDES: Record<string, string> = {
+  LONG_MODERATE: 'LongMod',
+  VERY_LONG_SLOW: 'VLongSlow',
+};
+export function presetDisplayName(preset: number | null | undefined): string | undefined {
+  if (preset == null) return undefined;
+  const enumName = MODEM_PRESET_OPTIONS.find((o) => o.value === preset)?.name;
+  if (!enumName) return undefined;
+  return PRESET_DISPLAY_OVERRIDES[enumName]
+    ?? enumName.split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join('');
+}
+
 export function assessBeaconOffer(offer: BeaconOfferLike): OfferActionability {
   const presetNote = buildPresetNote(offer);
   const complianceNote = buildComplianceNote(offer);
   const channelName = offer.offerChannelName?.trim();
+
+  if (!channelName && offer.hasChannelKey) {
+    // A channel WAS offered, with a key, but no name: that is a preset's
+    // default channel (#6795). `channel.proto` allows the empty name and the
+    // firmware copies the configured channel into the beacon verbatim, so an
+    // empty name is not an absent offer. Joining it is still not something
+    // this card can do: the default channel is defined by the modem preset,
+    // so being on it means switching the radio's LoRa config, which a beacon
+    // never drives (see the module header). Say so instead of "no channel".
+    const defaultChannelName = presetDisplayName(offer.offerPreset);
+    const reason = defaultChannelName
+      ? `This beacon offers the default ${defaultChannelName} channel. A default channel belongs to its modem preset, so joining it means switching your radio to ${presetName(offer.offerPreset)} in the LoRa configuration — MeshMonitor does not change radio settings from a beacon.`
+      : 'This beacon offers its mesh\'s default (unnamed) channel but does not say which modem preset that mesh uses, so there is nothing to apply automatically.';
+    return { actionable: false, reason, presetNote, complianceNote, defaultChannelName };
+  }
 
   if (!channelName) {
     // No channel to join. Distinguish "advertises nothing at all" from

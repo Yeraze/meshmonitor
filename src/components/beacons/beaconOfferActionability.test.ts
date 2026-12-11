@@ -7,7 +7,7 @@
  * cannot use.
  */
 import { describe, it, expect } from 'vitest';
-import { assessBeaconOffer, regionName } from './beaconOfferActionability';
+import { assessBeaconOffer, presetDisplayName, regionName } from './beaconOfferActionability';
 import { isPresetLegalForRegion } from '../configuration/constants';
 
 const joinable = { offerChannelName: 'RegionMesh', hasChannelKey: true };
@@ -32,10 +32,39 @@ describe('assessBeaconOffer', () => {
     expect(r.reason).toContain('RegionMesh');
   });
 
-  it('treats a whitespace-only channel name as no channel', () => {
-    const r = assessBeaconOffer({ offerChannelName: '   ', hasChannelKey: true });
+  it('treats a whitespace-only channel name with no key as no channel', () => {
+    const r = assessBeaconOffer({ offerChannelName: '   ', hasChannelKey: false });
     expect(r.actionable).toBe(false);
     expect(r.reason).toMatch(/text only/i);
+  });
+
+  describe('default channel offers (#6795)', () => {
+    // channel.proto allows an empty name for a preset's default channel, and
+    // the firmware copies the configured channel into the beacon verbatim.
+    it('recognizes an empty name with a key as the preset default channel', () => {
+      const r = assessBeaconOffer({ offerChannelName: '', hasChannelKey: true, offerRegion: 3, offerPreset: 13 });
+      expect(r.defaultChannelName).toBe('NarrowSlow');
+      expect(r.actionable).toBe(false);
+      expect(r.reason).not.toMatch(/no channel to join/i);
+      expect(r.reason).toContain('NarrowSlow');
+      expect(r.reason).toMatch(/NARROW_SLOW/);
+    });
+
+    it('handles a null name with a key the same way', () => {
+      const r = assessBeaconOffer({ offerChannelName: null, hasChannelKey: true, offerPreset: 0 });
+      expect(r.defaultChannelName).toBe('LongFast');
+    });
+
+    it('uses the firmware abbreviation for LONG_MODERATE', () => {
+      expect(presetDisplayName(7)).toBe('LongMod');
+    });
+
+    it('explains a default channel offer that names no preset', () => {
+      const r = assessBeaconOffer({ offerChannelName: '', hasChannelKey: true });
+      expect(r.actionable).toBe(false);
+      expect(r.defaultChannelName).toBeUndefined();
+      expect(r.reason).toMatch(/default \(unnamed\) channel/i);
+    });
   });
 
   it('distinguishes "advertises a mesh but no channel" from "text only"', () => {
