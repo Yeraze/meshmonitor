@@ -149,6 +149,7 @@ function validTestValue(key: string, suffix = ''): string {
     maxInfraNodeAgeHours: '168',
     securityDeadNodeDays: '14',
     txTargetMaxAgeHoursWhenUnlimited: '48',
+    nodeDetailsMaxAgeHours: '72',
     tracerouteEventDrivenEnabled: 'true',
     tracerouteEventDrivenCooldownHours: '6',
     inactiveNodeThresholdHours: '24',

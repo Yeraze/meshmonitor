@@ -149,7 +149,7 @@ export function useSourceView(params: UseSourceViewParams) {
   // longer mirrors it).
   const { nodes } = useNodes();
   const { selectedDMNode, setSelectedDMNode } = useMessaging();
-  const { maxNodeAgeHours, distanceUnit, showIncompleteNodes } = useSettings();
+  const { maxNodeAgeHours, nodeDetailsMaxAgeHours, distanceUnit, showIncompleteNodes } = useSettings();
   const {
     activeTab,
     nodesNodeFilter,
@@ -157,12 +157,15 @@ export function useSourceView(params: UseSourceViewParams) {
     sortDirection,
   } = useUI();
   // Nodes tab quick age filter (#5387): a view-only override of the Settings
-  // window, applied ONLY while the Nodes tab is active (processedNodes also
-  // feeds the Messages tab, which keeps the Settings window). null = Settings.
+  // window, applied ONLY while the Nodes tab is active. The Messages (Node
+  // Details & DM) tab uses its own independent window (#5728), which defaults
+  // to maxNodeAgeHours when unset.
   const [quickAgeHours] = useNodeQuickAgeFilter();
   const listAgeHours = activeTab === 'nodes'
     ? resolveNodeListAgeHours(quickAgeHours, maxNodeAgeHours)
-    : maxNodeAgeHours;
+    : activeTab === 'messages'
+      ? (nodeDetailsMaxAgeHours ?? maxNodeAgeHours)
+      : maxNodeAgeHours;
   const {
     showPaths,
     showRoute,

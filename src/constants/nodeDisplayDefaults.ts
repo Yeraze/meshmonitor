@@ -229,6 +229,31 @@ export const TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_DEFAULT = 24;
 export const TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE = { min: 1, max: 720, integer: true } as const;
 
 /**
+ * Independent Node Details page age window (#5728). Standalone per-source key
+ * kept OUTSIDE the frozen ten-key Node Display seed so migration 131 stays
+ * byte-identical. Unstored falls back to `maxNodeAgeHours` so upgraders see
+ * no behavior change. `0` = never / show all, matching `maxNodeAgeHours`.
+ */
+export const NODE_DETAILS_MAX_AGE_HOURS_RANGE = { min: 0, max: 720, integer: true } as const;
+
+/**
+ * Parse a stored `nodeDetailsMaxAgeHours` into a usable number. null/empty/
+ * NaN/out-of-range fall back to `fallbackHours` (typically the source's
+ * `maxNodeAgeHours`). `0` is preserved as "show all".
+ */
+export function parseNodeDetailsMaxAgeHours(
+  raw: string | null | undefined,
+  fallbackHours: number = NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours,
+): number {
+  if (raw === null || raw === undefined || raw === '') return fallbackHours;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallbackHours;
+  const R = NODE_DETAILS_MAX_AGE_HOURS_RANGE;
+  if (n < R.min || n > R.max) return fallbackHours;
+  return Math.trunc(n);
+}
+
+/**
  * Every key SettingsTab saves through the per-source (`?sourceId=`) POST: the
  * frozen ten Node Display keys plus later standalone per-source keys. The GET
  * route also keeps these out of the global back-fill (no runtime global
@@ -236,8 +261,10 @@ export const TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE = { min: 1, max: 720, 
  */
 export const SETTINGS_TAB_PER_SOURCE_KEYS = [
   ...NODE_DISPLAY_SETTING_KEYS,
+  'nodeDetailsMaxAgeHours',
   'txTargetMaxAgeHoursWhenUnlimited',
 ] as const;
+export type SettingsTabPerSourceKey = typeof SETTINGS_TAB_PER_SOURCE_KEYS[number];
 
 /** Parse a stored value. null/empty/NaN/out-of-range → the default. */
 export function parseTxTargetMaxAgeHoursWhenUnlimited(raw: string | null | undefined): number {

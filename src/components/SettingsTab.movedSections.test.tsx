@@ -158,6 +158,8 @@ vi.mock('../contexts/SettingsContext', () => {
     hideIncompleteNodes: false,
     showIncompleteNodes: true,
     setHideIncompleteNodes: vi.fn(),
+    nodeDetailsMaxAgeHours: 24,
+    setNodeDetailsMaxAgeHours: vi.fn(),
   };
   return {
     getEffectiveTileset: () => 'osm',

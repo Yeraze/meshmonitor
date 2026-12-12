@@ -119,6 +119,7 @@ vi.mock('../contexts/SettingsContext', () => ({
     const [nodeDimmingStartHours, setNodeDimmingStartHours] = React.useState(1);
     const [nodeDimmingMinOpacity, setNodeDimmingMinOpacity] = React.useState(0.3);
     const [hideIncompleteNodes, setHideIncompleteNodes] = React.useState(false);
+    const [nodeDetailsMaxAgeHours, setNodeDetailsMaxAgeHours] = React.useState(24);
     const [nodeHopsCalculation, setNodeHopsCalculation] = React.useState<'nodeinfo' | 'traceroute' | 'messages'>('nodeinfo');
     return {
       customThemes: [],
@@ -168,6 +169,8 @@ vi.mock('../contexts/SettingsContext', () => ({
       hideIncompleteNodes,
       showIncompleteNodes: !hideIncompleteNodes,
       setHideIncompleteNodes,
+      nodeDetailsMaxAgeHours,
+      setNodeDetailsMaxAgeHours,
     };
   },
 }));
