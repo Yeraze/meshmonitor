@@ -6,6 +6,7 @@
  * today's categories (b-set-p5-you).
  */
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
+import { isAppReload } from '../../settings/appReload';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWorkspace, type RenderWorkspaceOptions } from '../../test/renderWorkspace';
 import { expectBoard } from '../../test/boardChecks';
@@ -90,13 +91,16 @@ describe('s1-you', () => {
     let loggedOut = false;
     // Today's logout reloads the page; jsdom cannot.
     const location = window.location;
-    const reload = vi.fn();
+    // Marked as the app's own reload, so a settings leave prompt does not ask.
+    let marked: boolean | null = null;
+    const reload = vi.fn(() => { marked = isAppReload(); });
     Object.defineProperty(window, 'location', { value: { ...location, reload }, writable: true });
     onTestFinished(() => { Object.defineProperty(window, 'location', { value: location, writable: true }); });
     renderYou({ fixtures: { 'POST /api/auth/logout': () => { loggedOut = true; return { success: true }; } } });
     fireEvent.click(await screen.findByRole('button', { name: /^Logout/ }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(loggedOut).toBe(true);
+    expect(marked).toBe(true);
   });
 
   it('a double click on Logout sends one request', async () => {
