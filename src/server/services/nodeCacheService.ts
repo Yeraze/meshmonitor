@@ -14,6 +14,7 @@
 import type { DbNode } from '../../services/database.js';
 import type { NodesRepository, NodesCacheHook } from '../../db/repositories/nodes.js';
 import { ALL_SOURCES, SourceScope } from '../../db/repositories/base.js';
+import { getLookupOnlySourceIds } from '../../db/lookupOnlySourceIds.js';
 
 /**
  * Repository-shaped node row: DbNode fields but with `null` allowed for
@@ -199,8 +200,15 @@ export class NodeCacheService {
    * (intentional cross-source init warm-up) and replaces the cache contents.
    */
   async warmFromRepo(nodesRepo: NodesRepository): Promise<void> {
-    // intentional cross-source: init cache warm-up loads all sources at once
-    const nodes = (await nodesRepo.getAllNodes(ALL_SOURCES)) as RepoNodeInput[];
+    // intentional cross-source: init cache warm-up loads all sources at once.
+    // An ALL_SOURCES read leaves lookup-only sources out (#6800), but
+    // syncCacheNode caches their rows on every write, so name them here too
+    // and keep the cache the same either way.
+    const lookupOnlyIds = getLookupOnlySourceIds();
+    const nodes = [
+      ...((await nodesRepo.getAllNodes(ALL_SOURCES)) as RepoNodeInput[]),
+      ...(lookupOnlyIds.length > 0 ? ((await nodesRepo.getAllNodes([...lookupOnlyIds])) as RepoNodeInput[]) : []),
+    ];
     this.cache.clear();
     for (const node of nodes) {
       const sid = node.sourceId ?? 'default';

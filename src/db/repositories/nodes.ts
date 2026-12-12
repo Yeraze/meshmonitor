@@ -4,8 +4,9 @@
  * Handles all node-related database operations.
  * Supports SQLite, PostgreSQL, and MySQL through Drizzle ORM.
  */
-import { eq, gt, gte, lt, isNull, or, desc, asc, and, isNotNull, ne, sql, inArray, count, countDistinct, getTableColumns } from 'drizzle-orm';
-import { BaseRepository, DrizzleDatabase, SourceScope, SourceSetScope } from './base.js';
+import { eq, gt, gte, lt, isNull, or, desc, asc, and, isNotNull, ne, sql, inArray, notInArray, count, countDistinct, getTableColumns } from 'drizzle-orm';
+import { BaseRepository, DrizzleDatabase, SourceScope, SourceSetScope, ALL_SOURCES } from './base.js';
+import { getLookupOnlySourceIds } from '../lookupOnlySourceIds.js';
 import { DatabaseType, DbNode } from '../types.js';
 import { logger } from '../../utils/logger.js';
 import { isValidNodeNum } from '../../server/constants/meshtastic.js';
@@ -464,7 +465,8 @@ export class NodesRepository extends BaseRepository {
     const result = await this.db
       .select({ sourceId: nodes.sourceId, longName: nodes.longName, shortName: nodes.shortName })
       .from(nodes)
-      .where(eq(nodes.nodeNum, nodeNum));
+      // #6800: lookup-only sources are not places a node "is seen".
+      .where(and(eq(nodes.nodeNum, nodeNum), this.lookupOnlyExclusion(ALL_SOURCES)));
 
     const out: Array<{ sourceId: string; longName: string | null; shortName: string | null }> = [];
     for (const row of result) {
@@ -616,6 +618,18 @@ export class NodesRepository extends BaseRepository {
    * columns no dashboard view reads: on a large mesh (18k rows, 93 columns)
    * reading and copying the unused ones was a large share of each poll.
    */
+  /**
+   * #6800: a cross-source (`ALL_SOURCES`) read leaves out lookup-only MQTT
+   * sources. Their rows are reference data for NodeInfo enrichment only and
+   * must not reach node lists, maps or reports. A caller that needs them (the
+   * enrichment analysis) names the sources explicitly instead.
+   */
+  private lookupOnlyExclusion(sourceId: SourceSetScope | undefined) {
+    if (sourceId !== ALL_SOURCES) return undefined;
+    const ids = getLookupOnlySourceIds();
+    return ids.length > 0 ? notInArray(this.tables.nodes.sourceId, ids as string[]) : undefined;
+  }
+
   async getAllNodes(
     sourceId: SourceSetScope,
     opts?: { omitColumns?: readonly string[]; liveAcross?: LiveNodeFilter },
@@ -635,9 +649,10 @@ export class NodesRepository extends BaseRepository {
       .where(live
         ? and(
             this.withSourceScope(nodes, sourceId),
+            this.lookupOnlyExclusion(sourceId),
             inArray(nodes.nodeNum, live.nodeNums ?? this.liveNodeNumsQuery(live)),
           )
-        : this.withSourceScope(nodes, sourceId))
+        : and(this.withSourceScope(nodes, sourceId), this.lookupOnlyExclusion(sourceId)))
       // nodeNum breaks updatedAt ties, so a `liveAcross` read (a different
       // query plan) returns its rows in the same order as the full read.
       .orderBy(desc(nodes.updatedAt), asc(nodes.nodeNum));
@@ -722,7 +737,7 @@ export class NodesRepository extends BaseRepository {
     const query = this.db
       .select()
       .from(nodes)
-      .where(and(gt(nodes.lastHeard, cutoff), this.withSourceScope(nodes, sourceId)))
+      .where(and(gt(nodes.lastHeard, cutoff), this.withSourceScope(nodes, sourceId), this.lookupOnlyExclusion(sourceId)))
       .orderBy(desc(nodes.lastHeard));
 
     const result = typeof limit === 'number' && limit > 0
@@ -738,7 +753,7 @@ export class NodesRepository extends BaseRepository {
   async getNodeCount(sourceId: SourceScope): Promise<number> {
     const { nodes } = this.tables;
     const result = await this.db.select({ count: count() }).from(nodes)
-      .where(this.withSourceScope(nodes, sourceId));
+      .where(and(this.withSourceScope(nodes, sourceId), this.lookupOnlyExclusion(sourceId)));
     return Number(result[0].count);
   }
 
@@ -2165,6 +2180,23 @@ export class NodesRepository extends BaseRepository {
       .where(and(eq(nodes.nodeNum, nodeNum), eq(nodes.sourceId, sourceId)));
 
     await this.syncCacheNode(nodeNum, sourceId);
+  }
+
+  /**
+   * Node numbers on `sourceId` whose row was last updated before `cutoffMs`
+   * (ms since epoch), oldest first, at most `limit`. Feeds the lookup-only
+   * retention sweep (#6800), which deletes each through the cascading
+   * `DatabaseService.deleteNodeAsync`.
+   */
+  async getNodeNumsUpdatedBefore(sourceId: string, cutoffMs: number, limit: number): Promise<number[]> {
+    const { nodes } = this.tables;
+    const rows = await this.db
+      .select({ nodeNum: nodes.nodeNum })
+      .from(nodes)
+      .where(and(eq(nodes.sourceId, sourceId), lt(nodes.updatedAt, cutoffMs)))
+      .orderBy(asc(nodes.updatedAt))
+      .limit(limit);
+    return rows.map((r: { nodeNum: unknown }) => Number(r.nodeNum));
   }
 
   /**

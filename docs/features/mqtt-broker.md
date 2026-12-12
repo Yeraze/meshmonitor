@@ -348,6 +348,26 @@ Now a bridge **does not uplink a packet another bridge on the same broker brough
 
 To relay one upstream into another on purpose, tick **Relay traffic from other bridges** on the bridge that should carry it (stored as `relayOtherBridges: true`). Off by default. Even then, a bridge never sends the same packet upstream twice within a minute, so two bridges cannot loop a packet between them.
 
+## Lookup-only bridges: NodeInfo from a wide feed {#lookup-only}
+
+Your radios' broker can stay on a narrow city topic while MeshMonitor still learns the names, hardware, role and public key of nodes your radios hear over RF. Add a standalone bridge (no parent broker) on a wider topic, such as a country root like `msh/CA/#`, and turn on **Lookup-only** in its **Settings → MQTT Bridge Configuration** (stored as `lookupOnly: true`).
+
+A lookup-only bridge:
+
+- **Stores NodeInfo only.** It keeps `NODEINFO_APP` packets and the identity fields of a node's own `MAP_REPORT_APP`. It drops text messages, positions (including a map report's position), telemetry, traceroutes and everything else, so no chat is stored and the database stays small.
+- **Sends nothing.** It never uplinks or republishes, whatever **Mode** says, and it must be standalone.
+- **Stays out of every view.** Its nodes do not appear in node lists, maps, the Dashboard, unified pages, reports or the packet monitor. It raises no notifications, wakes no automations, and runs no aircraft detection. The Dashboard sidebar still lists it with a **Lookup-only** badge, and **Settings** opens its configuration.
+- **Is a donor only.** **Copy NodeInfo** lists it, marked **Lookup-only MQTT reference**, with the age of its row. NodeInfo Enrichment (and Auto-Enrichment) may use it to fill blank fields on your other sources. It is never a copy or enrichment target, and it never creates a node on another source: only a node one of your sources already holds is filled.
+- **Never replaces a public key.** A key learned from MQTT is not authenticated. A copy from a lookup-only source fills a blank key, but skips the key on a node that already has one, even when you pick the field by hand, and says so. Other blank fields still copy. To take the feed's key, delete the node (or clear its key) first.
+
+**Retention.** **Keep nodes for (days)** (`lookupRetentionDays`, 1 to 30, default 7) deletes this source's node rows, and anything stored for them on this source, once the feed has not updated them for that many days. The sweep runs hourly (first run 10 minutes after start) and visits each lookup-only source at most every 6 hours. Each visit deletes in batches until no old rows remain, for up to about a minute; if rows remain, the next hourly run continues. The time of the last sweep is saved in the database (`lookupRetentionLastRunAt`), so a restart or a settings save does not start an extra sweep. Only the lookup-only source's own rows are deleted.
+
+Turning **Lookup-only** on for a bridge that already holds data asks you to confirm first: the next sweep deletes every node older than the retention window, with its messages, telemetry and traceroutes on this source.
+
+**Scope warning.** A wide feed costs CPU and disk: Meshtastic measures `msh/US` alone at about 100 messages a second. The form warns, next to the topic list, when a topic is wider than one country: fewer than two fixed levels before the first wildcard (`#`, `msh/#`, `msh/+/#`), or exactly `msh/US/#` or `msh/EU_868/#`. It is a warning only; the save still goes through. `msh/CA/#` and `msh/US/TX/#` do not warn.
+
+**Mesh impact.** None. A lookup-only bridge sends no packets, and enrichment from it writes only to MeshMonitor's database. Pushing a filled node to a radio stays the separate, opt-in **Push to device NodeDB** option.
+
 ## Keep automation traffic off the upstream broker
 
 When a node has **OK to MQTT** turned on (`config.lora.config_ok_to_mqtt`), the firmware sets the `ok_to_mqtt` bit on every packet MeshMonitor sends through it. MeshMonitor cannot clear the bit on a single packet, so auto-acknowledge tapbacks and other automated replies get published upstream along with your own messages. This is by design: Meshtastic treats `ok_to_mqtt` as the node owner's privacy choice, and declined a per-packet override ([meshtastic/firmware#11994](https://github.com/meshtastic/firmware/issues/11994)).

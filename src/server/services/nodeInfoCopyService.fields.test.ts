@@ -25,7 +25,7 @@ vi.mock('../../services/database.js', () => ({
       getNode: (...args: unknown[]) => getNode(...args),
       upsertNode: (...args: unknown[]) => upsertNode(...args),
     },
-    sources: { getAllSources: vi.fn().mockResolvedValue([]) },
+    sources: { getAllSources: vi.fn().mockResolvedValue([]), getSource: vi.fn().mockResolvedValue(null) },
   },
 }));
 

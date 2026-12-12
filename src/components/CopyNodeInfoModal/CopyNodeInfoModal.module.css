@@ -1,0 +1,19 @@
+/* #6800: notices for a lookup-only (MQTT reference) donor. */
+.lookupNote {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.85em;
+}
+
+.keyBlocked {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-warning);
+  border-radius: 4px;
+  color: var(--color-warning);
+  font-size: 0.85em;
+}

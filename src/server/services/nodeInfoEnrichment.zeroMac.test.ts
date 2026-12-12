@@ -29,7 +29,7 @@ vi.mock('../../services/database.js', () => ({
       getAllNodes: h.getAllNodesMock,
       upsertNode: h.upsertNodeMock,
     },
-    sources: { getAllSources: h.getAllSourcesMock },
+    sources: { getAllSources: h.getAllSourcesMock, getSource: vi.fn().mockResolvedValue(null) },
   },
 }));
 

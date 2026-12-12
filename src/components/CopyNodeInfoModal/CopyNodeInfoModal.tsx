@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Modal from '../common/Modal';
 import { formatFieldValue, formatTimestamp, useCopyNodeInfo } from '../../hooks/useCopyNodeInfo';
 import './CopyNodeInfoModal.css';
+import styles from './CopyNodeInfoModal.module.css';
 
 interface CopyNodeInfoModalProps {
   isOpen: boolean;
@@ -50,7 +51,7 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
   const { t } = useTranslation();
   const {
     candidates, selectedSourceId, setSelectedSourceId, pushToNodeDb, setPushToNodeDb, loading, saving, error,
-    successMessage, diffRows, selectableKeys, selectedFields, toggleField, allSelected, toggleAll, hasChanges, handleConfirm,
+    successMessage, diffRows, selectedCandidate, keyWithheld, selectableKeys, selectedFields, toggleField, allSelected, toggleAll, hasChanges, handleConfirm,
   } = useCopyNodeInfo({ isOpen, nodeNum, currentNode, targetSourceId, initialDonorSourceId, preselectFields, onCopied });
 
   return (
@@ -96,12 +97,28 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
             >
               {candidates.map(c => (
                 <option key={c.sourceId} value={c.sourceId}>
-                  {c.sourceName} ({c.fieldsFilled}/{c.totalFields} fields) —{' '}
+                  {c.sourceName}
+                  {c.lookupOnly ? ` [${t('nodes.copy_nodeinfo_lookup_only_tag', 'Lookup-only MQTT reference')}]` : ''}{' '}
+                  ({c.fieldsFilled}/{c.totalFields} fields) —{' '}
                   {formatTimestamp(c.node.updatedAt)}
                 </option>
               ))}
             </select>
           </div>
+
+          {selectedCandidate?.lookupOnly && (
+            // #6800: say where this data came from and how old it is.
+            <p className={styles.lookupNote} data-testid="copy-nodeinfo-lookup-note">
+              {t('nodes.copy_nodeinfo_lookup_only_note', {
+                updated: formatTimestamp(selectedCandidate.node.updatedAt),
+              })}
+            </p>
+          )}
+          {keyWithheld && (
+            <p className={styles.keyBlocked} role="note" data-testid="copy-nodeinfo-key-blocked">
+              {t('nodes.copy_nodeinfo_key_blocked')}
+            </p>
+          )}
 
           <div className="copy-nodeinfo-diff">
             <table>
@@ -140,9 +157,10 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={!row.hasIncoming}
+                          disabled={!row.hasIncoming || row.blocked}
                           onChange={() => toggleField(row.key as string)}
                           aria-label={row.label}
+                          title={row.blocked ? t('nodes.copy_nodeinfo_key_blocked_short') : undefined}
                         />
                       </td>
                       <td className="field-name">{row.label}</td>

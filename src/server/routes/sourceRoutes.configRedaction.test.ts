@@ -191,6 +191,8 @@ const FIXTURES: Record<Source['type'], Record<string, unknown>> = {
     skipRaise: true,
     relayOtherBridges: true,
     uplinkRewriteFanOut: true,
+    lookupOnly: false, // true needs a standalone bridge (#6800)
+    lookupRetentionDays: 7,
     autoConnect: false,
     [UNCLASSIFIED]: `${SEC}-future-bridge`,
   },

@@ -16,6 +16,7 @@
  * - The geo filter's status comes from the shell's live per-device status
  *   read (the same query), so this page adds no status request.
  */
+import { confirmEnableLookupOnly } from '../../../components/MQTT/lookupOnlyConfirm';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MqttOverlapBanner } from '../../../components/MQTT/MqttOverlapBanner';
@@ -47,6 +48,12 @@ import { SettingPassword, Warn } from './RowParts';
 import pages from './SettingsPages.module.css';
 import bar from '../RadioSaveBar.module.css';
 import styles from './MqttBridge.module.css';
+import {
+  LOOKUP_RETENTION_DEFAULT_DAYS,
+  LOOKUP_RETENTION_MAX_DAYS,
+  LOOKUP_RETENTION_MIN_DAYS,
+  wideLookupTopics,
+} from '../../../utils/lookupOnlySource';
 
 type Group = 'subscribe' | 'publish' | 'forwarding' | 'rewrites';
 /** The board's compass names for the box's four edges. */
@@ -303,7 +310,7 @@ function ConnectionRows({ b }: { b: MqttBridgeConfig }) {
         )}
       >
         <SettingSelect
-          value={f.mode}
+          value={f.lookupOnly ? 'subscribe_only' : f.mode}
           options={BRIDGE_MODES.map((m) => ({ value: m, label: t(`source.form.mqtt_bridge_mode_${m}`, m) }))}
           onChange={(v) => b.patch('mode', v as BridgeConfigForm['mode'])}
         />
@@ -357,8 +364,50 @@ function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string 
   const f = b.form;
   return (
     <>
+      {/* #6800: lookup-only reference source (shared form state with the Classic view). */}
+      <SettingRow
+        id="mqtt-bridge.lookupOnly"
+        label={t('mqtt_bridge_config.lookup_only', 'Lookup-only: use this feed only to fill in NodeInfo')}
+        help={
+          <>
+            {t('mqtt_bridge_config.lookup_only_help')}
+            {f.brokerId && (
+              <Warn>{t('mqtt_bridge_config.lookup_only_needs_standalone', 'A lookup-only bridge must be standalone. Set Parent broker to None first.')}</Warn>
+            )}
+          </>
+        }
+      >
+        <SettingToggle
+          checked={f.lookupOnly === true}
+          readOnly={!!f.brokerId && f.lookupOnly !== true}
+          onChange={(v) => {
+            // Turning it on deletes old data on the next sweep: ask first.
+            if (v && !confirmEnableLookupOnly(t, f.lookupRetentionDays)) return;
+            b.patch('lookupOnly', v);
+          }}
+        />
+      </SettingRow>
+      {f.lookupOnly === true && (
+        <SettingRow stacked
+          id="mqtt-bridge.lookupRetentionDays"
+          label={t('mqtt_bridge_config.lookup_retention_days', 'Keep nodes for (days)')}
+          help={t('mqtt_bridge_config.lookup_retention_days_help', {
+            min: LOOKUP_RETENTION_MIN_DAYS,
+            max: LOOKUP_RETENTION_MAX_DAYS,
+            def: LOOKUP_RETENTION_DEFAULT_DAYS,
+          })}
+        >
+          <SettingText value={f.lookupRetentionDays ?? ''} onChange={(v) => b.patch('lookupRetentionDays', v)} />
+        </SettingRow>
+      )}
       <SettingRow stacked id="mqtt-bridge.subscriptions" label={t('source.form.mqtt_subscriptions', 'Upstream topics (one per line)')}>
         <SettingArea value={f.subscriptions} onChange={(v) => b.patch('subscriptions', v)} />
+        {f.lookupOnly === true && wideLookupTopics(f.subscriptions.split('\n')).length > 0 && (
+          // #6800 scope guard: warn, still allow the save.
+          <Warn>
+            {t('mqtt_bridge_config.lookup_only_scope_warning', { topics: wideLookupTopics(f.subscriptions.split('\n')).join(', ') })}
+          </Warn>
+        )}
       </SettingRow>
       <div className={pages.embedded}>
         {f.subscriptions

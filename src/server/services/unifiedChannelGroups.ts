@@ -5,6 +5,7 @@
  * is created, so callers never infer it from the channel number (MeshCore
  * indexes run to 255).
  */
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
@@ -43,7 +44,8 @@ export async function buildUnifiedChannelGroups(
   // Virtual channels and their permissions are global (not per-source), so
   // load them once up front rather than per source in the loop below.
   const [sources, virtualChannels, readableVirtualIds] = await Promise.all([
-    databaseService.sources.getAllSources(),
+    // #6800: lookup-only MQTT sources stay out of every unified view.
+    databaseService.sources.getAllSources().then(excludeLookupOnlySources),
     loadEnabledVirtualChannels(),
     getUserReadableVirtualChannelIds(user, isAdmin),
   ]);

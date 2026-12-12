@@ -17,6 +17,7 @@
  *
  * MQTT observations carry full weight (no down-weighting) — see plan §8.1.
  */
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { calculateDistance } from '../../utils/distance.js';
@@ -490,7 +491,8 @@ class PositionEstimationService {
 
     // Meshtastic-only sources (exclude MeshCore).
     const allSources = await databaseService.sources.getAllSources();
-    const meshtasticSourceIds = allSources
+    // #6800: a lookup-only MQTT source is never an estimation input.
+    const meshtasticSourceIds = excludeLookupOnlySources(allSources)
       .filter((s) => s.type !== 'meshcore')
       .map((s) => s.id);
 

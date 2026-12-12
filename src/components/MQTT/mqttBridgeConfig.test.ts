@@ -406,10 +406,42 @@ describe('mqttBridgeConfig', () => {
         ],
         uplinkRewriteFanOut: true,
         clientId: '!a1b2c3d4',
+        // #6800: lookup-only needs a standalone bridge, so off here.
+        lookupOnly: false,
+        lookupRetentionDays: '7',
       };
       const { config } = buildBridgeConfig(form, { editing: false });
       const round = formFromBridgeConfig(config);
       expect(round).toEqual({ ...form, password: '' });
+    });
+  });
+
+  describe('lookup-only (#6800)', () => {
+    const base = { url: 'mqtt://broker:1883', subscriptions: 'msh/CA/#' };
+
+    it('saves the flag and retention on a standalone bridge, and round-trips them', () => {
+      const { config, error } = buildBridgeConfig({ ...base, brokerId: '', lookupOnly: true, lookupRetentionDays: '3' }, { editing: false });
+      expect(error).toBeUndefined();
+      expect(config).toMatchObject({ lookupOnly: true, lookupRetentionDays: 3 });
+      const form = formFromBridgeConfig(config);
+      expect(form.lookupOnly).toBe(true);
+      expect(form.lookupRetentionDays).toBe('3');
+    });
+
+    it('refuses a parent broker and an out-of-range retention', () => {
+      expect(buildBridgeConfig({ ...base, brokerId: 'b1', lookupOnly: true }, { editing: false }).error?.key)
+        .toBe('mqtt_bridge_config.lookup_only_error_broker');
+      expect(buildBridgeConfig({ ...base, brokerId: '', lookupOnly: true, lookupRetentionDays: '31' }, { editing: false }).error?.key)
+        .toBe('mqtt_bridge_config.lookup_only_error_retention');
+    });
+
+    it('clears both keys when turned off, and keeps them when the caller does not manage them', () => {
+      const stored = { ...base, upstream: { url: base.url }, lookupOnly: true, lookupRetentionDays: 5 };
+      const off = buildBridgeConfig({ url: base.url, lookupOnly: false }, { editing: true, base: stored }).config!;
+      expect(off.lookupOnly).toBeUndefined();
+      expect(off.lookupRetentionDays).toBeUndefined();
+      const kept = buildBridgeConfig({ url: base.url }, { editing: true, base: stored }).config!;
+      expect(kept).toMatchObject({ lookupOnly: true, lookupRetentionDays: 5 });
     });
   });
 });

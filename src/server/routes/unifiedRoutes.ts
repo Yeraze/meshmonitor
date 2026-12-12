@@ -6,6 +6,7 @@
  * sourceName so the frontend can group and color-code entries.
  */
 import { Router, Request, Response } from 'express';
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService from '../../services/database.js';
 import packetLogService from '../services/packetLogService.js';
 import meshcorePacketLogService from '../services/meshcorePacketLogService.js';
@@ -70,6 +71,14 @@ import { resolveUnifiedSenders } from '../services/unifiedSendEligibility.js';
 import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes, dropPacketsNamingHiddenNodes, dropRowsNamingHiddenNodes, isAnonymousViewer } from '../utils/mqttConsentVisibility.js';
 
 const router = Router();
+
+/**
+ * Every source the unified views draw from. Lookup-only MQTT sources (#6800)
+ * are enrichment donors and stay out of every unified view.
+ */
+async function getViewableSources() {
+  return excludeLookupOnlySources(await databaseService.sources.getAllSources());
+}
 
 /**
  * Project a MeshCore OTA packet-log row onto the Meshtastic `DbPacketLog` shape
@@ -252,7 +261,7 @@ router.get('/messages', async (req: Request, res: Response) => {
     const isAdmin = user?.isAdmin ?? false;
 
     const [sources, virtualChannels, readableVirtualIds] = await Promise.all([
-      databaseService.sources.getAllSources(),
+      getViewableSources(),
       loadEnabledVirtualChannels(),
       getUserReadableVirtualChannelIds(user, isAdmin),
     ]);
@@ -1103,7 +1112,7 @@ router.get('/packets', async (req: Request, res: Response) => {
     }
     const crossSourceFilter: CrossSourceFilter | undefined = crossSourceRaw === '' ? undefined : crossSourceRaw as CrossSourceFilter;
 
-    const allSources = await databaseService.sources.getAllSources();
+    const allSources = await getViewableSources();
 
     // Determine every readable source up front (drives the filter dropdown).
     const access = await Promise.all(
@@ -1300,7 +1309,7 @@ router.get('/packets/distribution', async (req: Request, res: Response) => {
     const isAdmin = user?.isAdmin ?? false;
     const since = req.query.since ? normalizeSinceToMs(req.query.since as string) : undefined;
 
-    const allSources = await databaseService.sources.getAllSources();
+    const allSources = await getViewableSources();
     const access = await Promise.all(
       allSources.map(async (source) => ({
         source,
@@ -1438,7 +1447,7 @@ router.get('/status', async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
     const isAdmin = user?.isAdmin ?? false;
-    const sources = await databaseService.sources.getAllSources();
+    const sources = await getViewableSources();
 
     // `connected` reflects whether *any* source is currently up. It is not
     // permission-scoped — same approach as /api/unified/sources-status, since
@@ -1535,7 +1544,7 @@ router.get('/dashboard', async (req: Request, res: Response) => {
     // user=null, buildSourceDashboard's permission gates return [] for every
     // dataset, so an unauthenticated caller gets empty bundles, not data.
     const user = (req as any).user ?? null;
-    const allSources = await databaseService.sources.getAllSources();
+    const allSources = await getViewableSources();
     // Bound the filter input — values are only used as set-membership keys
     // against DB ids (no injection surface), but cap the string so a caller
     // can't force a huge split/allocation.
@@ -1583,7 +1592,7 @@ router.get('/dashboard', async (req: Request, res: Response) => {
 router.get('/sources-status', async (_req: Request, res: Response) => {
   try {
     const { sourceManagerRegistry } = await import('../sourceManagerRegistry.js');
-    const sources = await databaseService.sources.getAllSources();
+    const sources = await getViewableSources();
 
     const statuses = await Promise.allSettled(
       sources.map(async (source) => {

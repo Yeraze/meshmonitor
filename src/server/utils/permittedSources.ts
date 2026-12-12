@@ -16,12 +16,14 @@
 import { Request } from 'express';
 import databaseService from '../../services/database.js';
 import type { Source } from '../../db/repositories/sources.js';
+import { isLookupOnlySource } from '../../utils/lookupOnlySource.js';
 
 /**
  * Resolves the requesting user's permitted source ids for a given
  * permission `resource` (default `'nodes'`): admin -> every enabled source;
  * otherwise every enabled source the user (or the anonymous user, id 0, when
- * unauthenticated) can `read`.
+ * unauthenticated) can `read`. Lookup-only MQTT sources (#6800) are never
+ * included.
  *
  * `allSourcesIn` lets a caller that already fetched `getAllSources()` share
  * that single query rather than paying for a second round trip here.
@@ -34,7 +36,9 @@ export async function resolvePermittedSourceIds(
   const user = req.user;
   const isAdmin = user?.isAdmin ?? false;
   const allSources = allSourcesIn ?? (await databaseService.sources.getAllSources());
-  const enabled = allSources.filter((s) => s.enabled !== false);
+  // #6800: lookup-only MQTT sources are enrichment donors, never part of a
+  // cross-source view, so they are left out for every caller, admins included.
+  const enabled = allSources.filter((s) => s.enabled !== false && !isLookupOnlySource(s));
 
   if (isAdmin) return enabled.map((s) => s.id);
 

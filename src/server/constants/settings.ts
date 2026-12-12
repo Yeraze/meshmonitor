@@ -728,6 +728,9 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   'aircraftPositionRequestsEnabled',
   'aircraftAgeOutLastRunAt',
   'aircraftAgeOutLastResult',
+  // #6800: lookup-only MQTT source retention sweep's last run (ms), written
+  // only by lookupOnlyRetentionScheduler (PER_SOURCE_KEYS_NOT_POSTABLE).
+  'lookupRetentionLastRunAt',
   // #5704: start times of recent aircraft position-request sequences (JSON
   // ms array), written only by aircraftPositionRequestService.
   'aircraftPositionRequestStarts',
@@ -1212,6 +1215,7 @@ export const PER_SOURCE_KEYS_NOT_POSTABLE = new Set<string>([
   'reticulumLastAnnounceAt', // reticulumManager.ts recordAnnounce (#6011; announce cooldown + periodic timer, persisted so a restart or save cannot reset them)
   'autoFavoriteAircraftStrikes', // favoritesService.ts autoFavoriteSweep (#5364/#5365 D19 two-strike rule)
   'aircraftAgeOutLastRunAt',  // aircraftAgeOutService.ts runSweep (#5364/#5365 Phase 2; persisted so a restart is not a run)
+  'lookupRetentionLastRunAt',  // lookupOnlyRetentionScheduler.ts sweepSource (#6800; persisted so a restart or save is not a run)
   'aircraftPositionRequestStarts',  // aircraftPositionRequestService.ts (#5704; persisted hourly cap, so a restart or save cannot reset it)
   'statusMessageLastVerified',  // deviceAdminService.ts rememberVerifiedStatusMessage (#5745; last Status Message a read-back confirmed on the node)
   'tracePathScheduleState',  // tracePathScheduleService.ts (#5723; persisted per-path intervals and hourly cap)

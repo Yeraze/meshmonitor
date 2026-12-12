@@ -2,6 +2,7 @@
  * TanStack hooks for Walkabout sessions (#5891 P1, spec §2.9).
  * No polling anywhere: the sample response carries the counts (§2.8).
  */
+import { isLookupOnlySource } from '../utils/lookupOnlySource';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api.js';
 import {
@@ -46,7 +47,8 @@ export function useWalkaboutSources() {
     queryKey: ['walkabout', 'sources'],
     queryFn: async () => {
       const rows = await api.get<WalkaboutSourceRow[]>('/api/sources');
-      return Array.isArray(rows) ? rows : [];
+      // #6800: a lookup-only MQTT source has no coverage to walk.
+      return Array.isArray(rows) ? rows.filter((r) => !isLookupOnlySource(r)) : [];
     },
     staleTime: 60_000,
   });

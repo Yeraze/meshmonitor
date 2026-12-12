@@ -15,6 +15,7 @@ vi.mock('../../services/database.js', () => ({
     },
     sources: {
       getAllSources: h.getAllSourcesMock,
+      getSource: vi.fn().mockResolvedValue(null),
     },
   },
 }));

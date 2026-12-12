@@ -2,6 +2,7 @@
  * DashboardSidebar — lists source cards with status, node counts, and admin kebab menu.
  */
 
+import { isLookupOnlySource } from '../../utils/lookupOnlySource';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -748,6 +749,9 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         // (that's a later phase), so this class is a no-op until one lands —
         // added now so the branching stays consistent with the other types.
         const isReticulum = source.type === 'reticulum';
+        // #6800: a lookup-only MQTT source is listed so it can be managed, but
+        // it has no view: selecting it does nothing, Open goes to its settings.
+        const lookupOnly = !isUnified && isLookupOnlySource(source);
         const cardClassName =
           'dashboard-source-card' +
           (isSelected ? ' selected' : '') +
@@ -761,11 +765,11 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           <div
             key={source.id}
             className={cardClassName}
-            onClick={() => handleSelectSource(source.id)}
+            onClick={() => { if (!lookupOnly) handleSelectSource(source.id); }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') handleSelectSource(source.id);
+              if (!lookupOnly && (e.key === 'Enter' || e.key === ' ')) handleSelectSource(source.id);
             }}
           >
             <div className="dashboard-source-card-header">
@@ -779,6 +783,15 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 source.type !== 'reticulum' && (
                   <span className="dashboard-source-card-badge">{source.type}</span>
                 )}
+              {lookupOnly && (
+                <span
+                  className="dashboard-source-card-badge"
+                  title={t('source.lookup_only_badge_title', 'Lookup-only: stores NodeInfo for enrichment only. Hidden from maps, node lists and messages.')}
+                  data-testid={`lookup-only-badge-${source.id}`}
+                >
+                  {t('source.lookup_only_badge', 'Lookup-only')}
+                </span>
+              )}
               {!isUnified && (() => {
                 const vn = (source.config as any)?.virtualNode;
                 return vn?.enabled ? (
@@ -1107,13 +1120,13 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               {!isUnified && (
                 <button
                   className="dashboard-open-btn"
-                  disabled={!source.enabled}
+                  disabled={!source.enabled && !lookupOnly}
                   onClick={(e) => {
                     e.stopPropagation();
-                    void navigate(`/source/${source.id}`);
+                    void navigate(lookupOnly ? `/source/${source.id}/settings#settings-mqtt-bridge` : `/source/${source.id}`);
                   }}
                 >
-                  {t('source.open')}
+                  {lookupOnly ? t('source.lookup_only_open_settings', 'Settings') : t('source.open')}
                 </button>
               )}
             </div>

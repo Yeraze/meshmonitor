@@ -1,6 +1,6 @@
 import databaseService from '../../services/database.js';
 import { DbNode } from '../../db/types.js';
-import { ALL_SOURCES } from '../../db/repositories/index.js';
+import { isLookupOnlySource } from '../../utils/lookupOnlySource.js';
 import { logger } from '../../utils/logger.js';
 import {
   copyNodeInfo,
@@ -83,7 +83,11 @@ export async function analyzeEnrichment(
     if (allowedSet.size === 0) return empty;
   }
 
-  const allNodes = (await databaseService.nodes.getAllNodes(ALL_SOURCES)) as NodeRow[];
+  // #6800: lookup-only MQTT sources are donors only. Name every source
+  // explicitly: an `ALL_SOURCES` read leaves lookup-only rows out.
+  const lookupOnlyIds = new Set(allSources.filter(s => isLookupOnlySource(s)).map(s => s.id));
+  if (allSources.length === 0) return empty;
+  const allNodes = (await databaseService.nodes.getAllNodes(allSources.map(s => s.id))) as NodeRow[];
 
   // Group rows by physical nodeNum (coerced to Number — BIGINT on PG/MySQL),
   // keeping only rows whose sourceId is in the allowed set (if restricted).
@@ -110,6 +114,8 @@ export async function analyzeEnrichment(
 
     for (const targetRow of rows) {
       const targetSourceId = targetRow.sourceId;
+      // A lookup-only source is never an enrichment target (#6800).
+      if (lookupOnlyIds.has(targetSourceId)) continue;
       const blanks = ANALYZE_NODE_INFO_FIELDS.filter(f => isNodeInfoFieldBlank(targetRow[f as keyof DbNode], f));
       if (blanks.length === 0) continue;
 
