@@ -45,6 +45,23 @@ describe('Direct tile (O7)', () => {
     await waitFor(async () => expect(await directTile()).toHaveTextContent(/Direct1/));
   });
 
+  it('an aged MeshCore favourite stays on the Direct tile, as the table keeps it', async () => {
+    const aged = { lastHeard: NOW - 100 * 3_600_000 };
+    const nodes = [
+      mcNode(MC.penteli, 'Kept direct', {}),
+      mcNode(MC.nikos, 'Aged favourite', { ...aged, isFavorite: true }),
+      mcNode(MC.marousi, 'Aged direct', aged),
+    ];
+    const { queryClient } = renderDashboard('/source/src-heltec/telemetry', {
+      fixtures: { ...meshcoreFixtures(), 'GET /api/sources/:id/meshcore/nodes': () => ({ success: true, data: nodes }) },
+    });
+    await waitFor(async () => expect(await directTile()).toHaveTextContent(/Direct3/));
+    act(() => {
+      queryClient.setQueryData(nodeDisplaySettingsQueryKey('src-heltec'), { maxNodeAgeHours: '24', maxInfraNodeAgeHours: '0' });
+    });
+    await waitFor(async () => expect(await directTile()).toHaveTextContent(/Direct2/));
+  });
+
   it('traceroute hop mode: Direct tile matches the Nodes view', async () => {
     localStorage.setItem('nodeDisplay:src-g2:nodeHopsCalculation', 'traceroute');
     const { queryClient } = renderDashboard();

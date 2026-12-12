@@ -33,6 +33,12 @@ describe('14-05-builtins-list', () => {
     expectBoard('14-14-builtins-list', container);
   });
 
+  it('#6764: the mesh-etiquette warning sits above the built-ins, as in Classic', async () => {
+    renderAutomations(LIST);
+    await loaded();
+    expect(screen.getByTestId('automation-mesh-warning')).toHaveTextContent('Use these features responsibly.');
+  });
+
   it('groups the eighteen built-ins and counts those on', async () => {
     renderAutomations(LIST);
     await loaded();
