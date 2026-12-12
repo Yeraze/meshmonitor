@@ -7,8 +7,9 @@
  * locally-connected devices) and MqttBridgeManager (ingesting packets
  * pulled down from an upstream broker).
  *
- * v1 handles: NODEINFO_APP, POSITION_APP, TEXT_MESSAGE_APP, TELEMETRY_APP.
- * Other port numbers are skipped.
+ * Handles NODEINFO_APP, POSITION_APP, TEXT_MESSAGE_APP, TELEMETRY_APP, the
+ * traceroute / neighbor / paxcounter / S&F ports, and a gateway's own
+ * MAP_REPORT_APP (#6799). Other port numbers are skipped.
  */
 
 import { mqttConsentStamp } from './utils/mqttConsentCapture.js';
@@ -118,7 +119,7 @@ import {
 import { maybeRecordMqttCoverageReception } from './utils/coverageMqtt.js';
 import { maybeRecordMqttLink } from './services/crossSourceLinkRecorder.js';
 import { buildMqttFlight, emitPacketFlight } from './services/packetFlights.js';
-import { parseGatewayNodeNum } from './utils/okToMqtt.js';
+import { isOwnMapReport, parseGatewayNodeNum } from './utils/okToMqtt.js';
 import { recordMqttPositionHistory } from './utils/mqttPositionHistory.js';
 import { getCachedSignFlipContext, correctLatLon } from './services/signFlipCorrection.js';
 
@@ -265,6 +266,198 @@ async function insertAndAnnounceMessage(
     localNodeNum: null,
   });
   return true;
+}
+
+/**
+ * A position judged outside the source's geo boundary. Capture display names
+ * before purge so the ignore-list UI shows a real name, then geo-ignore
+ * (insert-if-absent) and purge ONCE on the transition. Never clobbers a manual
+ * ignore. Shared by POSITION_APP and MAP_REPORT_APP.
+ */
+async function geoIgnoreAndPurge(sourceId: string, fromNum: number, fromNodeId: string): Promise<void> {
+  const existing = await databaseService.nodes.getNode(fromNum, sourceId);
+  const inserted = await databaseService.ignoredNodes.addGeoIgnoreAsync(
+    fromNum, sourceId, fromNodeId,
+    // A node whose first-ever packet is an out-of-bbox POSITION has no
+    // stored NodeInfo — fall back to the same stub naming the
+    // traceroute path uses so the ignore-list UI never shows a blank.
+    existing?.longName ?? `Node ${fromNodeId}`,
+    existing?.shortName ?? fromNodeId.slice(-4),
+  );
+  // A tracked asset (#5354) is still geo-ignored, but never purged: its
+  // retained history outlives the bbox. Checked only on the transition.
+  if (inserted && (await databaseService.getAssetNodeAsync(fromNum))) {
+    logger.info(`Geo-ignored tracked asset ${fromNodeId}@${sourceId}; skipping purge`);
+  } else if (inserted) {
+    // Fire-and-forget full purge (messages incl. broadcasts, telemetry,
+    // traceroutes, neighbors, packet logs, node row). Ingestion must not
+    // block the packet loop on a multi-table cascade. The ignore-cache
+    // entry is already live (awaited above), so the gate drops the
+    // node's subsequent traffic while the purge runs; a write racing
+    // the cascade is last-writer-wins on the node row, which the next
+    // packet's gate makes moot.
+    void databaseService.deleteNodeAsync(fromNum, sourceId).catch((err) =>
+      logger.warn(`Geo-purge failed for ${fromNodeId}@${sourceId}: ${err}`));
+  }
+}
+
+/** #6799: a stored fix older than this yields to a coarser map report. */
+export const MAP_REPORT_STALE_FIX_MS = 24 * 60 * 60 * 1000;
+
+/** The stored position fields `shouldApplyMapReportPosition` compares against. */
+export interface StoredPositionFields {
+  latitude?: number | null;
+  longitude?: number | null;
+  positionPrecisionBits?: number | null;
+  positionTimestamp?: number | null;
+}
+
+/**
+ * #6799: may a map report's position replace the node's stored one?
+ *
+ * Map reports carry a deliberately reduced-precision fix, so:
+ *  - no stored position → yes;
+ *  - stored fix observed after this report → no (a newer POSITION_APP wins);
+ *  - a report with no precision → no;
+ *  - stored fix more than 24 h older than the report → yes (it is stale);
+ *  - otherwise only when the report is at least as precise as the stored fix.
+ *    A stored fix with no recorded precision counts as full precision (32), so
+ *    an older row of unknown precision is never coarsened. A report with no
+ *    precision (0 / missing) never replaces an existing fix.
+ */
+export function shouldApplyMapReportPosition(
+  existing: StoredPositionFields | null | undefined,
+  reportPrecisionBits: number | undefined,
+  reportObservedAtMs: number,
+): boolean {
+  if (!existing || existing.latitude == null || existing.longitude == null) return true;
+  if (existing.positionTimestamp != null && Number(existing.positionTimestamp) > reportObservedAtMs) return false;
+  const storedBits = existing.positionPrecisionBits != null && existing.positionPrecisionBits > 0
+    ? existing.positionPrecisionBits
+    : 32;
+  const reportBits = reportPrecisionBits != null && reportPrecisionBits > 0 ? reportPrecisionBits : 0;
+  if (reportBits === 0) return false;
+  // A precise fix this old no longer says where a mobile node is, so a newer,
+  // coarser map report replaces it.
+  if (existing.positionTimestamp != null && reportObservedAtMs - Number(existing.positionTimestamp) > MAP_REPORT_STALE_FIX_MS) return true;
+  return reportBits >= storedBits;
+}
+
+/** Decoded `meshtastic.MapReport` fields this module reads (camelCase or snake_case). */
+type MapReportShape = Record<string, unknown> & {
+  longName?: string; long_name?: string;
+  shortName?: string; short_name?: string;
+  role?: number;
+  hwModel?: number; hw_model?: number;
+  firmwareVersion?: string; firmware_version?: string;
+  latitudeI?: number; latitude_i?: number;
+  longitudeI?: number; longitude_i?: number;
+  altitude?: number;
+  positionPrecision?: number; position_precision?: number;
+};
+
+/**
+ * #6799: MAP_REPORT_APP — a gateway's own unencrypted report on `<root>/2/map/`.
+ * Only a node's OWN report is used (`isOwnMapReport`: sender == publishing
+ * gateway); anything else is left as `unsupported-portnum`, as before.
+ *
+ * Names / role / hwModel / firmware: same merge as NODEINFO_APP (blank or 0
+ * keeps the stored value). There are no per-field timestamps for these, and a
+ * map report comes from the node itself, so the latest arrival wins exactly as
+ * between two NodeInfo packets. A replayed frame (rx_time far in the past)
+ * writes no identity fields.
+ *
+ * Position: see `shouldApplyMapReportPosition`. The geo filter and inline
+ * distance auto-delete judge the report's position only when it would be
+ * stored, so a coarse report never overrules a precise fix already accepted.
+ * The ignore list was already applied by the gate ahead of the switch.
+ */
+async function ingestMapReport(args: {
+  sourceId: string;
+  envelope: ServiceEnvelopeShape;
+  filter?: MqttPacketFilter;
+  payload: unknown;
+  fromNum: number;
+  fromNodeId: string;
+  channelDatabaseId: number | null;
+  effectiveChannel: number;
+  lastHeardSec: number | undefined;
+  nowMs: number;
+  portnum: number;
+}): Promise<MqttIngestionResult> {
+  const { sourceId, envelope, filter, fromNum, fromNodeId, nowMs, portnum } = args;
+  if (!isOwnMapReport(envelope)) return { ingested: false, reason: 'unsupported-portnum', portnum };
+  const report = args.payload as MapReportShape | null;
+  if (!report || typeof report !== 'object' || report instanceof Uint8Array) {
+    return { ingested: false, reason: 'decode-error', portnum };
+  }
+
+  const isReplay = args.lastHeardSec === undefined;
+  const latI = report.latitudeI ?? report.latitude_i;
+  const lngI = report.longitudeI ?? report.longitude_i;
+  const lat = typeof latI === 'number' && latI !== 0 ? latI / 1e7 : undefined;
+  const lng = typeof lngI === 'number' && lngI !== 0 ? lngI / 1e7 : undefined;
+  const rawBits = report.positionPrecision ?? report.position_precision;
+  const precisionBits = typeof rawBits === 'number' && rawBits > 0 ? rawBits : undefined;
+  const alt = report.altitude;
+  const rxTime = envelope.packet?.rxTime;
+  const observedAtMs = resolvePositionObservedAtMs(typeof rxTime === 'number' ? rxTime : undefined, nowMs);
+
+  let applyPosition = false;
+  if (lat != null && lng != null && !shouldDiscardPosition(lat, lng, precisionBits, getDiscardInvalidPositions())) {
+    const existing = await databaseService.nodes.getNode(fromNum, sourceId);
+    applyPosition = shouldApplyMapReportPosition(existing as StoredPositionFields | null, precisionBits, observedAtMs);
+  }
+
+  if (applyPosition) {
+    const geo = filter
+      ? filter.classifyPosition(await signFlipCorrectedPosition(sourceId, { latitudeI: latI as number, longitudeI: lngI as number, precisionBits }))
+      : 'no-geo';
+    if (geo === 'out') {
+      await geoIgnoreAndPurge(sourceId, fromNum, fromNodeId);
+      return { ingested: false, reason: 'geo-ignored', portnum };
+    }
+    const outcome = await autoDeleteByDistanceService.applyInlineDistanceCheck(sourceId, fromNum, lat!, lng!, precisionBits);
+    if (outcome !== 'kept') return { ingested: false, reason: 'distance', portnum };
+  }
+
+  const firmware = report.firmwareVersion ?? report.firmware_version;
+  const hwModel = report.hwModel ?? report.hw_model;
+  const node: Partial<DbNode> = {
+    nodeNum: fromNum,
+    nodeId: fromNodeId,
+    ...(isReplay ? {} : {
+      longName: report.longName ?? report.long_name ?? '',
+      shortName: report.shortName ?? report.short_name ?? '',
+      hwModel: typeof hwModel === 'number' ? hwModel : undefined,
+      role: typeof report.role === 'number' ? report.role : undefined,
+      firmwareVersion: typeof firmware === 'string' && firmware !== '' ? firmware : undefined,
+    }),
+    ...(applyPosition ? {
+      latitude: lat,
+      longitude: lng,
+      altitude: typeof alt === 'number' && alt !== 0 ? alt : undefined,
+      positionPrecisionBits: precisionBits,
+      positionTimestamp: observedAtMs,
+    } : {}),
+    viaMqtt: true,
+    transportMechanism: TransportMechanism.MQTT, transportLastMqtt: mqttSeenAt(),
+    // Only a resolved channel_database row. A map report travels on its own
+    // topic with no channel of its own, so the raw slot fallback would
+    // overwrite the virtual-channel id a NodeInfo/POSITION stamped.
+    channel: args.channelDatabaseId !== null ? args.effectiveChannel : undefined,
+    lastHeard: args.lastHeardSec,
+    sourceId,
+    createdAt: nowMs,
+    updatedAt: nowMs,
+  };
+  void databaseService.upsertNodeAsync(node).catch(err => logger.error('MQTT upsertNode failed:', err));
+  // Live UI update only, same as NODEINFO_APP / POSITION_APP (no automation trigger).
+  dataEventEmitter.emitNodeBatchUpdate(fromNum, {
+    lastHeard: node.lastHeard,
+    ...(applyPosition ? { latitude: node.latitude, longitude: node.longitude, altitude: node.altitude } : {}),
+  }, sourceId);
+  return { ingested: true, portnum };
 }
 
 /**
@@ -468,33 +661,7 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
       const geo = filter ? filter.classifyPosition(await signFlipCorrectedPosition(sourceId, position)) : 'no-geo';
 
       if (geo === 'out') {
-        // Outside the boundary. Capture display names before purge so the
-        // ignore-list UI shows a real name, then geo-ignore (insert-if-absent)
-        // and purge ONCE on the transition. Never clobbers a manual ignore.
-        const existing = await databaseService.nodes.getNode(fromNum, sourceId);
-        const inserted = await databaseService.ignoredNodes.addGeoIgnoreAsync(
-          fromNum, sourceId, fromNodeId,
-          // A node whose first-ever packet is an out-of-bbox POSITION has no
-          // stored NodeInfo — fall back to the same stub naming the
-          // traceroute path uses so the ignore-list UI never shows a blank.
-          existing?.longName ?? `Node ${fromNodeId}`,
-          existing?.shortName ?? fromNodeId.slice(-4),
-        );
-        // A tracked asset (#5354) is still geo-ignored, but never purged: its
-        // retained history outlives the bbox. Checked only on the transition.
-        if (inserted && (await databaseService.getAssetNodeAsync(fromNum))) {
-          logger.info(`Geo-ignored tracked asset ${fromNodeId}@${sourceId}; skipping purge`);
-        } else if (inserted) {
-          // Fire-and-forget full purge (messages incl. broadcasts, telemetry,
-          // traceroutes, neighbors, packet logs, node row). Ingestion must not
-          // block the packet loop on a multi-table cascade. The ignore-cache
-          // entry is already live (awaited above), so the gate drops the
-          // node's subsequent traffic while the purge runs; a write racing
-          // the cascade is last-writer-wins on the node row, which the next
-          // packet's gate makes moot.
-          void databaseService.deleteNodeAsync(fromNum, sourceId).catch((err) =>
-            logger.warn(`Geo-purge failed for ${fromNodeId}@${sourceId}: ${err}`));
-        }
+        await geoIgnoreAndPurge(sourceId, fromNum, fromNodeId);
         return { ingested: false, reason: 'geo-ignored', portnum };
       }
 
@@ -868,6 +1035,12 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
       const ok = await ingestStoreForward(sourceId, packet, payload as Record<string, any>, fromNum, fromNodeId, toNum, toNodeId, nowMs, effectiveChannel);
       return ok ? { ingested: true, portnum } : { ingested: false, reason: 'unsupported-portnum', portnum };
     }
+
+    case PortNum.MAP_REPORT_APP:
+      return ingestMapReport({
+        sourceId, envelope, filter, payload, fromNum, fromNodeId,
+        channelDatabaseId, effectiveChannel, lastHeardSec, nowMs, portnum,
+      });
 
     default:
       return { ingested: false, reason: 'unsupported-portnum', portnum };

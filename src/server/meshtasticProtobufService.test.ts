@@ -529,6 +529,26 @@ describe('MeshtasticProtobufService', () => {
     });
   });
 
+  describe('processPayload MAP_REPORT_APP (#6799)', () => {
+    it('decodes a MapReport payload', () => {
+      if (!requireProtobufs()) return;
+      const MapReport = getProtobufRoot()!.lookupType('meshtastic.MapReport');
+      const bytes = MapReport.encode(MapReport.create({
+        longName: 'Map Gateway', shortName: 'MAPG', role: 2, hwModel: 43,
+        firmwareVersion: '2.7.15', latitudeI: 281234567, longitudeI: -816543210, positionPrecision: 14,
+      })).finish();
+      const decoded: any = service.processPayload(73, bytes);
+      expect(decoded.longName).toBe('Map Gateway');
+      expect(decoded.shortName).toBe('MAPG');
+      expect(decoded.role).toBe(2);
+      expect(decoded.hwModel).toBe(43);
+      expect(decoded.firmwareVersion).toBe('2.7.15');
+      expect(decoded.latitudeI).toBe(281234567);
+      expect(decoded.longitudeI).toBe(-816543210);
+      expect(decoded.positionPrecision).toBe(14);
+    });
+  });
+
   describe('decodeServiceEnvelope', () => {
     it('decodes a valid ServiceEnvelope with packet', () => {
       if (!protobufInitialized) return;
