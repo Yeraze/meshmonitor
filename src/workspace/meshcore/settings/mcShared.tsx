@@ -66,7 +66,9 @@ export function McDock({ changes, page, sends, saveLabel, saving, blocked, error
   const { pathname } = useLocation();
   const count = changes.length;
   const base = `/source/${encodeURIComponent(sourceId)}/settings`;
-  if (count === 0 && !error) return null;
+  // Mounted with or without edits, in one place in the tree, so the guard pops its Back placeholder when the edits clear.
+  const guard = <LeaveGuard key="leave-guard" base={base} pending={count > 0 ? { scope: pathname, title: page, changes, discard: onDiscard } : null} />;
+  if (count === 0 && !error) return <>{guard}</>;
   const title = t('workspace.settings.savebar.changes_in', { count, names: page });
   const save = (
     <button type="button" className={bar.save} disabled={blocked || saving || count === 0} aria-busy={saving || undefined} onClick={onSave}>
@@ -103,7 +105,7 @@ export function McDock({ changes, page, sends, saveLabel, saving, blocked, error
         )}
         {error && <p className={bar.error} role="alert">{error}</p>}
       </section>
-      <LeaveGuard base={base} pending={count > 0 ? { scope: pathname, title: page, changes, discard: onDiscard } : null} />
+      {guard}
     </>
   );
 }

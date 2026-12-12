@@ -139,6 +139,46 @@ describe('leave guard', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('after a Back that stays inside settings, the next Back out still asks', async () => {
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/identity`);
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      // The frame (and its guard) is up before moving on.
+      await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await editHops();
+      await screen.findByRole('region', { name: 'Unsaved radio changes' });
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      goBack();
+      expect(await sheet()).toBeInTheDocument();
+      expect(realUrl()).toBe(`${g2}/settings/identity`);
+    });
+
+    it('Discard on Back with radio edits still held lands where Back was going and stays guarded', async () => {
+      // A page edit (pending) on top of queued radio edits: Back to a settings page discards only the page edit.
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/identity`);
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      // The frame (and its guard) is up before moving on.
+      await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await editHops();
+      goTo(`${g2}/settings/channels/1`);
+      fireEvent.change(await screen.findByLabelText('Channel Name', {}, { timeout: 5000 }), { target: { value: 'gauntlet2' } });
+      goBack();
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/lora`));
+      expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      goBack();
+      expect(await sheet()).toBeInTheDocument();
+    });
+
     it('with nothing queued, Back leaves at once', async () => {
       renderSettings(g2);
       await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
