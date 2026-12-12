@@ -989,6 +989,12 @@ export class MeshtasticProtobufService {
           return MeshBeacon.decode(payload);
         }
 
+        case PortNum.MAP_REPORT_APP: {
+          // MapReport (#6799): a gateway's own unencrypted report on `<root>/2/map/`.
+          const MapReport = root.lookupType('meshtastic.MapReport');
+          return MapReport.decode(payload);
+        }
+
         case PortNum.NODE_STATUS_APP: {
           // StatusMessage (firmware 2.7.20+/2.8, #4818): the node's self-set
           // status string (max 80 chars), broadcast on change and ~every 12h.

@@ -440,6 +440,12 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
             disabled={!canWrite}
             onChange={(e) => patch('subscriptions', e.target.value)}
           />
+          <span style={labelStyle}>
+            {t(
+              'source.form.mqtt_subscriptions_map_help',
+              'To fill node names, roles, hardware and positions from map reports, include the map topic: <root>/2/map/ (or <root>/#).',
+            )}
+          </span>
         </label>
         {form.subscriptions
           .split('\n')
