@@ -91,9 +91,11 @@ import {
   SETTINGS_TAB_PER_SOURCE_KEYS,
   NODE_DISPLAY_NUMERIC_DEFAULTS,
   NODE_DISPLAY_STRING_DEFAULTS,
+  parseNodeDetailsMaxAgeHours,
   parseNodeDisplayNumber,
   parseNodeDisplayBoolean,
   parseTxTargetMaxAgeHoursWhenUnlimited,
+  NODE_DETAILS_MAX_AGE_HOURS_RANGE,
   TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_DEFAULT,
   TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE,
 } from '../constants/nodeDisplayDefaults';
@@ -150,6 +152,7 @@ interface SettingsDraft {
   // literal — server.settings-persistence.test.ts regex-parses that literal, so its keys must stay
   // literal source text, not a spread/computed payload).
   maxNodeAgeHours: number;
+  nodeDetailsMaxAgeHours: number;
   inactiveNodeThresholdHours: number;
   inactiveNodeCheckIntervalMinutes: number;
   inactiveNodeCooldownHours: number;
@@ -512,7 +515,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   const queryClient = useContext(QueryClientContext);
   // #4412 Phase 3: showIncompleteNodes moved from UIContext to SettingsContext
   // (per-source, like the rest of the Node Display group).
-  const { showIncompleteNodes, setHideIncompleteNodes } = useSettings();
+  const { showIncompleteNodes, setHideIncompleteNodes, nodeDetailsMaxAgeHours, setNodeDetailsMaxAgeHours } = useSettings();
   // #4412 Phase 3 WP4: scopes the Node Display GET/POST to the active source.
   // '' in mode="global" (GlobalSettingsPage renders outside a SourceProvider).
   const sourceQuery = useSourceQuery();
@@ -529,6 +532,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   // pre-fetch defaults and are corrected by the reseed effect once fetchServerSettings resolves.
   const [draft, dispatch] = useReducer(settingsDraftReducer, undefined, (): SettingsDraft => ({
     maxNodeAgeHours,
+    nodeDetailsMaxAgeHours,
     inactiveNodeThresholdHours,
     inactiveNodeCheckIntervalMinutes,
     inactiveNodeCooldownHours,
@@ -806,6 +810,11 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
           const statsInterval = parseNodeDisplayNumber('localStatsIntervalMinutes', settings.localStatsIntervalMinutes);
           updateField('localStatsIntervalMinutes', statsInterval);
           setInitialLocalStatsIntervalMinutes(statsInterval);
+
+          // Load the independent Node Details window (#5728), defaulting to maxNodeAgeHours.
+          const effectiveMaxNodeAge = parseNodeDisplayNumber('maxNodeAgeHours', settings.maxNodeAgeHours);
+          const nodeDetailsHours = parseNodeDetailsMaxAgeHours(settings.nodeDetailsMaxAgeHours, effectiveMaxNodeAge);
+          updateField('nodeDetailsMaxAgeHours', nodeDetailsHours);
 
           // Load the TX-target window used when the node window is unlimited (#5376).
           const txTargetHours = parseTxTargetMaxAgeHoursWhenUnlimited(settings.txTargetMaxAgeHoursWhenUnlimited);
@@ -1095,6 +1104,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     }
     return {
       maxNodeAgeHours,
+      nodeDetailsMaxAgeHours,
       inactiveNodeThresholdHours,
       inactiveNodeCheckIntervalMinutes,
       inactiveNodeCooldownHours,
@@ -1198,7 +1208,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       translationDefaultLanguage: initialTranslationDefaultLanguage,
       translationDefaultOutgoingLanguage: initialTranslationDefaultOutgoingLanguage,
     };
-  }, [maxNodeAgeHours, inactiveNodeThresholdHours, inactiveNodeCheckIntervalMinutes, inactiveNodeCooldownHours,
+  }, [maxNodeAgeHours, nodeDetailsMaxAgeHours, inactiveNodeThresholdHours, inactiveNodeCheckIntervalMinutes, inactiveNodeCooldownHours,
       temperatureUnit, distanceUnit, positionHistoryLineStyle, telemetryVisualizationHours, favoriteTelemetryStorageDays,
       preferredSortField, preferredSortDirection, timeFormat, dateFormat, mapTilesetLight, mapTilesetDark, mapPinStyle, mapPinColorMode, nodeListStyle,
       iconStyle, neighborInfoMinZoom, defaultMapCenterLat, defaultMapCenterLon, defaultMapCenterZoom, mapCenterTargetZoom, mapZoomGateThreshold, mapClusteringEnabled,
@@ -1284,7 +1294,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
         solarMonitoringEnabled,
       },
     });
-  }, [maxNodeAgeHours, inactiveNodeThresholdHours, inactiveNodeCheckIntervalMinutes, inactiveNodeCooldownHours,
+  }, [maxNodeAgeHours, nodeDetailsMaxAgeHours, inactiveNodeThresholdHours, inactiveNodeCheckIntervalMinutes, inactiveNodeCooldownHours,
       temperatureUnit, distanceUnit, positionHistoryLineStyle, telemetryVisualizationHours, favoriteTelemetryStorageDays,
       preferredSortField, preferredSortDirection, timeFormat, dateFormat, mapTilesetLight, mapTilesetDark, mapPinStyle, mapPinColorMode, nodeListStyle,
       iconStyle, neighborInfoMinZoom, defaultMapCenterLat, defaultMapCenterLon, defaultMapCenterZoom, mapCenterTargetZoom, mapZoomGateThreshold, mapClusteringEnabled,
@@ -1333,6 +1343,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   const applyDraft = useCallback((d: SettingsDraft) => {
     const cb = propCallbacksRef.current;
     cb.onMaxNodeAgeChange(d.maxNodeAgeHours);
+    setNodeDetailsMaxAgeHours(d.nodeDetailsMaxAgeHours);
     cb.onInactiveNodeThresholdHoursChange(d.inactiveNodeThresholdHours);
     cb.onInactiveNodeCheckIntervalMinutesChange(d.inactiveNodeCheckIntervalMinutes);
     cb.onInactiveNodeCooldownHoursChange(d.inactiveNodeCooldownHours);
@@ -1438,7 +1449,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       setMapCenterTargetZoom, setMapZoomGateThreshold, setMapClusteringEnabled, setDefaultLandingPage, setAppearanceMode, setDarkTheme, setLightTheme,
       setNodeHopsCalculation, setPreferredDashboardSortOption, setLinkPreviewsEnabled, setDiscardInvalidPositions,
       setNoIndexEnabled, setMeshcoreChannelRetryEnabled, setHideIncompleteNodes,
-      setNodeDimmingEnabled, setNodeDimmingStartHours, setNodeDimmingMinOpacity]);
+      setNodeDimmingEnabled, setNodeDimmingStartHours, setNodeDimmingMinOpacity, setNodeDetailsMaxAgeHours]);
 
   const handleSave = useCallback(async () => {
     setIsSaving(true);
@@ -1495,6 +1506,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
         hideIncompleteNodes: draft.hideIncompleteNodes ? '1' : '0',
         homoglyphEnabled: String(draft.homoglyphEnabled),
         localStatsIntervalMinutes: draft.localStatsIntervalMinutes.toString(),
+        nodeDetailsMaxAgeHours: draft.nodeDetailsMaxAgeHours.toString(),
         txTargetMaxAgeHoursWhenUnlimited: draft.txTargetMaxAgeHoursWhenUnlimited.toString(),
         meshcoreCliTimeoutSeconds: draft.meshcoreCliTimeoutSeconds.toString(),
         meshcoreCrossSourceHopResolution: draft.meshcoreCrossSourceHopResolution ? '1' : '0',
@@ -1787,6 +1799,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
 
       // Set draft state to defaults
       updateField('maxNodeAgeHours', NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours);
+      updateField('nodeDetailsMaxAgeHours', NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours);
       updateField('temperatureUnit', 'C');
       updateField('distanceUnit', 'km');
       updateField('positionHistoryLineStyle', 'spline');
@@ -1824,6 +1837,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
 
       // Update parent component with defaults
       onMaxNodeAgeChange(NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours);
+      setNodeDetailsMaxAgeHours(NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours);
       onTemperatureUnitChange('C');
       onDistanceUnitChange('km');
       onPositionHistoryLineStyleChange('spline');
@@ -2810,6 +2824,21 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
               integer
               value={draft.maxNodeAgeHours}
               onChange={(n) => updateField('maxNodeAgeHours', n)}
+              className="setting-input"
+            />
+          </div>
+          <div className="setting-item">
+            <label htmlFor="nodeDetailsMaxAgeHours">
+              {t('settings.node_details_window_label')}
+              <span className="setting-description">{t('settings.node_details_window_description')}</span>
+            </label>
+            <NumberInput
+              id="nodeDetailsMaxAgeHours"
+              min={NODE_DETAILS_MAX_AGE_HOURS_RANGE.min}
+              max={NODE_DETAILS_MAX_AGE_HOURS_RANGE.max}
+              integer
+              value={draft.nodeDetailsMaxAgeHours}
+              onChange={(n) => updateField('nodeDetailsMaxAgeHours', n)}
               className="setting-input"
             />
           </div>

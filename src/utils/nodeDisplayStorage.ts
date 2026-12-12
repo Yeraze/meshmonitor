@@ -16,17 +16,17 @@
  * source there is nothing to mirror.
  */
 
-import type { NodeDisplaySettingKey } from '../constants/nodeDisplayDefaults.js';
+import type { SettingsTabPerSourceKey } from '../constants/nodeDisplayDefaults.js';
 import { NODE_DISPLAY_SETTING_KEYS } from '../constants/nodeDisplayDefaults.js';
 
-function storageKey(sourceId: string, key: NodeDisplaySettingKey): string {
+function storageKey(sourceId: string, key: SettingsTabPerSourceKey): string {
   return `nodeDisplay:${sourceId}:${key}`;
 }
 
 /** Read the namespaced mirror for `key` under `sourceId`. `null` if unset or `sourceId` is null. */
 export function readNodeDisplayLocal(
   sourceId: string | null,
-  key: NodeDisplaySettingKey,
+  key: SettingsTabPerSourceKey,
 ): string | null {
   if (sourceId === null) return null;
   try {
@@ -40,7 +40,7 @@ export function readNodeDisplayLocal(
 /** Write the namespaced mirror for `key` under `sourceId`. No-op if `sourceId` is null. */
 export function writeNodeDisplayLocal(
   sourceId: string | null,
-  key: NodeDisplaySettingKey,
+  key: SettingsTabPerSourceKey,
   value: string,
 ): void {
   if (sourceId === null) return;
