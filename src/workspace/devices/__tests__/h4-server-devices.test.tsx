@@ -62,6 +62,17 @@ describe('h4 server devices', () => {
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/mqtt/overlaps'))).toBe(false);
   });
 
+  it('#6753 on the badge: an active warning opens the banner with Dismiss; all dismissed shrinks to "N dismissed"', async () => {
+    const { queryClient } = renderDevices();
+    await screen.findAllByTestId('device-row');
+    const warning = { kind: 'multiple_downlinks', severity: 'warning', sources: [{ id: 'src-g2', name: 'Station G2' }, { id: 'src-mqtt', name: 'Athens MQTT' }] };
+    act(() => queryClient.setQueryData(['mqtt', 'overlaps'], [warning]));
+    fireEvent.click(await within(row('Station G2')).findByTestId('mqtt-overlap-src-g2'));
+    expect(within(await screen.findByTestId('mqtt-overlap-banner')).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+    act(() => queryClient.setQueryData(['mqtt', 'overlaps'], [{ ...warning, dismissed: true }]));
+    await waitFor(() => expect(within(row('Station G2')).getByTestId('mqtt-overlap-src-g2')).toHaveTextContent('1 dismissed'));
+  });
+
   it('↑ and ↓ save today\'s order with one POST each', async () => {
     const { log } = renderDevices();
     await screen.findByText('Old bridge');

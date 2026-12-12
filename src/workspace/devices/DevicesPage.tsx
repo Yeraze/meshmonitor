@@ -33,7 +33,7 @@ import { useToast } from '../../components/ToastContainer';
 import { getStatusInfo } from '../../components/Dashboard/sourceStatusInfo';
 import { useDashboardSources, type DashboardSource, type SourceStatus } from '../../hooks/useDashboardData';
 import { MQTT_DIRECTION_TEXT, mqttDirectionTitle } from '../../components/Dashboard/mqttDirectionText';
-import { describeOverlapWarning } from '../../components/MQTT/mqttOverlapText';
+import MqttOverlapBadge from '../../components/Dashboard/MqttOverlapBadge';
 import { useAuth } from '../../contexts/AuthContext';
 import { MQTT_OVERLAP_QUERY_KEY } from '../../hooks/useMqttOverlapWarnings';
 import { getMqttDirection, resolveBridgeMode } from '../../utils/mqttDirection';
@@ -102,7 +102,7 @@ function DevicesBody() {
   const [params] = useSearchParams();
   const { data: sources = [], isLoading } = useDashboardSources();
   const { sources: live } = useWorkspaceSources();
-  const { authStatus } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const isAdmin = authStatus?.user?.isAdmin === true;
   // Read from the cache only: no request and no poll of this page's own.
   const overlap = useCachedQueryData<MqttOverlapWarning[]>(MQTT_OVERLAP_QUERY_KEY) ?? NO_WARNINGS;
@@ -291,7 +291,7 @@ function DevicesBody() {
                   key={s.id}
                   source={s}
                   shell={byId.get(s.id)}
-                  badges={<MqttBadges source={s} sources={sources} liveOf={(id) => byId.get(id)?.live ?? null} isAdmin={isAdmin} overlap={overlap} />}
+                  badges={<MqttBadges source={s} sources={sources} liveOf={(id) => byId.get(id)?.live ?? null} isAdmin={isAdmin} overlap={overlap} canDismiss={hasPermission('sources', 'write')} />}
                   primary={s.id === primaryId}
                   first={i === 0}
                   last={i === sources.length - 1}
@@ -430,20 +430,20 @@ function DeviceRow({ source: s, shell, badges, primary, first, last, connecting,
 }
 
 /** Today's MQTT direction and overlap badges (DashboardSidebar, #5794), each with its tooltip. */
-function MqttBadges({ source, sources, liveOf, isAdmin, overlap }: {
+function MqttBadges({ source, sources, liveOf, isAdmin, overlap, canDismiss }: {
   source: DashboardSource;
   sources: readonly DashboardSource[];
   liveOf(id: string): SourceStatus | null;
   isAdmin: boolean;
   overlap: readonly MqttOverlapWarning[];
+  /** #6753: may dismiss and restore warnings (sources:write), as Classic's badge. */
+  canDismiss: boolean;
 }) {
   const { t } = useTranslation();
   if (!source.enabled) return null;
   const direction = getMqttDirection(source, sources, (b) => resolveBridgeMode(b, (liveOf(b.id) as { mode?: unknown } | null)?.mode, isAdmin));
   const mine = warningsForSource(overlap, source.id);
-  const onlyInfo = mine.every((w) => w.severity === 'info');
   const directionTitle = direction ? mqttDirectionTitle(t, direction, isAdmin) : '';
-  const overlapTitle = mine.map((w) => describeOverlapWarning(t, w)).join('\n');
   return (
     <>
       {direction && (
@@ -458,11 +458,8 @@ function MqttBadges({ source, sources, liveOf, isAdmin, overlap }: {
           <UiIcon name={MQTT_DIRECTION_TEXT[direction].icon} size={14} />
         </span>
       )}
-      {mine.length > 0 && (
-        <span className={styles.mqttBadge} data-tone={onlyInfo ? 'info' : 'warn'} role="img" title={overlapTitle} aria-label={overlapTitle} data-testid={`mqtt-overlap-${source.id}`}>
-          <UiIcon name={onlyInfo ? 'info' : 'alert'} size={14} />
-        </span>
-      )}
+      {/* Classic's badge (#6753): opens the warnings with Dismiss; all dismissed, a quiet "N dismissed". */}
+      <MqttOverlapBadge sourceId={source.id} warnings={mine} canDismiss={canDismiss} className={styles.mqttBadge} />
     </>
   );
 }

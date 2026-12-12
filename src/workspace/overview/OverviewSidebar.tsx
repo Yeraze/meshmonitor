@@ -8,6 +8,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { isReceiveOnly, overviewStatus, statusLabel } from '../shell/deviceTabs';
+import { useMqttSendingIds } from '../shell/useMqttSendingIds';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
 import { useOverviewTools, type OverviewTool } from './overviewTools';
 import frame from '../shell/DeviceSidebar.module.css';
@@ -28,6 +29,7 @@ export default function OverviewSidebar({ sources, onNavigate }: OverviewSidebar
   // `/reports/…` is the same page as `/overview/reports/…` (Task 4.4).
   const toolPath = path.replace(/^\/reports(?=\/|$)/, '/overview/reports');
   const { devices, install } = useOverviewTools();
+  const sending = useMqttSendingIds(sources);
   const title = t('workspace.shell.overview');
   const rowClass = (on: boolean) => `${frame.row} ${on ? frame.on : ''}`;
 
@@ -49,7 +51,7 @@ export default function OverviewSidebar({ sources, onNavigate }: OverviewSidebar
 
   const state = (s: WorkspaceSource) => {
     if (s.status !== 'connected') return statusLabel(t, s.status);
-    if (isReceiveOnly(s)) return t('workspace.switcher.receive_only');
+    if (isReceiveOnly(s, sending)) return t('workspace.switcher.receive_only');
     const online = s.live?.activeNodeCount;
     return online !== undefined ? t('workspace.shell.online_count', { count: online }) : statusLabel(t, s.status);
   };

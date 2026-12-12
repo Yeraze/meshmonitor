@@ -12,11 +12,12 @@
  * scheduler setting (aircraft age-out) never writes its last-run timestamp.
  */
 import type { ReactNode } from 'react';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { g2, renderSettings } from './renderSettings';
+import { isAppReload } from '../appReload';
 import { meshmonitorFixtures, meshmonitorServer } from './meshmonitorFixtures';
 import { posted } from './settingsPosts';
 
@@ -134,6 +135,19 @@ describe('12-12-meshmonitor-data', () => {
     const main = await screen.findByRole('main', {}, T);
     expect(await within(main).findByText('View only', {}, T)).toBeInTheDocument();
     expect(await screen.findByRole('switch', { name: 'Hide Incomplete Nodes' }, T)).toBeDisabled();
+  });
+
+  it('Data: Reset to Defaults reloads as the app\'s own reload, so the leave prompt does not ask', async () => {
+    const location = window.location;
+    let marked: boolean | null = null;
+    const reload = vi.fn(() => { marked = isAppReload(); });
+    Object.defineProperty(window, 'location', { value: { ...location, reload }, writable: true });
+    onTestFinished(() => { Object.defineProperty(window, 'location', { value: location, writable: true }); });
+    renderSettings(`${g2}/settings/data`, { fixtures: { ...meshmonitorFixtures(), 'DELETE /api/settings': () => ({ success: true }) } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to Defaults' }, T));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset to Defaults' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(marked).toBe(true);
   });
 
   it('Data: each purge asks first with today\'s words, then purges this source only', async () => {

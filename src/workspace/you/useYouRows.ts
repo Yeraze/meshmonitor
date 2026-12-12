@@ -22,6 +22,7 @@ import { familyOf } from '../shell/deviceTabs';
 import { useShellDevices } from '../shell/shellDevices';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
 import { useServerEntries } from '../server/serverEntries';
+import { markAppReload } from '../settings/appReload';
 
 export type Tone = 'account' | 'prefs' | 'notify' | 'server' | 'plain';
 
@@ -72,9 +73,12 @@ export function useYouRows() {
   const helpRow: YouRow = { key: 'help', icon: 'help', tone: 'plain', label: t('workspace.you.help_about'), to: '/you/help' };
 
   const signOut = async () => {
+    // Today's logout reloads the page: mark it as the app's own, so a settings leave prompt does not ask.
+    const undo = markAppReload();
     try {
       await logout();
     } catch (error) {
+      undo();
       logger.error('Logout error:', error);
     }
   };

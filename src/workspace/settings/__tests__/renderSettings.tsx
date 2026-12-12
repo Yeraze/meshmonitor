@@ -25,6 +25,7 @@ function RealUrl() {
     <>
       <output data-testid="real-url">{pathname + search + hash}</output>
       <input data-testid="goto" onChange={(e) => void navigate(e.target.value)} />
+      <button type="button" data-testid="go-back" onClick={() => void navigate(-1)} />
     </>
   );
 }
@@ -46,6 +47,8 @@ export function renderSettings(route: string, opts: RenderWorkspaceOptions = {})
 
 export const realUrl = () => screen.getByTestId('real-url').textContent;
 export const goTo = (path: string) => fireEvent.change(screen.getByTestId('goto'), { target: { value: path } });
+/** The browser's Back, through the router (MemoryRouter in tests). */
+export const goBack = () => fireEvent.click(screen.getByTestId('go-back'));
 
 /** The URLs fetched so far. */
 export const fetched = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u));

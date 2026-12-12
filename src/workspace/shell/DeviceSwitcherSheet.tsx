@@ -11,6 +11,7 @@ import { UiIcon } from '../../components/icons';
 import Sheet from '../patterns/Sheet';
 import TwoLineRow from '../patterns/TwoLineRow';
 import { deviceSquarePath, isReceiveOnly, statusLabel } from './deviceTabs';
+import { useMqttSendingIds } from './useMqttSendingIds';
 import type { WorkspaceSource } from './useWorkspaceSources';
 import styles from './DeviceSwitcherSheet.module.css';
 
@@ -38,6 +39,7 @@ export default function DeviceSwitcherSheet({ open, onClose, sources, openId, ov
   const { pathname } = useLocation();
   const { authStatus } = useAuth();
   const isAdmin = authStatus?.authenticated === true && authStatus.user?.isAdmin === true;
+  const sending = useMqttSendingIds(sources);
 
   const line = (s: WorkspaceSource) => {
     const type = TYPE_KEYS[s.type] ? t(`workspace.switcher.type.${TYPE_KEYS[s.type]}`) : s.type;
@@ -68,7 +70,7 @@ export default function DeviceSwitcherSheet({ open, onClose, sources, openId, ov
             return (
               <TwoLineRow
                 key={s.id}
-                aria-label={[s.name, isReceiveOnly(s) && t('workspace.switcher.receive_only'), line(s)].filter(Boolean).join(', ') + unreadText}
+                aria-label={[s.name, isReceiveOnly(s, sending) && t('workspace.switcher.receive_only'), line(s)].filter(Boolean).join(', ') + unreadText}
                 to={deviceSquarePath(pathname, sources.find((o) => o.id === openId), s)}
                 onClick={onClose}
                 active={current}
@@ -80,7 +82,7 @@ export default function DeviceSwitcherSheet({ open, onClose, sources, openId, ov
                 title={
                   <>
                     <span className={styles.name}>{s.name}</span>
-                    {isReceiveOnly(s) && <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>}
+                    {isReceiveOnly(s, sending) && <span className={styles.chip}>{t('workspace.switcher.receive_only')}</span>}
                   </>
                 }
                 subtitle={

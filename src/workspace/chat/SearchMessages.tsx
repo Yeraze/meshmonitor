@@ -22,6 +22,7 @@ import { highlightText, useMessageSearch, type SearchResult } from '../../compon
 import { useAuth } from '../../contexts/AuthContext';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { sourcePollQueryKey } from '../../hooks/pollQueryKey';
+import { mqttNativeStatusQueryKey, type MqttNativeStatus } from '../../hooks/useMqttNativeSendStatus';
 import type { PollData } from '../../hooks/usePoll';
 import type { ResourceType } from '../../types/permission';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
@@ -60,7 +61,12 @@ export default function SearchMessages({ source, phone, open, onClose }: SearchM
       })),
     [poll],
   );
-  const local = (poll?.deviceConfig?.basic?.nodeId as string | undefined) || poll?.config?.localNodeInfo?.nodeId;
+  // With MQTT-native send on, the source's generated node is ours (as useChatRuntime): read its cached status, no fetch.
+  const { data: native } = useQuery<MqttNativeStatus | null>({ queryKey: mqttNativeStatusQueryKey(source.id), queryFn: skipToken });
+  const local =
+    (native?.enabled ? native.identity?.nodeId : undefined) ||
+    (poll?.deviceConfig?.basic?.nodeId as string | undefined) ||
+    poll?.config?.localNodeInfo?.nodeId;
   const canSearchDms = hasPermission('messages', 'read', scoped);
   const s = useMessageSearch({ canSearchDms, canSearchMeshcore: false, channelCount: channels.length, sourceId: source.id });
   if (!open) return null;

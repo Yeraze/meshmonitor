@@ -179,6 +179,8 @@ interface RawMeshCoreNode {
   pathLen?: number;
   batteryMv?: number;
   uptimeSecs?: number;
+  /** The node's favourite flag; the Workspace's health tiles keep favourites past the age window, as the Nodes table does. */
+  isFavorite?: boolean;
 }
 
 const MESHCORE_ADV_TYPE_LABELS: Record<number, string> = {
@@ -243,6 +245,7 @@ export const meshcoreDashboardSource: DashboardDataSource = {
         mc.latitude != null && mc.longitude != null
           ? { latitude: mc.latitude, longitude: mc.longitude }
           : undefined,
+      isFavorite: mc.isFavorite === true,
     } as NodeInfo));
   },
   nodeKey: (node) => node.user?.id,

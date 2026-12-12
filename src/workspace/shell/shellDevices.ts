@@ -1,5 +1,6 @@
 /** The shell's devices, for pages inside it (the You page, the device Home). */
 import { createContext, useContext } from 'react';
+import type { ComposeDraftStore } from '../../contexts/composeDraftStore';
 import type { WorkspaceSource } from './useWorkspaceSources';
 
 export interface ShellDevices {
@@ -14,6 +15,11 @@ export interface ShellDevices {
   openSettingsSearch?: (query?: string) => void;
   /** Phone only: opens the device switcher, for a page that draws its own header (Task 2.8). */
   openSwitcher?: () => void;
+  /**
+   * Overview › Messages' per-channel drafts. The shell draws the phone and desktop layouts as two
+   * trees, so the page remounts at the breakpoint; the shell outlives it and keeps the drafts.
+   */
+  overviewDrafts?: Map<string, ComposeDraftStore>;
 }
 
 export const ShellDevicesContext = createContext<ShellDevices>({ sources: [], home: null });

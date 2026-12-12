@@ -31,6 +31,7 @@
  * be dismissed, except on `/you/password`, which draws the same form itself.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { ComposeDraftStore } from '../../contexts/composeDraftStore';
 import { matchPath, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../../components/ToastContainer';
@@ -125,6 +126,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { authStatus, refreshAuth, hasPermission } = useAuth();
   const isPhone = useIsPhone();
+  const overviewDrafts = useRef(new Map<string, ComposeDraftStore>());
   const narrow = useIsNarrowDesktop();
   const { sources, openId, isLoading: sourcesLoading } = useWorkspaceSources();
   const { data: allSources } = useDashboardSources();
@@ -272,7 +274,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
 
   if (isPhone) {
     return (
-      <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch }}>
+      <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
         <div className={styles.shell} data-workspace-shell="">
           <div className={styles.main}>
             <PhoneShell sources={sources} openId={openId} home={home} mode={mode}>
@@ -292,7 +294,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const frame = { '--ws-frame-width': `${narrow ? RAIL : RAIL + SIDEBAR}px` } as CSSProperties;
 
   return (
-    <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch }}>
+    <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
       <div className={styles.shell} data-workspace-shell="" style={frame}>
         <DeviceRail
           sources={sources}

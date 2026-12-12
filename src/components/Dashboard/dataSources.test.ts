@@ -72,6 +72,16 @@ describe('meshcoreDashboardSource', () => {
     expect(nodes[1].position).toBeUndefined();
   });
 
+  it('carries the favourite flag, so the age window keeps a favourite as the Nodes table does', async () => {
+    mockedApiGet.mockResolvedValueOnce({ data: [
+      { publicKey: 'fav', name: 'Fav', advType: 1, isFavorite: true },
+      { publicKey: 'plain', name: 'Plain', advType: 1 },
+    ] });
+    const nodes = await meshcoreDashboardSource.fetchNodes('src-1');
+    expect((nodes[0] as { isFavorite?: boolean }).isFavorite).toBe(true);
+    expect((nodes[1] as { isFavorite?: boolean }).isFavorite).toBe(false);
+  });
+
   it('returns an empty array when no sourceId is provided', async () => {
     const nodes = await meshcoreDashboardSource.fetchNodes(null);
     expect(nodes).toEqual([]);

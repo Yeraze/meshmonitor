@@ -297,6 +297,7 @@ function GeoJsonLayers() {
   const { report, line } = useReport();
   const readOnly = useReadOnly();
   const g = useGeoJsonLayers(report);
+  const hintId = useId();
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [styling, setStyling] = useState<string | null>(null);
   // The layer as the server last answered, so each change in the sheet starts from it.
@@ -304,6 +305,12 @@ function GeoJsonLayers() {
   return (
     <SettingGroup title={t('workspace.server.geojson_layers')}>
       <p className={styles.cardPara}>{t('workspace.server.geojson_desc')}</p>
+      {/* What Public does, as text (a title alone never shows on touch); each row's switch points here. */}
+      {g.layers.length > 0 && (
+        <p id={hintId} className={styles.cardPara}>
+          {t('workspace.server.geojson_public_hint')}
+        </p>
+      )}
       {g.loading ? (
         <p className={styles.cardPara}>{t('common.loading')}</p>
       ) : g.layers.length === 0 ? (
@@ -325,12 +332,13 @@ function GeoJsonLayers() {
                 onChange={(e) => g.setLayers((prev) => prev.map((l) => (l.id === layer.id ? { ...l, name: e.target.value } : l)))}
                 onBlur={(e) => void g.updateLayer(layer.id, { name: e.target.value })}
               />
-              <span className={styles.switchText} title={t('workspace.server.geojson_public_hint')}>
+              <span className={styles.switchText}>
                 {layer.publiclyVisible ? t('workspace.server.geojson_public') : t('workspace.server.geojson_signed_in')}
               </span>
               <RowSwitch
                 label={`${t('workspace.server.geojson_public')}: ${layer.name}`}
                 checked={layer.publiclyVisible ?? false}
+                describedBy={hintId}
                 disabled={readOnly}
                 onChange={(v) => void g.updateLayer(layer.id, { publiclyVisible: v })}
               />

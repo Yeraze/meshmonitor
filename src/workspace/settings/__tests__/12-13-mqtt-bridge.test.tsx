@@ -90,6 +90,8 @@ describe('12-13-mqtt-bridge', () => {
     fireEvent.click(within(await dock()).getByRole('button', { name: 'Save' }));
     expect(await screen.findByTestId('mqtt-overlap-banner', {}, T)).toHaveTextContent('Saved. Check these MQTT warnings:');
     expect(calls('GET /api/mqtt/overlaps')).toHaveLength(1);
+    // #6753: someone with sources:write may dismiss a warning for everyone, as in Classic.
+    expect(within(screen.getByTestId('mqtt-overlap-banner')).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 
   it('Discard puts the saved values back and sends nothing', async () => {

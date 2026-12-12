@@ -6,8 +6,8 @@
  * remembered per channel; nothing retries.
  */
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SOURCE_IDS as S } from '../../__fixtures__/athens';
 import { unifiedChannels, unifiedSenders } from '../../__fixtures__/messages';
 import { UNIFIED_SENDER_STORAGE_KEY } from '../../../pages/unifiedSenderPreference';
@@ -17,6 +17,22 @@ vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
   ...(await orig<object>()),
   WebSocketProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+
+// A live breakpoint: tests flip the phone layout while the page stays mounted, as a resize does.
+const phone = vi.hoisted(() => {
+  let on = false;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => on,
+    set: (next: boolean) => { on = next; listeners.forEach((l) => l()); },
+    subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+  };
+});
+vi.mock('../../shell/useIsPhone', async (orig) => {
+  const { useSyncExternalStore } = await import('react');
+  return { ...(await orig<object>()), useIsPhone: () => useSyncExternalStore(phone.subscribe, phone.get) };
+});
+afterEach(() => phone.set(false));
 
 const PSY = 'Anyone hearing the Hymettus relay this morning?';
 
@@ -88,6 +104,41 @@ describe('Overview › Messages composer', () => {
     await openChannel(/LongFast/);
     await sendFrom();
     expect(box()).toHaveValue('Only for LongFast');
+  });
+
+  it('a draft survives crossing the phone breakpoint', async () => {
+    renderComposer();
+    await feedRow(PSY);
+    await sendFrom();
+    fireEvent.change(box(), { target: { value: 'Typed on desktop' } });
+    act(() => phone.set(true));
+    await sendFrom();
+    expect(box()).toHaveValue('Typed on desktop');
+    act(() => phone.set(false));
+    await sendFrom();
+    expect(box()).toHaveValue('Typed on desktop');
+  });
+
+  it('after the breakpoint each channel keeps its own draft', async () => {
+    renderComposer();
+    await feedRow(PSY);
+    await sendFrom();
+    fireEvent.change(box(), { target: { value: 'Only for LongFast' } });
+    act(() => phone.set(true));
+    const channel = await screen.findByRole('combobox', { name: 'Channel' });
+    fireEvent.change(channel, { target: { value: 'Hiking' } });
+    await sendFrom();
+    await waitFor(() => expect(box()).toHaveValue(''));
+    fireEvent.change(box(), { target: { value: 'Only for Hiking' } });
+    fireEvent.change(channel, { target: { value: 'LongFast' } });
+    await waitFor(() => expect(box()).toHaveValue('Only for LongFast'));
+  });
+
+  it('no empty chips row under the composer', async () => {
+    renderComposer();
+    await feedRow(PSY);
+    await sendFrom();
+    expect(document.querySelector('[class*="chips"]')).toBeNull();
   });
 
   it('a blocked source is listed disabled with its reason', async () => {

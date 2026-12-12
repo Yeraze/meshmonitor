@@ -102,6 +102,17 @@ describe('send over MQTT with no radio', () => {
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/messages/send'))).toBe(false);
   });
 
+  it('an MQTT-native DM resend says it sends a new copy over MQTT, with no ACK', async () => {
+    renderChat(`/source/${SOURCE_IDS.mqtt}/dm/!a1b2c301`, { phone: true, fixtures: nativeOn });
+    const anyway = await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }).catch(() => null);
+    if (anyway) fireEvent.click(anyway);
+    const ours = 'Running one now, should be 2 hops via Hymettus';
+    fireEvent.contextMenu((await screen.findByText(ours)).closest('[data-message-id]') as HTMLElement);
+    const sheet = await screen.findByRole('dialog', { name: /^You · / });
+    expect(sheet).toHaveTextContent('Sends 1 new copy to Kifisia Rooftop over MQTT');
+    expect(sheet.textContent).not.toMatch(/ACK/);
+  });
+
   // The native route needs messages:write on the source; channel_111 is not a grantable resource.
   const mqttGrant = (write: boolean) => ({
     permissions: { global: {}, bySource: { [SOURCE_IDS.mqtt]: { messages: { read: true, write } } } },

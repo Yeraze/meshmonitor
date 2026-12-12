@@ -53,6 +53,7 @@ import { useToast } from '../components/ToastContainer';
 import api from '../services/api';
 import { isNearBottom, DEFAULT_NEAR_BOTTOM_THRESHOLD_PX } from '../utils/scrollNearBottom';
 import { logger } from '../utils/logger';
+import { getMessageSortTime } from '../utils/messageSort';
 import { useMessageSound } from './useMessageSound';
 import type { PollData, RawMessage } from './usePoll';
 import { PortNum } from '../server/constants/meshtastic.js';
@@ -598,16 +599,27 @@ export function useMessagingView() {
   }, [selectedChannel, activeTab, markMessagesAsRead, currentChannelMsgCount]);
 
   // Mark messages as read when viewing a DM conversation — also re-fires on new messages
-  // Filter to only the selected conversation so we don't fire on messages from other DMs
+  // Filter to only the selected conversation so we don't fire on messages from other DMs.
+  // Keyed on the conversation's newest row, not its row count, so loading older rows
+  // ("load older") does not post again; a new message still does (#2316).
   // [GATED EFFECT #7 — task54_spec.md §1.3]
-  const currentDMMsgCount = selectedDMNode
-    ? messages.filter(msg => msg.fromNodeId === selectedDMNode || msg.toNodeId === selectedDMNode).length
-    : 0;
+  let latestDMMsgKey = '';
+  if (selectedDMNode) {
+    let latestTime = -Infinity;
+    for (const msg of messages) {
+      if (msg.fromNodeId !== selectedDMNode && msg.toNodeId !== selectedDMNode) continue;
+      const time = getMessageSortTime(msg);
+      if (time >= latestTime) {
+        latestTime = time;
+        latestDMMsgKey = msg.id;
+      }
+    }
+  }
   useEffect(() => {
     if (activeTab === 'messages' && selectedDMNode) {
       void markMessagesAsRead(undefined, undefined, selectedDMNode);
     }
-  }, [selectedDMNode, activeTab, markMessagesAsRead, currentDMMsgCount]);
+  }, [selectedDMNode, activeTab, markMessagesAsRead, latestDMMsgKey]);
 
   // Timer to update message status indicators (timeout detection after 30s)
   // Only runs when on channels/messages tabs to reduce CPU usage on mobile (#1769)

@@ -94,6 +94,17 @@ describe('13-05 / 13-22 map & tiles', () => {
     await waitFor(() => expect(log.writes).toContainEqual({ method: 'DELETE', path: '/api/geojson/layers/layer-attica', body: undefined }));
   });
 
+  it('the Public hint is visible text, once, and each layer\'s Public switch is described by it', async () => {
+    renderServer(PATH);
+    await screen.findByDisplayValue('Attica coverage');
+    const hint = screen.getByText(/^Show this layer to anonymous viewers on the public map and in embeds\./);
+    expect(screen.getAllByText(/^Show this layer to anonymous viewers/)).toHaveLength(1);
+    const rows = await screen.findAllByTestId('geojson-layer');
+    for (const row of rows) {
+      expect(within(row).getByRole('switch', { name: /^Public: / })).toHaveAttribute('aria-describedby', hint.id);
+    }
+  });
+
   it('Test URL tests a tile URL as today, and autodetects from a server address first, then tests the URL picked (s13n5)', async () => {
     renderServer(PATH);
     fireEvent.click(await screen.findByRole('button', { name: 'Add Custom Tile Server' }));

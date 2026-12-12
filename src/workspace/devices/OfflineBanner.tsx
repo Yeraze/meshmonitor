@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { isReceiveOnly } from '../shell/deviceTabs';
+import { useMqttSendingIds } from '../shell/useMqttSendingIds';
 import { useShellDevices } from '../shell/shellDevices';
 import { useIsPhone } from '../shell/useIsPhone';
 import ConnectionCard from './ConnectionCard';
@@ -22,10 +23,11 @@ export default function OfflineBanner({ sourceId }: { sourceId: string | null | 
   const { sources } = useShellDevices();
   const [open, setOpen] = useState(false);
   const source = sources.find((s) => s.id === sourceId);
+  const sending = useMqttSendingIds(source?.status === 'offline' ? [source] : []);
   if (source?.status !== 'offline') return null;
 
   // The chat's receive-only line covers the MQTT mirrors (broker and bridge) and receive-only devices.
-  const listenOnly = isReceiveOnly(source) || source.type === 'mqtt_bridge';
+  const listenOnly = isReceiveOnly(source, sending) || source.type === 'mqtt_bridge';
   const text = (key: string) => t(listenOnly ? 'workspace.connection.banner_listen_only' : key, { name: source.name });
   const card = <ConnectionCard source={source} open={open} onClose={() => setOpen(false)} />;
   if (isPhone) {

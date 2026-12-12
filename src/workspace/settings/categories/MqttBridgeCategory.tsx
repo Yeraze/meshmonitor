@@ -640,7 +640,7 @@ function Dock({ b }: { b: MqttBridgeConfig }) {
           </p>
         )}
         {/* Today's advisory overlap check after a save (#5794 Phase 3). */}
-        <MqttOverlapBanner warnings={b.overlapWarnings} title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')} />
+        <MqttOverlapBanner warnings={b.overlapWarnings} canDismiss={b.canWrite} title={t('mqtt_overlap.saved_title', 'Saved. Check these MQTT warnings:')} />
       </section>
     </>
   );
