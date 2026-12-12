@@ -301,6 +301,9 @@ async function geoIgnoreAndPurge(sourceId: string, fromNum: number, fromNodeId: 
   }
 }
 
+/** #6799: a stored fix older than this yields to a coarser map report. */
+export const MAP_REPORT_STALE_FIX_MS = 24 * 60 * 60 * 1000;
+
 /** The stored position fields `shouldApplyMapReportPosition` compares against. */
 export interface StoredPositionFields {
   latitude?: number | null;
@@ -315,6 +318,8 @@ export interface StoredPositionFields {
  * Map reports carry a deliberately reduced-precision fix, so:
  *  - no stored position → yes;
  *  - stored fix observed after this report → no (a newer POSITION_APP wins);
+ *  - a report with no precision → no;
+ *  - stored fix more than 24 h older than the report → yes (it is stale);
  *  - otherwise only when the report is at least as precise as the stored fix.
  *    A stored fix with no recorded precision counts as full precision (32), so
  *    an older row of unknown precision is never coarsened. A report with no
@@ -331,6 +336,10 @@ export function shouldApplyMapReportPosition(
     ? existing.positionPrecisionBits
     : 32;
   const reportBits = reportPrecisionBits != null && reportPrecisionBits > 0 ? reportPrecisionBits : 0;
+  if (reportBits === 0) return false;
+  // A precise fix this old no longer says where a mobile node is, so a newer,
+  // coarser map report replaces it.
+  if (existing.positionTimestamp != null && reportObservedAtMs - Number(existing.positionTimestamp) > MAP_REPORT_STALE_FIX_MS) return true;
   return reportBits >= storedBits;
 }
 

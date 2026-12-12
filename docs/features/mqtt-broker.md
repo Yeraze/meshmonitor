@@ -220,7 +220,7 @@ Nodes with **Map Reporting** on publish an unencrypted map report to `<root>/2/m
 
 - **Your topics must cover the map topic.** A topic like `msh/US/NY/NY/#` already does. If you list narrower topics such as `msh/US/NY/NY/2/e/LongFast/#`, add `msh/US/NY/NY/2/map/` too. A broker source takes every topic under its root, so it needs no change.
 - **Only a node's own report counts.** A map report that one gateway relays for another node is skipped.
-- **Fresher data wins.** A newer NodeInfo replaces the names. A map report never replaces a more precise position, or a position heard after the report.
+- **Fresher data wins.** A newer NodeInfo replaces the names. A map report never replaces a position heard after it, or a more precise position less than 24 hours old.
 - **The usual filters apply.** The ignore list, bounding box and auto-delete by distance treat a map report like a position packet.
 
 ### 3. Configure your Meshtastic devices

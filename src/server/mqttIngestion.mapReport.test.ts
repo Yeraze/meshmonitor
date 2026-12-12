@@ -71,6 +71,12 @@ describe('shouldApplyMapReportPosition (#6799)', () => {
   it('lets a newer stored fix win', () => {
     expect(shouldApplyMapReportPosition({ latitude: 1, longitude: 2, positionPrecisionBits: 13, positionTimestamp: now + 1000 }, 14, now)).toBe(false);
   });
+  it('replaces a precise fix more than 24 h older than the report', () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect(shouldApplyMapReportPosition({ latitude: 1, longitude: 2, positionPrecisionBits: 32, positionTimestamp: now - day - 1 }, 14, now)).toBe(true);
+    expect(shouldApplyMapReportPosition({ latitude: 1, longitude: 2, positionPrecisionBits: 32, positionTimestamp: now - day + 1000 }, 14, now)).toBe(false);
+    expect(shouldApplyMapReportPosition({ latitude: 1, longitude: 2, positionPrecisionBits: 32, positionTimestamp: now - 2 * day }, undefined, now)).toBe(false);
+  });
   it('never replaces a stored fix with a report of unknown precision', () => {
     expect(shouldApplyMapReportPosition({ latitude: 1, longitude: 2, positionPrecisionBits: 10 }, undefined, now)).toBe(false);
   });
