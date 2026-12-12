@@ -106,6 +106,27 @@ describe('useMessagingView', () => {
     mockUseToast.mockReturnValue({ showToast });
   });
 
+  describe('DM mark-read', () => {
+    const dmRow = (id: string, ageMs: number) =>
+      makeMessage({ id, from: '!bbbbbbbb', to: '!aaaaaaaa', fromNodeId: '!bbbbbbbb', toNodeId: '!aaaaaaaa', channel: -1,
+        timestamp: new Date(Date.now() - ageMs) });
+
+    it('loading older DM rows does not post again; a newer DM does', () => {
+      mockUseUI.mockReturnValue({ activeTab: 'messages' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '!bbbbbbbb' });
+      const { result } = renderHook(() => useMessagingView());
+      act(() => result.current.setMessages([dmRow('now', 60_000)]));
+      const before = markMessagesAsRead.mock.calls.length;
+      // "Load older" prepends earlier rows of the same conversation.
+      act(() => result.current.setMessages((prev) => [dmRow('old1', 3_600_000), dmRow('old2', 7_200_000), ...prev]));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before);
+      // A new message still marks the conversation read (#2316).
+      act(() => result.current.setMessages((prev) => [...prev, dmRow('newer', 1_000)]));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before + 1);
+      expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, undefined, '!bbbbbbbb');
+    });
+  });
+
   describe('initial state', () => {
     it('starts with empty messages/channelMessages', () => {
       const { result } = renderHook(() => useMessagingView());
