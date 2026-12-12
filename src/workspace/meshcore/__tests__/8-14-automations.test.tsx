@@ -40,6 +40,12 @@ describe('8-14-automations', () => {
     expectBoard('8-31-automations', container);
   });
 
+  it('#6764: the mesh-etiquette warning sits above the built-ins, as in Classic', async () => {
+    renderMeshCore(`${HELTEC}/automations`);
+    await screen.findByText('Remote Telemetry');
+    expect(screen.getByTestId('automation-mesh-warning')).toHaveTextContent('Use these features responsibly.');
+  });
+
   it('lists the built-ins in the Workspace\'s Meshtastic order (#6703\'s intent)', async () => {
     renderMeshCore(`${HELTEC}/automations`);
     await screen.findByText('Remote Telemetry');

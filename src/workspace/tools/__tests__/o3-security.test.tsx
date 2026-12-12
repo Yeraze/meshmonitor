@@ -64,6 +64,22 @@ describe('o3-security', () => {
     expect(nonGets()).toEqual(['POST /api/messages/mark-read']);
   });
 
+  it('a handed draft never overwrites what was typed before the DM finished opening', async () => {
+    renderTools(ROUTE);
+    await loaded();
+    // Hold every poll back, so the DM is still waiting for it when the composer can take typing.
+    const inner = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).includes('/api/poll')) await new Promise((r) => setTimeout(r, 800));
+      return inner(url, init);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a DM to Glyfada Beach' }));
+    const box = await screen.findByPlaceholderText(/Glyfada Beach/, {}, { timeout: 8000 });
+    fireEvent.change(box, { target: { value: 'hello' } });
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(box).toHaveValue('hello');
+  });
+
   it('each DM button says what Send will send, one node each', async () => {
     renderTools(ROUTE, { phone: true });
     await loaded();

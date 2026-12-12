@@ -19,7 +19,7 @@ export function meshcoreTileNodes(
     hasName: !!n.user?.longName,
     advType: typeof n.user?.role === 'number' ? n.user.role : undefined,
     lastHeard: n.lastHeard ? n.lastHeard * 1000 : undefined,
-    isFavorite: false,
+    isFavorite: n.isFavorite === true,
     isLocal: n.user?.id === opts.localId,
   }) as MeshCoreNodeRow);
   const kept = new Set(

@@ -55,6 +55,7 @@ import { useMessageActions } from './useMessageActions';
 import ReadOnlyNote from './ReadOnlyNote';
 import OfflineBanner from '../devices/OfflineBanner';
 import { composerGate } from './composerGate';
+import { useComposeDraftStore } from '../../contexts/composeDraftStore';
 import TracerouteStripD from './TracerouteStripD';
 import { replyIdOf } from './channelLabel';
 import { useChatRuntime } from './useChatRuntime';
@@ -89,6 +90,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
   const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft } = useMessaging();
+  const draftStore = useComposeDraftStore();
   const location = useLocation();
   // A pre-filled draft handed over in the location state (Security's "Send a DM", Task 8.5); the user still presses Send.
   const handedDraft = (location.state as { draft?: unknown } | null)?.draft;
@@ -137,13 +139,14 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
     setSelectedChannel(-1);
     if (typeof handedDraft === 'string') {
       // Today's openDmWithDraft: select and pre-fill in one batch, then drop the state so a reload does not pre-fill again.
-      openDmWithDraft(nodeId, handedDraft);
+      // Text typed while the DM was opening wins: the handed draft fills only an empty composer.
+      openDmWithDraft(nodeId, draftStore.get() || handedDraft);
       void navigate(`/source/${encodeURIComponent(sourceId ?? '')}/dm/${encodeURIComponent(nodeId)}`, { replace: true, state: null });
     } else {
       setSelectedDMNode(nodeId);
     }
     setReplyingTo(null);
-  }, [anchorsReady, nodeId, setSelectedChannel, setSelectedDMNode, setReplyingTo, handedDraft, openDmWithDraft, navigate, sourceId]);
+  }, [anchorsReady, nodeId, setSelectedChannel, setSelectedDMNode, setReplyingTo, handedDraft, openDmWithDraft, navigate, sourceId, draftStore]);
 
   // MessagesTab's getDMMessages: text DMs to or from the node.
   const rows = useMemo(
@@ -203,9 +206,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
         language: STANDARD_LANGUAGES.find((l) => l.code === viewerLang)?.name ?? viewerLang,
       }),
       sendsTapback: t('workspace.chat.sends_tapback_dm', { name }),
-      sendsResend: t('workspace.chat.sends_resend_dm', { name }),
+      sendsResend: t(isMqtt && mqttNativeEnabled ? 'workspace.chat.sends_resend_dm_mqtt' : 'workspace.chat.sends_resend_dm', { name }),
     };
-  }, [t, canWrite, mqttReadOnly, sendReason, translationSettings.canTranslate, viewerLang, name]);
+  }, [t, canWrite, mqttReadOnly, sendReason, translationSettings.canTranslate, viewerLang, name, isMqtt, mqttNativeEnabled]);
   const translationActions = useMemo<RowTranslationActions>(
     () => ({ dismiss: dismissTranslation, translate: translationSettings.canTranslate ? translateMessage : undefined }),
     [dismissTranslation, translateMessage, translationSettings.canTranslate],

@@ -38,6 +38,7 @@ import { useBuiltins } from './useBuiltins';
 import kit from '../../settings/kit/kit.module.css';
 import styles from '../McTools.module.css';
 import own from './Automations.module.css';
+import { AutomationMeshWarning } from '../../../components/AutomationMeshWarning';
 
 /** The phone shows the first five built-ins, then "N more built-ins" (8-31, s8n6). */
 const PHONE_FIRST = 5;
@@ -231,6 +232,8 @@ function Overview({ table, results, setSaved }: ReturnType<typeof useBuiltins>) 
         <ToolHead title={t('workspace.meshcore.auto.title')} back={{ label: t('workspace.tabs.home'), to: base }} />
         {chips}
         {failed && <StateView kind="error" />}
+        {/* #6764: Classic's mesh-etiquette warning, as its Automation pages show it. */}
+        <AutomationMeshWarning />
         <section className={styles.section} aria-label={builtInTitle}>
           <h2 className={styles.sectionTitle}>{builtInTitle}</h2>
           <ul className={`${styles.card} ${own.list}`}>
@@ -283,6 +286,8 @@ function Overview({ table, results, setSaved }: ReturnType<typeof useBuiltins>) 
       />
       {chips}
       {failed && <StateView kind="error" />}
+      {/* #6764: Classic's mesh-etiquette warning, as its Automation pages show it. */}
+      <AutomationMeshWarning />
       <div className={own.layout}>
         <section className={styles.section} aria-label={builtInTitle}>
           <h2 className={styles.sectionTitle}>{builtInTitle}</h2>

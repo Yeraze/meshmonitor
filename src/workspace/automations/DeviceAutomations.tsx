@@ -45,6 +45,7 @@ import kit from '../settings/kit/kit.module.css';
 import styles from '../meshcore/McTools.module.css';
 import own from '../meshcore/automations/Automations.module.css';
 import mine from './DeviceAutomations.module.css';
+import { AutomationMeshWarning } from '../../components/AutomationMeshWarning';
 
 /** The door's built-ins (m1, n1): the ones that reply or send on a schedule most often; the rest are one row away. */
 const DOOR = ['auto-acknowledge', 'auto-announce', 'auto-responder', 'timer-triggers', 'auto-key-management', 'auto-traceroute'];
@@ -291,6 +292,8 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
           </div>
         )}
         {failed && <StateView kind="error" />}
+        {/* #6764: Classic's mesh-etiquette warning, as its Automation pages show it. */}
+        <AutomationMeshWarning />
         {loadingAll ? <StateView kind="loading" /> : isPhone ? groups.map(section) : (
           <div className={own.columns}>
             <div className={mine.column}>{groups.slice(0, half).map(section)}</div>
@@ -397,6 +400,8 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
           <Link className={mine.door} to={ENGINE}>{t('workspace.meshcore.auto.all_devices')}</Link>
         </div>
         {failed && <StateView kind="error" />}
+        {/* #6764: Classic's mesh-etiquette warning, as its Automation pages show it. */}
+        <AutomationMeshWarning />
         {builtIns}
         {rulesSection}
         {dock}
@@ -414,6 +419,8 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
       />
       {chips}
       {failed && <StateView kind="error" />}
+      {/* #6764: Classic's mesh-etiquette warning, as its Automation pages show it. */}
+      <AutomationMeshWarning />
       <div className={own.layout}>
         {builtIns}
         {rulesSection}

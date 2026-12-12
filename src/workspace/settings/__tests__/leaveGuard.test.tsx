@@ -10,7 +10,8 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { g2, mqtt, realUrl, renderSettings } from './renderSettings';
+import { g2, goBack, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
+import { markAppReload } from '../appReload';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
   ...(await orig<object>()),
@@ -82,6 +83,113 @@ describe('leave guard', () => {
   });
 
   // Reload, closing the tab or leaving the site asks through the browser while edits are queued.
+  describe('in-app Back', () => {
+    /** Opens LoRa from the device's Home, so the entry before settings is known. */
+    async function fromHome() {
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await editHops();
+      await screen.findByRole('region', { name: 'Unsaved radio changes' });
+    }
+    const sheet = () => screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+
+    it('Back out of settings asks first; the edits stay', async () => {
+      await fromHome();
+      goBack();
+      expect(await sheet()).toHaveTextContent('LoRa2 changes');
+      expect(realUrl()).toBe(`${g2}/settings/lora`);
+      expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
+    });
+
+    it('Keep editing stays with the edits, and a second Back asks again', async () => {
+      await fromHome();
+      goBack();
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(realUrl()).toBe(`${g2}/settings/lora`);
+      expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
+      goBack();
+      expect(await sheet()).toBeInTheDocument();
+    });
+
+    it('Discard changes puts the edits back and goes back', async () => {
+      await fromHome();
+      goBack();
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(realUrl()).toBe(g2));
+    });
+
+    it('Back between two settings categories never asks', async () => {
+      await fromHome();
+      goTo(`${g2}/settings/device`);
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/device`));
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/lora`));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('once the edits are discarded, one Back leaves at once', async () => {
+      await fromHome();
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Unsaved radio changes' })).getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Unsaved radio changes' })).toBeNull());
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(g2));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('after a Back that stays inside settings, the next Back out still asks', async () => {
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/identity`);
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      // The frame (and its guard) is up before moving on.
+      await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await editHops();
+      await screen.findByRole('region', { name: 'Unsaved radio changes' });
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      goBack();
+      expect(await sheet()).toBeInTheDocument();
+      expect(realUrl()).toBe(`${g2}/settings/identity`);
+    });
+
+    it('Discard on Back with radio edits still held lands where Back was going and stays guarded', async () => {
+      // A page edit (pending) on top of queued radio edits: Back to a settings page discards only the page edit.
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/identity`);
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      // The frame (and its guard) is up before moving on.
+      await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await editHops();
+      goTo(`${g2}/settings/channels/1`);
+      fireEvent.change(await screen.findByLabelText('Channel Name', {}, { timeout: 5000 }), { target: { value: 'gauntlet2' } });
+      goBack();
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/lora`));
+      expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/identity`));
+      goBack();
+      expect(await sheet()).toBeInTheDocument();
+    });
+
+    it('with nothing queued, Back leaves at once', async () => {
+      renderSettings(g2);
+      await screen.findByRole('complementary', { name: 'Station G2' }, { timeout: 5000 });
+      goTo(`${g2}/settings/lora`);
+      await screen.findByLabelText('Hop Limit', {}, { timeout: 5000 });
+      goBack();
+      await waitFor(() => expect(realUrl()).toBe(g2));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
   describe('reload and closing the tab', () => {
     const unloadPrevented = () => {
       const ev = new Event('beforeunload', { cancelable: true });
@@ -93,6 +201,16 @@ describe('leave guard', () => {
       renderSettings(`${g2}/settings/lora`);
       await editHops();
       await screen.findByRole('region', { name: 'Unsaved radio changes' });
+      expect(unloadPrevented()).toBe(true);
+    });
+
+    it('the app\'s own reload (logout, Data › Reset) does not ask', async () => {
+      renderSettings(`${g2}/settings/lora`);
+      await editHops();
+      await screen.findByRole('region', { name: 'Unsaved radio changes' });
+      const undo = markAppReload();
+      expect(unloadPrevented()).toBe(false);
+      undo();
       expect(unloadPrevented()).toBe(true);
     });
 

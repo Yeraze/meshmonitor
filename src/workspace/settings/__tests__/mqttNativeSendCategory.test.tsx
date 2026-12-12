@@ -35,6 +35,10 @@ const ctx = (over: Partial<GateCtx> = {}): GateCtx => ({
 });
 const offered = (over: Partial<GateCtx>) => visibleCategories(ctx(over)).some((c) => c.id === 'mqtt-native-send');
 
+const page = `${mqtt}/settings/mqtt-native-send`;
+const noHint = { ...athensFixture.mqttNative, rootTopicHint: null, effectiveRootTopic: null };
+const onSwitch = () => screen.findByRole('switch', { name: 'Let this source send messages over MQTT' }, { timeout: 10_000 });
+
 describe('Send over MQTT (no radio)', () => {
   it('the category is offered on broker and bridge sources with sources read, not on a radio or without the grant', () => {
     expect(offered({ sourceType: 'mqtt_broker' })).toBe(true);
@@ -50,24 +54,76 @@ describe('Send over MQTT (no radio)', () => {
     expect(asked).toContainEqual(['messages', 'read', { sourceId: ctx({}).sourceId }]);
   });
 
-  it('the page shows Classic\'s section and saves through its route', async () => {
-    renderSettings(`${mqtt}/settings/mqtt-native-send`, {
-      fixtures: { [`PUT ${ROUTE}`]: () => ({ success: true, data: athensFixture.mqttNative }) },
-    });
-    const save = await screen.findByRole('button', { name: 'Save' }, { timeout: 10_000 });
+  it('the page draws today\'s rows and words in Workspace rows, not Classic\'s section', async () => {
+    renderSettings(page);
+    const toggle = await onSwitch();
+    expect(toggle).not.toBeChecked();
     expect(screen.getByText(/Every gateway that downlinks the channel transmits each message on RF/)).toBeInTheDocument();
     expect(screen.getByText('!0e57a7e1')).toBeInTheDocument();
+    expect(screen.getByText(/Each source may send at most 6 messages a minute and 60 an hour/)).toBeInTheDocument();
+    expect(screen.getByLabelText('MQTT root topic')).toHaveAttribute('placeholder', 'msh/EU_868/GR');
+    expect(document.querySelector('.settings-section')).toBeNull();
+  });
 
-    fireEvent.click(save);
+  it('Save sends the names, topic and limits in one PUT; turning it on is a settings write only', async () => {
+    renderSettings(page, { fixtures: { [`PUT ${ROUTE}`]: () => ({ success: true, data: athensFixture.mqttNative }) } });
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('Short name'), { target: { value: 'ATH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls('PUT', ROUTE)).toHaveLength(1));
     expect(JSON.parse(String(calls('PUT', ROUTE)[0][1]?.body))).toEqual({
-      hopLimit: 3, maxPerMinute: 6, maxPerHour: 60, longName: '', shortName: '', rootTopic: null,
+      hopLimit: 3, maxPerMinute: 6, maxPerHour: 60, longName: '', shortName: 'ATH', rootTopic: null,
     });
-
-    // Turning it on is a settings write only: no message goes out.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Let this source send messages over MQTT' }));
+    fireEvent.click(await onSwitch());
     await waitFor(() => expect(calls('PUT', ROUTE)).toHaveLength(2));
     expect(JSON.parse(String(calls('PUT', ROUTE)[1][1]?.body))).toEqual({ enabled: true });
     expect(calls('POST', `${ROUTE}/send`)).toHaveLength(0);
+  });
+
+  it('turning it on with a typed, unsaved root topic sends that topic in the same PUT', async () => {
+    renderSettings(page, {
+      fixtures: {
+        [`GET ${ROUTE}`]: () => ({ success: true, data: noHint }),
+        [`PUT ${ROUTE}`]: () => ({ success: true, data: { ...noHint, enabled: true, config: { ...noHint.config, rootTopic: 'msh/EU_868/GR' } } }),
+      },
+    });
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('MQTT root topic'), { target: { value: 'msh/EU_868/GR' } });
+    fireEvent.click(await onSwitch());
+    await waitFor(() => expect(calls('PUT', ROUTE)).toHaveLength(1));
+    expect(JSON.parse(String(calls('PUT', ROUTE)[0][1]?.body))).toEqual({ enabled: true, rootTopic: 'msh/EU_868/GR' });
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).toBeChecked());
+  });
+
+  it('with no root topic and no hint, the switch is off with the reason as text', async () => {
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: () => ({ success: true, data: noHint }) } });
+    expect(await onSwitch()).toBeDisabled();
+    expect(screen.getByText('Set the MQTT root topic (for example msh/US/FL) before turning this on')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('MQTT root topic'), { target: { value: 'msh/EU_868/GR' } });
+    expect(await onSwitch()).toBeEnabled();
+  });
+
+  it('a refused topic shows the server\'s words and the switch stays off', async () => {
+    renderSettings(page, {
+      fixtures: {
+        [`GET ${ROUTE}`]: () => ({ success: true, data: noHint }),
+        [`PUT ${ROUTE}`]: () => new Response(
+          JSON.stringify({ success: false, code: 'INVALID_ROOT_TOPIC', error: 'Root topic must be a plain topic such as msh/US/FL (no + or #)' }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
+      },
+    });
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('MQTT root topic'), { target: { value: 'msh/#' } });
+    fireEvent.click(await onSwitch());
+    expect(await screen.findByText('Root topic must be a plain topic such as msh/US/FL (no + or #)')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).not.toBeChecked();
+  });
+
+  it('without sources:write the rows are view only and there is no Save', async () => {
+    renderSettings(page, { permissions: { global: { sources: { read: true, write: false } }, bySource: { [SOURCE_IDS.mqtt]: { messages: { read: true, write: false } } } } });
+    expect(await onSwitch()).toBeDisabled();
+    expect(screen.getByLabelText('Short name')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 });

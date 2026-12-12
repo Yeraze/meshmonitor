@@ -33,6 +33,7 @@ import { useReadOnly } from '../kit/useFieldRegistry';
 import type { CategoryProps } from '../categories';
 import { ActionRow } from './maintenanceShared';
 import { AutosavePage } from './autosave';
+import { reloadApp } from '../appReload';
 import pages from './SettingsPages.module.css';
 
 type Action = 'reset' | 'nodes' | 'telemetry' | 'messages' | 'traceroutes';
@@ -131,7 +132,7 @@ function DataRows({ sourceId }: { sourceId: string }) {
     try {
       await w.run();
       showToast(w.ok, 'success');
-      if (action === 'reset') window.location.reload();
+      if (action === 'reset') reloadApp();
       else await queryClient.invalidateQueries();
     } catch (error) {
       logger.error(`Data action ${action} failed:`, error);

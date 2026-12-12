@@ -38,6 +38,31 @@ async function search(route = `${g2}/channel/0`, opts: Parameters<typeof renderC
 
 afterEach(() => vi.restoreAllMocks());
 
+/** Search on Athens MQTT, whose poll names no local node; native send on or off. */
+async function searchMqtt(nativeEnabled: boolean) {
+  const mqttRoute = `/source/${SOURCE_IDS.mqtt}/channel/0`;
+  const { poll } = athensFixture;
+  renderChat(mqttRoute, {
+    fixtures: {
+      'GET /api/poll': () => ({ ...poll, deviceConfig: { lora: poll.deviceConfig?.lora }, config: { ...poll.config, localNodeInfo: undefined } }),
+      'GET /api/sources/:id/mqtt/native': () => ({ success: true, data: { ...athensFixture.mqttNative, enabled: nativeEnabled } }),
+      'GET /api/messages/search': () => ({
+        success: true, count: 1, total: 1,
+        data: [{ id: 'mqtt_dm_1', text: 'Is the relay up?', fromNodeId: '!0e57a7e1', fromNodeNum: 0x0e57a7e1, toNodeId: '!a1b2c301',
+          channel: -1, timestamp: Date.now() - 60_000, source: 'standard' }],
+      }),
+    },
+  });
+  const side = await screen.findByRole('complementary', { name: 'Athens MQTT' }, { timeout: 5000 });
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/mqtt/native'))).toBe(true));
+  fireEvent.click(within(side).getByRole('button', { name: /^Search Messages/ }));
+  const d = within(await dialog());
+  fireEvent.change(d.getByRole('textbox', { name: 'Search for text in messages...' }), { target: { value: 'relay' } });
+  fireEvent.click(d.getByRole('button', { name: 'Search' }));
+  await d.findByText('relay', { selector: 'mark' });
+  return d;
+}
+
 describe('10-15-search-messages', () => {
   it('10-15-search-messages shows the board', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
@@ -209,5 +234,15 @@ describe('10-15-search-messages', () => {
     renderChat(`/source/${SOURCE_IDS.heltec}/nodes`);
     const side = within(await screen.findByRole('complementary', { name: 'Heltec MeshCore' }));
     expect(side.queryByRole('button', { name: /^Search Messages/ })).toBeNull();
+  });
+
+  it('on an MQTT source with native send on, a DM result names its peer from the native identity', async () => {
+    const d = await searchMqtt(true);
+    await waitFor(() => expect(d.getByRole('button', { name: /DM with Kifisia Rooftop/ })).toBeInTheDocument());
+  });
+
+  it('with native send off, the identity is not taken as the local node', async () => {
+    const d = await searchMqtt(false);
+    expect(d.queryByRole('button', { name: /DM with/ })).toBeNull();
   });
 });

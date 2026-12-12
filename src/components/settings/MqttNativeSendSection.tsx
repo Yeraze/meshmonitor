@@ -1,12 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import apiService from '../../services/api';
-import { useCsrfFetch } from '../../hooks/useCsrfFetch';
-import { useToast } from '../ToastContainer';
 import { UiIcon } from '../icons';
 import NumberInput from '../common/NumberInput';
-import { mqttNativeStatusQueryKey, type MqttNativeStatus } from '../../hooks/useMqttNativeSendStatus';
+import { useMqttNativeSendForm } from '../../hooks/useMqttNativeSendForm';
 import styles from './MqttNativeSendSection.module.css';
 
 interface MqttNativeSendSectionProps {
@@ -19,118 +15,26 @@ interface MqttNativeSendSectionProps {
 }
 
 /**
- * The query client when one is mounted. Settings surfaces render in tests
- * (and could render) without a QueryClientProvider; the section still works
- * there, it just cannot nudge App's composer status to refresh.
- */
-function useOptionalQueryClient(): QueryClient | null {
-  try {
-    return useQueryClient();
-  } catch {
-    return null;
-  }
-}
-
-interface Draft {
-  hopLimit: number;
-  maxPerMinute: number;
-  maxPerHour: number;
-  longName: string;
-  shortName: string;
-  rootTopic: string;
-}
-
-function draftFrom(status: MqttNativeStatus): Draft {
-  return {
-    hopLimit: status.config.hopLimit,
-    maxPerMinute: status.config.maxPerMinute,
-    maxPerHour: status.config.maxPerHour,
-    longName: status.config.longName,
-    shortName: status.config.shortName,
-    rootTopic: status.config.rootTopic ?? '',
-  };
-}
-
-/**
  * MQTT-native ("nodeless") send for one MQTT source (#4305): the per-source
  * opt-in (off by default) with its RF warning beside the toggle, the
  * source's generated node id, and the limits. Self-saving against
- * `/api/sources/:id/mqtt/native`; the server clamps everything again.
+ * `/api/sources/:id/mqtt/native` through useMqttNativeSendForm (shared with
+ * the Workspace page); the server clamps everything again.
  */
 export const MqttNativeSendSection: React.FC<MqttNativeSendSectionProps> = ({ baseUrl, sourceId, canWrite }) => {
   const { t } = useTranslation();
-  const csrfFetch = useCsrfFetch();
-  const { showToast } = useToast();
-  const queryClient = useOptionalQueryClient();
-  const [status, setStatus] = useState<MqttNativeStatus | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setStatus(null);
-    void (async () => {
-      try {
-        const res = await apiService.get<{ success: boolean; data: MqttNativeStatus }>(
-          `/api/sources/${encodeURIComponent(sourceId)}/mqtt/native`,
-        );
-        if (!cancelled && res?.data) {
-          setStatus(res.data);
-          setDraft(draftFrom(res.data));
-        }
-      } catch {
-        if (!cancelled) setStatus(null);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [sourceId]);
-
-  const save = useCallback(async (body: Record<string, unknown>) => {
-    setSaving(true);
-    try {
-      const res = await csrfFetch(`${baseUrl}/api/sources/${encodeURIComponent(sourceId)}/mqtt/native`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
-        showToast(json?.error ?? t('settings.mqtt_native.save_failed', 'Failed to save MQTT-native send'), 'error');
-        return;
-      }
-      setStatus(json.data as MqttNativeStatus);
-      setDraft(draftFrom(json.data as MqttNativeStatus));
-      // Lets App show or hide the composer for this source right away.
-      void queryClient?.invalidateQueries({ queryKey: mqttNativeStatusQueryKey(sourceId) });
-      showToast(t('settings.mqtt_native.saved', 'MQTT-native send saved'), 'success');
-    } catch {
-      showToast(t('settings.mqtt_native.save_failed', 'Failed to save MQTT-native send'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  }, [baseUrl, sourceId, csrfFetch, showToast, t, queryClient]);
+  const form = useMqttNativeSendForm({ baseUrl, sourceId });
+  const { status, draft, saving, readOnly } = form;
 
   if (!status || !draft) {
     return null;
   }
 
   const update = (key: 'longName' | 'shortName' | 'rootTopic') => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setDraft((d) => (d ? { ...d, [key]: e.target.value } : d));
-  const updateNumber = (key: 'hopLimit' | 'maxPerMinute' | 'maxPerHour') => (value: number) =>
-    setDraft((d) => (d ? { ...d, [key]: value } : d));
-
-  const saveLimits = () =>
-    void save({
-      hopLimit: draft.hopLimit,
-      maxPerMinute: draft.maxPerMinute,
-      maxPerHour: draft.maxPerHour,
-      longName: draft.longName,
-      shortName: draft.shortName,
-      rootTopic: draft.rootTopic.trim() === '' ? null : draft.rootTopic.trim(),
-    });
+    form.setText(key, e.target.value);
+  const updateNumber = (key: 'hopLimit' | 'maxPerMinute' | 'maxPerHour') => (value: number) => form.setNumber(key, value);
 
   const disabled = !canWrite || saving;
-  const readOnly = !status.readiness.ok && status.readiness.code === 'READ_ONLY';
 
   return (
     <div id="settings-mqtt-native-send" className="settings-section">
@@ -141,7 +45,7 @@ export const MqttNativeSendSection: React.FC<MqttNativeSendSectionProps> = ({ ba
             type="checkbox"
             checked={status.enabled}
             disabled={disabled || (readOnly && !status.enabled)}
-            onChange={(e) => void save({ enabled: e.target.checked })}
+            onChange={(e) => void form.setEnabled(e.target.checked)}
           />
           <span>{t('settings.mqtt_native.toggle', 'Let this source send messages over MQTT')}</span>
         </label>
@@ -220,7 +124,7 @@ export const MqttNativeSendSection: React.FC<MqttNativeSendSectionProps> = ({ ba
         )}
       </p>
       {canWrite && (
-        <button type="button" className="save-button" disabled={saving} onClick={saveLimits}>
+        <button type="button" className="save-button" disabled={saving} onClick={() => void form.saveSettings()}>
           {t('settings.mqtt_native.save', 'Save')}
         </button>
       )}

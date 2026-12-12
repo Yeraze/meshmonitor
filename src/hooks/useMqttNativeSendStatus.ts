@@ -44,19 +44,23 @@ export function mqttNativeStatusQueryKey(sourceId: string | null | undefined) {
   return ['mqttNativeSend', sourceId ?? null] as const;
 }
 
-/** Status for an MQTT source, or null for any other source / no access. */
-export function useMqttNativeSendStatus(sourceId: string | null | undefined, isMqttSource: boolean): MqttNativeStatus | null {
-  const { data } = useQuery({
+/** The status read, shared by every reader of one source's status (one cache entry, no polling, no retry). */
+export function mqttNativeStatusQueryOptions(sourceId: string | null | undefined) {
+  return {
     queryKey: mqttNativeStatusQueryKey(sourceId),
-    queryFn: async () => {
+    queryFn: async (): Promise<MqttNativeStatus | null> => {
       const res = await apiService.get<{ success: boolean; data: MqttNativeStatus }>(
         `/api/sources/${encodeURIComponent(sourceId as string)}/mqtt/native`,
       );
       return res?.data ?? null;
     },
-    enabled: !!sourceId && isMqttSource,
     staleTime: 60_000,
     retry: false,
-  });
+  };
+}
+
+/** Status for an MQTT source, or null for any other source / no access. */
+export function useMqttNativeSendStatus(sourceId: string | null | undefined, isMqttSource: boolean): MqttNativeStatus | null {
+  const { data } = useQuery({ ...mqttNativeStatusQueryOptions(sourceId), enabled: !!sourceId && isMqttSource });
   return isMqttSource ? data ?? null : null;
 }
