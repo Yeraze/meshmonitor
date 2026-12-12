@@ -1130,13 +1130,14 @@ export async function ingestServiceEnvelope(input: MqttIngestionInput): Promise<
   // #5156: remember the sender's ok_to_mqtt bit on this source, for the opt-in
   // anonymous-viewer filter. Only for packets the node table took; an
   // unreadable bitfield records nothing (unknown consent stays unknown).
+  if (input.lookupOnly) {
+    // #6800: a lookup-only source feeds no view. No consent record (it only
+    // drives the anonymous-viewer filter), no packet log, no "heard here"
+    // link, no live map flight.
+    return result;
+  }
   if (result.ingested) {
     void recordEnvelopeMqttConsent(input).catch(err => logger.debug('MQTT consent record failed:', err));
-  }
-  if (input.lookupOnly) {
-    // #6800: a lookup-only source feeds no view. No packet log, no "heard
-    // here" link, no live map flight.
-    return result;
   }
   void mqttPacketLogService.logEnvelope(
     input.sourceId,

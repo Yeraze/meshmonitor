@@ -117,6 +117,7 @@ describe('MQTT ingest — lookup-only sources (#6800)', () => {
     expect(node).toMatchObject({ nodeNum: NODE, longName: 'Far Node', shortName: 'FAR', sourceId: 'lookup' });
     // upsertNodeAsync is the path that raises "new node" alerts.
     expect(databaseService.upsertNodeAsync).not.toHaveBeenCalled();
+    expect(databaseService.nodes.recordMqttConsent).not.toHaveBeenCalled();
     expect(dataEventEmitter.emitNodeBatchUpdate).not.toHaveBeenCalled();
     expect(mqttPacketLogService.logEnvelope).not.toHaveBeenCalled();
   });

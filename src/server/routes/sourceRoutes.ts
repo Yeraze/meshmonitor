@@ -1509,6 +1509,9 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
         if (clientIdErr) {
           return fail(res, 400, 'INVALID_CLIENT_ID', clientIdErr);
         }
+        // `config` is the merged config this save will store (stored row +
+        // body, via mergeSourceConfigOnSave), so any `brokerSourceId` the row
+        // keeps is checked against `lookupOnly` here.
         const lookupErr = validateMqttBridgeLookupOnly(config ?? {});
         if (lookupErr) {
           return fail(res, 400, 'INVALID_LOOKUP_ONLY_CONFIG', lookupErr);

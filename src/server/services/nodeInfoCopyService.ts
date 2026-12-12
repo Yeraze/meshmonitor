@@ -6,7 +6,6 @@ import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { isBlankMacAddr } from '../../utils/nodeFieldBlanks.js';
 import type { SendOrigin } from '../utils/automationPacketTracker.js';
 import { isLookupOnlySource } from '../../utils/lookupOnlySource.js';
-import { isLookupOnlySourceId } from '../../db/lookupOnlySourceIds.js';
 
 const NODE_INFO_FIELDS = [
   'longName', 'shortName', 'hwModel', 'role', 'macaddr',
@@ -198,12 +197,17 @@ export async function copyNodeInfo(
   pushToNodeDb: boolean = false,
   fields?: readonly NodeInfoField[],
 ): Promise<CopyNodeInfoResult> {
-  // #6800: a lookup-only source is a donor only — never a target. The id set
-  // tracks the sources table (SourcesRepository refreshes it on every write).
-  if (isLookupOnlySourceId(toSourceId)) {
+  // #6800: a lookup-only source is a donor only — never a target. Both checks
+  // read the stored source config, not the in-process id set, so the key
+  // safety gate cannot be skipped by a stale cache.
+  const [fromSource, toSource] = await Promise.all([
+    databaseService.sources.getSource(fromSourceId),
+    databaseService.sources.getSource(toSourceId),
+  ]);
+  if (isLookupOnlySource(toSource)) {
     throw new LookupOnlyTargetError(toSourceId);
   }
-  const donorIsLookupOnly = isLookupOnlySourceId(fromSourceId);
+  const donorIsLookupOnly = isLookupOnlySource(fromSource);
 
   const donorNode = await databaseService.nodes.getNode(nodeNum, fromSourceId);
   if (!donorNode) {

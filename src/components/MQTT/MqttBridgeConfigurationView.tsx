@@ -22,6 +22,7 @@
  * `./mqttBridgeConfig` so the two editors can never drift.
  */
 
+import { confirmEnableLookupOnly } from './lookupOnlyConfirm';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleSection } from '../MeshCore/CollapsibleSection';
@@ -248,7 +249,11 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
             type="checkbox"
             checked={form.lookupOnly === true}
             disabled={!canWrite || (attached && form.lookupOnly !== true)}
-            onChange={(e) => patch('lookupOnly', e.target.checked)}
+            onChange={(e) => {
+              // Turning it on deletes old data on the next sweep: ask first.
+              if (e.target.checked && !confirmEnableLookupOnly(t, form.lookupRetentionDays)) return;
+              patch('lookupOnly', e.target.checked);
+            }}
           />
           <span>
             <span className="dashboard-form-label">

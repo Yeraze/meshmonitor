@@ -16,6 +16,7 @@
  * - The geo filter's status comes from the shell's live per-device status
  *   read (the same query), so this page adds no status request.
  */
+import { confirmEnableLookupOnly } from '../../../components/MQTT/lookupOnlyConfirm';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MqttOverlapBanner } from '../../../components/MQTT/MqttOverlapBanner';
@@ -379,7 +380,11 @@ function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string 
         <SettingToggle
           checked={f.lookupOnly === true}
           readOnly={!!f.brokerId && f.lookupOnly !== true}
-          onChange={(v) => b.patch('lookupOnly', v)}
+          onChange={(v) => {
+            // Turning it on deletes old data on the next sweep: ask first.
+            if (v && !confirmEnableLookupOnly(t, f.lookupRetentionDays)) return;
+            b.patch('lookupOnly', v);
+          }}
         />
       </SettingRow>
       {f.lookupOnly === true && (

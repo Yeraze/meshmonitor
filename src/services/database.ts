@@ -6878,7 +6878,10 @@ class DatabaseService {
   // Group 8: Export/Import
   async exportDataAsync(): Promise<{ nodes: DbNode[]; messages: DbMessage[] }> {
     return {
-      nodes: await this.nodes.getAllNodes(ALL_SOURCES) as unknown as DbNode[], // intentional cross-source: full backup export spans all sources
+      // intentional cross-source: full backup export spans all sources. Lookup-only
+      // MQTT sources (#6800) are left out on purpose: an ALL_SOURCES read omits
+      // them, and their rows are short-lived reference data, not mesh history.
+      nodes: await this.nodes.getAllNodes(ALL_SOURCES) as unknown as DbNode[],
       messages: await this.messages.getMessages(10000, 0, ALL_SOURCES) as unknown as DbMessage[] // Export last 10k messages across all sources
     };
   }

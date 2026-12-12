@@ -6145,6 +6145,7 @@
   "mqtt_bridge_config.lookup_only": "Lookup-only: use this feed only to fill in NodeInfo",
   "mqtt_bridge_config.lookup_only_help": "Stores only NodeInfo and map reports from the feed, sends nothing, and stays out of maps, node lists, messages, notifications and automations. Its nodes serve only as donors for Copy NodeInfo and NodeInfo Enrichment, and its public keys never replace a key a node already has.",
   "mqtt_bridge_config.lookup_only_needs_standalone": "A lookup-only bridge must be standalone. Set Parent broker to None first.",
+  "mqtt_bridge_config.lookup_only_confirm": "Turn on Lookup-only? Once saved, this source keeps only NodeInfo and map reports. Its next retention sweep deletes every node not updated in the last {{days}} days, with the messages, telemetry and traceroutes stored for them on this source. This cannot be undone.",
   "mqtt_bridge_config.lookup_retention_days": "Keep nodes for (days)",
   "mqtt_bridge_config.lookup_retention_days_help": "Nodes this feed has not updated for this many days are deleted, with everything stored for them on this source. {{min}} to {{max}} days, default {{def}}. Use a short window for a busy feed.",
   "mqtt_bridge_config.lookup_only_scope_warning": "Wide topic: {{topics}} covers more than one country. A feed this wide can carry about 100 messages a second (msh/US alone), which fills the database and costs CPU. Narrow it to a country root such as msh/CA/# or a region under msh/US.",

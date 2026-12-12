@@ -21,7 +21,10 @@ vi.mock('../../services/database.js', () => ({
       upsertNode: (...a: unknown[]) => upsertNode(...a),
       getAllNodes: (...a: unknown[]) => getAllNodes(...a),
     },
-    sources: { getAllSources: (...a: unknown[]) => getAllSources(...a) },
+    sources: {
+      getAllSources: (...a: unknown[]) => getAllSources(...a),
+      getSource: async (id: string) => (await getAllSources()).find((x: { id: string }) => x.id === id) ?? null,
+    },
   },
 }));
 vi.mock('../sourceManagerRegistry.js', () => ({ sourceManagerRegistry: { getManager: () => null } }));
@@ -89,10 +92,17 @@ describe('copyNodeInfo — lookup-only donor (#6800)', () => {
     expect(upsertNode.mock.calls[0][0].publicKey).toBe('feedkey');
   });
 
+  it('blocks the key from the stored config even when the id set is stale', async () => {
+    wire(DONOR, { ...DONOR, publicKey: 'radiokey' });
+    resetLookupOnlySourceIdsForTest();
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio', false, ['publicKey']);
+    expect(res.copiedFields).toEqual([]);
+    expect(res.skippedFields?.[0].reason).toBe('LOOKUP_ONLY_KEY_PROTECTED');
+  });
+
   it('does not touch keys when the donor is a normal source', async () => {
     wire(DONOR, { ...DONOR, publicKey: 'radiokey' });
     getNode.mockImplementation(async (_n: number, src: string) => (src === 'radio' ? DONOR : { ...DONOR, publicKey: 'otherkey' }));
-    syncLookupOnlySourceIds([]);
     const res = await copyNodeInfo(NUM, 'radio', 'other', false, ['publicKey']);
     expect(res.copiedFields).toEqual(['publicKey']);
   });

@@ -50,6 +50,37 @@ describe('sourceRoutes — lookup-only MQTT bridges (#6800)', () => {
     expect(res.body.code).toBe('INVALID_LOOKUP_ONLY_CONFIG');
   });
 
+  it('validates the merged config on update: lookup-only with a kept parent broker is refused', async () => {
+    await harness.db.sources.createSource({
+      id: 'broker-1', name: 'Broker', type: 'mqtt_broker', enabled: false,
+      config: { listener: { port: 18831 }, auth: { username: 'u', password: 'p' }, gateway: { nodeNum: 1, nodeId: '!00000001' } },
+    });
+    const stored = {
+      upstream: { url: 'mqtt://example.invalid:1883' },
+      subscriptions: ['msh/CA/#'],
+      brokerSourceId: 'broker-1',
+    };
+    await harness.db.sources.createSource({ id: 'bridge-1', name: 'Bridge', type: 'mqtt_bridge', enabled: false, config: stored });
+    const agent = await harness.loginAs(harness.admin);
+
+    const kept = await agent.put('/bridge-1').send({ config: { ...stored, lookupOnly: true } });
+    expect(kept.status).toBe(400);
+    expect(kept.body.code).toBe('INVALID_LOOKUP_ONLY_CONFIG');
+    expect((await harness.db.sources.getSource('bridge-1'))?.config.lookupOnly).toBeUndefined();
+
+    // Dropping the parent broker in the same save is what the form sends.
+    const { brokerSourceId: _drop, ...standalone } = stored;
+    void _drop;
+    const ok = await agent.put('/bridge-1').send({ config: { ...standalone, lookupOnly: true } });
+    expect(ok.status).toBe(200);
+    const saved = (await harness.db.sources.getSource('bridge-1'))?.config;
+    expect(saved?.lookupOnly).toBe(true);
+    expect(saved?.brokerSourceId).toBeUndefined();
+
+    await harness.db.sources.deleteSource('bridge-1');
+    await harness.db.sources.deleteSource('broker-1');
+  });
+
   it('flags a lookup-only source on the public list, outside config', async () => {
     await harness.db.sources.createSource({
       id: 'lookup-1',

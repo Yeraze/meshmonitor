@@ -13,7 +13,7 @@ import { SourcesRepository } from '../../db/repositories/sources.js';
 import { ALL_SOURCES } from '../../db/repositories/base.js';
 import { resetLookupOnlySourceIdsForTest, isLookupOnlySourceId } from '../../db/lookupOnlySourceIds.js';
 import { createTestDb, type TestDb } from '../test-helpers/testDb.js';
-import { LookupOnlyRetentionScheduler, LAST_RUN_AT_KEY, MIN_RUN_GAP_MS, isRetentionDue } from './lookupOnlyRetentionScheduler.js';
+import { LookupOnlyRetentionScheduler, LAST_RUN_AT_KEY, MIN_RUN_GAP_MS, BACKLOG_MARKER, isRetentionDue } from './lookupOnlyRetentionScheduler.js';
 
 const LOOKUP = 'lookup-src';
 const NORMAL = 'normal-src';
@@ -29,7 +29,7 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
     resetLookupOnlySourceIdsForTest();
   });
 
-  async function setup(retentionDays?: number) {
+  async function setup(retentionDays?: number, opts?: ConstructorParameters<typeof LookupOnlyRetentionScheduler>[1]) {
     t = createTestDb();
     const sources = new SourcesRepository(t.db as any, 'sqlite');
     const nodes = new NodesRepository(t.db as any, 'sqlite');
@@ -69,7 +69,7 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
         return nodes.deleteNodeRecord(nodeNum, id);
       },
       now: () => now,
-    });
+    }, { yieldFn: async () => undefined, ...opts });
     return { nodes, settings, scheduler, deleted, advance: (ms: number) => { now += ms; } };
   }
 
@@ -105,6 +105,25 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
     // A restart reads the persisted run time, not an instance field.
     expect(isRetentionDue(await settings.getSettingForSource(LOOKUP, LAST_RUN_AT_KEY), NOW + MIN_RUN_GAP_MS - 1)).toBe(false);
     expect(isRetentionDue(await settings.getSettingForSource(LOOKUP, LAST_RUN_AT_KEY), NOW + MIN_RUN_GAP_MS)).toBe(true);
+  });
+
+  it('marks a backlog when the time budget runs out, and sweeps again on the next tick', async () => {
+    const { nodes, settings, scheduler, deleted } = await setup(undefined, { batchSize: 1, budgetMs: 0 });
+    // Two stale rows on the lookup source, one per batch.
+    await nodes.upsertNode({ nodeNum: 300, nodeId: '!0000012c', longName: 'Old2', shortName: 'OLD2' }, LOOKUP);
+    t.sqlite.prepare('UPDATE nodes SET updatedAt = ? WHERE nodeNum = 300 AND sourceId = ?').run(NOW - 20 * DAY, LOOKUP);
+
+    await scheduler.tick();
+    expect(deleted).toHaveLength(1);
+    expect(await settings.getSettingForSource(LOOKUP, LAST_RUN_AT_KEY)).toBe(BACKLOG_MARKER);
+    expect(isRetentionDue(BACKLOG_MARKER, NOW)).toBe(true);
+
+    // No 6 h wait while a backlog remains.
+    await scheduler.tick();
+    await scheduler.tick();
+    expect(deleted.map(([n]) => n).sort()).toEqual([100, 300]);
+    expect(await settings.getSettingForSource(LOOKUP, LAST_RUN_AT_KEY)).toBe(String(NOW));
+    expect(await nodes.getNode(100, NORMAL)).not.toBeNull();
   });
 
   it('keeps the lookup-only rows out of a cross-source (ALL_SOURCES) node read', async () => {

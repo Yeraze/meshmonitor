@@ -5,6 +5,7 @@
  * configs are validated by validateAutomationGraph before persisting. CRUD
  * mutations reload the running engine so changes take effect immediately.
  */
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import { Router, Request, Response } from 'express';
 import { requirePermission } from '../auth/authMiddleware.js';
 import databaseService from '../../services/database.js';
@@ -172,7 +173,8 @@ async function checkActionSourcePermissions(req: Request, res: Response, configJ
   for (const g of grants) {
     let ids: string[];
     if (g.sourceIds === 'trigger') {
-      allSourceIds ??= (await databaseService.sources.getAllSources()).map((s) => s.id);
+      // #6800: an automation never acts on a lookup-only MQTT source.
+      allSourceIds ??= excludeLookupOnlySources(await databaseService.sources.getAllSources()).map((s) => s.id);
       ids = allSourceIds;
     } else {
       ids = g.sourceIds;

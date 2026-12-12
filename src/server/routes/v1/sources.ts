@@ -10,6 +10,7 @@
  * can hit `GET /api/v1/sources/:sourceId/status`.
  */
 
+import { excludeLookupOnlySources } from '../../utils/lookupOnlySources.js';
 import express, { Request, Response } from 'express';
 import databaseService from '../../../services/database.js';
 import { preferConfiguredDefault, readConfiguredDefaultMeshtasticSourceId } from '../../utils/defaultMeshtasticSource.js';
@@ -55,7 +56,8 @@ export async function listSourcesV1(req: Request, res: Response) {
       });
     }
 
-    const sources = (await databaseService.sources.getAllSources())
+    // #6800: lookup-only MQTT sources are enrichment donors, not API/MCP sources.
+    const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources())
       .filter((s) => s.enabled)
       .sort((a, b) => a.createdAt - b.createdAt);
 

@@ -753,7 +753,7 @@ export class NodesRepository extends BaseRepository {
   async getNodeCount(sourceId: SourceScope): Promise<number> {
     const { nodes } = this.tables;
     const result = await this.db.select({ count: count() }).from(nodes)
-      .where(this.withSourceScope(nodes, sourceId));
+      .where(and(this.withSourceScope(nodes, sourceId), this.lookupOnlyExclusion(sourceId)));
     return Number(result[0].count);
   }
 
