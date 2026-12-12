@@ -28,7 +28,7 @@ A self-contained MQTT broker, backed by [Aedes](https://github.com/moscajs/aedes
 
 - Listens on `0.0.0.0:<port>` (configurable; defaults to the IANA-registered MQTT port `1883`).
 - Authenticates every CONNECT with a single shared username/password pair (default-deny: connections without configured credentials are rejected).
-- Decodes [`ServiceEnvelope`](https://github.com/meshtastic/protobufs/blob/master/meshtastic/mqtt.proto) packets from any client that publishes under its `rootTopic` (default `msh`), and ingests decodable payloads (NodeInfo, Position, TextMessage, Telemetry) into the database under this source's `sourceId`. Other clients subscribed to the broker still see the raw byte-for-byte publish, so devices can fan out to each other over MQTT just like they would on a public broker.
+- Decodes [`ServiceEnvelope`](https://github.com/meshtastic/protobufs/blob/master/meshtastic/mqtt.proto) packets from any client that publishes under its `rootTopic` (default `msh`), and ingests decodable payloads (NodeInfo, Position, TextMessage, Telemetry, and a node's own map report) into the database under this source's `sourceId`. Other clients subscribed to the broker still see the raw byte-for-byte publish, so devices can fan out to each other over MQTT just like they would on a public broker.
 - Optionally rewrites `hop_limit` on every Meshtastic packet it delivers to a connected radio — a **clamp** that only lowers it and a **raise** that only increases it, both off by default (see [Hop limit on delivery](#hop-limit-on-delivery)). The usual setting is a clamp at `0`, matching `mqtt.meshtastic.org`'s behavior so MQTT-bridged packets don't trigger RF re-broadcasts.
 - Generates a synthetic gateway identity (`nodeNum`, `!nodeId`, longName, shortName) at create time so its publishes look like they're coming from a real node to upstream brokers.
 
@@ -213,6 +213,15 @@ Meshtastic topics narrow from left to right: `msh/<region>/<state>/<city>/…`. 
 - **Public brokers zero-hop what they deliver.** `mqtt.meshtastic.org` sends every packet with `hop_limit` 0, so it stays off the air locally unless you raise it. See [Raising packets from mqtt.meshtastic.org](#raising-packets-from-mqtt-meshtastic-org).
 
 Operators of a private broker on their own network can subscribe to `msh/#` safely; nothing here is enforced.
+
+#### Map reports fill in node details
+
+Nodes with **Map Reporting** on publish an unencrypted map report to `<root>/2/map/` about once an hour. It carries the node's long and short name, role, hardware model, firmware version and a reduced-precision position. MeshMonitor uses a map report to fill in that node's details, so a new source shows names without waiting up to three hours for each node's NodeInfo.
+
+- **Your topics must cover the map topic.** A topic like `msh/US/NY/NY/#` already does. If you list narrower topics such as `msh/US/NY/NY/2/e/LongFast/#`, add `msh/US/NY/NY/2/map/` too. A broker source takes every topic under its root, so it needs no change.
+- **Only a node's own report counts.** A map report that one gateway relays for another node is skipped.
+- **Fresher data wins.** A newer NodeInfo replaces the names. A map report never replaces a more precise position, or a position heard after the report.
+- **The usual filters apply.** The ignore list, bounding box and auto-delete by distance treat a map report like a position packet.
 
 ### 3. Configure your Meshtastic devices
 
