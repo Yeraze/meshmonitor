@@ -5,6 +5,7 @@
  * with automatic polling every 15 seconds.
  */
 
+import { isLookupOnlySource } from '../utils/lookupOnlySource';
 import { useContext, useMemo, useRef } from 'react';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { appBasename } from '../init';
@@ -37,6 +38,12 @@ export interface DashboardSource {
    * or when the manager isn't reachable; absent on older cached responses.
    */
   radio?: SourceRadioSummary | null;
+  /**
+   * #6800: a lookup-only MQTT reference source. Set by GET /api/sources for
+   * every viewer (the flag in `config` may be withheld). Read it through
+   * `isLookupOnlySource`.
+   */
+  lookupOnly?: boolean;
   /**
    * True when the server withheld this source's connection endpoint (node
    * host, serial path, broker host) from `config` for the current viewer.
@@ -235,15 +242,26 @@ export const dashboardSourcesQuery = {
   },
 };
 
+/** Drops lookup-only MQTT sources (#6800); a stable reference for `select`. */
+function selectViewableSources(sources: DashboardSource[]): DashboardSource[] {
+  return sources.some((s) => isLookupOnlySource(s)) ? sources.filter((s) => !isLookupOnlySource(s)) : sources;
+}
+
 /**
- * Hook to fetch the list of all configured sources
+ * Hook to fetch the list of configured sources.
+ *
+ * Lookup-only MQTT sources (#6800) are left out by default: they are
+ * NodeInfo enrichment donors and must not reach a map, node list, picker or
+ * any other view. Source management (the dashboard sidebar and its add/edit
+ * form, the Workspace Devices page) passes `includeLookupOnly: true`.
  *
  * @returns TanStack Query result with DashboardSource[]
  */
-export function useDashboardSources() {
+export function useDashboardSources(options?: { includeLookupOnly?: boolean }) {
   return useQuery<DashboardSource[]>({
     ...dashboardSourcesQuery,
     refetchInterval: DASHBOARD_POLL_INTERVAL,
+    ...(options?.includeLookupOnly ? {} : { select: selectViewableSources }),
   });
 }
 

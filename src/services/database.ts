@@ -1,4 +1,5 @@
 import BetterSqlite3Database from 'better-sqlite3';
+import { isLookupOnlySourceId } from '../db/lookupOnlySourceIds.js';
 import path from 'path';
 import fs from 'fs';
 import { calculateDistance } from '../utils/distance.js';
@@ -1849,6 +1850,8 @@ class DatabaseService {
     if (nodeNum === undefined || nodeNum === null || nodeNum === 4294967295) return;
     const newNodeSourceId: string = sourceId ?? (nodeData as any).sourceId ?? (existingNode as any)?.sourceId ?? 'default';
     if (this.newNodeAnnounced(nodeNum, newNodeSourceId)) return;
+    // #6800: a lookup-only MQTT source is reference data, never a new-node alert.
+    if (isLookupOnlySourceId(newNodeSourceId)) return;
 
     // Only notify on the incomplete -> complete transition, never for a node
     // that was already complete before this upsert.
@@ -1899,7 +1902,9 @@ class DatabaseService {
         const announcedNow = this.newNodeAnnouncements.get(nodeNum) ?? [];
         const rows = await this.nodes.getNodeIdentityAcrossSources(nodeNum);
         const preExisting = rows
-          .filter(r => r.sourceId !== newNodeSourceId && !announcedNow.includes(r.sourceId) && isNodeComplete(r))
+          .filter(r => r.sourceId !== newNodeSourceId && !announcedNow.includes(r.sourceId) && isNodeComplete(r)
+            // #6800: holding a node in a lookup-only feed is not "already known".
+            && !isLookupOnlySourceId(r.sourceId))
           .map(r => r.sourceId);
         knownOnSourceIds = [...new Set([...earlier, ...preExisting])];
       } catch (err) {

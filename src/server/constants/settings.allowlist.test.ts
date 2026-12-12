@@ -183,7 +183,8 @@ describe('per-source settings key allowlist invariants', () => {
     // Auto Traceroute added autoTracerouteLastSentAt (persisted last send).
     // Auto Remote LocalStats added remoteLocalStatsLastSentAt (same reason).
     // #6748 added meshcoreAutoFloodSendTimes (persisted rolling flood budget).
-    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(49);
+    // #6800 added lookupRetentionLastRunAt (lookup-only retention last run).
+    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(50);
   });
 
   // A POST that cleared the last auto-traceroute time would let the next

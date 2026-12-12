@@ -165,7 +165,9 @@ export default function WorkspaceSource() {
   const { sourceId = '', '*': splat = '' } = useParams<{ sourceId: string; '*': string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { data: sources, isLoading } = useDashboardSources();
+  // #6800: a lookup-only source is reachable by URL (its settings live here),
+  // though no source list or switcher offers it.
+  const { data: sources, isLoading } = useDashboardSources({ includeLookupOnly: true });
   const { authStatus, loading: authLoading, hasPermission } = useAuth();
   const isPhone = useIsPhone();
   const source = sources?.find((s) => s.id === sourceId);

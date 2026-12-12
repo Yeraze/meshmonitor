@@ -6,6 +6,7 @@
  * "advanced" fallback for imported/complex graphs. Variables have a help drawer
  * explaining types and scopes.
  */
+import { isLookupOnlySource } from '../../utils/lookupOnlySource';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiService from '../../services/api';
@@ -211,7 +212,8 @@ function AutomationEditor({ automation, onClose }: { automation: Automation | 'n
       // `canTransmit` includes the UDP-broadcast relay path — a TX-disabled radio
       // with UDP Broadcast on still delivers automation sends (#4394). The
       // builder prefers it and falls back to `txEnabled` on older servers.
-      .then((ss) => setSources(ss.map((s) => ({
+      // #6800: a lookup-only MQTT source is never an automation scope or sender.
+      .then((ss) => setSources(ss.filter((s) => !isLookupOnlySource(s)).map((s) => ({
         id: s.id,
         name: s.name,
         type: s.type,

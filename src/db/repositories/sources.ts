@@ -8,6 +8,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { BaseRepository } from './base.js';
 import { logger } from '../../utils/logger.js';
 import { notifyAccessChange } from '../accessChanges.js';
+import { syncLookupOnlySourceIds } from '../lookupOnlySourceIds.js';
 
 export interface Source {
   id: string;
@@ -66,7 +67,19 @@ export class SourcesRepository extends BaseRepository {
       this.db.select().from(this.tables.sources)
         .orderBy(asc(this.tables.sources.displayOrder), asc(this.tables.sources.createdAt))
     );
-    return rows.map((r: any) => this.toSource(r));
+    const sources = rows.map((r: any) => this.toSource(r));
+    // #6800: keep the in-process lookup-only id set in step with the table.
+    syncLookupOnlySourceIds(sources);
+    return sources;
+  }
+
+  /** Re-read the table so the lookup-only id set sees a write (#6800). */
+  private async refreshLookupOnlyIds(): Promise<void> {
+    try {
+      await this.getAllSources();
+    } catch (err) {
+      logger.warn('Could not refresh lookup-only source ids:', err);
+    }
   }
 
   async getEnabledSources(): Promise<Source[]> {
@@ -107,6 +120,7 @@ export class SourcesRepository extends BaseRepository {
     );
     notifyAccessChange({ kind: 'all' });
     logger.info(`Created source: ${input.name} (${input.type})`);
+    await this.refreshLookupOnlyIds();
     return this.toSource(row);
   }
 
@@ -119,6 +133,7 @@ export class SourcesRepository extends BaseRepository {
     await this.executeRun(
       this.db.update(this.tables.sources).set(setValues).where(eq(this.tables.sources.id, id))
     );
+    if (updates.config !== undefined) await this.refreshLookupOnlyIds();
     return this.getSource(id);
   }
 
@@ -130,6 +145,7 @@ export class SourcesRepository extends BaseRepository {
     if (affected > 0) {
       notifyAccessChange({ kind: 'all' });
       logger.info(`Deleted source: ${id}`);
+      await this.refreshLookupOnlyIds();
     }
     return affected > 0;
   }

@@ -100,7 +100,8 @@ function DevicesBody() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [params] = useSearchParams();
-  const { data: sources = [], isLoading } = useDashboardSources();
+  // #6800: device management lists lookup-only MQTT sources too.
+  const { data: sources = [], isLoading } = useDashboardSources({ includeLookupOnly: true });
   const { sources: live } = useWorkspaceSources();
   const { authStatus, hasPermission } = useAuth();
   const isAdmin = authStatus?.user?.isAdmin === true;

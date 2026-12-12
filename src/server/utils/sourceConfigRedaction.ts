@@ -577,6 +577,9 @@ const MQTT_BRIDGE: Spec<MqttBridgeSourceConfig> = {
   skipRaise: withheld,
   relayOtherBridges: withheld,
   uplinkRewriteFanOut: withheld,
+  // #6800: GET /api/sources reports `lookupOnly` outside `config` for viewers.
+  lookupOnly: withheld,
+  lookupRetentionDays: withheld,
 };
 
 const MQTT_BROKER: Spec<MqttBrokerSourceConfig> = {

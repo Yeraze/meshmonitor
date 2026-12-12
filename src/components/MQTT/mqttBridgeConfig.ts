@@ -18,6 +18,14 @@
  * `preserveSourceCredentials` round-trips the stored value.
  */
 
+import {
+  isValidLookupRetentionDays,
+  resolveLookupRetentionDays,
+  LOOKUP_RETENTION_DEFAULT_DAYS,
+  LOOKUP_RETENTION_MIN_DAYS,
+  LOOKUP_RETENTION_MAX_DAYS,
+} from '../../utils/lookupOnlySource';
+
 export type BridgeMode = 'bidirectional' | 'publish_only' | 'subscribe_only';
 export type BridgeForwardingMode = 'per_gateway' | 'single';
 
@@ -90,6 +98,13 @@ export interface BridgeConfigForm {
    * forwarding mode is `single`; the server ignores it in `per_gateway`.
    */
   clientId?: string;
+  /**
+   * #6800: lookup-only reference source (NodeInfo enrichment donor only).
+   * Page-only: when omitted, the stored flag is kept.
+   */
+  lookupOnly?: boolean;
+  /** #6800: retention in days, 1–30, as typed. Saved only while `lookupOnly`. */
+  lookupRetentionDays?: string;
 }
 
 /** #5893: the shape the server accepts for `upstream.clientId`. */
@@ -358,6 +373,39 @@ export function buildBridgeConfig(
     else delete cfg.uplinkRewriteFanOut;
   }
 
+  // --- #6800: lookup-only. Standalone only; the server rejects a parent broker. ---
+  if (form.lookupOnly !== undefined) {
+    if (form.lookupOnly) {
+      if (cfg.brokerSourceId) {
+        return {
+          error: {
+            key: 'mqtt_bridge_config.lookup_only_error_broker',
+            fallback: 'A lookup-only bridge must be standalone. Set Parent broker to None.',
+          },
+        };
+      }
+      cfg.lookupOnly = true;
+      const raw = (form.lookupRetentionDays ?? '').trim();
+      if (raw === '') {
+        delete cfg.lookupRetentionDays;
+      } else {
+        const days = Number(raw);
+        if (!isValidLookupRetentionDays(days)) {
+          return {
+            error: {
+              key: 'mqtt_bridge_config.lookup_only_error_retention',
+              fallback: `Retention must be a whole number of days from ${LOOKUP_RETENTION_MIN_DAYS} to ${LOOKUP_RETENTION_MAX_DAYS}`,
+            },
+          };
+        }
+        cfg.lookupRetentionDays = days;
+      }
+    } else {
+      delete cfg.lookupOnly;
+      delete cfg.lookupRetentionDays;
+    }
+  }
+
   return { config: cfg };
 }
 
@@ -418,6 +466,8 @@ export function formFromBridgeConfig(config: Record<string, any> | null | undefi
     uplinkRewrite: rewriteRowsFromConfig(cfg.uplinkTopicRewrite),
     uplinkRewriteFanOut: cfg.uplinkRewriteFanOut === true,
     clientId: typeof cfg.upstream?.clientId === 'string' ? cfg.upstream.clientId : '',
+    lookupOnly: cfg.lookupOnly === true,
+    lookupRetentionDays: String(resolveLookupRetentionDays(cfg)),
   };
 }
 
@@ -445,5 +495,7 @@ export function emptyBridgeForm(): BridgeConfigForm {
     uplinkRewrite: [],
     uplinkRewriteFanOut: false,
     clientId: '',
+    lookupOnly: false,
+    lookupRetentionDays: String(LOOKUP_RETENTION_DEFAULT_DAYS),
   };
 }

@@ -48,6 +48,12 @@ import { MqttRootFieldError } from './MqttRootFieldError';
 import { applyRootToSubscriptions, defaultBridgeRegionRoot } from './mqttRootDefaults';
 import { matchBridgePreset } from './brokerPresets';
 import { GEO_KEYS, bboxFromForm, brokerGatewayClientId, useMqttBridgeConfig } from './useMqttBridgeConfig';
+import {
+  LOOKUP_RETENTION_DEFAULT_DAYS,
+  LOOKUP_RETENTION_MAX_DAYS,
+  LOOKUP_RETENTION_MIN_DAYS,
+  wideLookupTopics,
+} from '../../utils/lookupOnlySource';
 
 interface MqttBridgeConfigurationViewProps {
   /** Source UUID of the bridge being configured. */
@@ -235,14 +241,65 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
         </label>
       </CollapsibleSection>
 
+      {/* --- Lookup-only (#6800) --- */}
+      <CollapsibleSection title={t('mqtt_bridge_config.section_lookup_only', 'Lookup-only reference source')}>
+        <label className={`dashboard-form-field ${styles.checkboxRow}`}>
+          <input
+            type="checkbox"
+            checked={form.lookupOnly === true}
+            disabled={!canWrite || (attached && form.lookupOnly !== true)}
+            onChange={(e) => patch('lookupOnly', e.target.checked)}
+          />
+          <span>
+            <span className="dashboard-form-label">
+              {t('mqtt_bridge_config.lookup_only', 'Lookup-only: use this feed only to fill in NodeInfo')}
+            </span>
+            <span className={styles.help}>
+              {t(
+                'mqtt_bridge_config.lookup_only_help',
+                'Stores only NodeInfo and map reports from the feed, sends nothing, and stays out of maps, node lists, messages, notifications and automations. Its nodes serve only as donors for Copy NodeInfo and NodeInfo Enrichment, and its public keys never replace a key a node already has.',
+              )}
+            </span>
+            {attached && (
+              <span className={styles.warning}>
+                {t('mqtt_bridge_config.lookup_only_needs_standalone', 'A lookup-only bridge must be standalone. Set Parent broker to None first.')}
+              </span>
+            )}
+          </span>
+        </label>
+        {form.lookupOnly === true && (
+          <label className="dashboard-form-field">
+            <span className="dashboard-form-label">
+              {t('mqtt_bridge_config.lookup_retention_days', 'Keep nodes for (days)')}
+            </span>
+            <input
+              className={`dashboard-form-input ${styles.retentionInput}`}
+              // Kept as typed; buildBridgeConfig validates 1–30 on save.
+              type="text"
+              inputMode="numeric"
+              value={form.lookupRetentionDays ?? ''}
+              disabled={!canWrite}
+              onChange={(e) => patch('lookupRetentionDays', e.target.value)}
+            />
+            <span className={styles.help}>
+              {t('mqtt_bridge_config.lookup_retention_days_help', {
+                min: LOOKUP_RETENTION_MIN_DAYS,
+                max: LOOKUP_RETENTION_MAX_DAYS,
+                def: LOOKUP_RETENTION_DEFAULT_DAYS,
+              })}
+            </span>
+          </label>
+        )}
+      </CollapsibleSection>
+
       {/* --- Forwarding --- */}
       <CollapsibleSection title={t('mqtt_bridge_config.section_forwarding', 'Forwarding')}>
         <label className="dashboard-form-field">
           <span className="dashboard-form-label">{t('source.form.mqtt_bridge_mode', 'Mode')}</span>
           <select
             className="dashboard-form-input"
-            value={form.mode}
-            disabled={!canWrite}
+            value={form.lookupOnly ? 'subscribe_only' : form.mode}
+            disabled={!canWrite || form.lookupOnly === true}
             onChange={(e) => patch('mode', e.target.value as BridgeConfigForm['mode'])}
           >
             {BRIDGE_MODES.map((m) => (
@@ -447,6 +504,16 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
             )}
           </span>
         </label>
+        {form.lookupOnly === true && (() => {
+          // #6800 scope guard: warn, still allow the save.
+          const wide = wideLookupTopics(form.subscriptions.split('\n'));
+          return wide.length > 0 ? (
+            <p className={styles.warning} role="note" data-testid="lookup-only-scope-warning">
+              <UiIcon name="alert" size={14} />{' '}
+              {t('mqtt_bridge_config.lookup_only_scope_warning', { topics: wide.join(', ') })}
+            </p>
+          ) : null;
+        })()}
         {form.subscriptions
           .split('\n')
           .map((l) => l.trim())

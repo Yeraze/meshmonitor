@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { isLookupOnlySource, isValidLookupRetentionDays, LOOKUP_RETENTION_MIN_DAYS, LOOKUP_RETENTION_MAX_DAYS } from '../../utils/lookupOnlySource.js';
 import { v4 as uuidv4 } from 'uuid';
 import databaseService from '../../services/database.js';
 import { walkaboutService } from '../services/walkaboutService.js';
@@ -584,6 +585,27 @@ function validateMqttBridgeIgnoreOkToMqtt(config: Record<string, any>): string |
 }
 
 /**
+ * Validate the lookup-only fields on an mqtt_bridge config (#6800):
+ * `lookupOnly` is a boolean, `lookupRetentionDays` an integer from 1 to 30,
+ * and a lookup-only bridge is standalone (no `brokerSourceId`), since it never
+ * republishes or uplinks.
+ */
+function validateMqttBridgeLookupOnly(config: Record<string, unknown>): string | null {
+  const lookupOnly = config?.lookupOnly;
+  if (lookupOnly !== undefined && lookupOnly !== null && typeof lookupOnly !== 'boolean') {
+    return 'mqtt_bridge lookupOnly must be a boolean';
+  }
+  const days = config?.lookupRetentionDays;
+  if (days !== undefined && days !== null && !isValidLookupRetentionDays(days)) {
+    return `mqtt_bridge lookupRetentionDays must be an integer from ${LOOKUP_RETENTION_MIN_DAYS} to ${LOOKUP_RETENTION_MAX_DAYS}`;
+  }
+  if (lookupOnly === true && config?.brokerSourceId) {
+    return 'A lookup-only mqtt_bridge must be standalone: remove brokerSourceId';
+  }
+  return null;
+}
+
+/**
  * Validate the fields an mqtt_broker cannot start without: `listener.port`,
  * `auth.username` / `auth.password`, and the synthetic `gateway` identity.
  * The dashboard form always sends them; an API caller that left one out got
@@ -963,6 +985,9 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
       updatedAt: s.updatedAt,
       config: s.config,
       radio: computeSourceRadioSummary(s.id),
+      // #6800: set outside `config`, which a viewer may not receive, so every
+      // client can keep a lookup-only source out of its views.
+      lookupOnly: isLookupOnlySource(s),
     }, audience));
     res.json(projected);
   } catch (error) {
@@ -1112,6 +1137,10 @@ router.post('/', requirePermission('sources', 'write'), async (req: Request, res
       const clientIdErr = validateMqttBridgeClientId(config ?? {});
       if (clientIdErr) {
         return fail(res, 400, 'INVALID_CLIENT_ID', clientIdErr);
+      }
+      const lookupErr = validateMqttBridgeLookupOnly(config ?? {});
+      if (lookupErr) {
+        return fail(res, 400, 'INVALID_LOOKUP_ONLY_CONFIG', lookupErr);
       }
     }
     if (!config || typeof config !== 'object') {
@@ -1479,6 +1508,10 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
         const clientIdErr = validateMqttBridgeClientId(config ?? {});
         if (clientIdErr) {
           return fail(res, 400, 'INVALID_CLIENT_ID', clientIdErr);
+        }
+        const lookupErr = validateMqttBridgeLookupOnly(config ?? {});
+        if (lookupErr) {
+          return fail(res, 400, 'INVALID_LOOKUP_ONLY_CONFIG', lookupErr);
         }
       }
 

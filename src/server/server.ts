@@ -38,6 +38,7 @@ import { meshIssuesScheduler } from './services/meshIssuesScheduler.js';
 import { autoFavoriteManagementScheduler } from './services/autoFavoriteManagementService.js';
 import { aircraftClassificationService, BACKFILL_DELAY_MS as AIRCRAFT_BACKFILL_DELAY_MS } from './services/aircraftClassificationService.js';
 import { aircraftAgeOutScheduler } from './services/aircraftAgeOutScheduler.js';
+import { lookupOnlyRetentionScheduler } from './services/lookupOnlyRetentionScheduler.js';
 import { systemRestoreService } from './services/systemRestoreService.js';
 import { duplicateKeySchedulerService } from './services/duplicateKeySchedulerService.js';
 import { waypointRebroadcastSchedulerService } from './services/waypointRebroadcastSchedulerService.js';
@@ -452,6 +453,11 @@ setTimeout(async () => {
     // hourly, first tick 5 min after boot. The per-source last run is
     // persisted, so a restart never counts as (or forces) a run.
     aircraftAgeOutScheduler.initialize();
+
+    // Lookup-only MQTT source retention (#6800): hourly, first tick 10 min
+    // after boot, each source swept at most every 6 h. The last run is
+    // persisted per source, so a restart or a save never triggers a sweep.
+    lookupOnlyRetentionScheduler.initialize();
 
     // Start the Automation Engine (#3653) — loads enabled automations and
     // subscribes to the event bus so they fire on live mesh traffic.
@@ -1063,6 +1069,7 @@ function gracefulShutdown(reason: string, exitCode = 0): void {
     }
 
     aircraftAgeOutScheduler.shutdown();
+    lookupOnlyRetentionScheduler.shutdown();
     translationCacheService.stop();
     stopMqttNativeNodeInfoScheduler();
 

@@ -192,6 +192,19 @@ export interface MqttBridgeSourceConfig {
    * upstream into another on purpose.
    */
   relayOtherBridges?: boolean;
+  /**
+   * #6800: lookup-only reference source. Stores only NodeInfo-type packets
+   * (NODEINFO_APP, MAP_REPORT_APP), never sends or republishes anything (it
+   * behaves as `subscribe_only` whatever `mode` says), and stays out of every
+   * view. Its rows serve only as NodeInfo enrichment donors. Standalone only:
+   * the source routes reject it together with `brokerSourceId`.
+   */
+  lookupOnly?: boolean;
+  /**
+   * #6800: days a lookup-only source keeps a node row after its last update
+   * (1–30, default 7). Enforced by `lookupOnlyRetentionScheduler`.
+   */
+  lookupRetentionDays?: number;
 }
 
 /**
@@ -871,6 +884,8 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
 
   /** Resolves the configured mode, defaulting to `'bidirectional'`. */
   private getMode(): MqttBridgeMode {
+    // #6800: a lookup-only bridge never sends, whatever its stored mode.
+    if (this.config.lookupOnly === true) return 'subscribe_only';
     return this.config.mode ?? 'bidirectional';
   }
 
@@ -1271,6 +1286,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
       // not apply. Belt-and-braces on top of the (non-airtight) echo
       // suppression above (`matchesEcho`).
       localGatewayNodeNum: this.brokerGatewayNum,
+      lookupOnly: this.config.lookupOnly === true,
     })
       .then((result) => {
         if (result.ingested) this.downlinkIngested++;
@@ -1281,6 +1297,9 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
       });
 
     if (isOwnUplinkEcho) return;
+    // #6800: a lookup-only bridge only stores. Nothing reaches a client-proxy
+    // radio or a local broker.
+    if (this.config.lookupOnly === true) return;
 
     // Emit local-packet so consumers (e.g. a meshtastic_tcp source using
     // this bridge as its `mqttLink` client-proxy target — issue #3134) can
