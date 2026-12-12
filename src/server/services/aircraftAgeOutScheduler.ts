@@ -11,6 +11,7 @@
  * do not touch this scheduler at all. A per-source re-entry guard stops a
  * slow sweep from overlapping the next tick.
  */
+import { isLookupOnlySourceId } from '../../db/lookupOnlySourceIds.js';
 import { logger } from '../../utils/logger.js';
 import databaseService from '../../services/database.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
@@ -38,8 +39,11 @@ export function isSweepDue(lastRunAtRaw: string | null, nowMs: number): boolean 
 
 function defaultDeps(): AircraftAgeOutSchedulerDeps {
   return {
+    // #6800: lookup-only MQTT sources have no aircraft to age out.
     listSources: () =>
-      sourceManagerRegistry.getAllManagers().map((m) => ({ sourceId: m.sourceId, sourceType: m.sourceType })),
+      sourceManagerRegistry.getAllManagers()
+        .filter((m) => !isLookupOnlySourceId(m.sourceId))
+        .map((m) => ({ sourceId: m.sourceId, sourceType: m.sourceType })),
     getLastRunAt: (sourceId) => databaseService.settings.getSettingForSource(sourceId, LAST_RUN_AT_KEY),
     runSweep: (sourceId, now) => aircraftAgeOutService.runSweep(sourceId, now),
     now: () => Date.now(),

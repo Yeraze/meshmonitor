@@ -1,4 +1,5 @@
 import express, { Request, Response } from 'express';
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService, { DbMessage } from '../../services/database.js';
 import { ALL_SOURCES } from '../../db/repositories/index.js';
 import { getPrimaryMeshtasticManager } from '../sourceManagerTypes.js';
@@ -840,7 +841,7 @@ router.get('/', optionalAuth(), async (req, res) => {
     // messages. Admins keep the single query over every source.
     if (!messagesSourceId && !access.isAdmin) {
       const perSource: Awaited<ReturnType<typeof defaultMgr.getRecentMessages>> = [];
-      for (const source of await databaseService.sources.getAllSources()) {
+      for (const source of excludeLookupOnlySources(await databaseService.sources.getAllSources())) {
         const sourceAccess = await resolveMessageReadAccess(req.user, source.id);
         if (!sourceAccess.canReadAny) continue;
         const rows = await defaultMgr.getRecentMessages(limit, source.id);
@@ -1428,7 +1429,8 @@ async function collectVisibleUnreadDms(
   // Channel gates for the opt-in reply count, loaded once for every source.
   const viewer = includeReplies ? await loadUnreadViewer(user) : null;
 
-  const sources = await databaseService.sources.getAllSources();
+  // #6800: a lookup-only MQTT source has no messages to count.
+  const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources());
 
   for (const source of sources) {
     // Per-source gate. Without the sourceId argument this loop would hand

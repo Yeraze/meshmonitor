@@ -33,6 +33,11 @@ export interface CopyCandidate {
   };
   fieldsFilled: number;
   totalFields: number;
+  /**
+   * #6800: a lookup-only MQTT reference source. Its public key never replaces
+   * a key the target already holds (the server enforces this too).
+   */
+  lookupOnly?: boolean;
 }
 
 /** The target's current NodeInfo values. */
@@ -123,10 +128,11 @@ export function useCopyNodeInfo({
         setCandidates(list);
         setFetchedTarget(data.data?.target ?? null);
         if (list.length > 0) {
+          // #6800: default to a real source over a lookup-only reference feed.
           const preferred = initialDonorSourceId
             && list.some(c => c.sourceId === initialDonorSourceId)
             ? initialDonorSourceId
-            : list[0].sourceId;
+            : (list.find(c => !c.lookupOnly) ?? list[0]).sourceId;
           setSelectedSourceId(preferred);
         }
       })
@@ -139,6 +145,12 @@ export function useCopyNodeInfo({
   const selectedCandidate = candidates.find(c => c.sourceId === selectedSourceId) ?? null;
   const effectiveCurrentNode = currentNode ?? fetchedTarget;
 
+  // #6800 hard block: a lookup-only donor never replaces a key the target
+  // already has. The key (and the hasPKC flag derived from it) is then not
+  // selectable; every other field still is.
+  const targetKey = field(effectiveCurrentNode, 'publicKey');
+  const keyBlocked = !!selectedCandidate?.lookupOnly && targetKey != null && targetKey !== '';
+
   const diffRows = DISPLAY_FIELDS.map(({ key, label }) => {
     const currentVal = field(effectiveCurrentNode, key);
     const incomingVal = selectedCandidate ? field(selectedCandidate.node, key) : null;
@@ -148,14 +160,18 @@ export function useCopyNodeInfo({
     // value, so "would this change anything?" is the real gate, not "is the
     // target empty?".
     const hasIncoming = incomingVal != null && incomingVal !== '';
-    const differs = hasIncoming && String(currentVal ?? '') !== String(incomingVal);
-    return { key, label, currentVal, incomingVal, isNew, hasIncoming, differs };
+    const blocked = keyBlocked && (key === 'publicKey' || key === 'hasPKC');
+    const differs = !blocked && hasIncoming && String(currentVal ?? '') !== String(incomingVal);
+    return { key, label, currentVal, incomingVal, isNew, hasIncoming, differs, blocked };
   });
+  // Shown only when the blocked key would actually have changed something.
+  const keyWithheld = keyBlocked && diffRows.some(r => r.key === 'publicKey' && r.hasIncoming
+    && String(r.currentVal ?? '') !== String(r.incomingVal));
 
   // Only rows with an incoming value are selectable — there is nothing to copy
   // from an empty donor field.
   const selectableKeys = useMemo(
-    () => diffRows.filter(r => r.hasIncoming).map(r => r.key as string),
+    () => diffRows.filter(r => r.hasIncoming && !r.blocked).map(r => r.key as string),
     [diffRows],
   );
 
@@ -237,6 +253,10 @@ export function useCopyNodeInfo({
       const result = await res.json();
       const count = result.data?.copiedFields?.length ?? 0;
       let msg = t('nodes.copy_nodeinfo_success', { count });
+      const skipped: Array<{ field: string }> = result.data?.skippedFields ?? [];
+      if (skipped.some(f => f.field === 'publicKey')) {
+        msg += ' ' + t('nodes.copy_nodeinfo_key_skipped');
+      }
       if (result.data?.pushedToDevice) {
         msg += ' ' + t('nodes.copy_nodeinfo_pushed');
       }
@@ -260,6 +280,8 @@ export function useCopyNodeInfo({
     error,
     successMessage,
     diffRows,
+    selectedCandidate,
+    keyWithheld,
     selectableKeys,
     selectedFields,
     toggleField,

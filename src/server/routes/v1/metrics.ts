@@ -31,6 +31,7 @@
  *     credentials: mm_v1_...
  */
 
+import { excludeLookupOnlySources } from '../../utils/lookupOnlySources.js';
 import express, { Request, Response } from 'express';
 import { Registry, Gauge } from 'prom-client';
 import { createRequire } from 'module';
@@ -204,7 +205,8 @@ router.get('/', async (req: Request, res: Response) => {
       sourceManagerRegistry.getAllManagers().map((m) => [m.sourceId, m.getStatus()])
     );
 
-    const sources = (await databaseService.sources.getAllSources()).filter((s) => s.enabled);
+    // #6800: no metrics for a lookup-only MQTT source.
+    const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources()).filter((s) => s.enabled);
 
     // The token user's grants, loaded once and answered per source below.
     const access = await loadV1Access(req);

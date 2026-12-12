@@ -672,7 +672,7 @@ router.get('/nodes/:nodeNum/sources', requireSourcePermission('nodes', 'read', {
 // Copy NodeInfo from another source
 import {
   findCopyCandidates, getNodeInfoSnapshot, copyNodeInfo, isNodeInfoField, NODE_INFO_FIELDS,
-  type NodeInfoField,
+  LookupOnlyTargetError, type NodeInfoField,
 } from '../services/nodeInfoCopyService.js';
 
 // `nodes:read` is checked on the target source. A candidate is another
@@ -827,6 +827,9 @@ router.post('/nodes/:nodeNum/copy-nodeinfo', requireSourcePairPermission('nodes'
     );
     res.json({ success: true, data: result });
   } catch (error: any) {
+    if (error instanceof LookupOnlyTargetError) {
+      return fail(res, 400, error.code, error.message);
+    }
     logger.error('Error copying node info:', error);
     const notFound = error.message?.includes('not found');
     fail(res, notFound ? 404 : 500, notFound ? 'NODE_NOT_FOUND' : 'INTERNAL_ERROR', error.message || 'Failed to copy node info');

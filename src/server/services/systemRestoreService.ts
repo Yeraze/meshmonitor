@@ -210,6 +210,12 @@ class SystemRestoreService {
         await getScriptSecretStore().reloadCache();
       }
 
+      // #6800: the restore wrote `sources` behind SourcesRepository's back.
+      // A full read re-syncs the in-process lookup-only source id set.
+      if (restoredTables.has('sources')) {
+        await databaseService.sources.getAllSources();
+      }
+
       // Phase 5: Run schema migrations if needed
       if (migrationRequired) {
         logger.debug('Phase 5: Running schema migrations...');

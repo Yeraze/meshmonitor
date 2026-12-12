@@ -18,6 +18,7 @@
  * Permission gating that the individual routes did via `requirePermission`
  * middleware is applied per-dataset by `buildSourceDashboard`.
  */
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService from '../../services/database.js';
 import { applyMeshCorePositionOverridesForViewer } from '../utils/meshcorePositionOverride.js';
 import { hasPermission } from '../auth/authMiddleware.js';
@@ -605,7 +606,8 @@ export const DASHBOARD_AGE_GRACE_SEC = 3600;
  * it (MapAgeFilterControl), so the setting is the upper bound.
  */
 export async function resolveDashboardAgeWindow(): Promise<DashboardAgeWindow> {
-  const sources = await databaseService.sources.getAllSources();
+  // #6800: a lookup-only source draws nothing, so its age setting never widens the window.
+  const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources());
   const ids = sources.map((s) => s.id);
   const settings = databaseService.settings;
   const [nodeGlobal, infraGlobal, nodeBySource, infraBySource] = await Promise.all([

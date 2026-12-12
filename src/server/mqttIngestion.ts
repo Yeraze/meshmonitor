@@ -203,12 +203,31 @@ export interface MqttIngestionInput {
    * source has no local identity yet — the guard then simply does not apply.
    */
   localGatewayNodeNum?: number | null;
+  /**
+   * #6800: this source is a lookup-only MQTT bridge. Only
+   * {@link LOOKUP_ONLY_PORTNUMS} are stored, and nothing is announced: no
+   * event on `dataEventEmitter`, no new-node alert, no live map flight, no
+   * cross-source link.
+   */
+  lookupOnly?: boolean;
 }
+
+/**
+ * #6800: the only ports a lookup-only source stores — NodeInfo-type reference
+ * data. A map report keeps its identity fields only; its position is dropped.
+ */
+export const LOOKUP_ONLY_PORTNUMS: ReadonlySet<number> = new Set<number>([
+  PortNum.NODEINFO_APP,
+  PortNum.MAP_REPORT_APP,
+]);
 
 export interface MqttIngestionResult {
   ingested: boolean;
-  /** `own-echo`: our own MQTT-native publish coming back on the same source (#4305). */
-  reason?: 'no-packet' | 'no-decoded' | 'encrypted' | 'unsupported-portnum' | 'ignored' | 'geo-ignored' | 'distance' | 'decode-error' | 'own-echo';
+  /**
+   * `own-echo`: our own MQTT-native publish coming back on the same source (#4305).
+   * `lookup-only`: a port a lookup-only source does not store (#6800).
+   */
+  reason?: 'no-packet' | 'no-decoded' | 'encrypted' | 'unsupported-portnum' | 'ignored' | 'geo-ignored' | 'distance' | 'decode-error' | 'own-echo' | 'lookup-only';
   portnum?: number;
 }
 
@@ -384,6 +403,8 @@ async function ingestMapReport(args: {
   lastHeardSec: number | undefined;
   nowMs: number;
   portnum: number;
+  /** #6800: identity fields only (no position), written without any event. */
+  lookupOnly?: boolean;
 }): Promise<MqttIngestionResult> {
   const { sourceId, envelope, filter, fromNum, fromNodeId, nowMs, portnum } = args;
   if (!isOwnMapReport(envelope)) return { ingested: false, reason: 'unsupported-portnum', portnum };
@@ -404,7 +425,8 @@ async function ingestMapReport(args: {
   const observedAtMs = resolvePositionObservedAtMs(typeof rxTime === 'number' ? rxTime : undefined, nowMs);
 
   let applyPosition = false;
-  if (lat != null && lng != null && !shouldDiscardPosition(lat, lng, precisionBits, getDiscardInvalidPositions())) {
+  // #6800: a lookup-only source stores no positions.
+  if (!args.lookupOnly && lat != null && lng != null && !shouldDiscardPosition(lat, lng, precisionBits, getDiscardInvalidPositions())) {
     const existing = await databaseService.nodes.getNode(fromNum, sourceId);
     applyPosition = shouldApplyMapReportPosition(existing as StoredPositionFields | null, precisionBits, observedAtMs);
   }
@@ -451,6 +473,11 @@ async function ingestMapReport(args: {
     createdAt: nowMs,
     updatedAt: nowMs,
   };
+  if (args.lookupOnly) {
+    // #6800: as for NODEINFO_APP — repository write, no new-node alert, no event.
+    void databaseService.nodes.upsertNode(node, sourceId).catch(err => logger.error('MQTT lookup-only upsertNode failed:', err));
+    return { ingested: true, portnum };
+  }
   void databaseService.upsertNodeAsync(node).catch(err => logger.error('MQTT upsertNode failed:', err));
   // Live UI update only, same as NODEINFO_APP / POSITION_APP (no automation trigger).
   dataEventEmitter.emitNodeBatchUpdate(fromNum, {
@@ -545,6 +572,11 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
 
   const portnum = typeof decoded.portnum === 'number' ? decoded.portnum : undefined;
   if (portnum === undefined) return { ingested: false, reason: 'no-decoded' };
+  // #6800: a lookup-only source keeps NodeInfo-type data only. Checked after
+  // server-side decrypt, since most MQTT traffic arrives encrypted.
+  if (input.lookupOnly && !LOOKUP_ONLY_PORTNUMS.has(portnum)) {
+    return { ingested: false, reason: 'lookup-only', portnum };
+  }
 
   const fromNum = typeof packet.from === 'number' ? packet.from >>> 0 : null;
   const toNum = typeof packet.to === 'number' ? packet.to >>> 0 : null;
@@ -646,6 +678,13 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
         createdAt: nowMs,
         updatedAt: nowMs,
       };
+      if (input.lookupOnly) {
+        // #6800: reference data only. The repository write skips the new-node
+        // alert in upsertNodeAsync, and no event reaches the live UI,
+        // automations or notifications.
+        void databaseService.nodes.upsertNode(node, sourceId).catch(err => logger.error('MQTT lookup-only upsertNode failed:', err));
+        return { ingested: true, portnum };
+      }
       void databaseService.upsertNodeAsync(node).catch(err => logger.error('MQTT upsertNode failed:', err));
       dataEventEmitter.emitNodeBatchUpdate(fromNum, { lastHeard: lastHeardSec }, sourceId);
       return { ingested: true, portnum };
@@ -1040,6 +1079,7 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
       return ingestMapReport({
         sourceId, envelope, filter, payload, fromNum, fromNodeId,
         channelDatabaseId, effectiveChannel, lastHeardSec, nowMs, portnum,
+        lookupOnly: input.lookupOnly === true,
       });
 
     default:
@@ -1090,6 +1130,12 @@ export async function ingestServiceEnvelope(input: MqttIngestionInput): Promise<
   // #5156: remember the sender's ok_to_mqtt bit on this source, for the opt-in
   // anonymous-viewer filter. Only for packets the node table took; an
   // unreadable bitfield records nothing (unknown consent stays unknown).
+  if (input.lookupOnly) {
+    // #6800: a lookup-only source feeds no view. No consent record (it only
+    // drives the anonymous-viewer filter), no packet log, no "heard here"
+    // link, no live map flight.
+    return result;
+  }
   if (result.ingested) {
     void recordEnvelopeMqttConsent(input).catch(err => logger.debug('MQTT consent record failed:', err));
   }

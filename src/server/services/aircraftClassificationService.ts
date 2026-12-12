@@ -16,6 +16,7 @@
  * `reclassifySource()` is the D6/D7 silent, no-network recompute run after a
  * settings save. `backfillAll()` is the D11 one-time startup sweep.
  */
+import { isLookupOnlySourceId } from '../../db/lookupOnlySourceIds.js';
 import { logger } from '../../utils/logger.js';
 import databaseService from '../../services/database.js';
 import { dataEventEmitter, type NodeAircraftData } from './dataEventEmitter.js';
@@ -208,8 +209,11 @@ function defaultDeps(): AircraftClassificationDeps {
     getSourceType: async (sourceId) => (await databaseService.sources.getSource(sourceId))?.type ?? null,
     getSourceSetting: (sourceId, key) => databaseService.settings.getSettingForSource(sourceId, key),
     getGlobalSetting: (key) => databaseService.settings.getSetting(key),
+    // #6800: lookup-only MQTT sources are never classified.
     listSources: async () =>
-      (await databaseService.sources.getAllSources()).map((s) => ({ id: s.id, type: s.type })),
+      (await databaseService.sources.getAllSources())
+        .filter((s) => !isLookupOnlySourceId(s.id))
+        .map((s) => ({ id: s.id, type: s.type })),
     resolveProvider: (url) => resolveProvider(url),
     emitAircraft: (data, sourceId) => dataEventEmitter.emitNodeAircraft(data, sourceId),
     now: () => Date.now(),
@@ -246,6 +250,8 @@ export class AircraftClassificationService {
    * loop is already running) starts one.
    */
   schedule(sourceId: string, nodeNum: number, reason: AircraftClassifyReason = 'position'): void {
+    // #6800: aircraft detection never runs on a lookup-only MQTT source.
+    if (isLookupOnlySourceId(sourceId)) return;
     try {
       const key = `${sourceId}:${nodeNum}`;
       const existing = this.pending.get(key);

@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { isBlankMacAddr } from '../../utils/nodeFieldBlanks.js';
 import type { SendOrigin } from '../utils/automationPacketTracker.js';
+import { isLookupOnlySource } from '../../utils/lookupOnlySource.js';
 
 const NODE_INFO_FIELDS = [
   'longName', 'shortName', 'hwModel', 'role', 'macaddr',
@@ -20,12 +21,38 @@ export interface CopyCandidate {
   node: Pick<DbNode, 'nodeNum' | 'nodeId' | NodeInfoField | 'updatedAt' | 'lastHeard'>;
   fieldsFilled: number;
   totalFields: number;
+  /**
+   * #6800: the candidate is a lookup-only MQTT reference source. Its public
+   * key never replaces one the target already holds.
+   */
+  lookupOnly: boolean;
 }
+
+/** Why a field the caller asked for (or could fill) was not copied. */
+export type NodeInfoSkipReason = 'LOOKUP_ONLY_KEY_PROTECTED';
 
 export interface CopyNodeInfoResult {
   copiedFields: string[];
   pushedToDevice: boolean;
+  /**
+   * Fields left alone on purpose, with the reason (#6800). Absent when none
+   * were. `publicKey` (and its derived `hasPKC`) from a lookup-only donor is
+   * skipped whenever the target already has a key.
+   */
+  skippedFields?: Array<{ field: NodeInfoField; reason: NodeInfoSkipReason }>;
 }
+
+/** Thrown when a copy names a lookup-only source as its target (#6800). */
+export class LookupOnlyTargetError extends Error {
+  readonly code = 'LOOKUP_ONLY_TARGET';
+  constructor(sourceId: string) {
+    super(`Source ${sourceId} is lookup-only and cannot be a NodeInfo copy target`);
+    this.name = 'LookupOnlyTargetError';
+  }
+}
+
+/** Fields the lookup-only key rule protects: the key and the flag derived from it. */
+const KEY_FIELDS = new Set<string>(['publicKey', 'hasPKC']);
 
 /**
  * Fields whose stored `0` is a "not reported" sentinel rather than a real
@@ -111,6 +138,7 @@ export async function findCopyCandidates(
       },
       fieldsFilled: countFilledFields(node),
       totalFields: NODE_INFO_FIELDS.length,
+      lookupOnly: isLookupOnlySource(source),
     });
   }
 
@@ -169,6 +197,18 @@ export async function copyNodeInfo(
   pushToNodeDb: boolean = false,
   fields?: readonly NodeInfoField[],
 ): Promise<CopyNodeInfoResult> {
+  // #6800: a lookup-only source is a donor only — never a target. Both checks
+  // read the stored source config, not the in-process id set, so the key
+  // safety gate cannot be skipped by a stale cache.
+  const [fromSource, toSource] = await Promise.all([
+    databaseService.sources.getSource(fromSourceId),
+    databaseService.sources.getSource(toSourceId),
+  ]);
+  if (isLookupOnlySource(toSource)) {
+    throw new LookupOnlyTargetError(toSourceId);
+  }
+  const donorIsLookupOnly = isLookupOnlySource(fromSource);
+
   const donorNode = await databaseService.nodes.getNode(nodeNum, fromSourceId);
   if (!donorNode) {
     throw new Error(`Node ${nodeNum} not found in source ${fromSourceId}`);
@@ -181,6 +221,12 @@ export async function copyNodeInfo(
 
   const updates: Partial<DbNode> = {};
   const copiedFields: string[] = [];
+  const skippedFields: NonNullable<CopyNodeInfoResult['skippedFields']> = [];
+  // #6800 hard block: a key learned from a lookup-only MQTT feed is not
+  // authenticated, so it never replaces a key the target already has — not
+  // even when the caller picked the field by hand. A blank key may be filled.
+  const keyProtected = donorIsLookupOnly
+    && !isNodeInfoFieldBlank(targetNode.publicKey, 'publicKey');
 
   // An explicit selection means the user has seen both values and chosen to
   // take the donor's, so a populated target is no longer a reason to skip.
@@ -198,6 +244,14 @@ export async function copyNodeInfo(
     // which is what the caller's UI should report.
     if (isNodeInfoFieldBlank(donorVal, field)) continue;
 
+    if (keyProtected && KEY_FIELDS.has(field)) {
+      // Say so only when the keys differ: an identical key changes nothing.
+      if (field === 'publicKey' && donorVal !== targetNode.publicKey) {
+        skippedFields.push({ field, reason: 'LOOKUP_ONLY_KEY_PROTECTED' });
+      }
+      continue;
+    }
+
     if (!selected) {
       // Legacy path: fill only what the target is missing.
       const targetVal = (targetNode as any)[field];
@@ -208,8 +262,9 @@ export async function copyNodeInfo(
     copiedFields.push(field);
   }
 
+  const skipped = skippedFields.length > 0 ? { skippedFields } : {};
   if (copiedFields.length === 0) {
-    return { copiedFields: [], pushedToDevice: false };
+    return { copiedFields: [], pushedToDevice: false, ...skipped };
   }
 
   await databaseService.nodes.upsertNode(
@@ -245,7 +300,7 @@ export async function copyNodeInfo(
     pushedToDevice = await pushNodeInfoToDevice(nodeNum, toSourceId, targetNode);
   }
 
-  return { copiedFields, pushedToDevice };
+  return { copiedFields, pushedToDevice, ...skipped };
 }
 
 /**

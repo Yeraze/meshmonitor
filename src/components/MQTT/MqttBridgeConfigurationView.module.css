@@ -42,3 +42,25 @@
   font-size: 0.85rem;
   margin: 4px 0 8px;
 }
+
+/* #6800: lookup-only section. */
+.checkboxRow {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.checkboxRow input {
+  margin-top: 3px;
+}
+
+.help {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+  margin-top: 4px;
+}
+
+.retentionInput {
+  max-width: 8rem;
+}

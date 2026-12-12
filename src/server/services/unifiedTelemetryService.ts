@@ -14,6 +14,7 @@
  * series are one averaged query per (source, favorited node), asking only for
  * the favorited types.
  */
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory.js';
@@ -59,7 +60,8 @@ export function parseTelemetryHours(raw: unknown): number {
 
 /** Sources the caller holds `nodes:read` on (every source for an admin). */
 async function readableSources(access: NodeViewAccess): Promise<SourceRow[]> {
-  const sources = await databaseService.sources.getAllSources();
+  // #6800: lookup-only MQTT sources stay out of every unified view.
+  const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources());
   return sources
     .filter((s) => access.isAdmin || access.permissions.can('nodes', 'read', s.id))
     .map((s) => ({ id: s.id, name: s.name, type: s.type }));

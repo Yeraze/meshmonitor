@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
 import { optionalAuth, requireAuth, requirePermission, requireAdmin } from '../auth/authMiddleware.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
@@ -654,7 +655,8 @@ const SOURCE_ONLY_PREF_FIELDS = ['enabledChannels', 'mutedChannels'] as const;
 
 /** The sources this user may read messages on, with their names. */
 async function readableSourcesFor(userId: number): Promise<Array<{ id: string; name: string }>> {
-  const sources = await databaseService.sources.getAllSources();
+  // #6800: a lookup-only MQTT source has no messages to be notified about.
+  const sources = excludeLookupOnlySources(await databaseService.sources.getAllSources());
   const out: Array<{ id: string; name: string }> = [];
   for (const source of sources) {
     try {

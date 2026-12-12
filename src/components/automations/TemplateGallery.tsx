@@ -13,6 +13,7 @@
  * already exist in the database and are not rolled back. The wizard surfaces
  * per-automation success/failure so the user knows exactly what landed.
  */
+import { isLookupOnlySource } from '../../utils/lookupOnlySource';
 import { useEffect, useState } from 'react';
 import apiService from '../../services/api';
 import { FieldInput, type SourceOption, type UnifiedChannelOption } from './AutomationBuilder';
@@ -67,7 +68,8 @@ export default function TemplateGallery({ onClose, onInstalled, templates = TEMP
       apiService.get<UnifiedChannelOption[]>('/api/automations/channels'),
     ])
       .then(([ss, cs]) => {
-        setSources((ss ?? []).map((s) => ({
+        // #6800: a lookup-only MQTT source is never an automation scope or sender.
+        setSources((ss ?? []).filter((s) => !isLookupOnlySource(s)).map((s) => ({
           id: s.id,
           name: s.name,
           type: s.type,

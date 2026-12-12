@@ -8,7 +8,8 @@
 
 import { MqttRootFinder } from '../components/MQTT/MqttRootFinder';
 import { applyRootToSubscriptions, defaultBridgeRegionRoot } from '../components/MQTT/mqttRootDefaults';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { isLookupOnlySource } from '../utils/lookupOnlySource';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -70,6 +71,8 @@ const RETICULUM_DEFAULT_BRIDGE_URL = 'ws://127.0.0.1:8765';
 
 /** Stable options object for the dashboard data hooks (see DashboardDataOptions). */
 const DASHBOARD_DATA_OPTIONS: DashboardDataOptions = { ageWindow: true };
+/** Stable empty list, so the `sources` memo below does not churn before the first fetch. */
+const EMPTY_SOURCES: DashboardSource[] = [];
 
 function DashboardInner() {
   const { t } = useTranslation();
@@ -156,10 +159,14 @@ function DashboardInner() {
   const [showSourceModal, setShowSourceModal] = useState(false);
 
   // ----- data -----
-  const { data: sources = [], isSuccess } = useDashboardSources();
+  // #6800: the sidebar and the add/edit form manage every source, lookup-only
+  // MQTT sources included. Everything that shows data (map, unified view,
+  // counts, pickers) reads `sources`, which leaves them out.
+  const { data: allSources = EMPTY_SOURCES, isSuccess } = useDashboardSources({ includeLookupOnly: true });
+  const sources = useMemo(() => allSources.filter((s) => !isLookupOnlySource(s)), [allSources]);
   const sourceIds = sources.map((s) => s.id);
   // The add/edit form's state, checks and Save (Rule X, #6365: shared with the Workspace's Add device).
-  const sourceForm = useSourceForm(sources);
+  const sourceForm = useSourceForm(allSources);
   const { editingSourceId, editingSource, secretPlaceholder, formError, formSaving, formSavedWarnings, numbers: sourceFormNumbers } = sourceForm;
   const {
     formAutoConnect, formBrokerBridgeRewrites, formHeartbeat, formHeartbeatTouched, formHost, formMcDeviceType,
@@ -200,7 +207,7 @@ function DashboardInner() {
   // dashboard even with a default configured.
   const skipDefaultLanding = (location.state as { showList?: boolean } | null)?.showList === true;
   useDefaultLandingRedirect({ skip: skipDefaultLanding, isSuccess, defaultLandingPage, sources });
-  const statusMap = useSourceStatuses(sourceIds);
+  const statusMap = useSourceStatuses(allSources.map((s) => s.id));
   const unifiedStatus = useUnifiedStatus();
 
   // Show a synthetic "Unified" entry in the sidebar only when the user has
@@ -262,7 +269,7 @@ function DashboardInner() {
         enabled: true,
       }
     : null;
-  const sidebarSources: DashboardSource[] = unifiedSource ? [unifiedSource, ...sources] : sources;
+  const sidebarSources: DashboardSource[] = unifiedSource ? [unifiedSource, ...allSources] : allSources;
 
   // Auto-select first enabled source when list loads. Default to Unified when
   // the user has multiple sources — that's the most useful at-a-glance view.

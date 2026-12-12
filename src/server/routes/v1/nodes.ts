@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger.js';
 import { scopeNodeRowsForViewer } from '../../utils/nodeEnhancer.js';
 import { fail } from '../../utils/apiResponse.js';
 import {
-  findCopyCandidates, copyNodeInfo, isNodeInfoField, NODE_INFO_FIELDS,
+  findCopyCandidates, copyNodeInfo, isNodeInfoField, NODE_INFO_FIELDS, LookupOnlyTargetError,
   type NodeInfoField,
 } from '../../services/nodeInfoCopyService.js';
 import { loadV1Access, requireScopedSourceId } from './sourceParam.js';
@@ -296,6 +296,9 @@ router.post('/:nodeNum/copy-nodeinfo', async (req: Request, res: Response) => {
     );
     res.json({ success: true, data: result });
   } catch (error: any) {
+    if (error instanceof LookupOnlyTargetError) {
+      return fail(res, 400, error.code, error.message);
+    }
     logger.error('Error copying node info:', error);
     const status = error.message?.includes('not found') ? 404 : 500;
     res.status(status).json({
