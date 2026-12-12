@@ -18,7 +18,7 @@
  * Every row, tag, channel source and filter entry keeps to the devices the
  * viewer can read (Review Focus 2, `readableSources`).
  */
-import { memo, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
@@ -50,6 +50,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import { ExportMessagesDialog } from './ExportMessagesPage';
 import ReceptionsPanel from './ReceptionsPanel';
 import OverviewComposer from './OverviewComposer';
+import type { ComposeDraftStore } from '../../contexts/composeDraftStore';
 import { readableChannels, readableMessage, useReadableSourceIds } from './readableSources';
 import styles from './OverviewMessages.module.css';
 import StateView from '../patterns/StateView';
@@ -190,10 +191,13 @@ const FeedRow = memo(function FeedRow({ message: m, parent, reactions, chips, al
 export default function OverviewMessages() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  // Per-channel drafts: the shell's, which outlive this page's remount at the breakpoint; our own outside a shell.
+  const ownDrafts = useRef(new Map<string, ComposeDraftStore>());
   const { timeFormat, dateFormat } = useSettings();
   const feed = useUnifiedMessagesFeed();
   const readable = useReadableSourceIds();
-  const { loading: devicesLoading } = useShellDevices();
+  const { loading: devicesLoading, overviewDrafts } = useShellDevices();
+  const draftStores = overviewDrafts ?? ownDrafts.current;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const { selectedChannel, setSelectedChannel, canReadAnyMessages } = feed;
@@ -232,7 +236,7 @@ export default function OverviewMessages() {
   }, [wasAtBottomRef]);
   // Classic's `showComposer` gate, less the channel checks the composer makes itself.
   const composer = feed.isAuthenticated && !publicView.active && canReadAnyMessages && (
-    <OverviewComposer channelName={selectedChannel} onSent={handleSent} />
+    <OverviewComposer channelName={selectedChannel} stores={draftStores} onSent={handleSent} />
   );
   const collided = useMemo(() => {
     const names = new Set<string>();

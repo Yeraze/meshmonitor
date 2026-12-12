@@ -100,7 +100,7 @@ export default function Composer(props: ComposerProps) {
           </button>
         </div>
       )}
-      {(target.kind === 'channel' || props.onBell || props.canTranslate) && (
+      {((target.kind === 'channel' && !!props.onSendPosition) || !!props.onBell || !!props.canTranslate) && (
         <div className={styles.chips}>
           {target.kind === 'channel' && props.onSendPosition && (
             <button

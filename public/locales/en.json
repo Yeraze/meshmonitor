@@ -9811,6 +9811,7 @@
   "workspace.chat.sends_tapback_dm": "Sends 1 tapback to {{name}}",
   "workspace.chat.sends_tapback_channel": "Sends 1 tapback on # {{channel}}",
   "workspace.chat.sends_resend_dm": "Sends 1 new copy to {{name}}; asks for an ACK again",
+  "workspace.chat.sends_resend_dm_mqtt": "Sends 1 new copy to {{name}} over MQTT",
   "workspace.chat.sends_resend_channel": "Sends 1 new copy on # {{channel}}",
   "workspace.chat.sends_chip": "A tap on a reaction sends 1 tapback",
   "workspace.chat.translate_note": "Replaces the draft only; nothing is sent until you tap Send.",

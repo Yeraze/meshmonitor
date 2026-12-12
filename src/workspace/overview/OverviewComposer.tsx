@@ -8,7 +8,7 @@
  * One draft per channel, kept while the viewer moves between channels; "All
  * channels" asks for one channel first.
  */
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { useUnifiedSend } from '../../components/unified/useUnifiedSend';
@@ -21,13 +21,14 @@ const NO_MENTIONS: never[] = [];
 
 interface Props {
   channelName: string;
+  /** One draft store per channel, owned by the page so drafts outlive this composer (the phone and desktop layouts each mount one). */
+  stores: Map<string, ComposeDraftStore>;
   /** After a send: the feed follows the new message (Classic's `handleSent`). */
   onSent(): void;
 }
 
-export default function OverviewComposer({ channelName, onSent }: Props) {
+export default function OverviewComposer({ channelName, stores, onSent }: Props) {
   const { t } = useTranslation();
-  const stores = useRef(new Map<string, ComposeDraftStore>());
   if (!channelName) return null;
   if (channelName === ALL_CHANNELS_PARAM) {
     return (
@@ -37,15 +38,15 @@ export default function OverviewComposer({ channelName, onSent }: Props) {
       </p>
     );
   }
-  let store = stores.current.get(channelName);
+  let store = stores.get(channelName);
   if (!store) {
     store = createComposeDraftStore();
-    stores.current.set(channelName, store);
+    stores.set(channelName, store);
   }
   return <ChannelComposer key={channelName} channelName={channelName} draftStore={store} onSent={onSent} />;
 }
 
-function ChannelComposer({ channelName, draftStore, onSent }: Props & { draftStore: ComposeDraftStore }) {
+function ChannelComposer({ channelName, draftStore, onSent }: Omit<Props, 'stores'> & { draftStore: ComposeDraftStore }) {
   const { t } = useTranslation();
   const s = useUnifiedSend({ channelName, draftStore, onSent });
   const selectId = useId();
