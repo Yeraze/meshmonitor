@@ -76,6 +76,8 @@ describe('h3 / i3 name and connect', () => {
     });
     await addMeshtastic(false);
     expect(await screen.findByTestId('mqtt-overlap-banner')).toHaveTextContent('Saved. Check these MQTT warnings:');
+    // #6753: someone with sources:write may dismiss a warning for everyone, as in Classic.
+    expect(within(screen.getByTestId('mqtt-overlap-banner')).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
     expect(posts(log, '/api/sources')).toBe(1);
     expect(vi.mocked(fetch).mock.calls.filter(([u]) => new URL(String(u), 'http://x').pathname === '/api/mqtt/overlaps')).toHaveLength(1);
   });

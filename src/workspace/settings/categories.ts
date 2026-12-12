@@ -403,7 +403,7 @@ export function readOnlyFor(def: CategoryDef | undefined, hasPermission: GateCtx
   if (def?.id === 'blocked') return !hasPermission('messages', 'write', { sourceId });
   // The bridge setup saves to the source row (MqttBridgeConfigurationView checks sources:write).
   if (def?.id === 'mqtt-bridge') return !hasPermission('sources', 'write');
-  // Send over MQTT saves through its own route (MqttNativeSendSection's canWrite is sources:write).
+  // Send over MQTT saves through its own route, which needs sources:write.
   if (def?.id === 'mqtt-native-send') return !hasPermission('sources', 'write');
   // A MeshCore remote target writes through today's remote admin routes.
   if (def?.remote === 'only' && def.sourceTypes.includes('meshcore')) return !hasPermission('remote_admin', 'write', { sourceId });

@@ -1,0 +1,130 @@
+/**
+ * The form behind MQTT-native send's settings (#4305), shared by Classic's
+ * MqttNativeSendSection and the Workspace's Send over MQTT page: loads
+ * `/api/sources/:id/mqtt/native`, keeps a draft of the names, root topic and
+ * limits, and saves through the same route (the server clamps everything
+ * again). Turning it on carries a typed, unsaved root topic in the same PUT,
+ * as the server refuses to turn on without one. Saving never sends a message.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import apiService from '../services/api';
+import { useCsrfFetch } from './useCsrfFetch';
+import { useToast } from '../components/ToastContainer';
+import { mqttNativeStatusQueryKey, type MqttNativeStatus } from './useMqttNativeSendStatus';
+
+export interface MqttNativeSendDraft {
+  hopLimit: number;
+  maxPerMinute: number;
+  maxPerHour: number;
+  longName: string;
+  shortName: string;
+  rootTopic: string;
+}
+
+/**
+ * The query client when one is mounted. Settings surfaces render in tests
+ * (and could render) without a QueryClientProvider; the form still works
+ * there, it just cannot nudge App's composer status to refresh.
+ */
+function useOptionalQueryClient(): QueryClient | null {
+  try {
+    return useQueryClient();
+  } catch {
+    return null;
+  }
+}
+
+function draftFrom(status: MqttNativeStatus): MqttNativeSendDraft {
+  return {
+    hopLimit: status.config.hopLimit,
+    maxPerMinute: status.config.maxPerMinute,
+    maxPerHour: status.config.maxPerHour,
+    longName: status.config.longName,
+    shortName: status.config.shortName,
+    rootTopic: status.config.rootTopic ?? '',
+  };
+}
+
+export function useMqttNativeSendForm({ baseUrl, sourceId }: { baseUrl: string; sourceId: string }) {
+  const { t } = useTranslation();
+  const csrfFetch = useCsrfFetch();
+  const { showToast } = useToast();
+  const queryClient = useOptionalQueryClient();
+  const [status, setStatus] = useState<MqttNativeStatus | null>(null);
+  const [draft, setDraft] = useState<MqttNativeSendDraft | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStatus(null);
+    void (async () => {
+      try {
+        const res = await apiService.get<{ success: boolean; data: MqttNativeStatus }>(
+          `/api/sources/${encodeURIComponent(sourceId)}/mqtt/native`,
+        );
+        if (!cancelled && res?.data) {
+          setStatus(res.data);
+          setDraft(draftFrom(res.data));
+        }
+      } catch {
+        if (!cancelled) setStatus(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [sourceId]);
+
+  const save = useCallback(async (body: Record<string, unknown>) => {
+    setSaving(true);
+    try {
+      const res = await csrfFetch(`${baseUrl}/api/sources/${encodeURIComponent(sourceId)}/mqtt/native`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        showToast(json?.error ?? t('settings.mqtt_native.save_failed', 'Failed to save MQTT-native send'), 'error');
+        return;
+      }
+      setStatus(json.data as MqttNativeStatus);
+      setDraft(draftFrom(json.data as MqttNativeStatus));
+      // Lets App show or hide the composer for this source right away.
+      void queryClient?.invalidateQueries({ queryKey: mqttNativeStatusQueryKey(sourceId) });
+      showToast(t('settings.mqtt_native.saved', 'MQTT-native send saved'), 'success');
+    } catch {
+      showToast(t('settings.mqtt_native.save_failed', 'Failed to save MQTT-native send'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  }, [baseUrl, sourceId, csrfFetch, showToast, t, queryClient]);
+
+  const setText = (key: 'longName' | 'shortName' | 'rootTopic', value: string) =>
+    setDraft((d) => (d ? { ...d, [key]: value } : d));
+  const setNumber = (key: 'hopLimit' | 'maxPerMinute' | 'maxPerHour', value: number) =>
+    setDraft((d) => (d ? { ...d, [key]: value } : d));
+
+  const typedTopic = draft?.rootTopic.trim() ?? '';
+  const setEnabled = (on: boolean) => {
+    const body: Record<string, unknown> = { enabled: on };
+    if (on && typedTopic && typedTopic !== (status?.config.rootTopic ?? '')) body.rootTopic = typedTopic;
+    return save(body);
+  };
+  const saveSettings = () =>
+    draft
+      ? save({
+          hopLimit: draft.hopLimit,
+          maxPerMinute: draft.maxPerMinute,
+          maxPerHour: draft.maxPerHour,
+          longName: draft.longName,
+          shortName: draft.shortName,
+          rootTopic: typedTopic === '' ? null : typedTopic,
+        })
+      : Promise.resolve();
+  /** The server turns it on only with a root topic: typed, saved or the broker's hint. */
+  const canTurnOn = !!status && !!(typedTopic || status.config.rootTopic || status.rootTopicHint);
+  const readOnly = !!status && !status.readiness.ok && status.readiness.code === 'READ_ONLY';
+
+  return { status, draft, saving, setText, setNumber, setEnabled, saveSettings, canTurnOn, readOnly };
+}

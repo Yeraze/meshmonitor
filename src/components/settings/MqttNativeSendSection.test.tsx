@@ -81,6 +81,16 @@ describe('MqttNativeSendSection (#4305)', () => {
     await waitFor(() => expect(h.invalidateQueries).toHaveBeenCalled());
   });
 
+  it('turning it on with a typed, unsaved root topic sends the topic in the same PUT', async () => {
+    h.apiGet.mockResolvedValue({ success: true, data: status({ rootTopicHint: null, effectiveRootTopic: null }) });
+    h.csrfFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: status({ enabled: true }) }) });
+    render(<MqttNativeSendSection baseUrl="" sourceId="src-a" canWrite />);
+    fireEvent.change(await screen.findByPlaceholderText('msh/US'), { target: { value: ' msh/EU_868/GR ' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(h.csrfFetch).toHaveBeenCalled());
+    expect(JSON.parse(h.csrfFetch.mock.calls[0][1].body)).toEqual({ enabled: true, rootTopic: 'msh/EU_868/GR' });
+  });
+
   it('cannot be changed without write access, nor turned on for a read-only source', async () => {
     h.apiGet.mockResolvedValue({ success: true, data: status() });
     const { unmount } = render(<MqttNativeSendSection baseUrl="" sourceId="src-a" canWrite={false} />);

@@ -10111,6 +10111,7 @@
   "workspace.settings.data.resets": "Resets",
   "workspace.settings.data.reset_help": "Puts the settings back to their defaults. Settings are stored on the server and apply to every browser; asks first.",
   "workspace.settings.data.scope": "Erase nodes, Purge telemetry and Reset traceroutes touch only MeshMonitor's database for {{device}}; Purge messages clears every source's messages.",
+  "workspace.settings.mqtt_native.needs_root_topic": "Set the MQTT root topic (for example msh/US/FL) before turning this on",
   "workspace.settings.mqtt_bridge.own_save": "its own Save, because saving reconnects",
   "workspace.settings.mqtt_bridge.own_save_short": "its own Save",
   "workspace.settings.mqtt_bridge.phone_title": "MQTT bridge",

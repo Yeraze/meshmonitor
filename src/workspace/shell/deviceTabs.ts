@@ -47,9 +47,12 @@ export function statusLabel(t: TFunction, status: WorkspaceSource['status']): st
   }[status];
 }
 
-/** Receive-only: MQTT ingest with no radio of its own, or a MeshCore node set never to transmit. */
-export const isReceiveOnly = (s: WorkspaceSource) =>
-  s.type === 'mqtt_broker' || isMeshCoreMqttFedSourceType(s.type) || s.radio?.receiveOnly === true;
+/**
+ * Receive-only: MQTT ingest with no radio of its own (unless it may send over MQTT, #4305: `sending`
+ * from useMqttSendingIds), or a MeshCore node set never to transmit.
+ */
+export const isReceiveOnly = (s: WorkspaceSource, sending: ReadonlySet<string>) =>
+  (s.type === 'mqtt_broker' && !sending.has(s.id)) || isMeshCoreMqttFedSourceType(s.type) || s.radio?.receiveOnly === true;
 
 /** The Overview's status line: "All devices · 4 of 5 connected", over the enabled devices the viewer can read. */
 export function overviewStatus(t: TFunction, sources: WorkspaceSource[]): string {

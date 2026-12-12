@@ -15,6 +15,7 @@ import { UiIcon } from '../../components/icons';
 import apiService from '../../services/api';
 import TwoLineRow from '../patterns/TwoLineRow';
 import { familyOf, isReceiveOnly } from '../shell/deviceTabs';
+import { useMqttSendingIds } from '../shell/useMqttSendingIds';
 import { useIsPhone } from '../shell/useIsPhone';
 import { useShellDevices } from '../shell/shellDevices';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
@@ -90,6 +91,7 @@ export default function NotificationsPage() {
 function DeviceRow({ source }: { source: WorkspaceSource }) {
   const { t } = useTranslation();
   const push = usePushHere(source.id);
+  const sending = useMqttSendingIds([source]);
   const subscribed = !!push.data?.subscribed;
   const { data: prefs } = useNotificationPrefs(source.id, subscribed);
   const [busy, setBusy] = useState(false);
@@ -100,7 +102,7 @@ function DeviceRow({ source }: { source: WorkspaceSource }) {
   let summary: string;
   if (!subscribed) {
     summary = t('workspace.you.notifications.off');
-    if (isReceiveOnly(source)) summary += ` · ${t('workspace.you.notifications.receive_only')}`;
+    if (isReceiveOnly(source, sending)) summary += ` · ${t('workspace.you.notifications.receive_only')}`;
   } else {
     const kinds = [
       prefs?.enableDirectMessages && t('workspace.you.notifications.dms'),
