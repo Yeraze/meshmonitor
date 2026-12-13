@@ -245,7 +245,7 @@ function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName:
     const menu: RowMenuItem[] = [
       { key: 'filters', label: t('common.filters'), icon: 'filter', onSelect: () => setFiltersOpen(true) },
       ...(canExport ? [{ key: 'export', label: exportLabel, icon: 'download' as const, disabled: m.total === 0, onSelect: m.handleExport }] : []),
-      { key: 'popout', label: popoutLabel, icon: 'maximize', onSelect: () => openPacketMonitorPopout() },
+      { key: 'popout', label: popoutLabel, icon: 'maximize', onSelect: () => openPacketMonitorPopout(sourceId) },
       ...(canCapture ? [{ key: 'capture', label: captureLabel, icon: (m.captureEnabled ? 'statusOff' : 'statusOn') as 'statusOff' | 'statusOn', disabled: m.togglingCapture, onSelect: () => void m.handleToggleCapture() }] : []),
       ...(isAdmin ? [{ key: 'clear', label: t('packet_monitor.clear_all'), icon: 'delete' as const, danger: true, onSelect: () => setClearOpen(true) }] : []),
     ];
@@ -315,7 +315,7 @@ function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName:
                 <UiIcon name="download" size={18} />
               </button>
             )}
-            <button type="button" className={mc.iconButton} aria-label={popoutLabel} title={popoutLabel} onClick={() => openPacketMonitorPopout()}>
+            <button type="button" className={mc.iconButton} aria-label={popoutLabel} title={popoutLabel} onClick={() => openPacketMonitorPopout(sourceId)}>
               <UiIcon name="maximize" size={18} />
             </button>
             {isAdmin && (

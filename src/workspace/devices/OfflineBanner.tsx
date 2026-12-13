@@ -5,17 +5,21 @@
  * desktop, and on the phone the whole note is the button. Nothing shows
  * while the device is connected, still loading, or disabled. A device that
  * never sends (receive-only, an MQTT mirror) is not told sending is paused:
- * its conversations already say why it cannot send.
+ * its conversations already say why it cannot send. An MQTT broker or bridge
+ * that may send over MQTT (#4305) is told sending is paused, read from the
+ * status cache entry chat uses.
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { isReceiveOnly } from '../shell/deviceTabs';
-import { useMqttSendingIds } from '../shell/useMqttSendingIds';
+import { useMqttNativeSendStatus } from '../../hooks/useMqttNativeSendStatus';
 import { useShellDevices } from '../shell/shellDevices';
 import { useIsPhone } from '../shell/useIsPhone';
 import ConnectionCard from './ConnectionCard';
 import styles from './OfflineBanner.module.css';
+
+const NONE: ReadonlySet<string> = new Set();
 
 export default function OfflineBanner({ sourceId }: { sourceId: string | null | undefined }) {
   const { t } = useTranslation();
@@ -23,11 +27,12 @@ export default function OfflineBanner({ sourceId }: { sourceId: string | null | 
   const { sources } = useShellDevices();
   const [open, setOpen] = useState(false);
   const source = sources.find((s) => s.id === sourceId);
-  const sending = useMqttSendingIds(source?.status === 'offline' ? [source] : []);
+  const isMqtt = source?.type === 'mqtt_broker' || source?.type === 'mqtt_bridge';
+  const native = useMqttNativeSendStatus(source?.status === 'offline' ? source.id : null, isMqtt);
   if (source?.status !== 'offline') return null;
 
-  // The chat's receive-only line covers the MQTT mirrors (broker and bridge) and receive-only devices.
-  const listenOnly = isReceiveOnly(source, sending) || source.type === 'mqtt_bridge';
+  // The chat's receive-only line covers the MQTT mirrors that do not send over MQTT, and receive-only devices.
+  const listenOnly = isMqtt ? !native?.enabled : isReceiveOnly(source, NONE);
   const text = (key: string) => t(listenOnly ? 'workspace.connection.banner_listen_only' : key, { name: source.name });
   const card = <ConnectionCard source={source} open={open} onClose={() => setOpen(false)} />;
   if (isPhone) {

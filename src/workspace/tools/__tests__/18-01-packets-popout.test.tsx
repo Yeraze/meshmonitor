@@ -103,6 +103,22 @@ describe('18-01-packets-popout', () => {
     await waitFor(() => expect(fetched().some((u) => u.includes('/api/packets/export'))).toBe(true));
   });
 
+  it('a viewer with packet monitor read on the device sees its packets', async () => {
+    const read = { read: true, write: false };
+    renderWindow({
+      route: `/packet-monitor?sourceId=${S.g2}`,
+      permissions: { bySource: { [S.g2]: { packetmonitor: read, nodes: read, connection: read, channel_0: read, messages: read } } },
+    });
+    expect(await row('Hearing you direct from Marousi')).toBeInTheDocument();
+    expect(screen.queryByText(/You need both channels:read and messages:read/)).toBeNull();
+  });
+
+  it('a viewer with no packet monitor grant on that device still gets today\'s refusal', async () => {
+    const read = { read: true, write: false };
+    renderWindow({ route: `/packet-monitor?sourceId=${S.g2}`, permissions: { bySource: { [S.rak]: { packetmonitor: read } } } });
+    expect(await screen.findByText(/You need both channels:read and messages:read/)).toBeInTheDocument();
+  });
+
   it('a MeshCore device opens today\'s MeshCore window', async () => {
     renderWorkspace(<PacketsPopout />, { route: `/packet-monitor?sourceId=${S.heltec}` });
     expect(await screen.findByTestId('classic-popout')).toBeInTheDocument();
