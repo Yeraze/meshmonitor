@@ -7,6 +7,7 @@
  * Confirmation prompts stay with the caller (App keeps its window.confirm;
  * the Workspace uses ConfirmSheet), so these methods act immediately.
  */
+import { useRef } from 'react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../components/ToastContainer';
@@ -19,6 +20,7 @@ import type { MeshMessage } from '../types/message';
 import { logger } from '../utils/logger';
 import { isTxDisabledBody } from '../utils/txDisabled';
 import { applyHomoglyphOptimization } from '../utils/homoglyph';
+import { getComposeConversationKey } from '../utils/composeDraft';
 import { PortNum } from '../server/constants/meshtastic.js';
 
 // Constants for emoji tapbacks
@@ -73,9 +75,20 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
   const { showToast } = useToast();
   const { sourceId, sourceType } = useSource();
   const { connectionStatus, currentNodeId } = useData();
-  const { setNewMessage, setReplyingTo, setPendingMessages, setIsChannelScrolledToBottom, setIsDMScrolledToBottom } =
-    useMessaging();
-  const { setError } = useUI();
+  const {
+    setNewMessage,
+    replyingTo,
+    setReplyingTo,
+    setPendingMessages,
+    setIsChannelScrolledToBottom,
+    setIsDMScrolledToBottom,
+    selectedDMNode,
+    selectedChannel,
+  } = useMessaging();
+  const { setError, activeTab } = useUI();
+  // The conversation the composer shows now, read when a send fails: its text goes back only there (#4183).
+  const composeKeyRef = useRef<string | null>(null);
+  composeKeyRef.current = getComposeConversationKey(activeTab, selectedDMNode, selectedChannel);
   const { channels } = useChannels();
   const isMeshCoreSource = sourceType === 'meshcore';
   // Endpoint for a text send: the MQTT-native route on an MQTT source, else the radio route (#4305).
@@ -83,6 +96,36 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
   const textSendEndpoint = isMqtt && sourceId
     ? `${baseUrl}/api/sources/${encodeURIComponent(sourceId)}/mqtt/native/send`
     : `${baseUrl}/api/messages/send`;
+
+  /** A refused send puts its text (and reply) back, unless the user moved on or typed since. */
+  const restoreDraft = (key: string | null, text: string, reply: MeshMessage | null) => {
+    if (key === null || key !== composeKeyRef.current) return;
+    setNewMessage(prev => {
+      if (prev !== '') return prev;
+      // The reply comes back only with its text, never onto newer text typed meanwhile.
+      if (reply) setReplyingTo(r => r ?? reply);
+      return text;
+    });
+  };
+  // As the add: the ref first (processPollData reads it), then the state.
+  const dropPending = (tempId: string) => {
+    const updated = new Map(pendingMessagesRef.current);
+    updated.delete(tempId);
+    pendingMessagesRef.current = updated;
+    setPendingMessages(updated);
+  };
+  /**
+   * A refusal's words: the server's own reason when it gives one; a 429 without one says when to
+   * retry (rateLimiters.ts sends the time in the body and the Retry-After header).
+   */
+  const refusalText = (prefix: string, response: Response, body: { error?: unknown; retryAfterSeconds?: unknown }) => {
+    if (typeof body.error === 'string' && body.error) return `${prefix}: ${body.error}`;
+    if (response.status !== 429) return prefix;
+    const seconds = Number(body.retryAfterSeconds ?? response.headers?.get('Retry-After'));
+    return Number.isFinite(seconds) && seconds > 0
+      ? t('unified.send.error.rate_limited', { seconds: Math.ceil(seconds) })
+      : t('unified.send.error.rate_limited_generic');
+  };
 
   const sendDirectMessage = async (destinationNodeId: string, newMessage: string, replyId?: number) => {
     if (!newMessage.trim() || connectionStatus !== 'connected') {
@@ -128,8 +171,10 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
       }
     }, 50);
 
-    // Clear the input and reply state
+    // Clear the input and reply state (a refused send puts them back)
     const messageText = newMessage;
+    const composeKey = composeKeyRef.current;
+    const reply = replyingTo;
     setNewMessage('');
     setReplyingTo(null);
 
@@ -153,14 +198,23 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
         // The message will be updated when we receive the acknowledgment from backend
       } else {
         logger.error('Failed to send direct message');
+        const errorData = await response.json().catch(() => ({}));
         // Remove the message from local state if sending failed
         setMessages(prev => prev.filter(msg => msg.id !== tempId));
-        setError('Failed to send direct message');
+        dropPending(tempId);
+        restoreDraft(composeKey, messageText, reply);
+        if (isTxDisabledBody(response.status, errorData)) {
+          showToast(t(isMeshCoreSource ? 'meshcore.receive_only.blocked_toast' : 'tx_disabled.send_blocked_toast'), 'warning');
+          return;
+        }
+        setError(refusalText('Failed to send direct message', response, errorData));
       }
     } catch (error) {
       logger.error('Error sending direct message:', error);
       // Remove the message from local state if sending failed
       setMessages(prev => prev.filter(msg => msg.id !== tempId));
+      dropPending(tempId);
+      restoreDraft(composeKey, messageText, reply);
       setError(`Failed to send direct message: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   };
@@ -370,8 +424,10 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
       }
     }, 50);
 
-    // Clear the input and reply state
+    // Clear the input and reply state (a refused send puts them back)
     const messageText = newMessage;
+    const composeKey = composeKeyRef.current;
+    const reply = replyingTo;
     setNewMessage('');
     setReplyingTo(null);
 
@@ -394,7 +450,8 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
         // We'll wait for it to appear in the backend data to confirm acknowledgment
         setTimeout(() => refetchPoll(), 1000);
       } else {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
+        restoreDraft(composeKey, messageText, reply);
 
         // Remove the message from local state if sending failed
         setMessages(prev => prev.filter(msg => msg.id !== tempId));
@@ -413,9 +470,10 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
           showToast(t(isMeshCoreSource ? 'meshcore.receive_only.blocked_toast' : 'tx_disabled.send_blocked_toast'), 'warning');
           return;
         }
-        setError(`Failed to send message: ${errorData.error}`);
+        setError(refusalText('Failed to send message', response, errorData));
       }
     } catch (err) {
+      restoreDraft(composeKey, messageText, reply);
       setError(`Failed to send message: ${err instanceof Error ? err.message : 'Unknown error'}`);
 
       // Remove the message from local state if sending failed

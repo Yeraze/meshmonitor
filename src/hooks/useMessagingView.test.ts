@@ -125,6 +125,91 @@ describe('useMessagingView', () => {
       expect(markMessagesAsRead.mock.calls.length).toBe(before + 1);
       expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, undefined, '!bbbbbbbb');
     });
+
+    // Yeraze/meshmonitor#6798 review and known bugs: the key is the newest INCOMING DM row.
+    const ownRow = (id: string, ageMs: number) =>
+      makeMessage({ id, from: '!aaaaaaaa', to: '!bbbbbbbb', fromNodeId: '!aaaaaaaa', toNodeId: '!bbbbbbbb', channel: -1,
+        timestamp: new Date(Date.now() - ageMs) });
+    const openDm = () => {
+      mockUseUI.mockReturnValue({ activeTab: 'messages' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '!bbbbbbbb' });
+      return renderHook(() => useMessagingView());
+    };
+
+    it('an optimistic DM replaced by its server row posts no extra mark-read', () => {
+      const { result } = openDm();
+      act(() => result.current.setMessages([dmRow('in1', 60_000)]));
+      const before = markMessagesAsRead.mock.calls.length;
+      act(() => result.current.setMessages((prev) => [...prev, { ...ownRow('temp_dm_1', 0), isLocalMessage: true }]));
+      act(() => result.current.setMessages((prev) => [...prev.filter((m) => m.id !== 'temp_dm_1'), ownRow('42', 0)]));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before);
+    });
+
+    it('an incoming DM older than a future-dated optimistic row still posts', () => {
+      const { result } = openDm();
+      act(() => result.current.setMessages([dmRow('in1', 120_000), { ...ownRow('temp_dm_1', -60_000), isLocalMessage: true }]));
+      const before = markMessagesAsRead.mock.calls.length;
+      act(() => result.current.setMessages((prev) => [...prev, dmRow('in2', 0)]));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before + 1);
+    });
+
+    it("a channel broadcast from the peer doesn't post", () => {
+      const { result } = openDm();
+      act(() => result.current.setMessages([dmRow('in1', 60_000)]));
+      const before = markMessagesAsRead.mock.calls.length;
+      act(() => result.current.setMessages((prev) => [...prev,
+        makeMessage({ id: 'bc', from: '!bbbbbbbb', fromNodeId: '!bbbbbbbb', toNodeId: '^all', channel: 0 })]));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before);
+    });
+
+    it('opening a DM with only outgoing rows posts once', () => {
+      const { result } = openDm();
+      act(() => result.current.setMessages([ownRow('o1', 60_000)]));
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, undefined, '!bbbbbbbb');
+    });
+
+    it("rows that arrive through the auto-load don't post again", async () => {
+      vi.useFakeTimers();
+      try {
+        mockGetDirectMessages.mockResolvedValue({ messages: [dmRow('older', 3_600_000)], hasMore: false });
+        const { result } = openDm();
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        // An empty conversation: the container has no scrollbar, so the hook loads older rows.
+        result.current.dmMessagesContainerRef.current = document.createElement('div');
+        act(() => result.current.setMessages([]));
+        await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+        expect(mockGetDirectMessages).toHaveBeenCalled();
+        expect(result.current.messages.map((m) => m.id)).toContain('older');
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('channel mark-read', () => {
+    const chRow = (id: string, ageMs: number, from = '!bbbbbbbb') =>
+      makeMessage({ id, from, fromNodeId: from, toNodeId: '^all', channel: 0, timestamp: new Date(Date.now() - ageMs) });
+
+    it("loading older channel messages doesn't post again; a new incoming one does", () => {
+      const { result } = renderHook(() => useMessagingView());
+      act(() => result.current.setChannelMessages({ 0: [chRow('now', 60_000)] }));
+      const before = markMessagesAsRead.mock.calls.length;
+      act(() => result.current.setChannelMessages((prev) => ({ 0: [chRow('old1', 3_600_000), ...(prev[0] ?? [])] })));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before);
+      act(() => result.current.setChannelMessages((prev) => ({ 0: [...(prev[0] ?? []), chRow('newer', 1_000)] })));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before + 1);
+      expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, 0);
+    });
+
+    it("an own channel send doesn't post", () => {
+      const { result } = renderHook(() => useMessagingView());
+      act(() => result.current.setChannelMessages({ 0: [chRow('now', 60_000)] }));
+      const before = markMessagesAsRead.mock.calls.length;
+      act(() => result.current.setChannelMessages((prev) => ({ 0: [...(prev[0] ?? []), { ...chRow('temp_1', 0, '!aaaaaaaa'), isLocalMessage: true }] })));
+      expect(markMessagesAsRead.mock.calls.length).toBe(before);
+    });
   });
 
   describe('initial state', () => {

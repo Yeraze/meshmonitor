@@ -44,8 +44,9 @@ export default function MessageDetailsPanel(props: MessageDetailsPanelProps) {
   // As Classic: the relay candidates rank by direct-neighbour RSSI when the packet names a relay byte.
   const wantStats = direction === 'received' && message.relayNode !== undefined && message.relayNode !== null;
   const { data: stats } = useQuery({
-    queryKey: ['directNeighborStats', 24],
-    queryFn: () => apiService.getDirectNeighborStats(24),
+    // This message's device's direct neighbours, not every readable device's pooled.
+    queryKey: ['directNeighborStats', 24, sourceId],
+    queryFn: () => apiService.getDirectNeighborStats(24, sourceId),
     enabled: wantStats,
     staleTime: 60_000,
   });
