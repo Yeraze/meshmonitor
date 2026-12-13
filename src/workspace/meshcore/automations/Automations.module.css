@@ -126,6 +126,43 @@
   min-height: 44px;
 }
 
+/* A searchable list (node pickers, #6805): search box, count, then a scrolling grid. */
+.searchChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.checkSearch {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.checkSearch[data-phone] {
+  min-height: 44px;
+}
+
+.checkList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checkList[data-phone] .check {
+  min-height: 44px;
+}
+
 .items {
   margin: 0;
   padding: 0;

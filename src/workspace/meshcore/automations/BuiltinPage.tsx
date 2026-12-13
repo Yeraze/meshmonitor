@@ -40,7 +40,7 @@ import { useIsPhone } from '../../shell/useIsPhone';
 import { useMeshCoreRuntime } from '../runtime';
 import { McDock } from '../settings/mcShared';
 import ToolHead from '../ToolHead';
-import { changedLabels, getPath, setPath, type Builtin, type Field, type Values } from './builtins';
+import { changedLabels, getPath, matchOptions, setPath, type Builtin, type Field, type Values } from './builtins';
 import kit from '../../settings/kit/kit.module.css';
 import styles from '../McTools.module.css';
 import own from './Automations.module.css';
@@ -215,17 +215,23 @@ function TextArea({ value, onChange, readOnly, maxLength, placeholder }: { value
   );
 }
 
-/** A set of checkboxes (channels, contacts), named by its row. */
+/** A set of checkboxes (channels, contacts, nodes), named by its row; a searchable one lists what was picked first. */
 function Checks({ field, value, onChange, readOnly }: { field: Field; value: unknown[]; onChange(v: unknown[]): void; readOnly: boolean }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const row = useSettingRow();
+  const [search, setSearch] = useState('');
+  // Picked at open go first; held still so a box does not jump away when clicked.
+  const [pinned] = useState(() => new Set(value.map(String)));
   const options = field.options ?? [];
   const has = (o: string) => value.map(String).includes(o);
   if (options.length === 0) return <span className={styles.muted}>{t('meshcore.automation.timers.no_channels', '(no channels loaded)')}</span>;
-  return (
-    <fieldset className={own.checks} data-phone={isPhone || undefined} aria-label={row?.label}>
-      {options.map((o) => (
+  const shown = field.searchable
+    ? matchOptions(options, search).sort((a, c) => Number(pinned.has(c.value)) - Number(pinned.has(a.value)))
+    : options;
+  const boxes = (
+    <fieldset className={field.searchable ? own.checkList : own.checks} data-phone={isPhone || undefined} aria-label={row?.label}>
+      {shown.map((o) => (
         <label key={o.value} className={own.check}>
           <input
             type="checkbox"
@@ -237,9 +243,20 @@ function Checks({ field, value, onChange, readOnly }: { field: Field; value: unk
             }}
           />
           {o.label}
+          {o.hint && o.hint !== o.label && <span className={styles.muted}>{o.hint}</span>}
         </label>
       ))}
     </fieldset>
+  );
+  if (!field.searchable) return boxes;
+  return (
+    <div className={own.searchChecks}>
+      <input type="search" className={own.checkSearch} data-phone={isPhone || undefined} value={search}
+        placeholder={t('workspace.automations.search_nodes')} aria-label={t('workspace.automations.search_nodes')}
+        onChange={(e) => setSearch(e.target.value)} />
+      <span className={styles.muted}>{t('workspace.automations.nodes_selected', { count: value.length })}</span>
+      {shown.length === 0 ? <span className={styles.muted}>{t('workspace.automations.no_nodes_match')}</span> : boxes}
+    </div>
   );
 }
 
