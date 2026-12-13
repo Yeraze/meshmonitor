@@ -272,53 +272,38 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
     </Sheet>
   );
 
-  if (isPhone) {
-    return (
-      <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
-        <div className={styles.shell} data-workspace-shell="">
-          <div className={styles.main}>
-            <PhoneShell sources={sources} openId={openId} home={home} mode={mode}>
-              {page}
-            </PhoneShell>
-          </div>
-        </div>
-        {search}
-        {settingsSearch}
-        {forcedPasswordChange}
-        <NewsAutoOpen />
-      </ShellDevicesContext.Provider>
-    );
-  }
-
-  const showSidebar = !firstRun && (!narrow || drawerOpen);
+  const showSidebar = !isPhone && !firstRun && (!narrow || drawerOpen);
   const frame = { '--ws-frame-width': `${narrow ? RAIL : RAIL + SIDEBAR}px` } as CSSProperties;
 
   return (
     <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
-      <div className={styles.shell} data-workspace-shell="" style={frame}>
-        <DeviceRail
-          sources={sources}
-          openId={openId}
-          overviewActive={mode === 'overview'}
-          firstRun={firstRun}
-          drawerToggle={
-            narrow && !firstRun && (
-              <button
-                type="button"
-                ref={toggleRef}
-                className={styles.drawerButton}
-                aria-expanded={drawerOpen}
-                aria-controls="ws-drawer"
-                onClick={() => (drawerOpen ? closeDrawer(true) : setDrawerOpen(true))}
-              >
-                <UiIcon name={drawerOpen ? 'close' : 'menu'} size={20} />
-                <span className={styles.srOnly}>
-                  {t(drawerOpen ? 'workspace.shell.hide_sidebar' : 'workspace.shell.show_sidebar')}
-                </span>
-              </button>
-            )
-          }
-        />
+      {/* One tree for both layouts: only the chrome changes at 768 px, so the open page stays mounted. */}
+      <div className={styles.shell} data-workspace-shell="" style={isPhone ? undefined : frame}>
+        {!isPhone && (
+          <DeviceRail
+            sources={sources}
+            openId={openId}
+            overviewActive={mode === 'overview'}
+            firstRun={firstRun}
+            drawerToggle={
+              narrow && !firstRun && (
+                <button
+                  type="button"
+                  ref={toggleRef}
+                  className={styles.drawerButton}
+                  aria-expanded={drawerOpen}
+                  aria-controls="ws-drawer"
+                  onClick={() => (drawerOpen ? closeDrawer(true) : setDrawerOpen(true))}
+                >
+                  <UiIcon name={drawerOpen ? 'close' : 'menu'} size={20} />
+                  <span className={styles.srOnly}>
+                    {t(drawerOpen ? 'workspace.shell.hide_sidebar' : 'workspace.shell.show_sidebar')}
+                  </span>
+                </button>
+              )
+            }
+          />
+        )}
         <div id="ws-drawer" style={{ display: 'contents' }}>
         {showSidebar && mode === 'overview' && <OverviewSidebar sources={sources} onNavigate={() => setDrawerOpen(false)} />}
         {showSidebar && mode === 'you' && <YouSidebar onNavigate={() => setDrawerOpen(false)} />}
@@ -332,9 +317,13 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
           />
         )}
         </div>
-        {narrow && drawerOpen && <div className={styles.backdrop} onClick={() => closeDrawer(true)} aria-hidden="true" />}
+        {!isPhone && narrow && drawerOpen && <div className={styles.backdrop} onClick={() => closeDrawer(true)} aria-hidden="true" />}
         {/* A div, not <main>: re-hosted pages bring their own <main>. */}
-        <div className={`${styles.main} ${styles.framed}`}>{page}</div>
+        <div className={isPhone ? styles.main : `${styles.main} ${styles.framed}`}>
+          <PhoneShell phone={isPhone} sources={sources} openId={openId} home={home} mode={mode}>
+            {page}
+          </PhoneShell>
+        </div>
       </div>
       {search}
       {settingsSearch}

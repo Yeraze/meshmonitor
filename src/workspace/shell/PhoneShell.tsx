@@ -42,6 +42,8 @@ interface PhoneShellProps {
   /** The device Home leads to (Task 1.7): open, else last opened. */
   home: WorkspaceSource | null;
   mode: SidebarMode;
+  /** False on a desktop: the page stays in this same place and only the phone chrome is left out, so a resize across 768 px keeps it mounted. */
+  phone: boolean;
   children: ReactNode;
 }
 
@@ -54,7 +56,7 @@ function activeTab(pathname: string, mode: SidebarMode, type: string | undefined
   return tab === 'activity' ? 'activity' : 'home';
 }
 
-export default function PhoneShell({ sources, openId, home, mode, children }: PhoneShellProps) {
+export default function PhoneShell({ sources, openId, home, mode, phone, children }: PhoneShellProps) {
   const { t } = useTranslation();
   const { pathname, hash } = useLocation();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -130,9 +132,9 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
   } as CSSProperties;
 
   return (
-    <ShellDevicesContext.Provider value={{ ...shell, openSwitcher: () => setSwitcherOpen(true) }}>
-      <div style={vars}>
-        {showHeader && (
+    <ShellDevicesContext.Provider value={{ ...shell, openSwitcher: phone ? () => setSwitcherOpen(true) : undefined }}>
+      <div style={phone ? vars : undefined}>
+        {phone && showHeader && (
           <header className={styles.header} data-device={source ? '' : undefined}>
             <div className={styles.ident}>
               <button
@@ -195,9 +197,10 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
             )}
           </header>
         )}
-        {source && <ConnectionCard source={source} open={cardOpen} onClose={() => setCardOpen(false)} />}
+        {phone && source && <ConnectionCard source={source} open={cardOpen} onClose={() => setCardOpen(false)} />}
         {children}
-        <TabBar home={home} device={home ?? sources.find((s) => s.status !== 'disabled') ?? null} active={activeTab(pathname, mode, source?.type)} />
+        {phone && <TabBar home={home} device={home ?? sources.find((s) => s.status !== 'disabled') ?? null} active={activeTab(pathname, mode, source?.type)} />}
+        {phone && (
         <DeviceSwitcherSheet
           open={switcherOpen}
           onClose={() => setSwitcherOpen(false)}
@@ -205,6 +208,7 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
           openId={openId}
           overviewActive={mode === 'overview'}
         />
+        )}
       </div>
     </ShellDevicesContext.Provider>
   );
