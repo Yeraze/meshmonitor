@@ -116,6 +116,7 @@ export function useBuiltins(sourceId: string, page: string | null) {
         num: nd.nodeNum,
         id: nd.user?.id ?? `!${nd.nodeNum.toString(16).padStart(8, '0')}`,
         name: nodeName(nd),
+        shortName: nd.user?.shortName,
         role: nd.user?.role !== undefined ? Number(nd.user.role) : undefined,
         hwModel: nd.user?.hwModel ?? nd.hwModel,
         hasRemoteAdmin: nd.hasRemoteAdmin === true,
