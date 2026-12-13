@@ -404,6 +404,10 @@ partial + sparse git clone. The cone directory list lives in
 - **The release runtime tarball comes from the template chroot.** `build-lxc-template.sh` packs `dist/` + production `node_modules/` into `meshmonitor-runtime-<version>-<arch>.tar.gz` with a `manifest.json` (version, commit, arch, libc, Node ABI) that `meshmonitor-update`'s release mode checks before using it. Never build that tarball on the CI runner, and keep the manifest fields in step with the updater's checks.
 - **`PUPPETEER_SKIP_DOWNLOAD=true` on every npm step.** The container is
   headless — Chromium download will fail or hang without it.
+- **Bump `UPDATER_VERSION` by one in `lxc/meshmonitor-update` on every change
+  to that script.** Installed copies replace themselves only with a copy whose
+  number is higher, so a change without a bump never reaches existing
+  containers.
 - **`.git` inside `/opt/meshmonitor` is intentional.** It is what enables
   `meshmonitor-update` to manage future in-place upgrades. Do not add it to
   `.gitignore` or strip it in cleanup steps.

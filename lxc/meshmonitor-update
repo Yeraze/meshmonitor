@@ -7,29 +7,47 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Updates an existing MeshMonitor installation in-place.
 #
-# Requires a git-native install (i.e. /opt/meshmonitor/.git exists).
+# Requires a git-native install (a .git directory in the install directory).
 # Templates built from v4.12.0+ include .git from first boot.
-# For older templates (pre-built artifact, no .git), run migrate-to-git.sh
-# first: https://gist.github.com/BeerMan81/06c562c32582b14ab7437dfb2ad8cbd0
+# For older templates (no .git), run migrate-to-git.sh first:
+#   https://gist.github.com/BeerMan81/06c562c32582b14ab7437dfb2ad8cbd0
 # Works with the official LXC template from:
 #   https://github.com/yeraze/meshmonitor
 #
-# Fresh LXC template (no .git)? Migrate first:
-#   https://gist.github.com/BeerMan81/06c562c32582b14ab7437dfb2ad8cbd0
+# Updating this updater:
+#   - Copies with an UPDATER_VERSION line (see below) update themselves: when
+#     the version being installed ships a newer copy, the one in
+#     /usr/local/bin replaces itself (the old one is kept as
+#     meshmonitor-update.prev) and carries on with the new one.
+#   - Prior to MeshMonitor 4.18.3 there was no UPDATER_VERSION. If you are
+#     updating from one of those, copy the new updater over the old one ONCE,
+#     after an update has brought /opt/meshmonitor to 4.18.3 or later:
+#       cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
+#     From then on it updates itself.
+#   - Check yours: grep '^UPDATER_VERSION=' /usr/local/bin/meshmonitor-update
+#     (no output = an older copy that needs the one-time copy).
 #
 # Typical workflow:
 #   1. Deploy the LXC template once (sets up /opt/meshmonitor, systemd services, env file)
 #   2. Run this script whenever a new version is available — no redeployment needed
 #
 # What this script does:
-#   - Checks the source tree is clean BEFORE stopping anything
-#   - Backs up /data/, meshmonitor.env, and systemd service files
-#   - Stops services, fast-forwards to origin/main, npm ci + rebuilds, restarts
+#   - Updates itself first when the version it installs ships a newer updater
+#   - Asks for the script configuration on the first run, after -c and
+#     whenever the updater changed
+#   - Checks the source tree and memory BEFORE stopping anything
+#   - Stops services, backs up /data/, meshmonitor.env and the unit files
+#   - Fast-forwards to the target (the release tag in release mode, origin/main
+#     in git mode), installs the pre-built runtime or runs npm ci + build,
+#     restarts
 #   - If anything fails while the services are stopped, puts the previous
-#     version back and restarts it (the app is not left down)
+#     version back and restarts it (see FAILURE RECOVERY)
 #   - Keeps the last 5 backups (BACKUP_KEEP) and supports one-command rollback
-#   - Removes build-only dependencies and caches after the build, so the
-#     container goes back to its runtime size (#6558)
+#   - Removes build-only dependencies and caches after a build, so the
+#     install goes back to its runtime size
+#   - Ends an update that installs something, and a rollback, with the service
+#     status and a summary: the running and latest upstream version, and the
+#     script configuration
 #
 # Requirements:
 #   - MeshMonitor installed via git clone (LXC template, bare-metal, or VM)
@@ -39,59 +57,89 @@
 #       /var/lib/meshmonitor
 #       /home/meshmonitor/meshmonitor
 #       current directory
-#   - Internet access to reach github.com
+#   - Internet access to github.com (release mode also uses api.github.com)
 #   - Run as root (or with sudo)
 #
 # Usage:
 #   meshmonitor-update                    normal update
 #   meshmonitor-update -n / --dry-run     show what would happen, change nothing
-#   meshmonitor-update -y / --yes         skip non-critical confirmations (after first run)
+#   meshmonitor-update -y / --yes         don't ask: saved answers or defaults (rollback, major upgrades still ask)
 #   meshmonitor-update -r / --rollback    restore from the most recent backup
 #   meshmonitor-update -r -n / -rn        preview rollback — show what would be restored, no changes
-#   meshmonitor-update -s / --status      show current version and service state
+#   meshmonitor-update -s / --status      show the installed version and whether an update is available
 #   meshmonitor-update -d / --debug       verbose output + save full log to file
 #   meshmonitor-update -h / --help        show this help
-#   meshmonitor-update -c / --clear-config  forget saved backup directory (prompts again next run)
+#   meshmonitor-update -c / --clear-config  re-ask saved backup directory (prompts again next run,
+#                                           saved one as default; also asks which updates)
 #   meshmonitor-update -l / --list-backups  list available backups with sizes and dates
+#   meshmonitor-update --no-install       don't offer to install this copy to /usr/local/bin
 #
 # Notes:
 #   - Combined short flags are supported: -rn, -nr, -yn, -dny, etc.
 #   - Rollback ALWAYS requires typing 'yes' in full — -y / --yes does NOT bypass it.
 #   - Major version upgrades ALWAYS require typing 'yes' in full — -y / --yes does NOT bypass it.
-#   - -s / --status uses git ls-remote (truly read-only, no local writes).
-#   - PUPPETEER_SKIP_DOWNLOAD=true is set automatically on every npm install.
+#   - -s / --status changes nothing: in git mode it compares HEAD with
+#     origin/main (git ls-remote); in release mode it compares the installed
+#     version with the newest release on the channel (GitHub API). Both then
+#     list the service states.
+#   - PUPPETEER_SKIP_DOWNLOAD=true is set automatically on every npm step.
 #     Stale Puppeteer cache (~/.cache/puppeteer/) is wiped before each install
-#     to prevent the "folder exists but executable missing" Chrome error (4.7.x+).
+#     to prevent the "folder exists but executable missing" Chrome error.
 #   - Dependencies are installed with `npm ci`, which installs exactly what
-#     package-lock.json says and never rewrites it (`npm install` did, which
-#     left the checkout dirty and broke the next update's pull).
+#     package-lock.json says and never rewrites it, so the checkout stays
+#     clean for the next update.
 #   - Updates only run from a clean checkout. A modified or conflicted
 #     package-lock.json is reset to the committed version (it is generated);
 #     any other modified tracked file stops the run before services are stopped.
 #   - Memory: the build's needs are checked BEFORE anything is stopped
 #     (free RAM + swap + what the stopped services give back). Enough for the
-#     type check (~3.3 GB at 4.18.1) → full build; enough for ~1.9 GB → lean
+#     type check (~4.25 GB) → full build; enough for ~2.3 GB → lean
 #     build (type check skipped — it writes no files, upstream CI runs it);
-#     less → refuses with the app still running. Used by update, rollback and
-#     recovery. Overrides: BUILD_MODE=full|lean, HEAP_TYPECHECK=<MB>,
-#     HEAP_SERVER=<MB> (defaults 3072 / 1536), e.g.
+#     less → refuses with the app still running. Checked before a build in an
+#     update or a rollback; automatic recovery always builds lean. Overrides: BUILD_MODE=full|lean, HEAP_TYPECHECK=<MB>,
+#     HEAP_SERVER=<MB> (defaults 4096 / 2048; a server build that still hits
+#     Node's heap limit is retried once with a cap sized to the free memory,
+#     at most 4096, when that gives at least 256 MB more), e.g.
 #       BUILD_MODE=lean meshmonitor-update
 #   - Disk: after a successful build, dev dependencies are pruned
 #     (`npm prune --omit=dev`) and the npm and build caches are cleared. The
 #     next update's `npm ci` puts them back while it builds, so expect a
 #     temporary rise of ~0.6 GB during an update.
-#   - Release mode (#6558): UPDATE_MODE=release installs the newest GitHub
+#   - Release mode: UPDATE_MODE=release installs the newest GitHub
 #     release instead of the latest commit on main, from a pre-built runtime
 #     tarball (dist/ + production node_modules) when one matches this host's
-#     CPU, libc and Node ABI — no npm ci, no build, no 2-3 GB memory peak.
+#     CPU, libc and Node ABI — no npm ci, no build, no build-memory peak.
 #     Without a matching tarball it builds that release tag as usual.
 #     UPDATE_CHANNEL=stable (default) takes the latest full release;
 #     UPDATE_CHANNEL=prerelease also takes release candidates. Both values are
 #     saved in /etc/meshmonitor/update-config, e.g.
 #       UPDATE_MODE=release UPDATE_CHANNEL=prerelease meshmonitor-update
-#     UPDATE_MODE=git (default) keeps tracking origin/main. Release mode never
-#     moves an install back: if it is already past the release, it stops.
+#     UPDATE_MODE=git follows origin/main (development). Release mode never
+#     moves an install back: if the install is not behind the release, it
+#     changes nothing and exits.
 #     RUNTIME_ARTIFACT=<path> uses a local runtime tarball (testing).
+#   - Script configuration: asked on the first run, after -c, and whenever
+#     UPDATER_VERSION differs from the one that last ran here: (1) the backup
+#     directory, (2) which updates: stable releases (recommended), release
+#     candidates too, or development (main). Saved answers are the defaults;
+#     with none, /var/backups/meshmonitor and stable releases. Only an explicit
+#     choice moves an install off stable releases: an answer here, UPDATE_MODE
+#     or UPDATE_CHANNEL in the environment, or release mode saved earlier.
+#     UPDATE_MODE=git written by an updater that didn't ask (no
+#     LAST_UPDATER_VERSION line in the file) is that updater's default, not a
+#     choice, so stable is offered instead. Each question waits 30 s (the
+#     first-run backup question 90 s). UPDATE_MODE or UPDATE_CHANNEL in the
+#     environment answers (2). Unattended runs (-y, -n, no terminal) don't
+#     wait: they use the saved answers or the defaults and ask again on the
+#     next run with a terminal. -r and -l don't stop for (2); -s never asks.
+#     Saved in /etc/meshmonitor/update-config.
+#   - Self-update: the installed copy (/usr/local/bin/meshmonitor-update)
+#     replaces itself with the updater shipped in the version it is about to
+#     install, when that one is newer (UPDATER_VERSION), then restarts with
+#     it — before anything is stopped. The previous copy is kept as
+#     meshmonitor-update.prev. A copy without UPDATER_VERSION needs one
+#     manual copy:
+#       cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
 #   - Backups: BACKUP_KEEP=<n> (1-50, default 5) sets how many backup tarballs
 #     to keep, e.g. `BACKUP_KEEP=2 meshmonitor-update`; the value is saved in
 #     /etc/meshmonitor/update-config. Free space on the backup directory is
@@ -103,36 +151,62 @@ set -euo pipefail
 
 SCRIPT_START=$(date +%s)
 
+# Bump this by one whenever this script changes. The installed copy only
+# replaces itself with a copy whose number is higher (see SELF-UPDATE), and a
+# new number asks for the script configuration once (see SCRIPT CONFIGURATION).
+UPDATER_VERSION=36
+ORIG_ARGS=("$@")
+
 # =============================================================================
 # SELF-INSTALL
 # =============================================================================
 SELF_INSTALL_PATH="/usr/local/bin/meshmonitor-update"
 SCRIPT_PATH="$(realpath "${BASH_SOURCE[0]}")"
 
-# If not already running from the install path, offer to install
+# Offer to install this copy when none is installed — not for --no-install, a
+# dry run, help, status, a backup list or -c (combined short flags such as -rn
+# count too).
+_si_skip=0
+for _a in "$@"; do
+    case "$_a" in
+        --no-install|--dry-run|--help|--status|--list-backups|--clear-config) _si_skip=1 ;;
+        --*) ;;
+        -*[nhslc]*) _si_skip=1 ;;
+    esac
+done
 if [ "$SCRIPT_PATH" != "$SELF_INSTALL_PATH" ] \
    && [ ! -f "$SELF_INSTALL_PATH" ] \
-   && [ "${1:-}" != "--no-install" ]; then
+   && [ "$_si_skip" -eq 0 ]; then
     echo ""
     echo "  This script is not installed as a system command yet."
     echo "  Install to ${SELF_INSTALL_PATH} so you can run 'meshmonitor-update' from anywhere?"
-    read -r -t 30 -p "  Install now? [Y/n]: " _yn
-    _yn="${_yn:-y}"
+    # Under set -e a bare read that times out (exit >128) or hits end of input
+    # would end the script silently. A person who doesn't answer gets the
+    # default (yes), as the prompt promises; with no terminal (cron, a pipe)
+    # nothing is installed — an unattended run doesn't write system files.
+    _yn=""
+    if [ -t 0 ]; then
+        read -r -t 30 -p "  Install now? [Y/n]: " _yn || { _yn=""; echo ""; }
+        _yn="${_yn:-y}"
+    else
+        echo "  No terminal — not installing now (run it once by hand to install)."
+        _yn="n"
+    fi
     if [[ "$_yn" =~ ^[Yy]$ ]]; then
         cp "$SCRIPT_PATH" "$SELF_INSTALL_PATH"
         chmod +x "$SELF_INSTALL_PATH"
         export PATH="/usr/local/bin:$PATH"
+        echo "  [OK] Installed to ${SELF_INSTALL_PATH}"
         if ! grep -q 'usr/local/bin' /root/.bashrc 2>/dev/null; then
             echo 'export PATH="/usr/local/bin:$PATH"' >> /root/.bashrc
+            echo "  [OK] Added /usr/local/bin to /root/.bashrc"
         fi
-        echo "  [OK] Installed to ${SELF_INSTALL_PATH}"
-        echo "  [OK] Added /usr/local/bin to /root/.bashrc"
         echo "  [*]  Run 'source /root/.bashrc' or open a new shell to use 'meshmonitor-update' globally."
         echo ""
     fi
 fi
 
-# If running from install path but /usr/local/bin not in PATH, fix .bashrc silently
+# The installed copy adds /usr/local/bin to PATH in /root/.bashrc if missing.
 if [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] \
    && ! grep -q 'usr/local/bin' /root/.bashrc 2>/dev/null; then
     echo 'export PATH="/usr/local/bin:$PATH"' >> /root/.bashrc
@@ -156,7 +230,7 @@ die()  {
     local e=$(( $(date +%s) - SCRIPT_START ))
     err "Failed after $(( e / 60 ))m $(( e % 60 ))s."
     [ -n "${LOG_FILE:-}" ] && err "Debug log: $LOG_FILE"
-    # The :-200 fallback is safe — flock on an unacquired fd is a silent no-op.
+    # Release the run lock; unlocking an fd that holds no lock is a no-op.
     [ -n "${LOCK_FD:-}" ] && flock -u "$LOCK_FD" 2>/dev/null || true
     exit 1
 }
@@ -164,32 +238,8 @@ hr()   { echo "${B}────────────────────�
 
 # =============================================================================
 # ARGUMENT PARSING
-# Supports long flags (--rollback) and short flags (-r), including combined
-# short flags (-rn, -nr, -yn, -dny, etc.) via expand_flags().
-#
-#   -n / --dry-run        Show every action that would be taken, change nothing.
-#                         Combine with -r to safely preview a rollback: -rn
-#
-#   -y / --yes            Skip minor confirmations (backup dir create prompt, etc.)
-#                         Does NOT bypass rollback or major version prompts —
-#                         both always require typing 'yes' in full.
-#
-#   -r / --rollback       Restore from most recent backup. Always shows a warning
-#                         banner and requires typing 'yes' in full.
-#                         Combine with -n to preview without changing anything: -rn
-#
-#   -s / --status         Read-only snapshot: installed/available versions and
-#                         service states. Uses git ls-remote (no local writes).
-#
-#   -l / --list-backups   List available backup tarballs with sizes and dates.
-#
-#   -d / --debug          Enables bash -x tracing and saves a timestamped log.
-#                         Log lands in BACKUP_DIR (determined before debug starts
-#                         so the log always goes to the right place).
-#
-#   -c / --clear-config   Forget saved backup directory; prompts on next run.
-#
-#   -h / --help           Print usage summary and exit.
+# The flags are listed under Usage at the top. Combined short flags (-rn, -nr,
+# -yn, -dny, ...) are expanded by expand_flags().
 # =============================================================================
 DRY_RUN=0; ASSUME_YES=0; ROLLBACK=0; DEBUG=0; STATUS=0; CLEAR_CONFIG=0; LIST_BACKUPS=0
 
@@ -220,9 +270,10 @@ for a in "${ARGS[@]}"; do
         --debug|-d)          DEBUG=1 ;;
         --status|-s)         STATUS=1 ;;
         --list-backups|-l)   LIST_BACKUPS=1 ;;
-        --help|-h)           sed -n '/^# Usage:/,/^# END_HELP/p' "$0" \
+        --help|-h)           sed -n '/^# Usage:/,/^# END_HELP/{/^# END_HELP/d;p;}' "$0" \
                                  | grep '^#' | sed 's/^# \{0,1\}//'; exit 0 ;;
         --clear-config|-c)   CLEAR_CONFIG=1 ;;
+        --no-install)        ;;   # handled by SELF-INSTALL above; accepted here so it isn't "unknown"
         *)                   die "Unknown argument: '$a'  (try -h for help)" ;;
     esac
 done
@@ -232,13 +283,30 @@ done
 # Handle --clear-config immediately (no lock needed)
 if [ "${CLEAR_CONFIG:-0}" -eq 1 ]; then
     CONFIG_FILE="/etc/meshmonitor/update-config"
-    if [ -f "$CONFIG_FILE" ]; then
-        # Forget only the backup directory: UPDATE_MODE / UPDATE_CHANNEL /
-        # BACKUP_KEEP stay, so -c never silently switches release mode back to git.
-        grep -v '^BACKUP_DIR=' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp" || true
-        mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"
-        ok "Cleared saved backup directory in ${BLD}${CONFIG_FILE}${N} (other settings kept)."
-        ok "Next run will prompt for backup directory again."
+    if [ -f "$CONFIG_FILE" ] && ! grep -q '^LAST_UPDATER_VERSION=' "$CONFIG_FILE"; then
+        # Written by an earlier updater: the next run asks for the script
+        # configuration anyway. Leave the file as it is, so its UPDATE_MODE=git
+        # (that updater's default) isn't mistaken for a choice.
+        ok "${BLD}${CONFIG_FILE}${N} has no configuration marker: the next run asks for the backup directory and which updates to follow anyway."
+    elif [ -f "$CONFIG_FILE" ]; then
+        # Empty only the configuration marker (LAST_UPDATER_VERSION): BACKUP_DIR /
+        # UPDATE_MODE / UPDATE_CHANNEL / BACKUP_KEEP stay, so -c never silently
+        # switches release mode back to git. The line itself stays: it marks the
+        # saved update choice as one made with this updater. The next run asks
+        # for the backup directory and which updates to follow again, with the
+        # saved values as the defaults.
+        if [ "$DRY_RUN" -eq 1 ]; then
+            warn "[DRY RUN] Would empty LAST_UPDATER_VERSION in ${CONFIG_FILE} (nothing changed)."
+            exit 0
+        fi
+        # grep exits 1 when no line is left — fine; anything else (2, a failed
+        # write) must not replace the file.
+        _tmp=$(mktemp "${CONFIG_FILE}.XXXXXX") || die "Could not rewrite ${CONFIG_FILE} — left unchanged."
+        { { grep -v '^LAST_UPDATER_VERSION=' "$CONFIG_FILE" || [ $? -eq 1 ]; } && echo "LAST_UPDATER_VERSION="; } > "$_tmp" \
+            && chmod 0644 "$_tmp" && mv "$_tmp" "$CONFIG_FILE" \
+            || { rm -f "$_tmp"; die "Could not rewrite ${CONFIG_FILE} — left unchanged."; }
+        ok "Cleared the configuration marker in ${BLD}${CONFIG_FILE}${N} (other settings kept)."
+        ok "Next run will prompt for backup directory again, and for which updates to follow (saved answers are the defaults)."
     else
         warn "No saved config found at ${BLD}${CONFIG_FILE}${N} — nothing to clear."
     fi
@@ -252,7 +320,11 @@ fi
 # =============================================================================
 LOCK_FILE="/var/run/meshmonitor-update.lock"
 LOCK_FD=200
-eval "exec ${LOCK_FD}>\"${LOCK_FILE}\""
+# After a self-update the new copy inherits the locked descriptor from the old
+# one, so there is no moment without the lock; it only re-asserts it.
+if [ "${MM_UPDATER_HANDOFF:-0}" != "1" ] || ! { true >&"$LOCK_FD"; } 2>/dev/null; then
+    eval "exec ${LOCK_FD}>\"${LOCK_FILE}\""
+fi
 if ! flock -n "$LOCK_FD"; then
     die "Another instance of this script is already running (lock: $LOCK_FILE). Aborting."
 fi
@@ -289,7 +361,7 @@ if [ -r /etc/os-release ]; then
     . /etc/os-release
     DISTRO_ID="${ID:-unknown}"
     DISTRO_NAME="${PRETTY_NAME:-$DISTRO_ID}"
-    case "${ID_LIKE:-$ID}" in
+    case "${ID_LIKE:-${ID:-}}" in
         *fedora*|*rhel*|*centos*) DISTRO_PKG_MGR="dnf" ;;
         *arch*)                   DISTRO_PKG_MGR="pacman" ;;
         *alpine*)                 DISTRO_PKG_MGR="apk" ;;
@@ -337,13 +409,13 @@ for p in "${SEARCH_PATHS[@]}"; do
     fi
 done
 [ -n "$INSTALL_DIR" ] \
-    || die "Cannot find MeshMonitor source tree (requires git clone, not a pre-built template).\nSearched: ${SEARCH_PATHS[*]}\nSee script header for setup instructions."
+    || { err "Cannot find the MeshMonitor source tree (needs a git clone)."; err "Searched: ${SEARCH_PATHS[*]}"; die "For older templates, see the migrate-to-git.sh link at the top of this script."; }
 ok "Install dir: ${BLD}${INSTALL_DIR}${N}"
 
 # =============================================================================
 # APP USER DETECTION
 # Detects the owner of the install directory so git runs as that user,
-# avoiding the Git 2.35.2+ "dubious ownership" error on Debian 12 / git 2.39.x.
+# avoiding git's "dubious ownership" error.
 # Falls back to root if the owner account doesn't exist.
 # =============================================================================
 APP_USER=$(stat -c '%U' "$INSTALL_DIR")
@@ -402,22 +474,63 @@ else
 fi
 log "App port : ${BLD}${PORT}${N}"
 
+github_slug() {
+    local url
+    url=$(cd "$INSTALL_DIR" && $GIT_CMD remote get-url origin 2>/dev/null || true)
+    url=$(printf '%s' "$url" | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+    [[ "$url" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && echo "$url" || echo "Yeraze/meshmonitor"
+}
+
+# Newest release tag on a channel (default: the configured one). GitHub lists
+# releases newest first; drafts are hidden from anonymous requests.
+resolve_release_tag() {
+    local chan="${1:-${UPDATE_CHANNEL:-stable}}"
+    local api="https://api.github.com/repos/$(github_slug)/releases"
+    if [ "$chan" = "prerelease" ]; then
+        curl -fsSL --max-time 20 "${api}?per_page=10" 2>/dev/null
+    else
+        curl -fsSL --max-time 20 "${api}/latest" 2>/dev/null
+    fi | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/'
+}
+
+# The update choice saved in a configuration file, when it is one somebody made:
+# prints "release stable", "release prerelease" or "git", or nothing. Release
+# mode is always a choice. UPDATE_MODE=git counts only in a file written by an
+# updater that asks (it has a LAST_UPDATER_VERSION line): earlier updaters
+# wrote git as their default without asking.
+saved_update_choice() {
+    local file="$1" m="" c=""
+    [ -r "$file" ] || return 0
+    m=$(sed -n 's/^UPDATE_MODE=//p' "$file" | tail -n 1)
+    c=$(sed -n 's/^UPDATE_CHANNEL=//p' "$file" | tail -n 1)
+    case "$m" in
+        release) [ "$c" = "prerelease" ] && echo "release prerelease" || echo "release stable" ;;
+        git)     if grep -q '^LAST_UPDATER_VERSION=' "$file"; then echo "git"; fi ;;
+    esac
+    return 0
+}
+
+# True when version $2 is newer than $1 (leading "v" ignored; 4.18.3-rc1 sorts
+# before 4.18.3).
+version_newer() {
+    local a="${1#v}" b="${2#v}"
+    [ "$a" != "$b" ] && [ "$(printf '%s\n%s\n' "${a//-/\~}" "${b//-/\~}" | sort -V | tail -1)" = "${b//-/\~}" ]
+}
+
 # =============================================================================
 # STATUS MODE
-# Uses git ls-remote — truly read-only, no local writes.
-# git fetch would update .git/FETCH_HEAD and remote-tracking refs.
-# Note: remote version number cannot be shown without fetching the object —
-# ls-remote only retrieves the reference SHA, not the file contents.
-# To see the full incoming version, run: meshmonitor-update --dry-run
+# Changes nothing. Git mode: git ls-remote reads origin/main's commit without
+# fetching, so it shows whether an update is available but not its version.
+# Release mode: shows the newest release on the channel and compares it with
+# the installed version.
 # =============================================================================
 do_status() {
     hr
     log "MeshMonitor Status"
     hr
 
-    local pkg="$INSTALL_DIR/package.json"
+    local pkg="$INSTALL_DIR/package.json" ver=""
     if [ -f "$pkg" ]; then
-        local ver
         ver=$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$pkg" \
             | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
         log "Installed version : ${BLD}${ver}${N}"
@@ -427,37 +540,54 @@ do_status() {
     local_sha=$(cd "$INSTALL_DIR" && $GIT_CMD rev-parse HEAD 2>/dev/null || echo "unknown")
     log "Local commit      : ${BLD}${local_sha:0:8}${N}"
 
-    # ls-remote fetches only the remote reference — no objects downloaded.
-    # We can compare SHAs to know if an update is available, but cannot
-    # parse the remote package.json version without a full object fetch.
-    # Release mode (#6558) follows releases, not main: comparing with main
-    # would advertise updates the updater then declines.
-    local mode="${UPDATE_MODE:-}" chan="${UPDATE_CHANNEL:-}"
-    if [ -r /etc/meshmonitor/update-config ]; then
-        [ -z "$mode" ] && mode=$(. /etc/meshmonitor/update-config 2>/dev/null; echo "${UPDATE_MODE:-}")
-        [ -z "$chan" ] && chan=$(. /etc/meshmonitor/update-config 2>/dev/null; echo "${UPDATE_CHANNEL:-}")
+    # The same choice an update would make: UPDATE_MODE / UPDATE_CHANNEL in the
+    # environment (UPDATE_CHANNEL alone means release mode), else the saved
+    # choice if somebody made one, else stable releases. Release mode follows
+    # releases, not main: comparing with main would advertise updates the
+    # updater then declines.
+    local mode="${UPDATE_MODE:-}" chan="${UPDATE_CHANNEL:-}" saved=""
+    saved=$(saved_update_choice /etc/meshmonitor/update-config)
+    if [ -z "$mode" ]; then
+        if [ -n "$chan" ]; then mode=release
+        elif [ "$saved" = "git" ]; then mode=git
+        else mode=release
+        fi
     fi
-    if [ "${mode:-git}" = "release" ]; then
+    if [ "$mode" = "release" ] && [ -z "$chan" ]; then
+        case "$saved" in "release prerelease") chan=prerelease ;; *) chan=stable ;; esac
+    fi
+    if [ "$mode" = "release" ]; then
         log "Update mode       : ${BLD}release${N} (channel: ${chan:-stable})"
-        log "Run 'meshmonitor-update --dry-run' to see the target release."
-        hr
-        flock -u "$LOCK_FD" 2>/dev/null || true
-        exit 0
-    fi
-
-    local remote_sha=""
-    remote_sha=$(cd "$INSTALL_DIR" && $GIT_CMD ls-remote origin refs/heads/main 2>/dev/null \
-        | awk '{print $1}' || true)
-
-    if [ -n "$remote_sha" ]; then
-        log "Remote commit     : ${BLD}${remote_sha:0:8}${N}"
-        if [ "$local_sha" = "$remote_sha" ]; then
-            ok "Up to date with origin/main"
+        local tag=""
+        tag=$(resolve_release_tag "${chan:-stable}" || true)
+        if [ -z "$tag" ]; then
+            warn "Could not look up the latest release (GitHub not reachable)."
         else
-            warn "origin/main has new commits — run 'meshmonitor-update --dry-run' to see incoming version."
+            log "Latest release    : ${BLD}${tag#v}${N}"
+            if [ "${tag#v}" = "$ver" ]; then
+                ok "Up to date with the latest ${chan:-stable} release"
+            elif version_newer "$ver" "$tag"; then
+                warn "${tag#v} is available — run 'meshmonitor-update' to update."
+            else
+                log "The installed version is newer than ${tag#v}; release mode waits for a newer release."
+            fi
         fi
     else
-        warn "Could not reach origin/main (offline or no remote access)."
+        log "Update mode       : ${BLD}git${N} (development, main)"
+        local remote_sha=""
+        remote_sha=$(cd "$INSTALL_DIR" && $GIT_CMD ls-remote origin refs/heads/main 2>/dev/null \
+            | awk '{print $1}' || true)
+
+        if [ -n "$remote_sha" ]; then
+            log "Remote commit     : ${BLD}${remote_sha:0:8}${N}"
+            if [ "$local_sha" = "$remote_sha" ]; then
+                ok "Up to date with origin/main"
+            else
+                warn "origin/main has new commits — run 'meshmonitor-update' to update."
+            fi
+        else
+            warn "Could not reach origin/main (offline or no remote access)."
+        fi
     fi
 
     hr
@@ -486,17 +616,23 @@ do_status() {
 # =============================================================================
 validate_backup_dir() {
     local max_retries=5 attempt=0
+    # Asks for a new path. With no input (no terminal, end of input) it stops
+    # with a clear message instead of a silent exit from set -e.
+    ask_dir() {
+        read -r -p "$1" BACKUP_DIR \
+            || die "No answer possible (no terminal?) — set BACKUP_DIR in /etc/meshmonitor/update-config or run interactively."
+    }
     while true; do
         attempt=$((attempt + 1))
         [ "$attempt" -gt "$max_retries" ] \
             && die "Could not establish a valid backup directory after $max_retries attempts."
 
         [ -z "${BACKUP_DIR:-}" ] \
-            && { read -r -p "  Enter backup directory: " BACKUP_DIR; continue; }
+            && { ask_dir "  Enter backup directory: "; continue; }
 
         if [ -e "$BACKUP_DIR" ] && [ ! -d "$BACKUP_DIR" ]; then
             warn "'$BACKUP_DIR' exists but is a FILE, not a directory."
-            read -r -p "  Enter a different path: " BACKUP_DIR; continue
+            ask_dir "  Enter a different path: "; continue
         fi
 
         if [ ! -e "$BACKUP_DIR" ]; then
@@ -504,9 +640,9 @@ validate_backup_dir() {
             if [ ! -d "$parent" ]; then
                 warn "Parent directory '$parent' does not exist."
                 if [ "$ASSUME_YES" -ne 1 ]; then
-                    read -r -p "  Create full path '$BACKUP_DIR'? [Y/n]: " a
+                    read -r -p "  Create full path '$BACKUP_DIR'? [Y/n]: " a || a=""
                     if ! [[ "${a:-y}" =~ ^[Yy]$ ]]; then
-                        read -r -p "  Enter a different path: " BACKUP_DIR; continue
+                        ask_dir "  Enter a different path: "; continue
                     fi
                 fi
             fi
@@ -518,7 +654,7 @@ validate_backup_dir() {
                 ok "Created: $BACKUP_DIR"
             else
                 warn "Could not create '$BACKUP_DIR' (permission denied or invalid path)."
-                read -r -p "  Enter a different path: " BACKUP_DIR; continue
+                ask_dir "  Enter a different path: "; continue
             fi
         fi
 
@@ -529,14 +665,14 @@ validate_backup_dir() {
                 ok "Fixed ownership on '$BACKUP_DIR'."
             else
                 warn "Cannot fix permissions on '$BACKUP_DIR'."
-                read -r -p "  Enter a different path: " BACKUP_DIR; continue
+                ask_dir "  Enter a different path: "; continue
             fi
         fi
 
         if [ "$DRY_RUN" -eq 0 ]; then
             if ! touch "$BACKUP_DIR/.write_test" 2>/dev/null; then
                 warn "'$BACKUP_DIR' failed write test (read-only filesystem or full disk?)."
-                read -r -p "  Enter a different path: " BACKUP_DIR; continue
+                ask_dir "  Enter a different path: "; continue
             fi
             rm -f "$BACKUP_DIR/.write_test"
         fi
@@ -547,10 +683,10 @@ validate_backup_dir() {
 }
 
 # =============================================================================
-# BACKUP DIRECTORY — CONFIG PERSISTENCE & FIRST-RUN PROMPT
+# SCRIPT CONFIGURATION (/etc/meshmonitor/update-config)
 # =============================================================================
 hr
-log "Checking backup configuration..."
+log "Reading the script configuration..."
 CONFIG_FILE="/etc/meshmonitor/update-config"
 _BACKUP_KEEP_ENV="${BACKUP_KEEP:-}"
 _UPDATE_MODE_ENV="${UPDATE_MODE:-}"
@@ -559,13 +695,185 @@ BACKUP_KEEP=5
 BACKUP_DIR=""
 UPDATE_MODE=git
 UPDATE_CHANNEL=stable
+LAST_UPDATER_VERSION=""
 [ -r "$CONFIG_FILE" ] && . "$CONFIG_FILE"
-# Explicit values on the command line win over the saved ones (#6558).
+
+# When it is asked: see "Script configuration" under Notes at the top. A
+# self-updated copy doesn't ask again when its parent already asked in this run
+# (MM_SETUP_ASKED).
+# Stable releases unless somebody chose otherwise (saved_update_choice): a
+# saved UPDATE_MODE=git that nobody chose is replaced by stable here, and the
+# script configuration offers stable as the default.
+SAVED_UPDATE_CHOICE=0
+UNCHOSEN_GIT=0
+if [ -n "$(saved_update_choice "$CONFIG_FILE")" ]; then
+    SAVED_UPDATE_CHOICE=1
+else
+    [ "$UPDATE_MODE" = "git" ] && [ -r "$CONFIG_FILE" ] && grep -q '^UPDATE_MODE=git' "$CONFIG_FILE" && UNCHOSEN_GIT=1
+    UPDATE_MODE=release; UPDATE_CHANNEL=stable
+fi
+SETUP_INTERACTIVE=0
+[ -t 0 ] && [ "$ASSUME_YES" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && SETUP_INTERACTIVE=1
+
+setup_reason() {
+    if [ -z "${BACKUP_DIR:-}" ]; then
+        echo "first run"
+    elif [ -z "${LAST_UPDATER_VERSION:-}" ]; then
+        echo "first run of this updater here (or -c was used)"
+    elif [ "$LAST_UPDATER_VERSION" != "$UPDATER_VERSION" ]; then
+        echo "the updater changed (${LAST_UPDATER_VERSION} → ${UPDATER_VERSION})"
+    fi
+}
+
+update_choice_text() {
+    case "${UPDATE_MODE}/${UPDATE_CHANNEL}" in
+        git/*)              echo "development (main)" ;;
+        release/prerelease) echo "release candidates too" ;;
+        *)                  echo "stable releases" ;;
+    esac
+}
+
+# Closing summary after an update or a rollback: what runs now and the script
+# configuration the next run will use. "rollback" as $1: the latest version is
+# what was just rolled back from, so say a plain run would install it again
+# rather than suggest one.
+print_summary() {
+    local context="${1:-update}" ver ref
+    ver=$({ grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$INSTALL_DIR/package.json" 2>/dev/null || true; } \
+        | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+    ref=$(cd "$INSTALL_DIR" 2>/dev/null && $GIT_CMD describe --tags --always 2>/dev/null || true)
+    # Upstream: the newest release on the channel (release mode; already known
+    # after an update), or origin/main's commit (git mode).
+    local up="" note="" head=""
+    if [ "${UPDATE_MODE:-git}" = "release" ]; then
+        up="${TARGET_TAG:-}"
+        [ -n "$up" ] || up=$(resolve_release_tag || true)
+        if [ -z "$up" ]; then
+            up="unknown"; note="GitHub not reachable"
+        elif [ "${up#v}" = "$ver" ]; then
+            note="up to date"
+        elif version_newer "$ver" "$up"; then
+            if [ "$context" = "rollback" ]; then
+                note="newer — a plain meshmonitor-update would install it again"
+            else
+                note="newer — run meshmonitor-update to update"
+            fi
+        else
+            note="older than the running version; release mode waits for a newer one"
+        fi
+    else
+        head=$(cd "$INSTALL_DIR" 2>/dev/null && $GIT_CMD rev-parse HEAD 2>/dev/null || true)
+        # Bounded: a rollback may be running because the network is down.
+        up=$(cd "$INSTALL_DIR" 2>/dev/null && timeout 15 $GIT_CMD ls-remote origin refs/heads/main 2>/dev/null | awk '{print $1}' || true)
+        if [ -z "$up" ]; then
+            up="unknown"; note="origin not reachable"
+        elif [ "$up" = "$head" ]; then
+            up="${up:0:8}"; note="up to date"
+        elif [ "$context" = "rollback" ]; then
+            up="${up:0:8}"; note="newer — a plain meshmonitor-update would update to it again"
+        else
+            up="${up:0:8}"; note="new commits — run meshmonitor-update to update"
+        fi
+    fi
+    # Versions are shown without the tag's "v"; the git description only when
+    # it says more than the version (a commit after a tag, in git mode).
+    [ "$ref" = "v${ver}" ] && ref=""
+    hr
+    log "Summary:"
+    log "  Running version  : ${BLD}${ver:-unknown}${N}${ref:+  (${ref})}"
+    if [ "${UPDATE_MODE:-git}" = "release" ]; then
+        log "  Latest release   : ${BLD}${up#v}${N}  (${note})"
+    else
+        log "  Latest on main   : ${BLD}${up}${N}  (${note})"
+    fi
+    log "  Backup directory : ${BACKUP_DIR}  (keeps the last ${BACKUP_KEEP})"
+    log "  Updates          : $(update_choice_text)"
+    log "  Updater          : version ${UPDATER_VERSION}"
+    log "  Saved in         : ${CONFIG_FILE}  (change with -c)"
+}
+
+# Backup directory again, with the saved one as the default.
+ask_backup_again() {
+    local c="" prev="$BACKUP_DIR"
+    if [ "$SETUP_INTERACTIVE" -ne 1 ]; then
+        log "Backup directory: ${BACKUP_DIR} (kept)"
+        return 0
+    fi
+    echo
+    log "Backup directory — saved: ${BLD}${BACKUP_DIR}${N}"
+    echo "  1) /mnt/meshmonitor-backup   (external mount)"
+    echo "  2) /var/backups/meshmonitor  (local, standard system backup location)"
+    echo "  3) Enter a custom path"
+    read -r -t 30 -p "  Choice [1-3, Enter = keep ${BACKUP_DIR}, 30 s]: " c || { echo; c=""; }
+    case "$c" in
+        "") ;;
+        1) BACKUP_DIR="/mnt/meshmonitor-backup" ;;
+        2) BACKUP_DIR="/var/backups/meshmonitor" ;;
+        3) read -r -p "  Enter custom path: " BACKUP_DIR || true
+           [ -n "$BACKUP_DIR" ] || BACKUP_DIR="$prev" ;;
+        *) warn "Invalid choice — keeping ${prev}." ;;
+    esac
+    ok "Backup directory: ${BACKUP_DIR}"
+}
+
+# Which updates: stable (UPDATE_MODE=release, UPDATE_CHANNEL=stable), release
+# candidates too (release + prerelease) or development (UPDATE_MODE=git).
+ask_update_choice() {
+    local def=1 c="" how="default"
+    if [ "${UNCHOSEN_GIT:-0}" -eq 1 ]; then
+        log "The saved UPDATE_MODE=git was an earlier updater's default, not a choice: stable releases are the default now."
+    fi
+    if [ "$SAVED_UPDATE_CHOICE" -eq 1 ]; then
+        how="kept"
+        if [ "$UPDATE_MODE" = "git" ]; then def=3
+        elif [ "$UPDATE_CHANNEL" = "prerelease" ]; then def=2
+        fi
+    fi
+    if [ "$SETUP_INTERACTIVE" -eq 1 ]; then
+        echo
+        log "Which updates do you want?"
+        echo "  1) Stable releases          (recommended: the newest full release, pre-built when available)"
+        echo "  2) Release candidates too   (test versions of the next release, pre-built when available)"
+        echo "  3) Development (main)       (every change, built here — needs 2.3-4.25 GB of memory)"
+        read -r -t 30 -p "  Choice [1-3, Enter = ${def}, 30 s]: " c || { echo; c=""; }
+        case "${c:-$def}" in
+            1|2|3) c="${c:-$def}"; how="chosen" ;;
+            *)     warn "Invalid choice — using ${def}."; c="$def" ;;
+        esac
+    else
+        c="$def"
+    fi
+    case "$c" in
+        1) UPDATE_MODE=release; UPDATE_CHANNEL=stable ;;
+        2) UPDATE_MODE=release; UPDATE_CHANNEL=prerelease ;;
+        3) UPDATE_MODE=git; UPDATE_CHANNEL=stable ;;   # the channel applies to release mode only
+    esac
+    ok "Updates: $(update_choice_text) (${how})"
+}
+
+SETUP_REASON=""
+SETUP_DEFERRED=0
+# MM_SETUP_ASKED: set by a parent copy that asked in this run, to its own
+# UPDATER_VERSION (see SAVE_UPDATER_VERSION below).
+[ -n "${MM_SETUP_ASKED:-}" ] || SETUP_REASON=$(setup_reason)
+# A rollback (often urgent) or a backup listing skips the script
+# configuration; it stays due. With no saved update choice, stable is recorded.
+if [ -n "$SETUP_REASON" ] && { [ "$ROLLBACK" -eq 1 ] || [ "$LIST_BACKUPS" -eq 1 ]; }; then
+    SETUP_REASON=""; SETUP_DEFERRED=1
+fi
+if [ -n "$SETUP_REASON" ]; then
+    hr
+    log "Script configuration — ${SETUP_REASON}."
+    [ "$SETUP_INTERACTIVE" -eq 1 ] || log "No one to ask (-y, -n or no terminal): using the saved answers or the defaults."
+    [ -n "$BACKUP_DIR" ] && ask_backup_again
+fi
+# UPDATE_MODE / UPDATE_CHANNEL given in the environment win over the saved ones.
 [ -n "$_UPDATE_MODE_ENV" ] && UPDATE_MODE="$_UPDATE_MODE_ENV"
 [ -n "$_UPDATE_CHANNEL_ENV" ] && UPDATE_CHANNEL="$_UPDATE_CHANNEL_ENV"
+[ -n "$_UPDATE_CHANNEL_ENV" ] && [ -z "$_UPDATE_MODE_ENV" ] && UPDATE_MODE=release
 case "$UPDATE_MODE" in git|release) ;; *) die "UPDATE_MODE must be 'git' or 'release' (got '${UPDATE_MODE}')." ;; esac
 case "$UPDATE_CHANNEL" in stable|prerelease) ;; *) die "UPDATE_CHANNEL must be 'stable' or 'prerelease' (got '${UPDATE_CHANNEL}')." ;; esac
-# An explicit BACKUP_KEEP on the command line wins over the saved value (#6558).
+# BACKUP_KEEP given in the environment wins over the saved value.
 [ -n "$_BACKUP_KEEP_ENV" ] && BACKUP_KEEP="$_BACKUP_KEEP_ENV"
 if ! [[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]] || [ "$BACKUP_KEEP" -lt 1 ] || [ "$BACKUP_KEEP" -gt 50 ]; then
     die "BACKUP_KEEP must be a whole number from 1 to 50 (got '${BACKUP_KEEP}')."
@@ -575,20 +883,25 @@ if [ -z "${BACKUP_DIR:-}" ]; then
     hr
     log "First run — choose a backup directory."
     log "Backups include: /data/, meshmonitor.env, and systemd service files."
-    log "This choice is saved — you will not be asked again."
+    log "This choice is saved — you will not be asked again, except after -c or a new updater version (then it is the default)."
     echo
     echo "  1) /mnt/meshmonitor-backup   (external mount)"
     echo "  2) /var/backups/meshmonitor  (local, standard system backup location)"
     echo "  3) Enter a custom path"
     echo
-    warn "Auto-selecting option 2 in 90 seconds..."
-    echo
+    if [ "$SETUP_INTERACTIVE" -ne 1 ]; then
+        choice=""
+        warn "No one to ask — using option 2 (/var/backups/meshmonitor)."
+    else
+        warn "Auto-selecting option 2 in 90 seconds..."
+        echo
+    fi
 
-    if read -r -t 90 -p "Choice [1-3, default=2]: " choice; then
+    if [ "$SETUP_INTERACTIVE" -ne 1 ] || read -r -t 90 -p "  Choice [1-3, Enter = 2, 90 s]: " choice; then
         case "${choice:-2}" in
             1) BACKUP_DIR="/mnt/meshmonitor-backup" ;;
             2) BACKUP_DIR="/var/backups/meshmonitor" ;;
-            3) read -r -p "  Enter custom path: " BACKUP_DIR ;;
+            3) read -r -p "  Enter custom path: " BACKUP_DIR || BACKUP_DIR="" ;;
             *) warn "Invalid choice — using default."
                BACKUP_DIR="/var/backups/meshmonitor" ;;
         esac
@@ -599,20 +912,47 @@ if [ -z "${BACKUP_DIR:-}" ]; then
     fi
 fi
 
+# Second question (which updates). UPDATE_MODE / UPDATE_CHANNEL in the
+# environment already answer it.
+if [ -n "$SETUP_REASON" ]; then
+    if [ -n "${_UPDATE_MODE_ENV}${_UPDATE_CHANNEL_ENV}" ]; then
+        ok "Updates: $(update_choice_text) (set by UPDATE_MODE/UPDATE_CHANNEL)"
+    else
+        ask_update_choice
+    fi
+    [ "$SETUP_INTERACTIVE" -eq 1 ] && export MM_SETUP_ASKED="$UPDATER_VERSION"
+fi
+# Which updater version to record: a script configuration that was due but
+# could not be asked (unattended run, -r, -l) stays due for the next run. A
+# copy started by a self-update whose parent asked records the parent's
+# version, so its own questions come up once on the next run with a terminal.
+SAVE_UPDATER_VERSION="$UPDATER_VERSION"
+if { [ -n "$SETUP_REASON" ] && [ "$SETUP_INTERACTIVE" -ne 1 ]; } || [ "$SETUP_DEFERRED" -eq 1 ]; then
+    SAVE_UPDATER_VERSION="${LAST_UPDATER_VERSION:-}"
+    [[ "$SAVE_UPDATER_VERSION" =~ ^[1-9][0-9]{0,5}$ ]] || SAVE_UPDATER_VERSION=""
+elif [[ "${MM_SETUP_ASKED:-}" =~ ^[1-9][0-9]{0,5}$ ]] && [ "$MM_SETUP_ASKED" != "$UPDATER_VERSION" ]; then
+    SAVE_UPDATER_VERSION="$MM_SETUP_ASKED"
+fi
+
 validate_backup_dir
 
 if [ "$DRY_RUN" -eq 0 ]; then
     $SUDO mkdir -p "$(dirname "$CONFIG_FILE")"
     # %q: the file is sourced, so a quote or $ in the path must stay literal.
-    printf 'BACKUP_DIR=%q\nBACKUP_KEEP=%s\nUPDATE_MODE=%s\nUPDATE_CHANNEL=%s\n' \
-        "$BACKUP_DIR" "$BACKUP_KEEP" "$UPDATE_MODE" "$UPDATE_CHANNEL" \
-        | $SUDO tee "$CONFIG_FILE" >/dev/null
+    # LAST_UPDATER_VERSION: which updater last ran here, so a changed one (or
+    # -c, which empties it) asks for the script configuration again once.
+    printf 'BACKUP_DIR=%q\nBACKUP_KEEP=%s\nUPDATE_MODE=%s\nUPDATE_CHANNEL=%s\nLAST_UPDATER_VERSION=%s\n' \
+        "$BACKUP_DIR" "$BACKUP_KEEP" "$UPDATE_MODE" "$UPDATE_CHANNEL" "$SAVE_UPDATER_VERSION" \
+        | { _tmp=$($SUDO mktemp "${CONFIG_FILE}.XXXXXX") && $SUDO tee "$_tmp" >/dev/null \
+            && $SUDO chmod 0644 "$_tmp" && $SUDO mv "$_tmp" "$CONFIG_FILE" \
+            || { [ -n "${_tmp:-}" ] && $SUDO rm -f "$_tmp"; false; }; } \
+        || die "Could not write ${CONFIG_FILE} — nothing was changed."
 fi
 
 # =============================================================================
 # DEBUG MODE
-# Intentionally placed AFTER the backup config block so BACKUP_DIR is known
-# and the log file lands in the right place rather than always in /tmp.
+# Starts after the script configuration, so the log goes to the backup
+# directory.
 # =============================================================================
 LOG_FILE=""
 if [ "$DEBUG" -eq 1 ]; then
@@ -660,12 +1000,12 @@ do_list_backups() {
 
 # =============================================================================
 # HEALTH CHECK HELPER
-# Shared by post-update and post-rollback checks.
-# Returns 0 if app responds within timeout, 1 otherwise.
+# Shared by update, rollback and automatic recovery. Tries the app up to
+# <timeout> times (default 30), about 1 s apart; returns 0 when it answers.
 # =============================================================================
 wait_for_healthy() {
     local label="${1:-update}" timeout="${2:-30}"
-    log "Waiting for app to respond on port ${PORT} (up to ${timeout}s)..."
+    log "Waiting for app to respond on port ${PORT} (up to ${timeout} tries)..."
     local i
     for (( i=1; i<=timeout; i++ )); do
         if curl -fsSL --max-time 3 "http://localhost:${PORT}" >/dev/null 2>&1; then
@@ -674,7 +1014,7 @@ wait_for_healthy() {
         fi
         sleep 1
     done
-    warn "App did not respond on port ${PORT} after ${timeout} seconds (${label})."
+    warn "App did not respond on port ${PORT} after ${timeout} tries (${label})."
     systemctl status meshmonitor --no-pager --lines=15 || true
     return 1
 }
@@ -683,31 +1023,33 @@ wait_for_healthy() {
 # BUILD MEMORY PLAN
 # Shared by update, rollback and automatic recovery.
 #
-# The build is three steps with very different memory needs. Measured on
-# 4.18.1 (4 GB LXC, no swap; each step alone, peak memory of its cgroup):
-#   type check  `tsc` (tsconfig.json noEmit)  heap 2048 MB fails, 3072 ok; peak ~3.0 GB
-#   client      `vite build`                  ~1.2 GB whatever the heap cap (native)
-#   server      `tsc -p tsconfig.server.json` heap 1024 MB fails, 1536 ok; peak ~1.7 GB
-# A Node heap cap cannot make a step need less than it does: below the need the
-# step aborts (4.17.1's build at 1536 MB did), above the machine's memory it
-# swaps or gets OOM-killed. So instead of guessing a cap from RAM:
+# The build is three steps with very different memory needs (each step
+# alone, peak memory of its cgroup):
+#   type check  `tsc` (tsconfig.json noEmit)  heap 3072 MB fails, 3584 ok; peak ~4.0 GB
+#   client      `vite build`                  ~1.1 GB whatever the heap cap (native)
+#   server      `tsc -p tsconfig.server.json` heap 1536 MB fails, 2048 ok; peak ~2.1 GB
+# A Node heap cap cannot make a step need less: below its need the step aborts
+# (exit 134); above the machine's memory it swaps or is killed (137). So:
 #   - The type check writes no files and upstream CI runs it on every commit,
 #     so a machine without room for it gets a "lean" build: vite build +
 #     server build, type check skipped. If the type check still runs out of
 #     memory in a full build, the build carries on lean.
+#   - A server build that hits Node's heap limit (exit 134) is retried once
+#     with a heap cap sized to the memory that is free, when that is at least
+#     256 MB more (at most 4096).
 #   - The memory budget is checked BEFORE anything is stopped:
 #       budget = MemAvailable + SwapFree + memory the services free when stopped
 #     full build if budget >= NEED_FULL_MB, lean if >= NEED_LEAN_MB, otherwise
 #     the run refuses with the app still running (add RAM or swap).
 # Overrides (environment): BUILD_MODE=full|lean, HEAP_TYPECHECK=<MB>,
-# HEAP_SERVER=<MB>. Thresholds are measured values plus ~250 MB of margin;
-# re-measure when the toolchain changes (Vite 8 / TypeScript 6 at 4.18.1).
+# HEAP_SERVER=<MB>. Thresholds are measured needs plus ~250 MB of margin;
+# re-measure when the toolchain changes.
 # =============================================================================
 num_or() { [[ "${1:-}" =~ ^[0-9]+$ ]] && [ "$1" -ge 256 ] && echo "$1" || echo "$2"; }
-HEAP_TYPECHECK=$(num_or "${HEAP_TYPECHECK:-}" 3072)
-HEAP_SERVER=$(num_or "${HEAP_SERVER:-}" 1536)
-NEED_FULL_MB=3300
-NEED_LEAN_MB=1900
+HEAP_TYPECHECK=$(num_or "${HEAP_TYPECHECK:-}" 4096)
+HEAP_SERVER=$(num_or "${HEAP_SERVER:-}" 2048)
+NEED_FULL_MB=4250
+NEED_LEAN_MB=2300
 BUILD_MODE_REQ="${BUILD_MODE:-}"
 BUILD_MODE=""
 
@@ -745,29 +1087,31 @@ plan_build() {
         BUILD_MODE=lean
         err "Not enough memory to build MeshMonitor: budget ${budget}MB, a lean build needs ~${NEED_LEAN_MB}MB."
         err "  Add RAM or swap (for an LXC: Proxmox → CT → Resources → Memory/Swap), then re-run."
-        err "  To try anyway: BUILD_MODE=lean meshmonitor-update"
+        err "  To try anyway, run the same command again with BUILD_MODE=lean in front."
         return 1
     fi
     return 0
 }
 
-# npm ci + build, honouring BUILD_MODE. Returns non-zero on failure instead of
+# npm ci + build, honoring BUILD_MODE. Returns non-zero on failure instead of
 # exiting, so automatic recovery can call it too. In a real run every step is
 # checked explicitly (set -e is off inside a function called with ||).
 install_and_build() {
-    local hs="export NODE_OPTIONS='--max-old-space-size=${HEAP_SERVER}'"
-    local ht="export NODE_OPTIONS='--max-old-space-size=${HEAP_TYPECHECK}'"
+    # Each npm/node step gets its heap cap and PUPPETEER_SKIP_DOWNLOAD through
+    # env after $SUDO, so they also reach it when sudo resets the environment.
+    local hs="env NODE_OPTIONS=--max-old-space-size=${HEAP_SERVER} PUPPETEER_SKIP_DOWNLOAD=true"
+    local ht="env NODE_OPTIONS=--max-old-space-size=${HEAP_TYPECHECK} PUPPETEER_SKIP_DOWNLOAD=true"
     local rc=0
     log "Installing dependencies (npm ci)..."
-    run_sh "cd '$INSTALL_DIR' && $hs && export PUPPETEER_SKIP_DOWNLOAD=true && $SUDO npm ci --legacy-peer-deps --audit false" || return 1
+    run_sh "cd '$INSTALL_DIR' && $SUDO $hs npm ci --legacy-peer-deps --audit false" || return 1
 
     if grep -qE '"build"[[:space:]]*:[[:space:]]*"tsc && vite build"' "$INSTALL_DIR/package.json"; then
         if [ "$BUILD_MODE" = "full" ]; then
             log "Type check (tsc, heap cap ${HEAP_TYPECHECK}MB)..."
             if [ "$DRY_RUN" -eq 1 ]; then
-                echo "    [DRY RUN] cd '$INSTALL_DIR' && $ht && $SUDO node_modules/.bin/tsc"
+                echo "    [DRY RUN] cd '$INSTALL_DIR' && $SUDO $ht node_modules/.bin/tsc"
             else
-                (cd "$INSTALL_DIR" && eval "$ht" && $SUDO node_modules/.bin/tsc) || rc=$?
+                (cd "$INSTALL_DIR" && $SUDO $ht node_modules/.bin/tsc) || rc=$?
                 case "$rc" in
                     0)       ok "Type check passed." ;;
                     134|137) warn "Type check ran out of memory (exit ${rc}) — skipped; continuing with a lean build." ;;
@@ -778,45 +1122,65 @@ install_and_build() {
             log "Type check skipped (lean build)."
         fi
         log "Building client (vite build)..."
-        run_sh "cd '$INSTALL_DIR' && $hs && $SUDO node_modules/.bin/vite build" || return 1
+        run_sh "cd '$INSTALL_DIR' && $SUDO $hs node_modules/.bin/vite build" || return 1
     else
-        warn "package.json 'build' is no longer 'tsc && vite build' — running it as is (no lean mode)."
+        warn "package.json 'build' is not 'tsc && vite build' — running it as is (no lean mode)."
         log "Building client (npm run build, heap cap ${HEAP_TYPECHECK}MB)..."
-        run_sh "cd '$INSTALL_DIR' && $ht && $SUDO npm run build" || return 1
+        run_sh "cd '$INSTALL_DIR' && $SUDO $ht npm run build" || return 1
     fi
 
     log "Building server (TypeScript, heap cap ${HEAP_SERVER}MB)..."
-    run_sh "cd '$INSTALL_DIR' && $hs && $SUDO npm run build:server" || return 1
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "    [DRY RUN] cd '$INSTALL_DIR' && $SUDO $hs npm run build:server"
+    else
+        rc=0
+        (cd "$INSTALL_DIR" && $SUDO $hs npm run build:server) || rc=$?
+        if [ "$rc" -eq 134 ]; then
+            # Node hit its heap limit (exit 134). Retry once with a cap sized to
+            # the free memory minus ~400 MB for Node itself, at most 4096 MB.
+            # A kill (137) means the machine ran out; a bigger cap can't help.
+            local free_mb retry
+            free_mb=$(memory_budget); retry=$(( free_mb - 400 ))
+            [ "$retry" -gt 4096 ] && retry=4096
+            if [ "$retry" -ge $(( HEAP_SERVER + 256 )) ]; then
+                warn "Server build ran out of memory at ${HEAP_SERVER}MB — retrying once at ${retry}MB."
+                rc=0
+                (cd "$INSTALL_DIR" && $SUDO env NODE_OPTIONS="--max-old-space-size=${retry}" \
+                    PUPPETEER_SKIP_DOWNLOAD=true npm run build:server) || rc=$?
+            else
+                err "Server build ran out of memory at ${HEAP_SERVER}MB; a retry would get ${retry}MB (~${free_mb}MB free), not enough to help."
+                err "  Add RAM or swap, or set a larger HEAP_SERVER, then re-run."
+            fi
+        elif [ "$rc" -eq 137 ]; then
+            err "Server build was killed (exit 137) — the machine ran out of memory. Add RAM or swap, then re-run."
+        fi
+        [ "$rc" -eq 0 ] || { err "Server build failed (exit ${rc})."; return 1; }
+    fi
     slim_install
     return 0
 }
 
 # The running app needs only dist/ and the production dependencies. Drop the
-# build toolchain and caches so the container shrinks back after a build
-# (#6558); the next update's `npm ci` reinstalls them. Never fails the update.
+# build toolchain and caches so the install shrinks back after a build;
+# the next build's `npm ci` reinstalls them. Never fails the update.
 slim_install() {
     log "Removing build-only dependencies and caches..."
-    run_sh "cd '$INSTALL_DIR' && $SUDO npm prune --omit=dev --legacy-peer-deps >/dev/null" \
+    run_sh "cd '$INSTALL_DIR' && $SUDO env PUPPETEER_SKIP_DOWNLOAD=true npm prune --omit=dev --legacy-peer-deps >/dev/null" \
         || warn "npm prune failed — build tools stay installed (the app is unaffected)."
     run_sh "$SUDO rm -rf '$INSTALL_DIR/node_modules/.cache' '$INSTALL_DIR/node_modules/.vite'"
     run_sh "$SUDO npm cache clean --force >/dev/null 2>&1 || true"
     return 0
 }
 
-# --- Release mode helpers (#6558) -------------------------------------------
+# =============================================================================
+# RELEASE MODE HELPERS
 # A release ships meshmonitor-runtime-<version>-<arch>.tar.gz (+ .sha256),
 # built in the same Debian/NodeSource chroot as the LXC template. It holds
 # manifest.json, dist/ and the production node_modules/ for that tag.
+# =============================================================================
 ARTIFACT_OK=0; ARTIFACT_FILE=""; RUNTIME_SWAPPED=0; TARGET_TAG=""
 RUNTIME_PREV="$INSTALL_DIR/.runtime-prev"
 RUNTIME_DL="$INSTALL_DIR/.runtime-download"
-
-github_slug() {
-    local url
-    url=$(cd "$INSTALL_DIR" && $GIT_CMD remote get-url origin 2>/dev/null || true)
-    url=$(printf '%s' "$url" | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
-    [[ "$url" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && echo "$url" || echo "Yeraze/meshmonitor"
-}
 
 host_arch() {
     case "$(uname -m)" in
@@ -834,23 +1198,13 @@ host_libc() {
     if [[ "$out" == *[Mm]usl* ]]; then echo musl; else echo glibc; fi
 }
 
-# Newest release tag on the configured channel. GitHub lists releases newest
-# first; drafts are hidden from anonymous requests.
-resolve_release_tag() {
-    local api="https://api.github.com/repos/$(github_slug)/releases"
-    if [ "$UPDATE_CHANNEL" = "prerelease" ]; then
-        curl -fsSL --max-time 20 "${api}?per_page=10" 2>/dev/null
-    else
-        curl -fsSL --max-time 20 "${api}/latest" 2>/dev/null
-    fi | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/'
-}
-
 # `|| true`: a missing field must read as empty, not trip set -e/pipefail.
 manifest_field() { { grep -oE "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" || true; } | head -1 | sed -E 's/.*"([^"]*)"$/\1/'; }
 
 # Download and check the runtime tarball for TARGET_TAG before anything is
-# stopped. Sets ARTIFACT_OK=1 only when the checksum, version, commit, CPU,
-# libc and Node ABI all match; otherwise the update builds the tag instead.
+# stopped. Sets ARTIFACT_OK=1 when version, commit, CPU, libc and Node ABI
+# match and the checksum passes (a local RUNTIME_ARTIFACT without .sha256 is
+# used unverified, with a warning). Otherwise the update builds the tag.
 fetch_runtime_artifact() {
     local ver="${TARGET_TAG#v}" arch name base manifest m_ver m_commit m_arch m_libc m_abi tag_commit host_abi
     arch=$(host_arch)
@@ -867,7 +1221,7 @@ fetch_runtime_artifact() {
         fi
     else
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "    [DRY RUN] Would download ${name} from release ${TARGET_TAG}"
+            echo "    [DRY RUN] Would download ${name} from release ${TARGET_TAG#v}"
             return 0
         fi
         base="https://github.com/$(github_slug)/releases/download/${TARGET_TAG}"
@@ -875,7 +1229,7 @@ fetch_runtime_artifact() {
         log "Downloading pre-built runtime ${name}..."
         if ! $SUDO curl -fsSL --max-time 600 -o "$RUNTIME_DL/$name" "$base/$name" \
            || ! $SUDO curl -fsSL --max-time 60 -o "$RUNTIME_DL/$name.sha256" "$base/$name.sha256"; then
-            warn "Release ${TARGET_TAG} has no runtime tarball for ${arch} — will build instead."
+            warn "Could not download the runtime tarball for ${arch} from ${TARGET_TAG#v} — will build instead."
             $SUDO rm -rf "$RUNTIME_DL"; return 0
         fi
         (cd "$RUNTIME_DL" && sha256sum -c --status "$name.sha256") \
@@ -896,7 +1250,7 @@ fetch_runtime_artifact() {
     [ -z "$why" ] && [ "$m_libc" != "$(host_libc)" ]     && why="it needs ${m_libc}, this host has $(host_libc)"
     [ -z "$why" ] && [ "$m_abi" != "$host_abi" ]         && why="it was built for Node ABI ${m_abi}, this host's node is ${host_abi:-missing} ($(node -v 2>/dev/null))"
     if [ -n "$why" ]; then
-        warn "Pre-built runtime not usable: ${why} — will build ${TARGET_TAG} instead."
+        warn "Pre-built runtime not usable: ${why} — will build ${TARGET_TAG#v} instead."
         [ -z "${RUNTIME_ARTIFACT:-}" ] && $SUDO rm -rf "$RUNTIME_DL"
         ARTIFACT_FILE=""; return 0
     fi
@@ -905,9 +1259,10 @@ fetch_runtime_artifact() {
 }
 
 # Swap in dist/ + node_modules/ from the tarball. The old ones move to
-# RUNTIME_PREV so automatic recovery can put them back without a build.
+# RUNTIME_PREV, so automatic recovery, or -r after an unhealthy start, can put
+# them back without a build.
 install_runtime_artifact() {
-    log "Installing pre-built runtime for ${TARGET_TAG} (no build)..."
+    log "Installing pre-built runtime for ${TARGET_TAG#v} (no build)..."
     run_sh "$SUDO rm -rf '$RUNTIME_PREV' && $SUDO mkdir -p '$RUNTIME_PREV'" || return 1
     local d
     # Set before the moves: a failure half way still restores what was moved.
@@ -919,7 +1274,7 @@ install_runtime_artifact() {
     ok "Runtime installed."
 }
 
-# Put the runtime that was running before back (automatic recovery).
+# Move RUNTIME_PREV's dist/ and node_modules/ back into place.
 restore_previous_runtime() {
     [ -d "$RUNTIME_PREV" ] || return 1
     local d
@@ -956,7 +1311,7 @@ do_rollback() {
             tar -tzf "$latest_dry" 2>/dev/null | sed 's/^/    /' || true
         else
             warn "No backup tarballs found in: ${BACKUP_DIR}"
-            warn "A normal update must complete successfully before rollback is available."
+            warn "Rollback needs a backup; every update run makes one before it changes anything."
         fi
         if [ -f "$BACKUP_DIR/last-commit.txt" ]; then
             local commit_dry; commit_dry=$(cat "$BACKUP_DIR/last-commit.txt")
@@ -977,7 +1332,7 @@ do_rollback() {
     # --- Find latest backup ---
     if [ -z "$(ls -1 "$BACKUP_DIR"/meshmonitor_backup_*.tar.gz 2>/dev/null)" ]; then
         err "No backup tarballs found in: ${BLD}${BACKUP_DIR}${N}"
-        err "Rollback requires at least one successful normal update run first."
+        err "Rollback needs a backup; every update run makes one before it changes anything."
         err "Run without -r to perform an update and create a backup."
         err "Use -l / --list-backups to see available backups."
         die "Nothing to roll back to."
@@ -996,11 +1351,11 @@ do_rollback() {
     echo
     log  "What would you like to restore?"
     echo "    1) Everything  — data + code + service files  (default)"
-    echo "    2) Code only   — git reset only, keep current /data/"
+    echo "    2) Code only   — source tree, its runtime and service files; keep /data/"
     echo "    3) Data only   — /data/ + env restore, keep current code"
     echo
     local scope_choice
-    read -r -t 30 -p "  Restore scope [1-3, default=1]: " scope_choice
+    read -r -t 30 -p "  Restore scope [1-3, default=1]: " scope_choice || { echo; scope_choice=""; }
     scope_choice="${scope_choice:-1}"
     local DO_DATA=1 DO_CODE=1
     case "$scope_choice" in
@@ -1014,7 +1369,7 @@ do_rollback() {
     warn "The following will be OVERWRITTEN:"
     [ "$DO_DATA" -eq 1 ] && warn "  • /data/                     (your database and apprise config)"
     [ "$DO_DATA" -eq 1 ] && warn "  • meshmonitor.env            (your live configuration)"
-    [ "$DO_DATA" -eq 1 ] && warn "  • systemd service files      (/etc/systemd/system/meshmonitor*.service)"
+    [ "$DO_CODE" -eq 1 ] && warn "  • systemd service files      (/etc/systemd/system/meshmonitor*.service)"
     [ "$DO_CODE" -eq 1 ] && warn "  • Source tree                (reset to saved git commit)"
     echo
     warn "This cannot be undone without another backup."
@@ -1029,14 +1384,17 @@ do_rollback() {
 
     # Full word required — a single keystroke cannot trigger a restore
     local confirm
-    read -r -p "  Type 'yes' to proceed with rollback, anything else to abort: " confirm
+    read -r -p "  Type 'yes' to proceed with rollback, anything else to abort: " confirm || { echo; confirm=""; }
     if [ "$confirm" != "yes" ]; then
         ok "Rollback aborted — no changes made."
         flock -u "$LOCK_FD" 2>/dev/null || true
         exit 0
     fi
 
-    if [ "$DO_CODE" -eq 1 ]; then
+    # Memory is checked only when the rollback will build: a runtime set aside
+    # by the last update is put back without one.
+    if [ "$DO_CODE" -eq 1 ] && [ -f "$BACKUP_DIR/last-commit.txt" ] \
+       && ! { [ -d "$RUNTIME_PREV/dist" ] && [ -d "$RUNTIME_PREV/node_modules" ]; }; then
         hr
         plan_build || die "Rollback not started — services were not stopped, nothing was changed."
     fi
@@ -1064,10 +1422,10 @@ do_rollback() {
         local commit; commit=$(cat "$BACKUP_DIR/last-commit.txt")
         log "Resetting source tree to commit ${BLD}${commit}${N}..."
         run_sh "cd '$INSTALL_DIR' && $GIT_CMD reset --hard '$commit'"
-        run_sh "cd '$INSTALL_DIR' && $GIT_CMD clean -fd"
+        # Keep the set-aside runtime: an older commit's .gitignore may not list it.
+        run_sh "cd '$INSTALL_DIR' && $GIT_CMD clean -fd -e .runtime-prev -e .runtime-download"
         # A release-mode update whose new version started unhealthy leaves the
-        # previous runtime in RUNTIME_PREV: it matches last-commit.txt, so put it
-        # back instead of building (#6558).
+        # previous runtime in RUNTIME_PREV; put it back instead of building.
         if [ -d "$RUNTIME_PREV/dist" ] && [ -d "$RUNTIME_PREV/node_modules" ]; then
             log "Restoring the runtime set aside by the last update (no rebuild)..."
             if [ "$DRY_RUN" -eq 1 ]; then
@@ -1105,9 +1463,19 @@ do_rollback() {
         err "Use -l / --list-backups to see what is available."
     fi
 
-    ok "Rollback complete."
+    # Same closing summary as an update: service status, then the elapsed time.
+    hr
+    log "Final service status:"
+    for s in "${SERVICES[@]}"; do
+        systemctl status "$s" --no-pager --lines=3 || true
+    done
     local e=$(( $(date +%s) - SCRIPT_START ))
-    ok "Total time: $(( e / 60 ))m $(( e % 60 ))s"
+    echo
+    print_summary rollback
+    hr
+    ok "Rollback complete in ${BLD}$(( e / 60 ))m $(( e % 60 ))s${N}  (finished $(date '+%H:%M:%S'))"
+    [ -n "${LOG_FILE:-}" ] && ok "Debug log: ${BLD}${LOG_FILE}${N}"
+    hr
     flock -u "$LOCK_FD" 2>/dev/null || true
     exit 0
 }
@@ -1120,31 +1488,30 @@ hr
 log "Running pre-flight checks..."
 
 free_mb=$(df -Pm "$INSTALL_DIR" | awk 'NR==2 {print $4}')
-# A build needs ~0.6 GB more while it runs (measured on 4.18.1-rc7, #6558).
+# A build needs ~0.6 GB more disk while it runs.
 [ "$free_mb" -ge 1024 ] && ok "Disk: ${free_mb}MB free" \
     || warn "Low disk space: ${free_mb}MB free (an update that builds needs ~1GB)"
 
-# Release mode decides after the version check whether it builds at all.
+# Release mode plans memory later, only if it has to build. Git mode plans
+# here but acts on a refusal only after SELF-UPDATE, so a newer updater with
+# other limits can still replace this one.
+PLAN_REFUSED=0
 if [ "$UPDATE_MODE" = "git" ] && ! plan_build; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        warn "[DRY RUN] A real run would stop here."
-    else
-        die "Refusing to update — services were not stopped, nothing was changed."
-    fi
+    PLAN_REFUSED=1
 fi
 
 command -v node >/dev/null 2>&1 \
     || die "node is not installed. Install with: $DISTRO_PKG_MGR install nodejs"
 node_major=$(node -v | sed 's/v//;s/\..*//')
-# MeshMonitor 4.0+ requires Node 20+ (uuid v14 dependency bumped the floor).
-# Treat < 20 as a hard failure — the build will fail anyway and leaving it as
-# a warning results in confusing npm errors rather than a clear message here.
+# MeshMonitor 4.0+ needs Node 20+. Stop here with a clear message, not later
+# with confusing npm errors.
 if [ "$node_major" -lt 20 ]; then
-    die "Node $(node -v) is too old. MeshMonitor 4.0+ requires Node 20+ (Node 24 preferred).\nUpgrade with: curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt install -y nodejs"
+    err "Node $(node -v) is too old. MeshMonitor 4.0+ requires Node 20+ (Node 24 recommended)."
+    die "Upgrade with: curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt install -y nodejs"
 fi
 [ "$node_major" -ge 24 ] \
     && ok "Node $(node -v)" \
-    || { ok "Node $(node -v)"; warn "Node 24 is preferred for 4.1.x — current: $(node -v)"; }
+    || { ok "Node $(node -v)"; warn "Node 24 is recommended — current: $(node -v)"; }
 
 command -v npm >/dev/null 2>&1 \
     || die "npm is not installed. Install with: $DISTRO_PKG_MGR install npm"
@@ -1159,10 +1526,69 @@ curl -fsSL --max-time 5 https://github.com >/dev/null 2>&1 \
     || die "Cannot reach github.com — check network connectivity"
 
 # =============================================================================
+# SELF-UPDATE
+# An update refreshes lxc/meshmonitor-update in the checkout, but the installed
+# copy (/usr/local/bin/meshmonitor-update) is written by the self-install only
+# when it is missing.
+#
+# Once the update target is known (and before anything is stopped), the
+# installed copy reads the updater shipped in that target. If its
+# UPDATER_VERSION is higher, it keeps itself as meshmonitor-update.prev,
+# replaces itself atomically and restarts with the same arguments — once
+# (MM_UPDATER_HANDOFF guards against a loop). The new copy comes from the same
+# git commit that is about to be installed, already fetched: no extra
+# download, and it follows UPDATE_MODE/UPDATE_CHANNEL (stable installs get the
+# stable release's updater). A lower or missing UPDATER_VERSION never
+# replaces it. Only the installed copy updates itself; a copy run from
+# elsewhere (e.g. bash /opt/meshmonitor/lxc/meshmonitor-update) updates the
+# app but never replaces the installed copy. Rollback, status and list modes
+# exit before this point.
+# =============================================================================
+updater_version_of() { { sed -n -E 's/^UPDATER_VERSION=("([1-9][0-9]{0,5})"|([1-9][0-9]{0,5}))([[:space:]]+#.*|[[:space:]]*)$/\2\3/p' "$1" 2>/dev/null || true; } | head -1; }
+
+self_update() {
+    local ref="$1" tmp new_ver dir
+    [ "${MM_UPDATER_HANDOFF:-0}" = "1" ] && return 0
+    [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] || return 0
+    dir=$(dirname "$SELF_INSTALL_PATH")
+    tmp=$(mktemp "${dir}/.meshmonitor-update.XXXXXX") || { warn "Updater self-update skipped (cannot write ${dir})."; return 0; }
+    if ! (cd "$INSTALL_DIR" && $GIT_CMD show "${ref}:lxc/meshmonitor-update") > "$tmp" 2>/dev/null \
+       || [ ! -s "$tmp" ]; then
+        rm -f "$tmp"; return 0
+    fi
+    new_ver=$(updater_version_of "$tmp"); new_ver="${new_ver:-0}"
+    if [ "$new_ver" -le "$UPDATER_VERSION" ]; then
+        rm -f "$tmp"; return 0
+    fi
+    if ! grep -q '^# MeshMonitor Update Script' "$tmp" || ! bash -n "$tmp" 2>/dev/null; then
+        warn "The updater in ${ref} (version ${new_ver}) failed its sanity check — keeping version ${UPDATER_VERSION}."
+        rm -f "$tmp"; return 0
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "    [DRY RUN] Would update this updater ${UPDATER_VERSION} → ${new_ver} (from ${ref}) and restart with it"
+        rm -f "$tmp"; return 0
+    fi
+    chmod 0755 "$tmp"
+    cp -p "$SELF_INSTALL_PATH" "${SELF_INSTALL_PATH}.prev" 2>/dev/null || true
+    mv -f "$tmp" "$SELF_INSTALL_PATH" || { warn "Could not replace ${SELF_INSTALL_PATH} — keeping version ${UPDATER_VERSION}."; rm -f "$tmp"; return 0; }
+    hr
+    ok "Updater updated: version ${UPDATER_VERSION} → ${new_ver} (from ${ref}); previous copy kept as ${SELF_INSTALL_PATH}.prev"
+    log "Restarting with the new updater..."
+    # The new copy inherits the locked descriptor (see RUN LOCK), so no other
+    # run can start in between.
+    export MM_UPDATER_HANDOFF=1
+    # Pass on only the build mode the user asked for: BUILD_MODE also holds the
+    # planned one, which the new copy works out itself.
+    if [ -n "${BUILD_MODE_REQ:-}" ]; then export BUILD_MODE="$BUILD_MODE_REQ"; else unset BUILD_MODE; fi
+    exec "$SELF_INSTALL_PATH" "${ORIG_ARGS[@]}"
+}
+
+# =============================================================================
 # VERSION DETECTION
 # =============================================================================
 hr
 log "Checking versions..."
+[ "${MM_UPDATER_HANDOFF:-0}" = "1" ] && ok "Running the updated updater (version ${UPDATER_VERSION})."
 
 read_pkg_version() {
     grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$1" \
@@ -1179,15 +1605,18 @@ if [ "$UPDATE_MODE" = "release" ]; then
     TARGET_TAG=$(resolve_release_tag || true)
     [[ "$TARGET_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+ ]] \
         || die "Could not find the latest ${UPDATE_CHANNEL} release on GitHub — nothing was changed."
-    log "Target release  : ${BLD}${TARGET_TAG}${N}"
+    log "Target release  : ${BLD}${TARGET_TAG#v}${N}"
     # Fetch the tag even in a dry run: it only adds a ref, and the checks below need it.
     (cd "$INSTALL_DIR" && $GIT_CMD fetch origin "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}" --quiet) \
         || die "Could not fetch tag ${TARGET_TAG} — nothing was changed."
     TARGET_REF="$TARGET_TAG"
+    # Before the "nothing to update" exits below, so an up-to-date install
+    # still gets the newer updater.
+    self_update "$TARGET_REF"
     _head=$(cd "$INSTALL_DIR" && $GIT_CMD rev-parse HEAD)
     _tag_commit=$(cd "$INSTALL_DIR" && $GIT_CMD rev-parse "${TARGET_TAG}^{commit}")
     if [ "$_head" = "$_tag_commit" ]; then
-        ok "Already on ${TARGET_TAG} — nothing to update."
+        ok "Already on ${TARGET_TAG#v} — nothing to update."
         flock -u "$LOCK_FD" 2>/dev/null || true
         exit 0
     fi
@@ -1196,13 +1625,21 @@ if [ "$UPDATE_MODE" = "release" ]; then
     # NEWER tag connects its history to HEAD, but an older tag stays disconnected,
     # so "is the tag behind HEAD?" cannot be answered there.
     if ! (cd "$INSTALL_DIR" && $GIT_CMD merge-base --is-ancestor HEAD "$_tag_commit"); then
-        ok "This install (${CURRENT_VERSION:-?}, ${_head:0:12}) is not behind ${TARGET_TAG} — release mode never moves back."
+        ok "This install (${CURRENT_VERSION:-?}, ${_head:0:12}) is not behind ${TARGET_TAG#v} — release mode never moves back."
         log "It will update once a newer ${UPDATE_CHANNEL} release is published, or run with UPDATE_MODE=git to follow main."
         flock -u "$LOCK_FD" 2>/dev/null || true
         exit 0
     fi
 else
     run_sh "cd '$INSTALL_DIR' && $GIT_CMD fetch origin main --quiet"
+    self_update "$TARGET_REF"
+    if [ "$PLAN_REFUSED" -eq 1 ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            warn "[DRY RUN] A real run would stop here."
+        else
+            die "Refusing to update — services were not stopped, nothing was changed."
+        fi
+    fi
 fi
 
 INCOMING_VERSION=""
@@ -1274,7 +1711,7 @@ if [ -n "$INCOMING_VERSION" ]; then
         fi
 
         # Major version always prompts — -y / --yes does not bypass this.
-        read -r -p "  Type 'yes' to proceed with the major version upgrade, anything else to abort: " a
+        read -r -p "  Type 'yes' to proceed with the major version upgrade, anything else to abort: " a || { echo; a=""; }
         [ "$a" = "yes" ] || die "Aborted by user."
         hr
     fi
@@ -1282,15 +1719,12 @@ fi
 
 # =============================================================================
 # SOURCE TREE CHECK
-# Runs before anything is stopped. Updates only proceed from a clean checkout.
-# Local edits used to be stashed and popped around the pull; a conflicting pop
-# (usually package-lock.json, rewritten by the old `npm install`) left the file
-# unmerged, and the next run stopped the services, failed to stash, died at the
-# pull and left the app down.
+# Runs before anything is stopped. Updates only proceed from a clean checkout,
+# so the fast-forward after the stop cannot fail on local changes.
 #   - package-lock.json is generated: a local change or a conflict in it is
 #     reset to the committed version (npm ci needs it to match package.json).
 #   - Any other modified tracked file, a merge/rebase in progress, or a local
-#     branch that cannot fast-forward to origin/main stops the run here, with
+#     branch that cannot fast-forward to the target stops the run here, with
 #     the services still running. Existing stash entries are left alone.
 # =============================================================================
 check_source_tree() {
@@ -1347,7 +1781,7 @@ check_source_tree
 # build, so only then does the memory plan apply.
 if [ "$UPDATE_MODE" = "release" ]; then
     hr
-    log "Checking pre-built runtime for ${TARGET_TAG}..."
+    log "Checking pre-built runtime for ${TARGET_TAG#v}..."
     fetch_runtime_artifact
     if [ "$ARTIFACT_OK" -eq 0 ] && ! plan_build; then
         if [ "$DRY_RUN" -eq 1 ]; then
@@ -1361,18 +1795,17 @@ fi
 
 # =============================================================================
 # FAILURE RECOVERY
-# From the moment the services stop until they are started again, a failure
-# (die, or any command failing under set -e: the pull, npm ci, an
-# out-of-memory build, Ctrl-C, a closed SSH session) used to exit with
-# MeshMonitor stopped. This EXIT trap puts the previous version back instead
-# (it ignores further signals and logs to BACKUP_DIR, so a dead terminal
-# cannot stop it half way):
-#   - source tree moved   → git reset --hard OLD_COMMIT, that version's units
-#   - deps/build started  → npm ci + lean build of OLD_COMMIT
+# From just before the services stop until just before they start again, any
+# failure (die, a command failing under set -e, an out-of-memory build, Ctrl-C,
+# a closed SSH session) runs this EXIT trap. It ignores further signals, logs
+# to BACKUP_DIR and puts the previous version back:
+#   - source tree moved → git reset --hard OLD_COMMIT, that version's units
+#   - runtime swapped   → move RUNTIME_PREV's dist/ and node_modules/ back
+#   - build started     → npm ci + lean build of OLD_COMMIT
 #   - then chown, start the services, health check.
 # The new version never started, so no schema migration ran: /data is left as
-# it is. Disarmed just before the services are started on the new version —
-# failures after that point still point to --rollback, as before.
+# it is. Disarmed just before the new version starts; a failure after that
+# points to -r.
 # =============================================================================
 RECOVERY_ARMED=0; CODE_TOUCHED=0; BUILD_TOUCHED=0; UNITS_TOUCHED=0; OLD_COMMIT=""
 recover_previous_version() {
@@ -1412,8 +1845,8 @@ recover_previous_version() {
         if [ "$RUNTIME_SWAPPED" -eq 1 ] && restore_previous_runtime; then
             tell "[*] Previous dist/ and node_modules/ put back (no rebuild needed)."
         else
-            # Lean: the previous version was type-checked when it was built; skipping
-            # it makes recovery faster and fit in less memory.
+            # Lean: the type check writes no files and upstream CI runs it on every
+            # commit. Skipping it makes recovery faster and fit in less memory.
             tell "[*] Reinstalling dependencies and rebuilding ${OLD_COMMIT:0:12} (lean build, a minute or two)..."
             BUILD_MODE=lean
             install_and_build || good=0
@@ -1509,7 +1942,7 @@ if [ "${#BACKUP_PATHS[@]}" -eq 0 ]; then
     warn "No backup targets found (no /data, env file, or service files). Skipping backup."
     warn "Continuing without a backup — rollback will not be available for this run."
 else
-    # Free-space check (#6558). The uncompressed size is an upper bound: the
+    # Free-space check. The uncompressed size is an upper bound: the
     # tarball is gzipped, so warn rather than refuse; a tar that runs out of
     # space still aborts below before anything is changed.
     # `|| true`: under pipefail a file vanishing from live /data makes du exit 1.
@@ -1521,7 +1954,7 @@ else
         log "Backup source: $(numfmt --to=iec "$_src_bytes") uncompressed; free on ${BACKUP_DIR}: $(numfmt --to=iec "$_free_bytes")"
         if [ "$_free_bytes" -lt "$_src_bytes" ]; then
             warn "The backup may not fit. Free space on ${BACKUP_DIR}, lower BACKUP_KEEP (now ${BACKUP_KEEP}),"
-            warn "or choose an external mount with -c / --clear-config."
+            warn "or pick another backup directory: run with -c, then run again."
         fi
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -1562,11 +1995,11 @@ fi
 
 # =============================================================================
 # UPDATE SOURCE
-# Uses GIT_CMD (runs as app user) to avoid Git 2.35.2+ "dubious ownership"
-# errors on Debian 12 / git 2.39.x.
+# Uses GIT_CMD (runs as the app user) to avoid git's "dubious ownership" error.
 # The tree was checked clean before the services stopped (SOURCE TREE CHECK),
-# so this is a plain fast-forward to the origin/main fetched above — no stash,
-# no merge commit. Any failure from here on triggers FAILURE RECOVERY.
+# so this is a plain fast-forward to TARGET_REF (origin/main or the release
+# tag) — no stash, no merge commit. Any failure from here on triggers FAILURE
+# RECOVERY.
 # =============================================================================
 hr
 log "Updating source code..."
@@ -1604,32 +2037,33 @@ fi
 # =============================================================================
 hr
 if [ "$ARTIFACT_OK" -eq 1 ]; then
-    log "Installing ${TARGET_TAG} from the pre-built runtime..."
+    log "Installing ${TARGET_TAG#v} from the pre-built runtime..."
 else
     log "Building (${BUILD_MODE} build)..."
 fi
 
 if [ "$DRY_RUN" -eq 0 ]; then
     grep -q '"build"' "$INSTALL_DIR/package.json" \
-        || die "package.json has no 'build' script — repo may be corrupt or mid-pull."
+        || die "package.json has no 'build' script — repo may be corrupt or mid-update."
     grep -q '"build:server"' "$INSTALL_DIR/package.json" \
-        || die "package.json has no 'build:server' script — repo may be corrupt or mid-pull."
+        || die "package.json has no 'build:server' script — repo may be corrupt or mid-update."
 fi
 
-# Puppeteer (added in MeshMonitor 4.7.x) tries to auto-download Chrome at install
-# time. On a headless server LXC we never need a browser, so skip the download.
-# Also wipe any broken partial cache — leaving it causes:
-#   "folder exists but executable chrome-linux64/chrome is missing"
+# Every npm step runs with PUPPETEER_SKIP_DOWNLOAD=true (install_and_build). A broken
+# partial cache still fails the install with "folder exists but executable
+# chrome-linux64/chrome is missing", so remove it.
 if [ "$DRY_RUN" -eq 0 ]; then
-    if [ -d "${HOME}/.cache/puppeteer" ]; then
+    # HOME can be unset (cron, a systemd unit); fall back to the user's home
+    # from the password database so set -u can't abort the update here.
+    _home="${HOME:-$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)}"
+    if [ -n "$_home" ] && [ -d "${_home}/.cache/puppeteer" ]; then
         log "Cleaning stale Puppeteer browser cache (prevents Chrome download failures)..."
-        rm -rf "${HOME}/.cache/puppeteer"
+        rm -rf "${_home}/.cache/puppeteer"
         ok "Puppeteer cache cleared."
     fi
 fi
-# npm ci, not npm install: installs exactly what package-lock.json pins and
-# never rewrites it, so the checkout stays clean for the next update.
-# Build mode (full|lean) was chosen in pre-flight — see BUILD MEMORY PLAN.
+# Release mode installs the verified runtime; otherwise npm ci + build, in the
+# mode chosen before the services stopped (see BUILD MEMORY PLAN).
 BUILD_TOUCHED=1
 if [ "$ARTIFACT_OK" -eq 1 ]; then
     install_runtime_artifact || die "Installing the pre-built runtime failed."
@@ -1675,13 +2109,17 @@ if [ "$DRY_RUN" -eq 0 ]; then
     fi
 
     if ! wait_for_healthy "post-update" "$_health_timeout"; then
+        # Name the copy that ran: an unattended run from the checkout may have
+        # no installed copy.
+        _self="meshmonitor-update"
+        [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] || _self="$SCRIPT_PATH"
         err "Update completed but app is not responding."
         err "To roll back to the previous version, run:"
-        err "  $0 --rollback"
+        err "  ${_self} -r"
         err "To preview what a rollback would do first, run:"
-        err "  $0 --rollback --dry-run"
+        err "  ${_self} -rn"
     else
-        # The new runtime is up: the set-aside copy of the old one is no longer needed.
+        # The new runtime is up: remove the set-aside copy of the old one.
         $SUDO rm -rf "$RUNTIME_PREV"
     fi
     $SUDO rm -rf "$RUNTIME_DL"
@@ -1701,12 +2139,14 @@ ELAPSED=$(( SCRIPT_END - SCRIPT_START ))
 MINS=$(( ELAPSED / 60 ))
 SECS=$(( ELAPSED % 60 ))
 echo
+print_summary
 hr
 ok "Update complete in ${BLD}${MINS}m ${SECS}s${N}  (finished $(date '+%H:%M:%S'))"
 [ -n "${LOG_FILE:-}" ] && ok "Debug log: ${BLD}${LOG_FILE}${N}"
 
 # Post-upgrade action reminder for 3.x → 4.x migrations
-if [ "${MAJOR_UPGRADE:-0}" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+if [ "${MAJOR_UPGRADE:-0}" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] \
+   && [ "${cur_major:-0}" -lt 4 ] 2>/dev/null && [ "${new_major:-0}" -ge 4 ] 2>/dev/null; then
     hr
     warn "POST-UPGRADE ACTIONS REQUIRED (3.x → 4.x):"
     warn ""

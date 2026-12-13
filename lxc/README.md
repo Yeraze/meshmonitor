@@ -110,9 +110,9 @@ bash /opt/meshmonitor/lxc/meshmonitor-update
 meshmonitor-update
 ```
 
-This performs a `git pull`, rebuilds, and restarts services in place. No template redownload needed.
+The first run asks for its script configuration: where to keep backups and which updates you want (stable releases, release candidates too, or development `main`). Installs follow stable releases unless someone explicitly chose otherwise (see [Script configuration](../docs/deployment/PROXMOX_LXC_GUIDE.md#script-configuration)). In git mode (development, `main`) it fast-forwards the checkout, rebuilds, and restarts services in place. No template redownload needed. When an update ships a newer updater, the installed copy replaces itself (the old one is kept as `meshmonitor-update.prev`). A copy without an `UPDATER_VERSION` line can't; copy the current one over it once (see [The updater updates itself](../docs/deployment/PROXMOX_LXC_GUIDE.md#the-updater-updates-itself)).
 
-With `UPDATE_MODE=release` (and optionally `UPDATE_CHANNEL=prerelease`) it installs the newest GitHub release from the pre-built `meshmonitor-runtime-<version>-<arch>.tar.gz` attached to each release instead of building. `build-lxc-template.sh` produces that tarball from the template chroot, so its native modules match the container. See the Proxmox LXC guide.
+In release mode (stable releases or release candidates; `UPDATE_MODE=release`, optionally `UPDATE_CHANNEL=prerelease`) it installs the newest GitHub release from the pre-built `meshmonitor-runtime-<version>-<arch>.tar.gz` attached to each release instead of building. `build-lxc-template.sh` produces that tarball from the template chroot, so its native modules match the container. See the Proxmox LXC guide.
 
 ### Full template swap (alternative — use when major OS or dependency changes ship, or on LXCs with limited resources)
 

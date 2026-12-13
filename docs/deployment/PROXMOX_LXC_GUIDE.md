@@ -35,11 +35,14 @@ MeshMonitor can be deployed in Proxmox VE using LXC (Linux Containers) as an alt
 - **Storage**: At least 4 GB available for container (8 GB recommended)
 - **Network**: Bridge network configured (typically `vmbr0`)
 - **Resources**:
-  - Minimum: 1 CPU core, 512MB RAM (enough to run MeshMonitor, not to update it)
+  - Minimum: 1 CPU core, 512MB RAM (enough to run MeshMonitor, not for an
+    update that builds it)
   - Recommended: 2 CPU cores, 2GB RAM, 1GB swap
-  - Updates rebuild the app inside the container, which needs far more memory
-    than running it. `meshmonitor-update` checks before it stops anything; see
-    [Update memory](#update-memory).
+  - Stable and release-candidate updates install a pre-built runtime (about
+    75 MB download) and need no build. An update that builds the app inside
+    the container (development mode, or a release with no matching pre-built
+    runtime) needs far more memory than running it. `meshmonitor-update`
+    checks before it stops anything; see [Update memory](#update-memory).
 
 ### Meshtastic Requirements
 
@@ -118,14 +121,14 @@ scp meshmonitor-<version>-amd64.tar.gz root@YOUR-PROXMOX-IP:/var/lib/vz/template
 
 4. **Disks Tab**:
    - **Storage**: Choose your storage (e.g., `local-lvm`)
-   - **Disk size**: `4 GiB` (minimum), `8 GiB` (recommended). A fresh container uses about 1.5 GB; an update that builds (the default) needs about 0.6 GB more while it runs, and your database and update backups grow from there. Release-mode updates need much less (see [Release mode](#release-mode-update-to-releases-without-building)).
+   - **Disk size**: `4 GiB` (minimum), `8 GiB` (recommended). A fresh container uses about 1.5 GB; an update that builds (development mode, or a release with no matching pre-built runtime) needs about 0.6 GB more while it runs, and your database and update backups grow from there. Stable and release-candidate updates install a pre-built runtime instead and need about 0.5 GB more while they run (see [Disk Use During Updates](#disk-use-during-updates)).
 
 5. **CPU Tab**:
    - **Cores**: `2` (recommended)
 
 6. **Memory Tab**:
    - **Memory (MiB)**: `2048` (recommended)
-   - **Swap (MiB)**: `1024` (recommended — needed for npm build during updates)
+   - **Swap (MiB)**: `1024` (recommended — needed when an update builds: development mode, or a release with no matching pre-built runtime)
 
 7. **Network Tab**:
    - **Name**: `eth0`
@@ -324,8 +327,12 @@ keep fewer backups, point the backup folder at an external mount
 
 The running app needs only the built files and its production dependencies. The
 template ships without the build tools, and `meshmonitor-update` removes them again
-after each build, along with the npm and build caches. During an update it reinstalls
-them to build, so expect disk use to rise by about 0.6 GB for the length of the update (measured on 4.18.1-rc7: dependencies plus the npm cache).
+after each build, along with the npm and build caches. An update that builds
+(development mode, or a release with no matching pre-built runtime) reinstalls them,
+so expect disk use to rise by about 0.6 GB for the length of the update (measured on 4.18.1-rc7: dependencies plus the npm cache).
+An update from a pre-built runtime unpacks the new runtime beside the old one and keeps
+the download until the new version is healthy: about 0.5 GB more while it runs
+(measured on 4.18.2: 440 MB runtime plus the 75 MB download).
 
 ### Manual Backup
 
@@ -545,35 +552,41 @@ pct set 100 --swap 1024
 
 #### Update memory
 
-`meshmonitor-update` rebuilds the app in three steps with very different memory
-needs (measured on 4.18.1, each step alone):
+Stable and release-candidate updates install a pre-built runtime and need none
+of this. When an update builds (development mode, or a release with no
+matching pre-built runtime), `meshmonitor-update` builds the app in three steps
+with very different memory needs (each step alone):
 
 | Step | What it does | Peak memory |
 |---|---|---|
-| Type check (`tsc`) | Checks types only, writes no files | ~3.0 GB (needs a Node heap over 2 GB) |
-| Client (`vite build`) | Builds the web UI | ~1.2 GB |
-| Server (`tsc -p tsconfig.server.json`) | Builds the server | ~1.7 GB (1.5 GB Node heap) |
+| Type check (`tsc`) | Checks types only, writes no files | ~4.0 GB (needs a Node heap over 3 GB) |
+| Client (`vite build`) | Builds the web UI | ~1.1 GB |
+| Server (`tsc -p tsconfig.server.json`) | Builds the server | ~2.1 GB (needs a Node heap over 1.5 GB) |
 
 Before it stops anything, the updater adds up the memory the build can use —
 free RAM, free swap, and what MeshMonitor gives back when it is stopped — and
 picks a build:
 
-- **About 3.3 GB or more → full build** (type check, client, server).
-- **About 1.9 GB or more → lean build**: the type check is skipped. It writes
+- **About 4.25 GB or more → full build** (type check, client, server).
+- **About 2.3 GB or more → lean build**: the type check is skipped. It writes
   no files and upstream CI runs it on every commit, so the app is the same.
   The recommended 2 GB RAM + 1 GB swap usually gets a lean build.
 - **Less → the update refuses**, with MeshMonitor still running, and asks for
   more RAM or swap (`pct set <ctid> --memory … --swap …`).
 
 If the type check still runs out of memory during a full build, the updater
-carries on with a lean build instead of failing. Overrides, if you know
-better:
+carries on with a lean build instead of failing. If the server build hits
+Node's heap limit (exit 134), it is retried once with a larger Node heap sized
+to the memory that is free (at most 4 GB), if that gives at least 256 MB more;
+otherwise, or if the machine itself runs out of memory (exit 137), it stops
+with a message asking for more RAM or swap. Automatic recovery
+always builds lean, with the same retry. Overrides, if you know better:
 
 ```bash
 BUILD_MODE=lean meshmonitor-update        # always skip the type check
 BUILD_MODE=full meshmonitor-update        # always run it
-HEAP_TYPECHECK=2560 meshmonitor-update    # Node heap for the type check (MB, default 3072)
-HEAP_SERVER=2048 meshmonitor-update       # Node heap for npm and the server build (MB, default 1536)
+HEAP_TYPECHECK=4608 meshmonitor-update    # Node heap for the type check (MB, default 4096)
+HEAP_SERVER=2560 meshmonitor-update       # Node heap for npm ci, the client and the server build (MB, default 2048)
 ```
 
 ## Updating
@@ -597,8 +610,13 @@ meshmonitor-update -n    # dry run — preview what would change
 meshmonitor-update -h    # see all options
 ```
 
-This fast-forwards the checkout to the latest `main`, rebuilds the app, and
-restarts services in place. What to expect:
+The first run asks for the script configuration (see
+[Script configuration](#script-configuration)):
+where to keep backups, and which updates you want — stable releases, release
+candidates too, or development (`main`). Installs follow stable releases unless
+you choose otherwise. In git mode (development, `main`) it fast-forwards the
+checkout to the latest `main`, rebuilds the app, and restarts services in
+place; release mode is below. What to expect:
 
 - **It checks before stopping anything.** If tracked files in `/opt/meshmonitor`
   have local edits, it lists them and refuses, with MeshMonitor still running —
@@ -610,38 +628,41 @@ restarts services in place. What to expect:
   pins them, so the checkout stays clean for the next update.
 - **A failed update doesn't leave MeshMonitor down.** If anything fails while
   the services are stopped — the pull, the install, the build, or a Ctrl-C or
-  dropped SSH session — the updater puts the previous version back, rebuilds
-  it, and restarts it. `/data` is not touched (the new version never started).
-  The details go to `meshmonitor-update-recovery-<time>.log` in the backup
-  folder.
+  dropped SSH session — the updater puts the previous version back (rebuilding
+  it if needed) and restarts it. `/data` is not touched (the new version never
+  started). The details go to `meshmonitor-update-recovery-<time>.log` in the
+  backup folder.
 - If the new version starts but doesn't respond, use `meshmonitor-update -r`
   (rollback from the backup taken at the start of the run).
+- **It ends with a summary.** An update that installs something, and a
+  rollback, finish with the service status and a summary: the running version
+  and the latest upstream one, the backup folder and how many backups are
+  kept, which updates you follow, and the updater's version. In release mode,
+  a run with nothing new to install just says so (already on the latest
+  release, or ahead of it). After
+  a rollback, the latest-version line says that a plain `meshmonitor-update`
+  would install that version again — if you rolled back because of a bad
+  release, don't run one until a fixed release is out. `meshmonitor-update -s`
+  shows the versions and the service states at any time, without changing
+  anything.
 
 ### Release mode: update to releases without building
 
-By default the updater follows the latest commit on `main` and builds it. In
-**release mode** it installs the newest GitHub release instead, from a pre-built
+In git mode (development) the updater follows the latest commit on `main` and
+builds it. In **release mode** (stable releases, or release candidates too) it
+installs the newest GitHub release instead, from a pre-built
 runtime that ships with each release (about 75 MB). There is no `npm ci` and no
 build, so an update takes under a minute and needs none of the memory in
 [Update memory](#update-memory).
 
 ```bash
-UPDATE_MODE=release meshmonitor-update                            # latest full release
+UPDATE_CHANNEL=stable meshmonitor-update                          # latest full release
 UPDATE_MODE=release UPDATE_CHANNEL=prerelease meshmonitor-update  # include release candidates
 UPDATE_MODE=git meshmonitor-update                                # back to following main
 ```
 
 Your choice is saved in `/etc/meshmonitor/update-config`, so later runs need only
 `meshmonitor-update`.
-
-Release mode needs the updater from this release or later. The copy in
-`/usr/local/bin` does not replace itself, so on an existing container run one
-normal update first, then copy the new updater over the old one:
-
-```bash
-meshmonitor-update     # brings /opt/meshmonitor up to date
-cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
-```
 
 - **Checked before anything stops.** The updater downloads the runtime, checks its
   SHA-256 checksum, and confirms it was built from that release and matches this
@@ -655,6 +676,55 @@ cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
 - **Recovery needs no build.** The old runtime is set aside during the update. If
   the update fails before the new version starts, the updater puts the old runtime
   back and restarts it.
+
+### The updater updates itself
+
+When the version an update is about to install ships a newer
+`meshmonitor-update` (a higher `UPDATER_VERSION` in the script), the copy in
+`/usr/local/bin` replaces itself, keeps the old one as
+`/usr/local/bin/meshmonitor-update.prev`, and carries on with the new one. This
+happens before anything is stopped, in both modes, and also when the app is
+already up to date. A copy run from anywhere else (for example
+`bash /opt/meshmonitor/lxc/meshmonitor-update`) never replaces the installed
+copy.
+
+Before MeshMonitor 4.18.3 there was no `UPDATER_VERSION`. If you are updating
+from one of those, copy the new updater over the old one **once**, after an
+update has brought `/opt/meshmonitor` to 4.18.3 or later:
+
+```bash
+meshmonitor-update     # brings /opt/meshmonitor up to date
+cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
+```
+
+### Script configuration
+
+The updater asks for its configuration — the backup directory, and which
+updates you want — on its first run, once after the updater has changed (it
+updated itself, or you copied a new one over it), and after
+`meshmonitor-update -c`. Your saved choices are offered as the defaults; no
+answer within 30 seconds takes the default (90 seconds for the backup
+directory on the very first run). Runs with no one to answer (cron, a
+systemd timer, `-y`, `-n`, no terminal) never wait: they take the defaults,
+and the script configuration stays due for the next run on a terminal. A
+rollback (`-r`) or backup list (`-l`) doesn't stop for the "which updates"
+question. Values given on the command line (`UPDATE_MODE`, `UPDATE_CHANNEL`)
+answer the update choice and are saved; `UPDATE_CHANNEL` on its own means
+release mode.
+
+Installs follow stable releases unless someone explicitly chose otherwise. An
+explicit choice is an answer to the script configuration, `UPDATE_MODE` or
+`UPDATE_CHANNEL` given on the command line, or release mode set before
+(earlier updaters used release mode only when asked to). Earlier updaters
+wrote `UPDATE_MODE=git` into `/etc/meshmonitor/update-config` as their
+default, not as a choice, so on those installs the first run of this updater
+offers stable releases as the default, and an unattended run, a rollback (`-r`)
+or a backup list (`-l`) records stable releases (a dry run saves nothing). To keep following
+`main`, answer 3 (development) once, or run:
+
+```bash
+UPDATE_MODE=git meshmonitor-update
+```
 
 ### Full template swap (alternative)
 
