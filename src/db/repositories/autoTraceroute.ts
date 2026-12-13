@@ -4,7 +4,7 @@
  * Handles auto-traceroute node list and log database operations.
  * Supports SQLite, PostgreSQL, and MySQL through Drizzle ORM.
  */
-import { eq, asc, desc, and, isNull, notInArray, sql } from 'drizzle-orm';
+import { eq, asc, desc, and, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { BaseRepository, DrizzleDatabase } from './base.js';
 import { DatabaseType } from '../types.js';
 import { logger } from '../../utils/logger.js';
@@ -207,13 +207,17 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Update the most recent pending auto-traceroute log row for a given
    * destination node across all backends.
    */
-  async updateAutoTracerouteResultByNode(toNodeNum: number, success: boolean): Promise<void> {
+  async updateAutoTracerouteResultByNode(toNodeNum: number, success: boolean, sourceId?: string): Promise<void> {
     try {
       const { autoTracerouteLog } = this.tables;
       const rows = await this.db
         .select({ id: autoTracerouteLog.id })
         .from(autoTracerouteLog)
-        .where(and(eq(autoTracerouteLog.toNodeNum, toNodeNum), isNull(autoTracerouteLog.success))!)
+        .where(and(
+          eq(autoTracerouteLog.toNodeNum, toNodeNum),
+          isNull(autoTracerouteLog.success),
+          sourceId !== undefined ? eq(autoTracerouteLog.sourceId, sourceId) : undefined,
+        )!)
         .orderBy(desc(autoTracerouteLog.timestamp))
         .limit(1);
       if ((rows as any[]).length > 0) {
@@ -226,6 +230,45 @@ export class AutoTracerouteRepository extends BaseRepository {
     } catch (error) {
       logger.error(`[AutoTracerouteRepository] Failed to update auto traceroute result: ${error}`);
     }
+  }
+
+  /**
+   * Mark every pending (success IS NULL) log row sent before `cutoff` as
+   * failed (#6806). Bookkeeping only: it sends nothing. When `sourceId` is
+   * given only that source's rows change. Returns the number of rows changed.
+   */
+  async failStaleAutoTraceroutes(cutoff: number, sourceId?: string): Promise<number> {
+    try {
+      const { autoTracerouteLog } = this.tables;
+      const result = await this.db
+        .update(autoTracerouteLog)
+        .set({ success: 0 })
+        .where(and(
+          isNull(autoTracerouteLog.success),
+          lt(autoTracerouteLog.timestamp, cutoff),
+          sourceId !== undefined ? eq(autoTracerouteLog.sourceId, sourceId) : undefined,
+        )!);
+      return this.getAffectedRows(result);
+    } catch (error) {
+      logger.error(`[AutoTracerouteRepository] Failed to fail stale auto traceroutes: ${error}`);
+      return 0;
+    }
+  }
+
+  /** SQLite-only sync form of {@link failStaleAutoTraceroutes}. */
+  failStaleAutoTraceroutesSync(cutoff: number, sourceId?: string): number {
+    const db = this.getSqliteDb();
+    const { autoTracerouteLog } = this.tables;
+    const result = db
+      .update(autoTracerouteLog)
+      .set({ success: 0 })
+      .where(and(
+        isNull(autoTracerouteLog.success),
+        lt(autoTracerouteLog.timestamp, cutoff),
+        sourceId !== undefined ? eq(autoTracerouteLog.sourceId, sourceId) : undefined,
+      )!)
+      .run();
+    return Number(result.changes);
   }
 
   // ============ auto_traceroute_nodes sync methods (SQLite only) ============
@@ -277,13 +320,17 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Synchronously update the most recent pending auto-traceroute log row for
    * a given destination node (SQLite only).
    */
-  updateAutoTracerouteResultByNodeSync(toNodeNum: number, success: boolean): void {
+  updateAutoTracerouteResultByNodeSync(toNodeNum: number, success: boolean, sourceId?: string): void {
     const db = this.getSqliteDb();
     const { autoTracerouteLog } = this.tables;
     const rows = db
       .select({ id: autoTracerouteLog.id })
       .from(autoTracerouteLog)
-      .where(and(eq(autoTracerouteLog.toNodeNum, toNodeNum), isNull(autoTracerouteLog.success))!)
+      .where(and(
+        eq(autoTracerouteLog.toNodeNum, toNodeNum),
+        isNull(autoTracerouteLog.success),
+        sourceId !== undefined ? eq(autoTracerouteLog.sourceId, sourceId) : undefined,
+      )!)
       .orderBy(desc(autoTracerouteLog.timestamp))
       .limit(1)
       .all();

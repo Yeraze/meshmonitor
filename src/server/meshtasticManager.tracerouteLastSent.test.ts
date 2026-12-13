@@ -16,6 +16,7 @@ const mockSetSetting = vi.fn();
 const mockGetNodeNeedingTracerouteAsync = vi.fn();
 const mockLogAutoTracerouteAttemptAsync = vi.fn();
 const mockUpdateAutoTracerouteResultByNodeAsync = vi.fn();
+const mockFailStaleAutoTraceroutesAsync = vi.fn();
 const mockRecordTracerouteRequest = vi.fn();
 const mockFindUserByIdAsync = vi.fn();
 const mockFindUserByUsernameAsync = vi.fn();
@@ -29,6 +30,7 @@ vi.mock('../services/database.js', () => ({
     getNodeNeedingTracerouteAsync: mockGetNodeNeedingTracerouteAsync,
     logAutoTracerouteAttemptAsync: mockLogAutoTracerouteAttemptAsync,
     updateAutoTracerouteResultByNodeAsync: mockUpdateAutoTracerouteResultByNodeAsync,
+    failStaleAutoTraceroutesAsync: mockFailStaleAutoTraceroutesAsync,
     recordTracerouteRequest: mockRecordTracerouteRequest,
     findUserByIdAsync: mockFindUserByIdAsync,
     findUserByUsernameAsync: mockFindUserByUsernameAsync,
@@ -244,6 +246,8 @@ describe('MeshtasticManager - Auto Traceroute keeps its interval across saves an
     vi.spyOn(Math, 'random').mockReturnValue(0);
     mockGetNodeNeedingTracerouteAsync.mockResolvedValue(mockTargetNode);
     mockLogAutoTracerouteAttemptAsync.mockResolvedValue(undefined);
+    mockUpdateAutoTracerouteResultByNodeAsync.mockResolvedValue(undefined);
+    mockFailStaleAutoTraceroutesAsync.mockResolvedValue(0);
   });
 
   afterEach(() => {
@@ -368,6 +372,28 @@ describe('MeshtasticManager - Auto Traceroute keeps its interval across saves an
     expect(m.tracerouteJitterTimeout).toBeNull();
     await vi.advanceTimersByTimeAsync(20 * MIN);
     expect(m.sendTraceroute).not.toHaveBeenCalled();
+  });
+
+  // #6806: with one node in the pool every send goes to the same node. The
+  // new send used to stamp its time before the timeout check ran, so the old
+  // unanswered row never turned "failed". Cadence must not change.
+  it('times out an unanswered send to the same node on the next tick', async () => {
+    const m = makeManager('src-a');
+    m.checkTracerouteTimeouts = (MeshtasticManager.prototype as any).checkTracerouteTimeouts;
+    m.handleTracerouteFailure = vi.fn();
+    await restartScheduler(m, 60);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.sendTraceroute).toHaveBeenCalledTimes(1);
+    expect(mockUpdateAutoTracerouteResultByNodeAsync).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(60 * MIN);
+
+    expect(m.sendTraceroute).toHaveBeenCalledTimes(2);
+    expect(mockUpdateAutoTracerouteResultByNodeAsync).toHaveBeenCalledWith(mockTargetNode.nodeNum, false, 'src-a');
+    expect(m.handleTracerouteFailure).toHaveBeenCalledWith(mockTargetNode.nodeNum);
+    expect(mockFailStaleAutoTraceroutesAsync).toHaveBeenCalledWith('src-a');
+    // The new send is pending with a fresh clock.
+    expect(m.pendingTracerouteTimestamps.get(mockTargetNode.nodeNum)).toBe(Date.now());
   });
 
   it('raises an interval of 1 or 2 minutes to 3', () => {
