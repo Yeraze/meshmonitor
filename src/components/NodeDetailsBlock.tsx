@@ -109,7 +109,7 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
   }
 
   // Where the displayed lat/lon actually came from (#4432, nodePositionSource).
-  const positionSource = nodePositionSource(node, t, distanceUnit);
+  const positionSource = nodePositionSource(node, t, distanceUnit, publicView.active);
 
   /**
    * Get battery level indicator class based on percentage
