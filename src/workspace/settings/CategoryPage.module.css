@@ -6,7 +6,8 @@
 }
 
 .page[data-phone] {
-  padding: 0 0 calc(var(--ws-tabbar-height, 64px) + env(safe-area-inset-bottom, 0px) + 24px);
+  /* No device header here: start below the status bar / cutout (#6804). */
+  padding: var(--app-header-height) 0 calc(var(--ws-tabbar-height, 64px) + env(safe-area-inset-bottom, 0px) + 24px);
 }
 
 .header {
@@ -99,7 +100,7 @@
 /* Phone: the page's own bar, with Back to the list or the group (b-set-p4, 12-22). */
 .bar {
   position: sticky;
-  top: 0;
+  top: var(--app-header-height); /* below the status bar / cutout (#6804) */
   z-index: 5;
   display: flex;
   align-items: center;

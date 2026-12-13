@@ -27,4 +27,18 @@ describe('Workspace pages clear the phone tab bar safe-area inset (#6787)', () =
     }
     expect(offenders).toEqual([]);
   });
+
+  // #6804: `viewport-fit=cover` puts a landscape cutout over the right edge, so a
+  // full-page pane pinned under the header must stop at the right inset.
+  it('every fixed page pane under the header clears the right safe-area inset', () => {
+    const offenders: string[] = [];
+    for (const file of cssFiles(resolve('src/workspace'))) {
+      for (const block of readFileSync(file, 'utf-8').match(/\{[^{}]*\}/g) ?? []) {
+        if (/position:\s*fixed/.test(block) && /top:\s*var\(--app-header-height\)/.test(block) && /\bright:\s*0\s*;/.test(block)) {
+          offenders.push(`${file}: ${block.replace(/\s+/g, ' ').slice(0, 80)}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

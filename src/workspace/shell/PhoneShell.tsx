@@ -124,7 +124,8 @@ export default function PhoneShell({ sources, openId, home, mode, children }: Ph
       ? `${statusLabel(t, source.status)} · ${t('workspace.shell.online_count', { count: active })}`
       : statusLabel(t, source.status);
   const vars = {
-    '--app-header-height': `${showHeader ? HEADER : 0}px`,
+    // The header grows by the top inset (iOS standalone PWA status bar / cutout, #6804); with no header the page still starts below it.
+    '--app-header-height': `calc(${showHeader ? HEADER : 0}px + env(safe-area-inset-top, 0px))`,
     '--app-nav-bar-height': `${TAB_BAR}px`,
     '--ws-tabbar-height': `${TAB_BAR}px`,
   } as CSSProperties;
