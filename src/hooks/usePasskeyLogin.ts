@@ -15,15 +15,18 @@ import { logger } from '../utils/logger';
  * The message to show for a failed passkey sign-in, or null when the user
  * simply closed the browser's prompt.
  */
+/** A stale CSRF token (server restarted, session rotated): the page must be reloaded (#2783). */
+export function isSessionExpiredError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403 && !!err.code?.startsWith('CSRF_');
+}
+
 export function passkeyLoginErrorMessage(err: unknown, t: TFunction): string | null {
   if (isPasskeyCancel(err)) return null;
   if (err instanceof ApiError && err.status === 429) {
     const minutes = err.retryAfterSeconds ? Math.max(1, Math.ceil(err.retryAfterSeconds / 60)) : null;
     return minutes !== null ? t('auth.rate_limited', { minutes }) : t('auth.rate_limited_generic');
   }
-  if (err instanceof ApiError && err.status === 403 && err.code?.startsWith('CSRF_')) {
-    return t('auth.session_expired');
-  }
+  if (isSessionExpiredError(err)) return t('auth.session_expired');
   return t('passkey.login_failed');
 }
 

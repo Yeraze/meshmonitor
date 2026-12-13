@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { passkeysSupported } from '../../services/passkeyClient';
 import { passkeyLoginErrorMessage, usePasskeyAutofill } from '../../hooks/usePasskeyLogin';
-import { usePasskeySignIn, useRecoveryCodeSignIn, useSignIn } from '../../components/account/useSignIn';
+import { isSessionExpiredError, usePasskeySignIn, useRecoveryCodeSignIn, useSignIn } from '../../components/account/useSignIn';
 import { PasswordField } from '../../components/shared/config/PasswordField';
 import { UiIcon, type UiIconName } from '../../components/icons';
 import Sheet from '../patterns/Sheet';
@@ -46,8 +46,6 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
   const recovery = useRecoveryCodeSignIn();
   const [recovering, setRecovering] = useState(false);
   const id = useId();
-  // The sign-in hooks return the message text only, so the expired case is told apart here, once.
-  const expiredText = t('auth.session_expired');
 
   const localAuthDisabled = authStatus?.localAuthDisabled ?? false;
   const oidcEnabled = authStatus?.oidcEnabled ?? false;
@@ -58,7 +56,7 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
 
   // Offer saved passkeys in the username field's autofill list, as today (off in the MFA step).
   usePasskeyAutofill(passkeysOn && !s.mfaRequired, loginWithPasskey, (err) => {
-    s.setError(passkeyLoginErrorMessage(err, t));
+    s.setError(passkeyLoginErrorMessage(err, t), isSessionExpiredError(err));
   });
 
   const title =
@@ -94,7 +92,7 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
           />
           {backup && <span className={styles.hint}>{t('workspace.auth.backup_code_hint')}</span>}
         </div>
-        {s.error && <ErrorNote message={s.error} expired={s.error === expiredText} />}
+        {s.error && <ErrorNote message={s.error} expired={s.errorExpired} />}
         <button type="submit" className={styles.btn} data-variant="primary" disabled={s.loading || !s.mfaCode}>
           {s.loading ? t('mfa.verifying') : t('mfa.verify_button')}
         </button>
@@ -152,7 +150,7 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
             required
           />
         </div>
-        {recovery.error && <ErrorNote message={recovery.error} expired={recovery.error === expiredText} />}
+        {recovery.error && <ErrorNote message={recovery.error} />}
         <button
           type="submit"
           className={styles.btn}
@@ -179,7 +177,7 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
   return (
     <div className={styles.card} data-phone={isPhone || undefined}>
       {page && (isPhone ? heading(t('auth.login')) : <p className={styles.subtitle}>{t('workspace.auth.subtitle')}</p>)}
-      {s.error && <ErrorNote message={s.error} expired={s.error === expiredText} />}
+      {s.error && <ErrorNote message={s.error} expired={s.errorExpired} />}
       {localAuthDisabled && !oidcEnabled && <ErrorNote message={t('auth.local_disabled_no_oidc')} icon="info" />}
 
       {passkeysOn && (
