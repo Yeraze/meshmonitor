@@ -3296,6 +3296,17 @@ class MeshtasticManager implements ISourceManager {
             logger.debug(`🗺️ Auto-traceroute: Sending traceroute to ${targetName} (${targetNode.nodeId}) on channel ${channel} (${pickReason})`);
 
             // Log the auto-traceroute attempt to database
+            // Check for timed-out traceroutes (> 5 minutes old) BEFORE the
+            // new send stamps its own time. Stamping first reset the clock
+            // when the new target was the old pending node, so its row
+            // never timed out (#6806). Bookkeeping only: an error here must
+            // never block or delay the send below.
+            try {
+              this.checkTracerouteTimeouts();
+            } catch (err) {
+              logger.error('❌ Error checking auto-traceroute timeouts:', err);
+            }
+
             await databaseService.logAutoTracerouteAttemptAsync(targetNode.nodeNum, targetName, this.sourceId, pickReason);
             this.pendingAutoTraceroutes.add(targetNode.nodeNum);
             this.pendingTracerouteTimestamps.set(targetNode.nodeNum, Date.now());
@@ -3305,9 +3316,6 @@ class MeshtasticManager implements ISourceManager {
             // Persist so a restart or settings save cannot send early.
             await this.persistAutoTracerouteLastSentAt(sentAt);
             await this.sendTraceroute(targetNode.nodeNum, channel, { origin: 'automation' });
-
-            // Check for timed-out traceroutes (> 5 minutes old)
-            this.checkTracerouteTimeouts();
           } else {
             logger.debug('🗺️ Auto-traceroute: No nodes available for traceroute');
           }
@@ -10474,7 +10482,7 @@ class MeshtasticManager implements ISourceManager {
 
       // If this was an auto-traceroute, mark it as successful in the log
       if (this.pendingAutoTraceroutes.has(fromNum)) {
-        await databaseService.updateAutoTracerouteResultByNodeAsync(fromNum, true);
+        await databaseService.updateAutoTracerouteResultByNodeAsync(fromNum, true, this.sourceId);
         this.pendingAutoTraceroutes.delete(fromNum);
         this.pendingTracerouteTimestamps.delete(fromNum); // Clear timeout tracking
         logger.debug(`🗺️ Auto-traceroute to ${fromNodeId} marked as successful`);
@@ -17681,7 +17689,7 @@ class MeshtasticManager implements ISourceManager {
         logger.debug(`🗺️ Auto-traceroute to ${nodeId} timed out after 5 minutes`);
 
         // Mark as failed in database
-        databaseService.updateAutoTracerouteResultByNodeAsync(nodeNum, false)
+        databaseService.updateAutoTracerouteResultByNodeAsync(nodeNum, false, this.sourceId)
           .catch(err => logger.error('Failed to update auto-traceroute result:', err));
 
         // Clean up tracking
@@ -17692,6 +17700,11 @@ class MeshtasticManager implements ISourceManager {
         this.handleTracerouteFailure(nodeNum);
       }
     }
+
+    // #6806: also fail any older pending log rows for this source (e.g. an
+    // earlier send to the same node that a newer send superseded).
+    databaseService.failStaleAutoTraceroutesAsync(this.sourceId)
+      .catch(err => logger.error('Failed to fail stale auto-traceroute rows:', err));
   }
 }
 

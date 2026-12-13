@@ -3518,11 +3518,26 @@ class DatabaseService {
     success: boolean | null;
     reason: string | null;
   }[]> {
+    // #6806: a row with no reply after the timeout is a failure. Resolve it
+    // here so stuck rows clear even when no new traceroute is sent.
+    await this.failStaleAutoTraceroutesAsync(sourceId);
     if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
       // Fallback to sync for SQLite
       return this.autoTraceroute!.getAutoTracerouteLogSync(limit, sourceId);
     }
     return this.autoTraceroute!.getAutoTracerouteLog(limit, sourceId);
+  }
+
+  /**
+   * Mark pending auto-traceroute log rows older than the traceroute timeout
+   * (5 minutes) as failed (#6806). Bookkeeping only: it sends nothing.
+   */
+  async failStaleAutoTraceroutesAsync(sourceId?: string): Promise<number> {
+    const cutoff = Date.now() - PENDING_TRACEROUTE_TIMEOUT_MS;
+    if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
+      return this.autoTraceroute!.failStaleAutoTraceroutesSync(cutoff, sourceId);
+    }
+    return this.autoTraceroute!.failStaleAutoTraceroutes(cutoff, sourceId);
   }
 
   /**
@@ -3539,13 +3554,13 @@ class DatabaseService {
   /**
    * Async version of updateAutoTracerouteResultByNode - works with all database backends
    */
-  async updateAutoTracerouteResultByNodeAsync(toNodeNum: number, success: boolean): Promise<void> {
+  async updateAutoTracerouteResultByNodeAsync(toNodeNum: number, success: boolean, sourceId?: string): Promise<void> {
     if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
       // Fallback to sync for SQLite
-      this.autoTraceroute!.updateAutoTracerouteResultByNodeSync(toNodeNum, success);
+      this.autoTraceroute!.updateAutoTracerouteResultByNodeSync(toNodeNum, success, sourceId);
       return;
     }
-    await this.autoTraceroute!.updateAutoTracerouteResultByNode(toNodeNum, success);
+    await this.autoTraceroute!.updateAutoTracerouteResultByNode(toNodeNum, success, sourceId);
   }
 
   // Auto key repair state methods — thin delegations to KeyRepairRepository (Task 3.2)
