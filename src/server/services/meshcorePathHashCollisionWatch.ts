@@ -154,6 +154,10 @@ export async function evaluatePathHashCollisions(
       deps.getSetting(sourceId, 'securityDeadNodeDays'),
       deps.getState(sourceId),
     ]);
+    // A fresh (or just-purged) source has no repeaters yet. Baselining that
+    // empty state would make the first contact sync fire every existing
+    // collision, so wait until a routing node is stored.
+    if (!state.baselined && !nodes.some((n) => n.advType === 2 || n.advType === 3)) return [];
     const sourceWidth = toWidth(widthRaw);
     const heardSinceMs = deps.now() - resolveSecurityDeadNodeDays(deadDaysRaw, true) * DAY_MS;
 

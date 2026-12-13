@@ -19,6 +19,7 @@ import type { SecurityNode } from './meshcoreSecurityFindings.js';
 const A = 'ab' + '11'.repeat(31);
 const B = 'ab' + '22'.repeat(31);
 const C = 'ab' + '33'.repeat(31);
+const D = 'cd' + '44'.repeat(31);
 const cur = (hash: string, keys: string[], width: 1 | 2 | 3 = 1): CurrentCollision => ({
   width,
   hash,
@@ -138,11 +139,23 @@ describe('evaluatePathHashCollisions (#6803)', () => {
   });
 
   it('companions never collide, and a quiet run writes nothing', async () => {
-    const m = memDeps([{ publicKey: A, advType: 1, lastHeard: NOW }, { publicKey: B, advType: 1, lastHeard: NOW }]);
+    const m = memDeps([rep(D, 'Delta'), { publicKey: A, advType: 1, lastHeard: NOW }, { publicKey: B, advType: 1, lastHeard: NOW }]);
     await evaluatePathHashCollisions('s1', m.deps);
     expect(m.applies()).toBe(1); // the baseline marker only
     await evaluatePathHashCollisions('s1', m.deps);
     expect(m.applies()).toBe(1);
+    expect(m.emitted).toEqual([]);
+  });
+
+  it('does not baseline a source with no repeaters yet, so the first contact sync stays silent', async () => {
+    const nodes: SecurityNode[] = [];
+    const m = memDeps(nodes);
+    await evaluatePathHashCollisions('s1', m.deps); // fresh / just-purged source
+    expect(m.state.baselined).toBe(false);
+    expect(m.applies()).toBe(0);
+    nodes.push(rep(A, 'Alpha'), rep(B, 'Bravo')); // contacts arrive
+    expect(await evaluatePathHashCollisions('s1', m.deps)).toEqual([]);
+    expect(m.state.baselined).toBe(true);
     expect(m.emitted).toEqual([]);
   });
 

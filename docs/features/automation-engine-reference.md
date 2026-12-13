@@ -76,7 +76,8 @@ matches. A route through a shared hash is ambiguous.
 - **Hash width.** **The source’s width** (the default) follows the source's default path-hash size,
   the width the Security tab uses. Pick 1, 2 or 3 bytes to watch one width whatever the source uses.
 - **No burst on deploy.** The first check of each source only records the collisions that already
-  exist. A node purge or deleting the source records a fresh baseline. What has been seen is stored
+  exist. That first check waits until the source has stored at least one repeater or room server,
+  so a new source's first contact sync stays silent. A node purge or deleting the source records a fresh baseline. What has been seen is stored
   in the database, so a restart or a settings save never fires again.
 - **When it runs.** About 15 seconds after a repeater or room server contact updates, plus a sweep
   of every MeshCore source every 5 minutes (which also catches nodes ageing out of the window).
