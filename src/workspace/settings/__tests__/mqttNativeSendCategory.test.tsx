@@ -7,10 +7,10 @@
  */
 import type { ReactNode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { athensFixture, SOURCE_IDS } from '../../__fixtures__/athens';
 import { visibleCategories, type GateCtx } from '../categories';
-import { mqtt, renderSettings } from './renderSettings';
+import { goBack, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
   ...(await orig<object>()),
@@ -93,6 +93,55 @@ describe('Send over MQTT (no radio)', () => {
     await waitFor(() => expect(calls('PUT', ROUTE)).toHaveLength(1));
     expect(JSON.parse(String(calls('PUT', ROUTE)[0][1]?.body))).toEqual({ enabled: true, rootTopic: 'msh/EU_868/GR' });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).toBeChecked());
+  });
+
+  it('an unsaved edit asks before a link leaves the page; Keep editing keeps it, Discard follows the link', async () => {
+    renderSettings(page);
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('Short name'), { target: { value: 'ATH' } });
+    const nodeDisplay = () => within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name: 'Node Display' });
+    fireEvent.click(nodeDisplay());
+    const sheet = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    expect(sheet).toHaveTextContent('Send over MQTT (no radio)');
+    expect(sheet).toHaveTextContent('Short name');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(realUrl()).toBe(page);
+    expect(screen.getByLabelText('Short name')).toHaveValue('ATH');
+    fireEvent.click(nodeDisplay());
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(realUrl()).toBe(`${mqtt}/settings/node-display`));
+  });
+
+  it('Back out of the page with an unsaved edit asks, and a second Back asks again', async () => {
+    renderSettings(`${mqtt}/settings/node-display`);
+    await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 10_000 });
+    goTo(page);
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('Short name'), { target: { value: 'ATH' } });
+    goBack();
+    await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    goBack();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('dialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument();
+    expect(realUrl()).toBe(page);
+    expect(screen.getByLabelText('Short name')).toHaveValue('ATH');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Discard unsaved changes?' })).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(realUrl()).toBe(`${mqtt}/settings/node-display`));
+  });
+
+  it('after Save, a link leaves at once', async () => {
+    renderSettings(page, {
+      fixtures: { [`PUT ${ROUTE}`]: () => ({ success: true, data: { ...athensFixture.mqttNative, config: { ...athensFixture.mqttNative.config, shortName: 'ATH' } } }) },
+    });
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('Short name'), { target: { value: 'ATH' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls('PUT', ROUTE)).toHaveLength(1));
+    await waitFor(() => expect(screen.getByLabelText('Short name')).toHaveValue('ATH'));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name: 'Node Display' }));
+    await waitFor(() => expect(realUrl()).toBe(`${mqtt}/settings/node-display`));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('with no root topic and no hint, the switch is off with the reason as text', async () => {

@@ -11,13 +11,15 @@
  * navigates to the link's path itself, as the link may be gone by then.
  * Reload, closing the tab and leaving the site ask through the browser's own
  * prompt (beforeunload) while the same edits are held, except for the app's
- * own reloads (logout, Data › Reset; appReload.ts). Classic's backend-version
- * reload (useHealth) still asks.
+ * own reloads (logout, Data › Reset, the backend-version reload in useHealth;
+ * appReload.ts).
  * In-app Back asks too: while edits are held, the page on screen has a
  * placeholder entry (same URL) right on top of it, so Back lands on the real
  * entry at the same path and the frame stays mounted. If the entry before it
- * is outside what the edits guard (or unknown), the sheet asks: Keep editing
- * pushes the placeholder again, Discard changes goes back one more step. A
+ * is outside what the edits guard (or unknown), the sheet asks, and the
+ * placeholder goes back on top at once: another Back asks again and Forward
+ * has nowhere to go. Keep editing stays; Discard changes goes back past the
+ * placeholder and the page. A
  * Back that stays inside goes through, and a Back that lands on an older
  * placeholder adopts it. Nothing is pushed while a push or a step back is on
  * its way. When the edits clear, or the guard unmounts with them (a dock that
@@ -42,6 +44,12 @@ import { useRadioSaveQueue } from './useRadioSaveQueue';
 import { isAppReload } from './appReload';
 import type { PendingEdit } from './settingsDock';
 import styles from './RadioSaveBar.module.css';
+
+/** BrowserRouter's key for the current entry, or null under a router that keeps none in history.state (tests' MemoryRouter). */
+function browserKey(): string | null {
+  const key = (window.history.state as { key?: unknown } | null)?.key;
+  return typeof key === 'string' ? key : null;
+}
 
 export default function LeaveGuard({ base, pending }: { base: string; pending?: PendingEdit | null }) {
   const { t } = useTranslation();
@@ -72,15 +80,32 @@ export default function LeaveGuard({ base, pending }: { base: string; pending?: 
     popping: false,
     // The sheet is asking about a Back (set at once, before the target state lands).
     asking: false,
+    // The browser's key for the last placeholder pushed (BrowserRouter writes it to history.state at once).
+    pushedKey: null as string | null,
   });
+  // The page on screen, for pushes made outside a render (a popstate).
+  const locationRef = useRef(location);
+  locationRef.current = location;
   const pushPlaceholder = () => {
+    const at = locationRef.current;
     seen.current.pushing = true;
-    void navigate(location.pathname + location.search + location.hash, { state: location.state });
+    void navigate(at.pathname + at.search + at.hash, { state: at.state });
+    seen.current.pushedKey = browserKey();
   };
+  // Discard on a Back: past the placeholder pushed while the sheet asks (when the browser is on it), then the page itself.
   const stepBack = () => {
-    seen.current.guard = null;
-    seen.current.popping = true;
-    void navigate(-1);
+    const h = seen.current;
+    const current = browserKey();
+    const onPlaceholder = current !== null ? current === h.pushedKey : h.guard !== null && h.pos === h.guard;
+    h.guard = null;
+    // Never past the tab's first entry: the browser ignores a go() out of range, and the POP that
+    // clears `popping` would never come (a settings page opened straight in a new tab). On the
+    // placeholder we just pushed, the browser is on its last entry, so history.length - 1 entries
+    // lie behind, pages from before the app included (a link from elsewhere still leaves to it).
+    const steps = !onPlaceholder ? 1 : current !== null ? Math.min(2, window.history.length - 1) : 2;
+    if (steps === 0) return;
+    h.popping = true;
+    void navigate(-steps);
   };
 
   useEffect(() => {
@@ -125,6 +150,9 @@ export default function LeaveGuard({ base, pending }: { base: string; pending?: 
     }
     h.asking = true;
     setTarget({ path: '', out, back: true });
+    // Put the placeholder back while the sheet asks: another Back lands here and asks again, and Forward has nowhere to go.
+    pushPlaceholder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 pushPlaceholder reads the page from a ref and is new each render
   }, [location.key, location.pathname, navigationType, active, queued, pending, base, navigate]);
 
   useEffect(() => {
@@ -136,8 +164,23 @@ export default function LeaveGuard({ base, pending }: { base: string; pending?: 
       h.guard = null;
       if (onIt) void navigate(-1);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 pushPlaceholder reads the location of this render; re-run per entry, not per render
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 pushPlaceholder is new each render; re-run per entry, not per render
   }, [active, location.key, target, navigate]);
+
+  // A Back that lands before the placeholder push has rendered: BrowserRouter hands both to React in one
+  // transition, which shows only the page again, so no render reports it. The browser's own state does.
+  useEffect(() => {
+    if (!active) return;
+    const onPopState = () => {
+      const h = seen.current;
+      if (!h.pushing || h.pushedKey === null || browserKey() === h.pushedKey) return;
+      h.pushing = false;
+      if (h.asking) pushPlaceholder();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 pushPlaceholder reads the page from a ref and is new each render
+  }, [active]);
 
   // Unmounted with the placeholder still on top (a guard mounted only while its edits exist): pop it.
   // navigate changes with every pathname, so the unmount reads the latest from a ref and the effect runs once.
@@ -207,7 +250,6 @@ export default function LeaveGuard({ base, pending }: { base: string; pending?: 
   const keepEditing = () => {
     seen.current.asking = false;
     setTarget(null);
-    if (target?.back) pushPlaceholder();
   };
   const cards = [
     ...(target?.out && q
