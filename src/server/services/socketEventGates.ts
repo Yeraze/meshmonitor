@@ -477,6 +477,7 @@ export const SOCKET_EVENT_GATES: Record<DataEventType, SocketEventGate> = {
   'node:clockOffset': serverOnly('Feeds `trigger.clockOutOfSync`.'),
   'node:aircraft': serverOnly('Feeds `trigger.becameLikelyAircraft`.'),
   'neighbor:sighting': serverOnly('Feeds `trigger.neighborAdded`.'),
+  'meshcore:path_hash_collision': serverOnly('Feeds `trigger.pathHashCollision` / `trigger.pathHashCollisionCleared`.'),
   'meshbeacon:received': serverOnly('Feeds `trigger.meshBeacon`; the payload carries the offered channel PSK.'),
 };
 

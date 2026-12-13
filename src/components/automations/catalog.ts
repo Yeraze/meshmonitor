@@ -136,6 +136,22 @@ const TELEMETRY_COOLDOWN: FieldDef = {
   help: `Minimum seconds between firings. ${TELEMETRY_COOLDOWN_NOTE} A shorter value (or 0) is raised to 3600 seconds per node; a longer one is kept.`,
 };
 
+/**
+ * Hash width for the path-hash collision triggers (#6803). Values mirror
+ * parsePathHashCollisionWidth in src/types/automation.ts; 'source' is first so a
+ * new block defaults to the source's own width, as the Security tab does.
+ */
+const PATH_HASH_WIDTH_FIELD: FieldDef = {
+  name: 'width', label: 'Hash width', kind: 'select',
+  help: 'Which routing hash width to watch. “The source’s width” follows the source’s default path-hash size, the same width the Security tab shows.',
+  options: [
+    { value: 'source', label: 'The source’s width' },
+    { value: '1', label: '1 byte' },
+    { value: '2', label: '2 bytes' },
+    { value: '3', label: '3 bytes' },
+  ],
+};
+
 const COOLDOWN_SCOPE: FieldDef = {
   name: 'cooldownScope', label: 'Cooldown applies to', kind: 'select', advanced: true,
   // Values mirror CooldownScope in src/types/automation.ts. Kept as literals so
@@ -453,6 +469,18 @@ export const TRIGGERS: BlockDef[] = [
       COOLDOWN_SCOPE,
     ],
   },
+  {
+    type: 'trigger.pathHashCollision',
+    label: 'A path-hash collision is detected (MeshCore)',
+    description: 'Fires when two or more repeaters / room servers start sharing a routing hash, or when another node joins a hash that already collides, so a route through that hash is ambiguous. It uses the same check as the Security tab (nodes heard within the “dead node” window) and reads only the stored contact list, so it sends nothing to the mesh. It runs a few seconds after contacts update and on a 5-minute sweep. The first check of a source only records the collisions that already exist, so turning this on does not alert on them. MeshCore only. There is no subject node: use {{ trigger.hash }} and {{ trigger.nodeNames }}.',
+    fields: [PATH_HASH_WIDTH_FIELD, COOLDOWN, COOLDOWN_SCOPE],
+  },
+  {
+    type: 'trigger.pathHashCollisionCleared',
+    label: 'A path-hash collision clears (MeshCore)',
+    description: 'Fires when a hash that collided no longer does: a colliding node changed key, was removed, or has not been heard within the “dead node” window. The counterpart to “A path-hash collision is detected”; {{ trigger.nodeNames }} lists the nodes that last shared the hash. Reads only the stored contact list, so it sends nothing to the mesh. MeshCore only.',
+    fields: [PATH_HASH_WIDTH_FIELD, COOLDOWN, COOLDOWN_SCOPE],
+  },
 ];
 
 // ─── Comparison field registry (event / node / latest-telemetry) ─────────────
@@ -545,6 +573,14 @@ const EVENT_NUMERIC: Record<string, FieldOpt[]> = {
     { value: 'confirmedAfterHours', label: 'Hours since first seen' },
     { value: 'sightings', label: 'Times seen' },
   ],
+  'trigger.pathHashCollision': [
+    { value: 'count', label: 'Colliding nodes' },
+    { value: 'width', label: 'Hash width (bytes)' },
+  ],
+  'trigger.pathHashCollisionCleared': [
+    { value: 'count', label: 'Nodes that last shared the hash' },
+    { value: 'width', label: 'Hash width (bytes)' },
+  ],
   'trigger.becameMobile': [{ value: 'nodeNum', label: 'Node #' }, { value: 'mobile', label: 'Mobile flag (1)' }, { value: 'previousMobile', label: 'Previous mobile flag' }],
   'trigger.becameLikelyAircraft': [
     { value: 'nodeNum', label: 'Node #' },
@@ -581,6 +617,16 @@ const EVENT_STRING: Record<string, FieldOpt[]> = {
     { value: 'reporterName', label: 'Repeater name' },
     { value: 'reporterPublicKey', label: 'Repeater public key' },
     { value: 'neighborPublicKey', label: 'Neighbour public key' },
+  ],
+  'trigger.pathHashCollision': [
+    { value: 'hash', label: 'Routing hash (hex)' },
+    { value: 'nodeNames', label: 'Colliding node names' },
+    { value: 'nodeKeys', label: 'Colliding public keys' },
+  ],
+  'trigger.pathHashCollisionCleared': [
+    { value: 'hash', label: 'Routing hash (hex)' },
+    { value: 'nodeNames', label: 'Node names that shared it' },
+    { value: 'nodeKeys', label: 'Public keys that shared it' },
   ],
   'trigger.meshBeacon': [
     { value: 'message', label: 'Beacon text' },

@@ -29,6 +29,8 @@ Every automation has exactly one trigger (the **WHEN**). Each trigger exposes a 
 | **A node switches power source (mains ↔ battery)** | A node crosses between external power and battery | `Direction`: **Either direction**, **Lost external power**, or **Regained external power**. `{{ trigger.direction }}` reads `lost` or `restored`. On MeshCore this is a guess from battery voltage (4.2 V or more counts as powered), so expect false alerts there |
 | **A node’s battery is steadily draining** | A node's battery level falls by at least a set amount across a lookback window. Checked about every 15 minutes | `Lookback window (hours)` and `Minimum drop (percentage points)`, both required (the builder suggests 12 and 20). Fires once per decline and re-arms when the battery recovers. Meshtastic only. A proxy for a solar node that is not charging |
 | **A node becomes a likely aircraft** | A node's reported altitude puts it more than the source's [likely-aircraft](/features/settings#likely-aircraft-detection) threshold above the terrain (or the sea-level fallback, when terrain elevation is unavailable) | Any node — narrow with a **Source is one of…** condition on a wide MQTT feed. Meshtastic only |
+| **A path-hash collision is detected (MeshCore)** | Two or more repeaters / room servers start sharing a routing hash, or another node joins a hash that already collides. See [Path-hash collisions](#path-hash-collisions) | `Hash width`: **The source’s width** (default), **1**, **2** or **3 bytes**. MeshCore only |
+| **A path-hash collision clears (MeshCore)** | A hash that collided no longer does | `Hash width`, as above. `{{ trigger.nodeNames }}` lists the nodes that last shared the hash. MeshCore only |
 
 ### Became mobile & left home (tamper / theft monitoring)
 
@@ -59,6 +61,33 @@ not list before, and the node is still listed after the **Confirm after** time (
   Filter by signal with a number condition on `snr`.
 - **Limit.** The Device Health template caps it at 5 alerts per hour.
 - A neighbour unseen for 30 days counts as new again when it returns.
+
+### Path-hash collisions {#path-hash-collisions}
+
+`trigger.pathHashCollision` and `trigger.pathHashCollisionCleared` (MeshCore) watch the same
+collisions as the [Security tab](/features/security): repeaters and room servers, heard within the
+source's "dead node" window, whose routing hash (the first 1, 2 or 3 bytes of the public key)
+matches. A route through a shared hash is ambiguous.
+
+- **Detected** fires when a hash starts colliding, and again when another node joins a hash that
+  already collides. A member leaving while two or more remain fires nothing.
+- **Cleared** fires when a hash stops colliding: a node changed key, was deleted, or has not been
+  heard within the dead-node window. The hash can then fire **detected** again.
+- **Hash width.** **The source’s width** (the default) follows the source's default path-hash size,
+  the width the Security tab uses. Pick 1, 2 or 3 bytes to watch one width whatever the source uses.
+- **No burst on deploy.** The first check of each source only records the collisions that already
+  exist. That first check waits until the source has stored at least one repeater or room server,
+  so a new source's first contact sync stays silent. A node purge or deleting the source records a fresh baseline. What has been seen is stored
+  in the database, so a restart or a settings save never fires again.
+- **When it runs.** About 15 seconds after a repeater or room server contact updates, plus a sweep
+  of every MeshCore source every 5 minutes (which also catches nodes ageing out of the window).
+  MQTT-fed MeshCore sources are checked by the sweep only.
+- **No airtime.** It reads the stored contact list. It sends nothing.
+- **Tokens.** There is no subject node, so `{{ node.* }}` is empty. Use `trigger.hash`,
+  `trigger.width`, `trigger.nodeNames` (comma-separated, a short key when a node has no name),
+  `trigger.nodeKeys` (full public keys, comma-separated), `trigger.count` and `trigger.sourceWidth`.
+  Narrow it with **Source is one of…**.
+- **Limit.** There is no extra cap: set the rule's cooldown or rate limit.
 
 ### Became likely aircraft
 

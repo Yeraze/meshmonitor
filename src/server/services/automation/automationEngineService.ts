@@ -25,6 +25,7 @@ import {
   parseRateLimit,
   effectiveTelemetryCooldown,
   NEIGHBOR_CONFIRM_HOURS_DEFAULT,
+  parsePathHashCollisionWidth,
   type AutomationGraph,
   type AutomationNode,
   type TriggerType,
@@ -48,6 +49,7 @@ import {
   buildNodeOnlineContext,
   buildNodeRebootedContext,
   buildNeighborAddedContext,
+  buildPathHashCollisionContext,
   buildClockOutOfSyncContext,
   buildNodePowerChangedContext,
   buildBecameLikelyAircraftContext,
@@ -66,7 +68,7 @@ import {
 } from './triggerContext.js';
 import type { MeshCoreMessage } from '../../meshcoreManager.js';
 import type { ReticulumMessageRow } from '../../../db/repositories/reticulum.js';
-import type { MeshCoreNodeEventFacts, NeighborSightingData, NodeAircraftData, NodeUpdateOrigin } from '../dataEventEmitter.js';
+import type { MeshCoreNodeEventFacts, NeighborSightingData, NodeAircraftData, NodeUpdateOrigin, PathHashCollisionData } from '../dataEventEmitter.js';
 import { scheduleCron, validateCron } from '../../utils/cronScheduler.js';
 import { readScheduleWindow } from '../../../types/scheduleWindow.js';
 import { haversineKm, geofenceFires, pointInShape, geofenceCenter, normalizeGeofenceParams, normalizeGeofenceAnchor, shapeFromWaypoint, type GeofenceMode, type GeofenceShape } from './geo.js';
@@ -370,6 +372,8 @@ export class AutomationEngineService {
   private batteryTrendState = new Map<string, Map<string, BatteryTrendEntry>>();
   /** The periodic battery-trend ticker, or null when not running (#4558 Phase E). */
   private batteryTrendTimer: NodeJS.Timeout | null = null;
+  /** Periodic MeshCore path-hash collision sweep (#6803); the sweep itself is injected. */
+  private pathHashCollisionTimer: NodeJS.Timeout | null = null;
 
   constructor(opts: EngineServiceOptions) {
     this.automationsRepo = opts.automationsRepo;
@@ -575,6 +579,24 @@ export class AutomationEngineService {
       clearInterval(this.batteryTrendTimer);
       this.batteryTrendTimer = null;
     }
+    if (this.pathHashCollisionTimer) {
+      clearInterval(this.pathHashCollisionTimer);
+      this.pathHashCollisionTimer = null;
+    }
+  }
+
+  /**
+   * Start the periodic MeshCore path-hash collision sweep (#6803). Idempotent;
+   * {@link stop} clears it. The sweep is passed in so the engine does not depend
+   * on the source registry; it evaluates every MeshCore source and emits the
+   * collision events this engine routes. Sends nothing over RF.
+   */
+  startPathHashCollisionTicker(sweep: () => Promise<void>, intervalMs: number): void {
+    if (this.pathHashCollisionTimer) return;
+    this.pathHashCollisionTimer = setInterval(() => {
+      sweep().catch((e) => logger.warn(`[AutomationEngine] path-hash collision sweep error: ${e?.message}`));
+    }, intervalMs);
+    if (typeof this.pathHashCollisionTimer.unref === 'function') this.pathHashCollisionTimer.unref();
   }
 
   /**
@@ -1535,6 +1557,28 @@ export class AutomationEngineService {
         return d.prevLastHeardAt - d.firstSeenAt < ms && ms <= d.lastHeardAt - d.firstSeenAt;
       },
       (a) => `neighbour not yet (or no longer crossing) ${hoursOf(a)} h`,
+    );
+  }
+
+  /**
+   * A MeshCore path-hash collision was detected (new hash, or a new node joined
+   * one) or cleared (`trigger.pathHashCollision` / `pathHashCollisionCleared`,
+   * #6803). The collision watch did the bookkeeping in the DB, so a restart or a
+   * settings save never re-fires. Each rule matches its own `width` option:
+   * blank / 'source' means the source's default width (`sourceWidth`). Sends
+   * nothing; the rule's cooldown / rateLimit are the only limits.
+   */
+  async onPathHashCollision(d: PathHashCollisionData, sourceId: string | null): Promise<number> {
+    if (!d.hash || !Array.isArray(d.nodes)) return 0;
+    const ctx = buildPathHashCollisionContext(d, sourceId, this.now());
+    const widthOf = (a: { triggerNode: { params?: Record<string, unknown> } }): number => {
+      const w = parsePathHashCollisionWidth(a.triggerNode.params?.width);
+      return w == null || w === 'source' ? d.sourceWidth : w;
+    };
+    return this.runTrigger(
+      ctx,
+      (a) => widthOf(a) === d.width,
+      (a) => `collision is at ${d.width}-byte width, rule watches ${widthOf(a)}-byte`,
     );
   }
 
