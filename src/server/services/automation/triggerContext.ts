@@ -1416,3 +1416,45 @@ export function resolveTriggerPath(ctx: TriggerContext, path: string, now: numbe
   }
   return undefined;
 }
+
+/**
+ * Build the trigger context for a MeshCore path-hash collision that appeared or
+ * gained a node (`trigger.pathHashCollision`) or went away
+ * (`trigger.pathHashCollisionCleared`), #6803. There is no subject node: the
+ * event is about a group of repeaters, so node-scoped cooldown degrades to
+ * automation-wide. `sourceId` is set so `condition.sourceFilter` works.
+ * Detection happened in the collision watch; this only shapes what the
+ * conditions and interpolation read.
+ */
+export function buildPathHashCollisionContext(
+  d: {
+    kind: 'detected' | 'cleared';
+    width: number;
+    sourceWidth: number;
+    hash: string;
+    nodes: ReadonlyArray<{ publicKey: string; name: string | null }>;
+  },
+  sourceId: string | null,
+  timestamp: number,
+): TriggerContext {
+  const nodeNames = d.nodes
+    .map((n) => (n.name && n.name.trim() ? n.name.trim() : n.publicKey.slice(0, 8)))
+    .join(', ');
+  return {
+    triggerType: d.kind === 'cleared' ? 'trigger.pathHashCollisionCleared' : 'trigger.pathHashCollision',
+    sourceId,
+    subjectNodeNum: null,
+    subjectNodeKey: null,
+    timestamp,
+    fields: {
+      hash: d.hash,
+      width: d.width,
+      sourceWidth: d.sourceWidth,
+      nodeNames,
+      nodeKeys: d.nodes.map((n) => n.publicKey).join(', '),
+      count: d.nodes.length,
+      sourceId,
+      timestamp,
+    },
+  };
+}

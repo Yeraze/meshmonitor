@@ -26,6 +26,7 @@ export type DataEventType =
   | 'node:mobility'
   | 'node:rebooted'
   | 'neighbor:sighting'
+  | 'meshcore:path_hash_collision'
   | 'node:powerChanged'
   | 'node:clockOffset'
   | 'node:aircraft'
@@ -196,6 +197,24 @@ export interface NeighborSightingData {
   lastHeardAt: number;
   snr: number | null;
   sightings: number;
+}
+
+/**
+ * A MeshCore path-hash collision appeared, gained a node, or went away (#6803).
+ * Feeds `trigger.pathHashCollision` (detected) and
+ * `trigger.pathHashCollisionCleared` (cleared). `width` is the hash width in
+ * bytes of this group; `sourceWidth` is the source's own default width, so a
+ * rule set to "source's width" can match. `nodes` are the colliding repeaters /
+ * room servers (for `cleared`, the last stored members). Nothing here is sent
+ * over the air: the collisions come from the stored contact list.
+ */
+export interface PathHashCollisionData {
+  kind: 'detected' | 'cleared';
+  width: 1 | 2 | 3;
+  sourceWidth: 1 | 2 | 3;
+  /** Lowercase hex routing hash (2 / 4 / 6 chars). */
+  hash: string;
+  nodes: Array<{ publicKey: string; name: string | null }>;
 }
 
 /**
@@ -467,6 +486,21 @@ class DataEventEmitter extends EventEmitter {
     };
     this.emit('data', event);
     logger.debug(`[DataEventEmitter] Neighbour sighting: ${data.neighborPublicKey.substring(0, 12)}… via ${data.reporterPublicKey.substring(0, 12)}… (sighting ${data.sightings})`);
+  }
+
+  /**
+   * Emit a path-hash collision change (used by trigger.pathHashCollision /
+   * pathHashCollisionCleared, #6803).
+   */
+  emitPathHashCollision(data: PathHashCollisionData, sourceId?: string): void {
+    const event: DataEvent = {
+      type: 'meshcore:path_hash_collision',
+      data,
+      timestamp: Date.now(),
+      sourceId,
+    };
+    this.emit('data', event);
+    logger.debug(`[DataEventEmitter] Path-hash collision ${data.kind}: ${data.hash} (${data.width}B, ${data.nodes.length} nodes)`);
   }
 
   /**

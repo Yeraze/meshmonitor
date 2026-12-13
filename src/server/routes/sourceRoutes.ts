@@ -69,6 +69,7 @@ import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes } from '../util
 import { deleteCoverageImportsForSource } from '../services/coverageImportService.js';
 import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
 import { meshcorePathLinkRecorder } from '../services/meshcorePathLinks.js';
+import { discardPathHashCollisionSource } from '../services/meshcorePathHashCollisionWatch.js';
 import { relayByteOf } from '../../utils/relayByte.js';
 
 
@@ -2118,6 +2119,15 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       await databaseService.meshcore.deleteNeighborWatchForSource(req.params.id);
     } catch (neighborWatchError) {
       logger.warn(`Failed to purge MeshCore neighbour watch for deleted source ${req.params.id}:`, neighborWatchError);
+    }
+
+    // #6803: the source's path-hash collision seen-state. Cancel a pending
+    // check first so it cannot re-baseline the deleted source.
+    try {
+      discardPathHashCollisionSource(req.params.id);
+      await databaseService.meshcore.deletePathHashCollisionsForSource(req.params.id);
+    } catch (collisionError) {
+      logger.warn(`Failed to purge MeshCore path-hash collisions for deleted source ${req.params.id}:`, collisionError);
     }
 
     // #5862: node rename history is what this source heard.

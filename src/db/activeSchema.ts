@@ -150,6 +150,9 @@ import {
   meshcorePathLinksSqlite, meshcorePathLinksPostgres, meshcorePathLinksMysql,
 } from './schema/meshcorePathLinks.js';
 import {
+  meshcorePathHashCollisionsSqlite, meshcorePathHashCollisionsPostgres, meshcorePathHashCollisionsMysql,
+} from './schema/meshcorePathHashCollisions.js';
+import {
   meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
 } from './schema/meshcoreDmPathAttempts.js';
 import {
@@ -425,6 +428,8 @@ export interface ActiveSchema {
   meshcorePathfindingState: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6766 same untyped table map as every sibling entry
   meshcorePathLinks: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6803 same shape as every other table entry here
+  meshcorePathHashCollisions: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
   meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
@@ -646,6 +651,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsSqlite,
     meshcorePathfindingState: meshcorePathfindingStateSqlite,
     meshcorePathLinks: meshcorePathLinksSqlite,
+    meshcorePathHashCollisions: meshcorePathHashCollisionsSqlite,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
@@ -758,6 +764,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsPostgres,
     meshcorePathfindingState: meshcorePathfindingStatePostgres,
     meshcorePathLinks: meshcorePathLinksPostgres,
+    meshcorePathHashCollisions: meshcorePathHashCollisionsPostgres,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
@@ -870,6 +877,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsMysql,
     meshcorePathfindingState: meshcorePathfindingStateMysql,
     meshcorePathLinks: meshcorePathLinksMysql,
+    meshcorePathHashCollisions: meshcorePathHashCollisionsMysql,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,

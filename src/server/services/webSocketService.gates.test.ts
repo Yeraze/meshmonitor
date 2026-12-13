@@ -34,6 +34,7 @@ const PAYLOADS: Record<DataEventType, (marker: string) => unknown> = {
   'node:rebooted': (marker) => ({ nodeNum: NODE_NUM, previousUptimeSeconds: 9, uptimeSeconds: 1, marker }),
   'node:clockOffset': (marker) => ({ publicKey: 'ab'.repeat(32), offsetSeconds: 600, previousOffsets: [], sampleSource: 'advert', marker }),
   'node:powerChanged': (marker) => ({ nodeNum: NODE_NUM, previousPowered: false, powered: true, batteryLevel: 101, marker }),
+  'meshcore:path_hash_collision': (marker) => ({ kind: 'detected', width: 1, sourceWidth: 1, hash: 'ab', nodes: [{ publicKey: 'ab'.repeat(32), name: marker }, { publicKey: 'ab' + 'cd'.repeat(31), name: null }], marker }),
   'neighbor:sighting': (marker) => ({ reporterPublicKey: 'cd'.repeat(32), neighborPublicKey: 'ab'.repeat(32), firstSeenAt: 1, prevLastHeardAt: 2, lastHeardAt: 3, snr: 1, sightings: 2, marker }),
   'node:aircraft': (marker) => ({ nodeNum: NODE_NUM, previous: null, current: true, basis: 'agl', marker }),
   'channel:updated': (marker) => ({ id: 0, name: marker, psk: 'AQ==', role: 1 }),
@@ -83,7 +84,7 @@ const watchFlights = (client: SocketTestClient, sourceIds: string[]): Promise<un
 /** Types a viewer who is not an admin can never receive. */
 const ADMIN_ONLY: DataEventType[] = [
   'node:discovered', 'meshcore:node:changed', 'node:mobility', 'node:rebooted', 'node:clockOffset', 'node:powerChanged',
-  'node:aircraft', 'neighbor:sighting', 'meshbeacon:received', 'auto-ping:update', 'firmware:status',
+  'node:aircraft', 'neighbor:sighting', 'meshcore:path_hash_collision', 'meshbeacon:received', 'auto-ping:update', 'firmware:status',
 ];
 
 function emit(type: DataEventType, sourceId: string | undefined, marker: string, data: unknown = PAYLOADS[type](marker)): void {

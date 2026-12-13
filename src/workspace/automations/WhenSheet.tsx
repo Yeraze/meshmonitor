@@ -1,5 +1,5 @@
 /**
- * The step picker (Task 8.4; n3): "When…" lists today's 18 triggers in groups
+ * The step picker (Task 8.4; n3): "When…" lists today's 20 triggers in groups
  * with a search, and its If / Then twins list today's conditions and actions
  * (s14n4). Names and descriptions are the catalogue's (AutomationBuilder's
  * pickers). Picking only changes the draft; nothing is sent.
@@ -20,7 +20,7 @@ const WHEN_GROUPS: Array<{ key: string; icon: UiIconName; types: string[] }> = [
   { key: 'nodes', icon: 'nodes', types: ['trigger.nodeDiscovered', 'trigger.nodeUpdated', 'trigger.telemetry', 'trigger.nodeStale', 'trigger.nodeOnline', 'trigger.nodeRebooted', 'trigger.nodePowerChanged', 'trigger.batteryTrend', 'trigger.clockOutOfSync'] },
   { key: 'places', icon: 'location', types: ['trigger.geofence', 'trigger.becameMobile', 'trigger.leftHome', 'trigger.becameLikelyAircraft'] },
   { key: 'time', icon: 'time', types: ['trigger.schedule'] },
-  { key: 'mesh', icon: 'route', types: ['trigger.neighborAdded'] },
+  { key: 'mesh', icon: 'route', types: ['trigger.neighborAdded', 'trigger.pathHashCollision', 'trigger.pathHashCollisionCleared'] },
   { key: 'system', icon: 'server', types: ['trigger.system'] },
 ];
 

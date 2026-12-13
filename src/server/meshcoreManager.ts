@@ -25,6 +25,7 @@ import { isBogusPosition } from '../utils/nullIsland.js';
 import { isCorruptMeshCoreContactRecord, sanitizeMeshCoreName } from '../utils/meshcoreName.js';
 import databaseService from '../services/database.js';
 import { observeNeighbours, type FreshNeighbour } from './services/neighborWatch.js';
+import { schedulePathHashCollisionCheck } from './services/meshcorePathHashCollisionWatch.js';
 import { detectClockOffset } from './services/meshcoreDeviceHealth.js';
 import type { MessageEventType, MessageEventProvenance } from '../db/repositories/messageEvents.js';
 import { dataEventEmitter } from './services/dataEventEmitter.js';
@@ -4265,6 +4266,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         },
         this.sourceId,
       );
+      // #6803: a repeater / room server update can start, grow or end a
+      // path-hash collision. Debounced per source; a DB read, no RF.
+      if (contact.advType == null || contact.advType === 2 || contact.advType === 3) {
+        schedulePathHashCollisionCheck(this.sourceId);
+      }
     } catch (err) {
       logger.warn(
         `[MeshCore:${this.sourceId}] persistContact(${contact.publicKey.substring(0, 16)}…) failed: ${(err as Error).message}`,
