@@ -60,7 +60,7 @@ export interface MeshtasticBuiltin extends Builtin {
 export interface MeshtasticCtx {
   channels: Array<{ id: number; name: string }>;
   /** This source's nodes (the poll's, or `/api/nodes` on the pages that need its fields). */
-  nodes: Array<{ num: number; id: string; name: string; role?: number; hwModel?: number; hasRemoteAdmin?: boolean }>;
+  nodes: Array<{ num: number; id: string; name: string; shortName?: string; role?: number; hwModel?: number; hasRemoteAdmin?: boolean }>;
   scripts: Array<{ path: string; name: string }>;
   /** The airtime picker's eligible nodes (read on its page only). */
   candidates: Array<{ nodeNum: number; label: string }>;
@@ -139,7 +139,9 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
   const nothing = () => t('workspace.automations.save.nothing');
   const channelName = (id: number) => ctx.channels.find((c) => c.id === id)?.name || t('forwarding.channel_n', { index: id });
   const channelOptions: Option[] = ctx.channels.map((c) => ({ value: String(c.id), label: c.name || channelName(c.id) }));
-  const nodeOptions: Option[] = ctx.nodes.map((nd) => ({ value: String(nd.num), label: nd.name }));
+  // #6805: the !id beside each name tells like-named nodes apart; the search also matches the short name.
+  const nodeOption = (nd: MeshtasticCtx['nodes'][number]): Option => ({ value: String(nd.num), label: nd.name, hint: nd.id, search: nd.shortName });
+  const nodeOptions: Option[] = ctx.nodes.map(nodeOption);
   const scriptOptions: Option[] = [{ value: '', label: t('automation.timer_triggers.select_script', 'Select a script...') }, ...ctx.scripts.map((sc) => ({ value: sc.path, label: sc.name }))];
   const hopOptions: Option[] = [
     { value: '', label: t('automation.hop_limit_override.inherit', "Inherit (the node's own hop limit)") },
@@ -595,8 +597,8 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         { kind: 'number', key: 'intervalMinutes', label: t('automation.time_sync.interval'), help: t('automation.time_sync.interval_description'), min: 15, max: 1440 },
         { kind: 'number', key: 'expirationHours', label: t('automation.time_sync.expiration_hours'), help: t('automation.time_sync.expiration_hours_description'), min: 1, max: 24 },
         { kind: 'toggle', key: 'filterEnabled', label: t('automation.time_sync.limit_to_nodes'), help: t('automation.time_sync.filter_description') },
-        { kind: 'multi', key: 'nodeNums', label: t('automation.time_sync.select_nodes'), numeric: true, showIf: (v) => b(v, 'filterEnabled'),
-          options: ctx.nodes.filter((nd) => nd.hasRemoteAdmin || nd.num === ctx.localNodeNum).map((nd) => ({ value: String(nd.num), label: nd.name })) },
+        { kind: 'multi', key: 'nodeNums', label: t('automation.time_sync.select_nodes'), numeric: true, searchable: true, showIf: (v) => b(v, 'filterEnabled'),
+          options: ctx.nodes.filter((nd) => nd.hasRemoteAdmin || nd.num === ctx.localNodeNum).map(nodeOption) },
       ],
     },
 
@@ -663,7 +665,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           ] },
         { kind: 'number', key: 'automationAirtimeCutoffNeighborSampleCount', label: t('automation.airtime_cutoff.sample_count_label', 'Number of infrastructure nodes to average'),
           min: 3, max: 5, showIf: (v) => v.automationAirtimeCutoffSource === 'neighbors' && v.automationAirtimeCutoffNeighborMode === 'auto' },
-        { kind: 'multi', key: 'automationAirtimeCutoffNeighborNodes', label: t('automation.airtime_cutoff.picker_label', 'Infrastructure nodes to average'), numeric: true,
+        { kind: 'multi', key: 'automationAirtimeCutoffNeighborNodes', label: t('automation.airtime_cutoff.picker_label', 'Infrastructure nodes to average'), numeric: true, searchable: true,
           help: t('automation.airtime_cutoff.picker_hint', ''), options: ctx.candidates.map((c) => ({ value: String(c.nodeNum), label: c.label })),
           showIf: (v) => v.automationAirtimeCutoffSource === 'neighbors' && v.automationAirtimeCutoffNeighborMode === 'manual' },
         { kind: 'number', key: 'automationAirtimeCutoffNeighborMaxHops', label: t('automation.airtime_cutoff.max_hops_label', 'Maximum hops for neighbour candidates'),
@@ -929,7 +931,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         ] : []),
         { kind: 'heading', key: 'h.filter', label: t('workspace.automations.node_filter') },
         { kind: 'toggle', key: 'filter.enabled', label: t('workspace.automations.limit_nodes') },
-        ...filterRow('filter.nodeNums', t('workspace.automations.filter_nodes'), 'filter.filterNodesEnabled', tr ? 'filter.filterNodesMode' : null, { options: nodeOptions, numeric: true }),
+        ...filterRow('filter.nodeNums', t('workspace.automations.filter_nodes'), 'filter.filterNodesEnabled', tr ? 'filter.filterNodesMode' : null, { options: nodeOptions, numeric: true, searchable: true }),
         ...(tr ? filterRow('filter.filterChannels', t('workspace.automations.filter_channels'), 'filter.filterChannelsEnabled', 'filter.filterChannelsMode', { options: channelOptions, numeric: true }) : []),
         ...filterRow('filter.filterRoles', t('workspace.automations.filter_roles'), 'filter.filterRolesEnabled', tr ? 'filter.filterRolesMode' : null, { options: roleOptions, numeric: true }),
         ...(tr ? filterRow('filter.filterHwModels', t('workspace.automations.filter_hw'), 'filter.filterHwModelsEnabled', 'filter.filterHwModelsMode', { options: hwOptions, numeric: true }) : []),

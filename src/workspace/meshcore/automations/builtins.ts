@@ -41,6 +41,20 @@ export type Values = Record<string, unknown>;
 export interface Option {
   value: string;
   label: string;
+  /** multi: shown dimmed after the label (a node's !id), and matched by the search. */
+  hint?: string;
+  /** multi: more text the search matches (a node's short name). */
+  search?: string;
+}
+
+/**
+ * The options a search term keeps: label, hint (a node's !id) or extra search text (short name)
+ * contains it, case-blind, as today's Auto Traceroute node search does (#6805).
+ */
+export function matchOptions(options: Option[], term: string): Option[] {
+  const q = term.trim().toLowerCase();
+  if (!q) return options;
+  return options.filter((o) => [o.label, o.hint, o.search].some((s) => s?.toLowerCase().includes(q)));
 }
 
 export type FieldKind = 'toggle' | 'number' | 'text' | 'textarea' | 'select' | 'multi' | 'list' | 'heading';
@@ -64,6 +78,8 @@ export interface Field {
   /** select / multi: the options; `numeric` stores numbers. */
   options?: Option[];
   numeric?: boolean;
+  /** multi: a search box over the options (long node lists, #6805). */
+  searchable?: boolean;
   /** number: an empty field stores null (a home latitude). */
   nullable?: boolean;
   /** Writes the value into the values where one field sets several keys (a forwarding rule's source). */
