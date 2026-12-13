@@ -68,6 +68,20 @@ export interface MeshCoreNeighborWatchRow {
   sightings: number;
 }
 
+/** One stored path-hash collision group (#6803). `memberKeys` are lower case and sorted. */
+export interface MeshCorePathHashCollisionRow {
+  width: number;
+  hash: string;
+  memberKeys: string[];
+}
+
+/** The collision seen-state of one source (#6803). */
+export interface MeshCorePathHashCollisionState {
+  /** False until the source's first evaluation wrote the baseline marker. */
+  baselined: boolean;
+  rows: MeshCorePathHashCollisionRow[];
+}
+
 /** One scanner write for a node (#6281). Times are epoch ms; the offset is seconds. */
 export interface MeshCoreSecurityFlagsUpdate {
   publicKey: string;
@@ -2177,6 +2191,9 @@ export class MeshCoreRepository extends BaseRepository {
     // #6274: a purge re-baselines. Every neighbour heard again is "new", so the
     // ledger goes and the surviving favourites lose their baselined marker.
     await this.deleteNeighborWatchForSource(sourceId);
+    // #6803: the purge would otherwise read as every collision clearing at once.
+    // Drop the seen-state (and its baseline marker) so the next run re-baselines.
+    await this.deletePathHashCollisionsForSource(sourceId);
     await this.db
       .update(meshcoreNodes)
       .set({ neighborWatchBaselinedAt: null })
@@ -2203,6 +2220,8 @@ export class MeshCoreRepository extends BaseRepository {
     await this.dropNameHistory(h => h.deleteAllForProtocol('meshcore'));
     // #6274: no node left, so no neighbour ledger either (all sources).
     await this.db.delete(this.tables.meshcoreNeighborWatch);
+    // #6803: nor collision seen-state; the next evaluation re-baselines silently.
+    await this.db.delete(this.tables.meshcorePathHashCollisions);
     return count;
   }
 
@@ -3729,6 +3748,74 @@ export class MeshCoreRepository extends BaseRepository {
   async deleteNeighborWatchForSource(sourceId: string): Promise<void> {
     if (!sourceId) throw new Error('MeshCoreRepository.deleteNeighborWatchForSource requires a sourceId');
     const { meshcoreNeighborWatch: t } = this.tables;
+    await this.db.delete(t).where(eq(t.sourceId, sourceId));
+  }
+
+  // ============ Path-hash Collision Methods (#6803) ============
+
+  /** Marker row: `width = 0`, `hash = ''` means the source has been baselined. */
+  private static readonly COLLISION_BASELINE_WIDTH = 0;
+
+  /** The source's stored collision groups and whether it has been baselined. */
+  async getPathHashCollisionState(sourceId: string): Promise<MeshCorePathHashCollisionState> {
+    if (!sourceId) throw new Error('MeshCoreRepository.getPathHashCollisionState requires a sourceId');
+    const { meshcorePathHashCollisions: t } = this.tables;
+    const rows = await this.db.select().from(t).where(eq(t.sourceId, sourceId));
+    let baselined = false;
+    const out: MeshCorePathHashCollisionRow[] = [];
+    for (const r of rows as Array<Record<string, unknown>>) {
+      const width = Number(r.width);
+      if (width === MeshCoreRepository.COLLISION_BASELINE_WIDTH) {
+        baselined = true;
+        continue;
+      }
+      const keys = String(r.memberKeys ?? '');
+      out.push({ width, hash: String(r.hash), memberKeys: keys ? keys.split(',') : [] });
+    }
+    return { baselined, rows: out };
+  }
+
+  /**
+   * Apply one planned change set: upsert groups (keyed by source, width, hash),
+   * delete the listed groups, and optionally write the baseline marker.
+   * Source scoped.
+   */
+  async applyPathHashCollisionChanges(
+    sourceId: string,
+    changes: {
+      upserts: MeshCorePathHashCollisionRow[];
+      deletes: Array<{ width: number; hash: string }>;
+      markBaselined?: boolean;
+    },
+  ): Promise<void> {
+    if (!sourceId) throw new Error('MeshCoreRepository.applyPathHashCollisionChanges requires a sourceId');
+    const { meshcorePathHashCollisions: t } = this.tables;
+    const now = this.now();
+    for (const d of changes.deletes) {
+      await this.db
+        .delete(t)
+        .where(and(eq(t.sourceId, sourceId), eq(t.width, d.width), eq(t.hash, d.hash)));
+    }
+    const rows = [...changes.upserts];
+    if (changes.markBaselined) {
+      rows.push({ width: MeshCoreRepository.COLLISION_BASELINE_WIDTH, hash: '', memberKeys: [] });
+    }
+    for (const u of rows) {
+      const memberKeys = u.memberKeys.join(',');
+      const values = { sourceId, width: u.width, hash: u.hash, memberKeys, updatedAt: now };
+      const set = { memberKeys, updatedAt: now };
+      if (this.isMySQL()) {
+        await this.db.insert(t).values(values).onDuplicateKeyUpdate({ set });
+      } else {
+        await this.db.insert(t).values(values).onConflictDoUpdate({ target: [t.sourceId, t.width, t.hash], set });
+      }
+    }
+  }
+
+  /** Remove every collision row of one source, marker included (purge, source delete). */
+  async deletePathHashCollisionsForSource(sourceId: string): Promise<void> {
+    if (!sourceId) throw new Error('MeshCoreRepository.deletePathHashCollisionsForSource requires a sourceId');
+    const { meshcorePathHashCollisions: t } = this.tables;
     await this.db.delete(t).where(eq(t.sourceId, sourceId));
   }
 

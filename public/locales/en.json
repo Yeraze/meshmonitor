@@ -11145,6 +11145,8 @@
   "workspace.rules.chip.clockOutOfSync": "Clock out of sync",
   "workspace.rules.chip.batteryTrend": "Battery draining",
   "workspace.rules.chip.neighborAdded": "New neighbour",
+  "workspace.rules.chip.pathHashCollision": "Hash collision",
+  "workspace.rules.chip.pathHashCollisionCleared": "Hash collision cleared",
   "workspace.automations.test.message_text": "Message text",
   "workspace.automations.test.from_node": "From node #",
   "workspace.automations.test.channel": "Channel #",

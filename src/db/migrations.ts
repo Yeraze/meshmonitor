@@ -284,6 +284,7 @@ import { migration as meshcoreNeighborWatchMigration, runMigration230Postgres, r
 import { migration as addUserPreferencesMigration, runMigration263Postgres, runMigration263Mysql } from '../server/migrations/263_add_user_preferences.js';
 import { migration as addNotifyOnReplyMigration, runMigration264Postgres, runMigration264Mysql } from '../server/migrations/264_add_notify_on_reply.js';
 import { migration as meshcorePathLinksMigration, runMigration265Postgres, runMigration265Mysql } from '../server/migrations/265_create_meshcore_path_links.js';
+import { migration as meshcorePathHashCollisionsMigration, runMigration266Postgres, runMigration266Mysql } from '../server/migrations/266_create_meshcore_path_hash_collisions.js';
 
 // =====================================================================
 // Registry
@@ -4239,4 +4240,18 @@ registry.register({
   sqlite: (db) => meshcorePathLinksMigration.up(db),
   postgres: (client) => runMigration265Postgres(client),
   mysql: (pool) => runMigration265Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 266: per-source MeshCore path-hash collision seen-state (#6803),
+// behind trigger.pathHashCollision / pathHashCollisionCleared.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 266,
+  name: 'create_meshcore_path_hash_collisions',
+  settingsKey: 'migration_266_create_meshcore_path_hash_collisions',
+  sqlite: (db) => meshcorePathHashCollisionsMigration.up(db),
+  postgres: (client) => runMigration266Postgres(client),
+  mysql: (pool) => runMigration266Mysql(pool),
 });

@@ -141,7 +141,8 @@ describe.skipIf(!postgresAvailable)('neighbour watch repo — PostgreSQL (contai
   beforeAll(async () => {
     ({ pool, cleanup: cleanupDb } = await createIsolatedPostgresDatabase('mcnbw'));
     const tables = buildActiveSchema('postgres') as unknown as Record<string, unknown>;
-    for (const t of [tables.meshcoreNodes, tables.meshcoreNeighbors, tables.meshcoreNeighborWatch]) {
+    // #6803: a purge also clears the path-hash collision seen-state.
+    for (const t of [tables.meshcoreNodes, tables.meshcoreNeighbors, tables.meshcoreNeighborWatch, tables.meshcorePathHashCollisions]) {
       for (const statement of postgresCreateTable(t).split(';\n')) await pool.query(statement);
     }
     repo = new MeshCoreRepository(drizzlePostgres(pool, { schema }) as never, 'postgres');
@@ -169,6 +170,7 @@ describe.skipIf(!mysqlAvailable)('neighbour watch repo — MySQL (container)', (
     await pool.query(mysqlCreateTable(tables.meshcoreNodes));
     await pool.query(mysqlCreateTable(tables.meshcoreNeighbors));
     await pool.query(mysqlCreateTable(tables.meshcoreNeighborWatch));
+    await pool.query(mysqlCreateTable(tables.meshcorePathHashCollisions)); // #6803: cleared by a purge
     repo = new MeshCoreRepository(drizzleMysql(pool, { schema, mode: 'default' }) as never, 'mysql');
   }, 60_000);
   afterAll(async () => {

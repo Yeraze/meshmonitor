@@ -194,6 +194,8 @@ export const BACKUP_TABLES: string[] = [
   'meshcore_pathfinding_state',
   // MeshCore path links learned passively from received relay paths.
   'meshcore_path_links',
+  // #6803: path-hash collision seen-state behind the collision triggers.
+  'meshcore_path_hash_collisions',
   // #6634: route + outcome of each MeshCore DM attempt (path suggester learning).
   'meshcore_dm_path_attempts',
   // #6210: daily rollup of nodes heard directly over RF (reception history).

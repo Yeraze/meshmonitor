@@ -39,7 +39,9 @@ export type TriggerType =
   | 'trigger.batteryTrend'
   | 'trigger.becameLikelyAircraft'
   | 'trigger.clockOutOfSync'
-  | 'trigger.neighborAdded';
+  | 'trigger.neighborAdded'
+  | 'trigger.pathHashCollision'
+  | 'trigger.pathHashCollisionCleared';
 
 export type ConditionType =
   | 'condition.always'
@@ -99,7 +101,21 @@ export const TRIGGER_TYPES: readonly TriggerType[] = [
   'trigger.becameLikelyAircraft',
   'trigger.neighborAdded',
   'trigger.clockOutOfSync',
+  'trigger.pathHashCollision',
+  'trigger.pathHashCollisionCleared',
 ];
+
+/**
+ * `trigger.pathHashCollision` / `pathHashCollisionCleared` width option (#6803).
+ * Blank or `'source'` means the source's own default path-hash width (the
+ * width the Security tab uses); otherwise 1, 2 or 3 bytes. Returns null for
+ * anything else, so the validator can reject it.
+ */
+export function parsePathHashCollisionWidth(raw: unknown): 'source' | 1 | 2 | 3 | null {
+  if (raw == null || raw === '' || raw === 'source') return 'source';
+  const n = Number(raw);
+  return n === 1 || n === 2 || n === 3 ? n : null;
+}
 
 /** `trigger.neighborAdded` confirmation window, in hours (#6274). */
 export const NEIGHBOR_CONFIRM_HOURS_DEFAULT = 72;
@@ -1195,6 +1211,14 @@ export function validateAutomationGraph(input: unknown): ValidationResult {
             if (!Number.isInteger(h) || h < NEIGHBOR_CONFIRM_HOURS_MIN || h > NEIGHBOR_CONFIRM_HOURS_MAX) {
               errors.push(`trigger.neighborAdded "${n.id}" requires params.confirmHours to be a whole number from ${NEIGHBOR_CONFIRM_HOURS_MIN} to ${NEIGHBOR_CONFIRM_HOURS_MAX}`);
             }
+          }
+          break;
+        }
+        case 'trigger.pathHashCollision':
+        case 'trigger.pathHashCollisionCleared': {
+          // #6803. Blank / 'source' = the source's width; else 1, 2 or 3 bytes.
+          if (parsePathHashCollisionWidth(p.width) == null) {
+            errors.push(`${n.type} "${n.id}" requires params.width to be one of: source, 1, 2, 3`);
           }
           break;
         }

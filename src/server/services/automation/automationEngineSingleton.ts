@@ -8,7 +8,7 @@
  */
 import { logger } from '../../../utils/logger.js';
 import databaseService from '../../../services/database.js';
-import { dataEventEmitter, type DataEvent, type NodeAircraftData, type NodeClockOffsetData, type NodeUpdateData, type NodeDiscoveredData, type MeshCoreNodeChangedData, type NeighborSightingData, type MeshCoreNodeEventFacts, type TelemetryEventRow } from '../dataEventEmitter.js';
+import { dataEventEmitter, type DataEvent, type NodeAircraftData, type NodeClockOffsetData, type NodeUpdateData, type NodeDiscoveredData, type MeshCoreNodeChangedData, type NeighborSightingData, type PathHashCollisionData, type MeshCoreNodeEventFacts, type TelemetryEventRow } from '../dataEventEmitter.js';
 import type { DbMessage } from '../../../services/database.js';
 import type { MeshCoreMessage } from '../../meshcoreManager.js';
 import type { ReticulumMessageRow } from '../../../db/repositories/reticulum.js';
@@ -17,6 +17,9 @@ import { VariableResolver } from './variableResolver.js';
 import { createMeshActionDeps } from './meshActionDeps.js';
 import { createMeshNodeDataProvider } from './meshNodeData.js';
 import { estimateHomeFromNodeHistory } from './leftHomeFromHistory.js';
+import { sourceManagerRegistry } from '../../sourceManagerRegistry.js';
+import { isAnyMeshCoreManager } from '../../sourceManagerTypes.js';
+import { sweepPathHashCollisions, COLLISION_SWEEP_MS } from '../meshcorePathHashCollisionWatch.js';
 
 let engine: AutomationEngineService | null = null;
 let subscribed = false;
@@ -89,6 +92,14 @@ export async function startAutomationEngine(): Promise<void> {
   // Battery decline is a slow trend derived from telemetry history — polled on a
   // slower timer, no event to react to (#4558 Phase E).
   engine.startBatteryTrendTicker();
+  // MeshCore path-hash collisions (#6803): contact updates schedule a check, and
+  // this sweep also catches clears when a node ages out of the heard window.
+  engine.startPathHashCollisionTicker(
+    () => sweepPathHashCollisions(
+      sourceManagerRegistry.getAllManagers().filter(isAnyMeshCoreManager).map((m) => m.sourceId),
+    ),
+    COLLISION_SWEEP_MS,
+  );
   logger.info('[AutomationEngine] started');
   // Fire the system-start event so `trigger.system` (event: bootup) automations run.
   engine.onSystem('bootup', null, null).catch((e) => logger.error(`[AutomationEngine] bootup trigger error: ${e?.message}`));
@@ -213,6 +224,13 @@ export async function routeEventToEngine(e: AutomationEngineService, event: Data
       // neighbour again. Fire trigger.neighborAdded for the rules whose
       // confirmHours this sighting crosses. State lives in the DB ledger.
       await e.onNeighborSighting(event.data as NeighborSightingData, sourceId);
+      break;
+    }
+
+    case 'meshcore:path_hash_collision': {
+      // MeshCore path-hash collision detected / cleared (#6803). The collision
+      // watch keeps the seen-state in the DB; the engine matches each rule's width.
+      await e.onPathHashCollision(event.data as PathHashCollisionData, sourceId);
       break;
     }
 

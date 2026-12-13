@@ -99,6 +99,8 @@ export const TRIGGER_TOKENS: Record<string, Array<[string, string]>> = {
   'trigger.clockOutOfSync': [['nodeNum', 'Node number (Meshtastic)'], ['publicKey', 'Public key (MeshCore only)'], ['offsetSeconds', 'Clock offset in seconds (positive = the node is behind)'], ['offsetText', 'Readable offset, e.g. "2h 14m behind" or "Clock not set"'], ['direction', 'behind / ahead / notSet'], ['sampleSource', 'advert (heard from the node), packet (a live Meshtastic packet) or device (the attached device)'], ['thresholdSeconds', 'The threshold this rule uses (s)']],
   'trigger.becameLikelyAircraft': [['nodeNum', 'Node number'], ['altitude', 'Altitude (m MSL)'], ['heightAboveGround', 'Height above ground (m, AGL basis only)'], ['groundElevation', 'Ground elevation (m)'], ['basis', 'agl / msl'], ['thresholdM', 'Threshold crossed (m)'], ['previousLikelyAircraft', 'Previous likely-aircraft flag (false / null)'], ['latitude', 'Node latitude'], ['longitude', 'Node longitude']],
   'trigger.neighborAdded': [['reporterName', 'Repeater name'], ['reporterPublicKey', 'Repeater public key'], ['neighborPublicKey', 'New neighbour public key'], ['snr', 'Neighbour SNR (dB)'], ['firstSeenAt', 'First seen (epoch ms)'], ['lastHeardAt', 'Last heard (epoch ms)'], ['confirmedAfterHours', 'Hours between first and last sighting'], ['sightings', 'Times seen']],
+  'trigger.pathHashCollision': [['hash', 'Routing hash (hex, 2 / 4 / 6 characters)'], ['width', 'Hash width in bytes'], ['nodeNames', 'Node names, comma-separated (short key when a node has no name)'], ['nodeKeys', 'Full public keys, comma-separated'], ['count', 'Number of nodes'], ['sourceWidth', 'The source’s default hash width in bytes']],
+  'trigger.pathHashCollisionCleared': [['hash', 'Routing hash (hex, 2 / 4 / 6 characters)'], ['width', 'Hash width in bytes'], ['nodeNames', 'Node names, comma-separated (short key when a node has no name)'], ['nodeKeys', 'Full public keys, comma-separated'], ['count', 'Number of nodes'], ['sourceWidth', 'The source’s default hash width in bytes']],
   'trigger.schedule': [],
 };
 
@@ -115,6 +117,8 @@ const TRIGGER_LABEL: Record<string, string> = {
   'trigger.batteryTrend': 'Battery draining',
   'trigger.becameLikelyAircraft': 'Became likely aircraft',
   'trigger.neighborAdded': 'New neighbour confirmed',
+  'trigger.pathHashCollision': 'Path-hash collision',
+  'trigger.pathHashCollisionCleared': 'Path-hash collision cleared',
 };
 
 /** Drawer listing every available substitution token (current trigger first). */
