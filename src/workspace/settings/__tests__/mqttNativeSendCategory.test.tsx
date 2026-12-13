@@ -95,6 +95,19 @@ describe('Send over MQTT (no radio)', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).toBeChecked());
   });
 
+  // Yeraze/meshmonitor#6798: the switch's save re-seeded the whole form from the reply.
+  it('turning it on keeps an unsaved short name, still unsaved', async () => {
+    renderSettings(page, {
+      fixtures: { [`PUT ${ROUTE}`]: () => ({ success: true, data: { ...athensFixture.mqttNative, enabled: true } }) },
+    });
+    await onSwitch();
+    fireEvent.change(screen.getByLabelText('Short name'), { target: { value: 'ATH' } });
+    fireEvent.click(await onSwitch());
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).toBeChecked());
+    expect(screen.getByLabelText('Short name')).toHaveValue('ATH');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('an unsaved edit asks before a link leaves the page; Keep editing keeps it, Discard follows the link', async () => {
     renderSettings(page);
     await onSwitch();
