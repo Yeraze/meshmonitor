@@ -177,7 +177,7 @@
     "ws": "^8.23.2"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-arm-gnueabihf": "^4.69.3",
+    "@rollup/rollup-linux-arm-gnueabihf": "^4.70.2",
     "@rollup/rollup-linux-arm64-musl": "^4.69.3",
     "@serialport/parser-readline": "^13.0.0",
     "serialport": "^13.0.0"
