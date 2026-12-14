@@ -11,7 +11,8 @@
 }
 
 .page[data-phone] {
-  padding: 0 12px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
+  /* No device header here: start below the status bar / cutout (#6804). */
+  padding: var(--app-header-height) 12px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
   gap: 12px;
 }
 

@@ -3,7 +3,8 @@
   box-sizing: border-box;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 16px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
+  /* No device header here: start below the status bar / cutout (#6804). */
+  padding: var(--app-header-height) 16px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
   font-family: inherit;
   color: var(--color-text);
 }

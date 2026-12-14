@@ -6,10 +6,11 @@
   right: 0;
   z-index: 20;
   box-sizing: border-box;
+  /* `--app-header-height` includes the top inset (#6804); the padding keeps the controls below it and clear of side cutouts. */
   height: var(--app-header-height);
   display: flex;
   align-items: center;
-  padding: 0 16px;
+  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
   background: var(--color-bg-sunken);
   border-bottom: 1px solid var(--color-surface);
 }
