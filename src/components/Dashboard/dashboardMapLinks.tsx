@@ -10,6 +10,7 @@ import type { PathOptions } from 'leaflet';
 import DashboardNeighborPopup from './DashboardNeighborPopup';
 import { isMeshCoreInfrastructureAdvType } from '../MeshCore/meshcoreRole';
 import { isAgedOutAircraft } from '../map/agedOutAircraft';
+import { markerAgeOpacity } from '../../utils/markerAgeOpacity';
 import type { NeighborLinkDescriptor } from '../map/layers/NeighborLinksLayer';
 import { resolveMapEndpoint } from '../../utils/nodeHelpers';
 import { snrToNeighborOpacity, pairNeighborRecords } from '../../utils/neighborLinks';
@@ -59,6 +60,32 @@ export function passesDashboardAgeGate(n: AnyNode, { ageCutoffTime, infraCutoffT
     return infraNever || n.lastHeard >= infraCutoffTime;
   }
   return n.lastHeard >= ageCutoffTime;
+}
+
+/**
+ * #3886/#6826: recency fade for a Dashboard marker, measured against the SAME
+ * window that gates it (see {@link passesDashboardAgeGate}). MeshCore
+ * infrastructure (repeaters/room servers) fades across the infra window and is
+ * never faded when that window is "never" (0); everything else fades across
+ * the companion window. Favorites and nodes with no lastHeard stay fully
+ * opaque. Shared by the 2D and 3D Dashboard markers so they can't drift apart:
+ * the 2D path once faded infra against the companion window, so a healthy
+ * repeater between its 47-72 h flood adverts sat at the opacity floor.
+ *
+ * @param nowMs Reference "now" in milliseconds (the fully-opaque end).
+ */
+export function dashboardMarkerAgeOpacity(
+  n: AnyNode,
+  nowMs: number,
+  { ageCutoffTime, infraCutoffTime, infraNever }: AgeGateCutoffs,
+): number {
+  if (n.isFavorite) return 1;
+  const lastHeardMs = n.lastHeard != null ? n.lastHeard * 1000 : null;
+  if (n.isMeshCore && isMeshCoreInfrastructureAdvType(n.advType)) {
+    if (infraNever) return 1;
+    return markerAgeOpacity(nowMs, infraCutoffTime * 1000, lastHeardMs);
+  }
+  return markerAgeOpacity(nowMs, ageCutoffTime * 1000, lastHeardMs);
 }
 
 /**
