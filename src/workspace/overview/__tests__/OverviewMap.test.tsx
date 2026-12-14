@@ -131,4 +131,16 @@ describe('OverviewMap', () => {
     await waitFor(() => expect(realUrl()).toBe('/'));
     await waitFor(() => expect(realUrl()).toBe('/'));
   });
+
+  it('the "All sources" chip counts only the sources the viewer can read', async () => {
+    renderMap('/overview/map', { permissions: { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } } as never });
+    await map();
+    expect(await screen.findByRole('button', { name: 'All sources (1)' })).toBeInTheDocument();
+  });
+
+  it('an admin\'s chip counts every source', async () => {
+    renderMap('/overview/map');
+    await map();
+    expect(await screen.findByRole('button', { name: 'All sources (5)' })).toBeInTheDocument();
+  });
 });

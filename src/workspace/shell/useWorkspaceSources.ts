@@ -55,6 +55,11 @@ function useUnreadIndicatorEnabled(): { on: boolean; settled: boolean; includeRe
   return { on: data?.unreadIndicatorEnabled !== false, settled: !isPending, includeReplies: data?.unreadIncludeReplies === true };
 }
 
+/** The rail's visibility rule: any per-source read grant on that id. */
+export function canReadSource(hasPermission: ReturnType<typeof useAuth>['hasPermission'], sourceId: string): boolean {
+  return SOURCEY_RESOURCES.some((r) => hasPermission(r, 'read', { sourceId }));
+}
+
 export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: boolean; openId: string | null } {
   const { authStatus, hasPermission } = useAuth();
   const { pathname } = useLocation();
@@ -63,7 +68,7 @@ export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: 
 
   const readable = useMemo(
     () =>
-      (data ?? []).filter((s) => SOURCEY_RESOURCES.some((r) => hasPermission(r, 'read', { sourceId: s.id }))),
+      (data ?? []).filter((s) => canReadSource(hasPermission, s.id)),
     [data, hasPermission],
   );
   const statuses = useSourceStatuses(readable.map((s) => s.id));

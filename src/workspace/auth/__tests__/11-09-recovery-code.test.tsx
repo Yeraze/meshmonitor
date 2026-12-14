@@ -17,7 +17,7 @@ import WorkspaceApp from '../../WorkspaceApp';
 import SignInPage from '../SignInPage';
 import { bodies, renderSignIn } from './signInHarness';
 
-async function openRecovery(opts: { recover?: 'ok' | 'invalid' } = {}) {
+async function openRecovery(opts: { recover?: 'ok' | 'invalid' | 'csrf' } = {}) {
   const r = renderSignIn(<SignInPage />, { phone: true, fixtures: signInFixtures(opts) });
   fireEvent.click(await screen.findByRole('button', { name: 'Lost your passkey? Use a recovery code' }));
   const form = await screen.findByRole('form', { name: 'Sign in with a recovery code' });
@@ -61,6 +61,15 @@ describe('11-09-recovery-code', () => {
     fill(form, 'giannoug', TYPED_RECOVERY);
     expect(await within(form).findByRole('alert')).toHaveTextContent('That username and code did not work.');
     expect(within(form).getByLabelText('Recovery code')).toHaveValue('');
+  });
+
+  it('an expired session says so and offers Reload, as the password step does', async () => {
+    const { form, reload } = await openRecovery({ recover: 'csrf' });
+    fill(form, 'giannoug', TYPED_RECOVERY);
+    const alert = await within(form).findByRole('alert');
+    expect(alert).toHaveTextContent('Your session has expired');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalled();
   });
 
   it('Cancel goes back to the sign-in form and drops the code', async () => {

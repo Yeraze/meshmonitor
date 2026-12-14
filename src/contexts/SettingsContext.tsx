@@ -35,6 +35,7 @@ import {
   SORT_DIRECTIONS,
 } from './settingsEnums';
 import { useSource } from './SourceContext';
+import { AuthContext } from './authContextObject';
 import {
   NODE_DISPLAY_STRING_DEFAULTS,
   NODE_DETAILS_MAX_AGE_HOURS_RANGE,
@@ -1294,6 +1295,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     && !isMeshCoreMqttFedSourceType(sourceType)
     && sourceType !== 'reticulum';
 
+  const authCtx = useContext(AuthContext);
+  const muteViewerSignedIn = authCtx ? authCtx.authStatus?.authenticated === true : true;
+
   const fetchNotificationPrefs = useCallback(async (): Promise<Record<string, unknown>> => {
     const qs = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : '';
     const prefs = await api.get<Record<string, unknown>>(`/api/push/preferences${qs}`);
@@ -2160,10 +2164,16 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
   }, [mapTileset]);
 
   // Load mute preferences on mount and whenever the active source changes
-  // (server-side, requires auth; #5487)
+  // (server-side, requires auth; #5487). A signed-out viewer would only get a
+  // 401, so skip it; with no AuthProvider above (tests), keep loading.
   React.useEffect(() => {
+    if (!muteViewerSignedIn) {
+      setMutedChannels([]);
+      setMutedDMs([]);
+      return;
+    }
     void loadMutePreferences();
-  }, [loadMutePreferences]);
+  }, [loadMutePreferences, muteViewerSignedIn]);
 
   // Apply custom theme CSS when themes are loaded or theme changes
   React.useEffect(() => {

@@ -92,7 +92,8 @@ export function useSignIn(onSignedIn?: () => void) {
       onSignedIn?.();
     } catch (err) {
       logger.error('MFA verification error:', err);
-      setError(t('mfa.invalid_code'));
+      const expired = isSessionExpiredError(err);
+      setError(expired ? t('auth.session_expired') : t('mfa.invalid_code'), expired);
       setMfaCode('');
     } finally {
       setLoading(false);
@@ -169,17 +170,23 @@ export function useRecoveryCodeSignIn() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // As useSignIn: whether `error` is an expired session, so a caller can offer Reload.
+  const [errorExpired, setErrorExpired] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setErrorExpired(false);
     setBusy(true);
     try {
       await recoverWithCode(username.trim(), code.trim());
       // On success the page reloads.
     } catch (err) {
       logger.debug('Recovery-code sign-in failed:', err);
-      setError(err instanceof ApiError && err.status === 429 ? rateLimitMessage(err, t) : t('passkey_only.recover_failed'));
+      const expired = isSessionExpiredError(err);
+      setErrorExpired(expired);
+      setError(expired ? t('auth.session_expired')
+        : err instanceof ApiError && err.status === 429 ? rateLimitMessage(err, t) : t('passkey_only.recover_failed'));
       setCode('');
     } finally {
       setBusy(false);
@@ -189,8 +196,9 @@ export function useRecoveryCodeSignIn() {
   /** PasskeyRecoveryLink's Cancel: drop the error and the code. */
   const cancel = () => {
     setError(null);
+    setErrorExpired(false);
     setCode('');
   };
 
-  return { username, setUsername, code, setCode, busy, error, submit, cancel };
+  return { username, setUsername, code, setCode, busy, error, errorExpired, submit, cancel };
 }

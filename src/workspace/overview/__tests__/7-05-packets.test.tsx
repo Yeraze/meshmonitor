@@ -186,7 +186,7 @@ describe('7-05-packets', () => {
 
   it('without packetmonitor:read shows today\'s no-permission note and asks for nothing', async () => {
     renderPage('/overview/packets', { permissions: { global: {}, bySource: { [S.g2]: { messages: { read: true, write: false } } } } });
-    expect(await screen.findByText(/You need both channels:read and messages:read/)).toBeInTheDocument();
+    expect(await screen.findByText(/You need Packet Monitor read permission to view packet logs/)).toBeInTheDocument();
     expect(fetched().some((u) => u.includes('/api/unified/packets'))).toBe(false);
   });
 });

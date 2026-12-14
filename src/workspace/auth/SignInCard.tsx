@@ -150,7 +150,7 @@ export default function SignInCard({ page = false, onTitle, onSignedIn }: SignIn
             required
           />
         </div>
-        {recovery.error && <ErrorNote message={recovery.error} />}
+        {recovery.error && <ErrorNote message={recovery.error} expired={recovery.errorExpired} />}
         <button
           type="submit"
           className={styles.btn}

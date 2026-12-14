@@ -293,6 +293,11 @@
   gap: 14px;
 }
 
+/* Guide links in the shared form parts (MQTT docs, hop policy): the accent, not browser blue. */
+.step a[href] {
+  color: var(--color-accent);
+}
+
 .question {
   margin: 0;
   font-size: 18px;

@@ -60,6 +60,8 @@ import LayersDrawer from '../map/LayersDrawer';
 import type { LayerGroupSpec, LayerItem } from '../map/LayerGroup';
 import { useStoredFlag } from '../map/deviceLayerGroups';
 import { useIsPhone } from '../shell/useIsPhone';
+import { canReadSource } from '../shell/useWorkspaceSources';
+import { useAuth } from '../../contexts/AuthContext';
 import AnalysisChips from './analysis/AnalysisChips';
 import InspectorPanelD from './analysis/InspectorPanelD';
 import NodeColourKey from './analysis/NodeColourKey';
@@ -188,6 +190,12 @@ function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps)
   const { pathname, state } = useLocation();
   const { defaultLandingPage, defaultMapCenterLat, defaultMapCenterLon, defaultMapCenterZoom } = useSettings();
   const { data: sources = [], isSuccess } = useDashboardSources();
+  const { hasPermission } = useAuth();
+  // The chip lists the sources the rail shows, not ones this viewer cannot read.
+  const chipSources = useMemo(
+    () => sources.filter((s) => canReadSource(hasPermission, s.id)).map((s) => ({ id: s.id, name: s.name })),
+    [sources, hasPermission],
+  );
   // Classic's "Sources" button opens `/` with `state.showList`: stay on the list.
   useDefaultLandingRedirect({ skip: !landing || !!(state as { showList?: boolean } | null)?.showList, isSuccess, defaultLandingPage, sources });
 
@@ -255,7 +263,7 @@ function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps)
   const layersOn = TIMED_LAYERS.filter((l) => config.layers[l.key].enabled).length;
   // Today's Map Analysis filters: on the desktop bar, in the phone's Layers sheet (Filters).
   const filters = [
-    { id: 'sources', label: 'Sources', node: <SourceMultiSelect sources={sources.map((s) => ({ id: s.id, name: s.name }))} value={config.sources} onChange={ctx.setSources} /> },
+    { id: 'sources', label: 'Sources', node: <SourceMultiSelect sources={chipSources} value={config.sources} onChange={ctx.setSources} /> },
     { id: 'node-types', label: 'Node types', node: <NodeTypeFilterControl /> },
     { id: 'transports', label: 'Transports', node: <TransportFilterControl /> },
     { id: 'nodes', label: 'Nodes', node: <NodeMultiSelect nodes={nodeOptions} value={config.selectedNodeIds} onChange={ctx.setSelectedNodeIds} /> },

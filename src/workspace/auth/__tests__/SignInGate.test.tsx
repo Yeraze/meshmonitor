@@ -16,7 +16,8 @@ import WorkspaceApp from '../../WorkspaceApp';
 import { requests, stubLocation, submitPassword } from './signInHarness';
 
 // Auth, CSRF and the privacy links, plus SettingsProvider's reads (settings, themes, map styles and
-// preferences, the locale), which sit above the shell as in Classic's main.tsx and also run on its login page.
+// map preferences, the locale), which sit above the shell as in Classic's main.tsx and also run on its
+// login page. Push preferences wait for a signed-in viewer.
 const BEFORE_SIGN_IN = new Set([
   'GET /api/auth/status',
   'GET /api/csrf-token',
@@ -24,7 +25,6 @@ const BEFORE_SIGN_IN = new Set([
   'GET /api/settings',
   'GET /api/themes',
   'GET /api/map-styles/styles',
-  'GET /api/push/preferences',
   'GET /api/user/map-preferences',
   'GET /locales/en.json',
 ]);

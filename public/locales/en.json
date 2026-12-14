@@ -1916,6 +1916,7 @@
   "reboot.not_needed": "Configuration saved. The node did not need to restart.",
   "packet_monitor.title": "Mesh Traffic Monitor",
   "packet_monitor.no_permission": "You need both channels:read and messages:read permissions to view packet logs.",
+  "packet_monitor.no_permission_read": "You need Packet Monitor read permission to view packet logs.",
   "packet_monitor.count": "{{shown}} shown / {{total}} total",
   "packet_monitor.count_tooltip": "Showing {{shown}} most recent packets. Export will include all {{total}} packets.",
   "packet_monitor.hidden_count": "{{count}} hidden",

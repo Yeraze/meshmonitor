@@ -9,10 +9,10 @@ import type { FormEvent } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { ApiError } from '../../services/api';
 
-const auth = vi.hoisted(() => ({ login: vi.fn(), verifyMfa: vi.fn(), loginWithOIDC: vi.fn(), loginWithPasskey: vi.fn() }));
+const auth = vi.hoisted(() => ({ login: vi.fn(), verifyMfa: vi.fn(), loginWithOIDC: vi.fn(), loginWithPasskey: vi.fn(), recoverWithCode: vi.fn() }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 
-import { isSessionExpiredError, usePasskeySignIn, useSignIn } from './useSignIn';
+import { isSessionExpiredError, usePasskeySignIn, useRecoveryCodeSignIn, useSignIn } from './useSignIn';
 
 const csrf = () => new ApiError('CSRF token missing', 403, { code: 'CSRF_TOKEN_MISSING' });
 const submit = { preventDefault: () => {} } as unknown as FormEvent;
@@ -41,5 +41,29 @@ describe('an expired session', () => {
     auth.loginWithPasskey.mockRejectedValueOnce(csrf());
     await act(async () => { await result.current.signIn(); });
     expect(onError).toHaveBeenLastCalledWith(expect.any(String), true);
+  });
+
+  it('a two-factor code refused with a stale CSRF token says the session expired; a wrong code does not', async () => {
+    const { result } = renderHook(() => useSignIn());
+    auth.verifyMfa.mockRejectedValueOnce(csrf());
+    await act(async () => { await result.current.submitMfa(submit); });
+    expect(result.current.error).toBe('auth.session_expired');
+    expect(result.current.errorExpired).toBe(true);
+    auth.verifyMfa.mockRejectedValueOnce(new ApiError('Invalid', 401));
+    await act(async () => { await result.current.submitMfa(submit); });
+    expect(result.current.error).toBe('mfa.invalid_code');
+    expect(result.current.errorExpired).toBe(false);
+  });
+
+  it('a recovery code refused with a stale CSRF token says the session expired; a wrong code does not', async () => {
+    const { result } = renderHook(() => useRecoveryCodeSignIn());
+    auth.recoverWithCode.mockRejectedValueOnce(csrf());
+    await act(async () => { await result.current.submit(submit); });
+    expect(result.current.error).toBe('auth.session_expired');
+    expect(result.current.errorExpired).toBe(true);
+    auth.recoverWithCode.mockRejectedValueOnce(new ApiError('Invalid', 401));
+    await act(async () => { await result.current.submit(submit); });
+    expect(result.current.error).toBe('passkey_only.recover_failed');
+    expect(result.current.errorExpired).toBe(false);
   });
 });

@@ -6,8 +6,10 @@
  * list itself. A 403 (no `waypoints:read` on the source) reads as an empty
  * list, so a unified map simply shows nothing for that source.
  */
+import { useContext } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiService from '../services/api';
+import { AuthContext } from '../contexts/authContextObject';
 import type { MapMarker, MapMarkerInput } from '../types/mapMarker';
 
 interface Envelope<T> { success: boolean; data?: T }
@@ -35,6 +37,10 @@ export function deleteMapMarker(sourceId: string, id: number) {
 export function useMapMarkers(sourceId: string | null | undefined, enabled = true) {
   const qc = useQueryClient();
   const key = ['mapMarkers', sourceId ?? ''];
+  const auth = useContext(AuthContext);
+  // Skip a source the viewer may not read rather than pay the 403. With no
+  // AuthProvider above, keep fetching.
+  const canRead = !auth || auth.hasPermission('waypoints', 'read', { sourceId });
 
   const query = useQuery<MapMarker[]>({
     queryKey: key,
@@ -47,7 +53,7 @@ export function useMapMarkers(sourceId: string | null | undefined, enabled = tru
         throw e;
       }
     },
-    enabled: Boolean(sourceId) && enabled,
+    enabled: Boolean(sourceId) && enabled && canRead,
     staleTime: 30_000,
   });
 

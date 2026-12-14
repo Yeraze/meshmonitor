@@ -13,7 +13,7 @@ import { useShellDevices } from '../../shell/shellDevices';
 import bar from '../../patterns/PhoneBar.module.css';
 import StateView from '../../patterns/StateView';
 import { hasViewOnMap, levelOf, type PermissionMatrixModel } from './usePermissionMatrix';
-import { ChannelDbCard, GlobalRows, LevelSegments, MapToggle, MqttHint } from './PermissionMatrix';
+import { AnonymousSendWarning, ChannelDbCard, GlobalRows, LevelSegments, MapToggle, MqttHint } from './PermissionMatrix';
 import { resourceLabel, resourceTooltip } from './resourceLabels';
 import styles from './PhonePermissions.module.css';
 
@@ -71,6 +71,7 @@ export default function PhonePermissions({ user, sources, model, onBack }: {
                   </div>
                 ))}
               </div>
+              <AnonymousSendWarning model={model} />
               <MqttHint sources={[source]} />
             </>
           )}

@@ -244,7 +244,7 @@ export default function OverviewPackets() {
     return (
       <div className={styles.page} data-phone={isPhone ? '' : undefined}>
         <h1 className={styles.title}>{title}</h1>
-        <StateView kind="noPermission" title={t('packet_monitor.no_permission')} />
+        <StateView kind="noPermission" title={t('packet_monitor.no_permission_read')} />
       </div>
     );
   }

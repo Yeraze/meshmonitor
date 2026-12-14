@@ -6,10 +6,11 @@
  * `useWebSocket` listener (see `src/hooks/useWebSocket.ts`) to invalidate
  * the cache when a `waypoint:*` event fires.
  */
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Waypoint, WaypointInput } from '../types/waypoint';
 import { appBasename } from '../init';
+import { AuthContext } from '../contexts/authContextObject';
 
 function waypointsApiBase(sourceId: string): string {
   return `${appBasename}/api/sources/${encodeURIComponent(sourceId)}/waypoints`;
@@ -64,7 +65,11 @@ export function deleteWaypoint(sourceId: string, waypointId: number) {
 
 export function useWaypoints(sourceId: string | null | undefined) {
   const qc = useQueryClient();
-  const enabled = Boolean(sourceId);
+  const auth = useContext(AuthContext);
+  // Skip a source the viewer may not read (the server answers 403). With no
+  // AuthProvider above, keep fetching.
+  const canRead = !auth || auth.hasPermission('waypoints', 'read', { sourceId });
+  const enabled = Boolean(sourceId) && canRead;
 
   const query = useQuery<Waypoint[]>({
     queryKey: ['waypoints', sourceId ?? ''],

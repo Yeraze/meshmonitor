@@ -134,9 +134,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logger.debug('Auth status refreshed:', response.authenticated);
 
       // Channel database (virtual channel) permissions load after, without
-      // blocking. Until they arrive, hasChannelDbPermission() denies non-admins
-      // (the same answer it gave when the fetch failed). Admins never need them.
-      if (response.authenticated && response.user) {
+      // blocking. The route is admin-only (userRoutes requireAdmin), so only
+      // admins ask; non-admin grants are enforced server-side, and
+      // hasChannelDbPermission() denies non-admins as it always did.
+      if (response.authenticated && response.user?.isAdmin) {
         const userId = response.user.id;
         void (async () => {
           try {
