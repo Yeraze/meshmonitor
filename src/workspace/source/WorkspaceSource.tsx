@@ -82,6 +82,7 @@ import { INFO_GROUPS, type InfoGroup } from '../tools/deviceTools';
 import StateView from '../patterns/StateView';
 import PhoneDeviceHeader from '../meshcore/PhoneDeviceHeader';
 import { SOURCEY_RESOURCES } from '../../types/permission';
+import { canOpenSourceSettings } from '../../components/nav/sourceSettingsAccess';
 import { isMeshCoreMqttFedSourceType } from '../../utils/meshcoreSourceTypes';
 
 // The same chunks Classic loads (main.tsx); Reticulum's page is the Workspace's own (Task 7.6).
@@ -304,7 +305,9 @@ export default function WorkspaceSource() {
     const pageGrant =
       (INFO_PATH.test(splat) && hasPermission('info', 'read', { sourceId })) ||
       (SECURITY_PATH.test(splat) && hasPermission('security', 'read', { sourceId })) ||
-      (DASHBOARD_PATH.test(splat) && hasPermission('dashboard', 'read', { sourceId }));
+      (DASHBOARD_PATH.test(splat) && hasPermission('dashboard', 'read', { sourceId })) ||
+      // Classic's settings gate: settings:read on any source, or sources:read for a bridge's setup.
+      (SETTINGS_PATH.test(splat) && canOpenSourceSettings(hasPermission, source.type));
     if (isMqttOnlySourceType(source.type) && !pageGrant && !SOURCEY_RESOURCES.some((r) => hasPermission(r, 'read', { sourceId }))) {
       return <DeviceState sourceId={sourceId} title={t('workspace.source.no_permission')} />;
     }
