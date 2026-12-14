@@ -84,6 +84,7 @@ import { useDashboardSources } from '../hooks/useDashboardData';
 import { DEFAULT_TERRARIUM_URL } from '../types/elevation';
 import { ADSB_FEEDS, ADSB_FEED_IDS, DEFAULT_ADSB_FEED, isAdsbFeed } from '../utils/adsbFeeds';
 import { clampCoverageRetentionDays, COVERAGE_RETENTION_DEFAULT_DAYS, isCoverageMqttSourceType } from '../utils/coverage';
+import { clampTelemetryRetentionDays, TELEMETRY_RETENTION_DAYS_DEFAULT, TELEMETRY_RETENTION_DAYS_MAX, TELEMETRY_RETENTION_DAYS_MIN } from '../utils/telemetryRangePresets';
 import { clampDirectRfRetentionDays, DIRECT_RF_RETENTION_DEFAULT_DAYS, DIRECT_RF_RETENTION_MAX_DAYS, DIRECT_RF_RETENTION_MIN_DAYS } from '../utils/directRfContacts';
 import { useSourceQuery } from '../hooks/useSourceQuery';
 import { useSource } from '../contexts/SourceContext';
@@ -233,6 +234,9 @@ interface SettingsDraft {
   // Coverage Report retention window, in days (#5277 P1 WP2). Global, no
   // SettingsContext prop home — same Category C pattern as the two above.
   coverageRetentionDays: number;
+  // Non-favorite telemetry retention, in days (#6829). Global; mirrored into
+  // SettingsContext after a save so the graph range buttons follow it.
+  telemetryRetentionDays: number;
   // Direct RF Contacts retention window, in days (#6210). Global, same
   // Category C pattern as coverageRetentionDays.
   directRfRetentionDays: number;
@@ -516,6 +520,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   // #4412 Phase 3: showIncompleteNodes moved from UIContext to SettingsContext
   // (per-source, like the rest of the Node Display group).
   const { showIncompleteNodes, setHideIncompleteNodes, nodeDetailsMaxAgeHours, setNodeDetailsMaxAgeHours } = useSettings();
+  const { setTelemetryRetentionDays } = useSettings();
   // #4412 Phase 3 WP4: scopes the Node Display GET/POST to the active source.
   // '' in mode="global" (GlobalSettingsPage renders outside a SourceProvider).
   const sourceQuery = useSourceQuery();
@@ -594,6 +599,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     meshcoreCrossSourceHopResolution: false,
     adminRetryAttempts: 1,
     coverageRetentionDays: COVERAGE_RETENTION_DEFAULT_DAYS,
+    telemetryRetentionDays: TELEMETRY_RETENTION_DAYS_DEFAULT,
     directRfRetentionDays: DIRECT_RF_RETENTION_DEFAULT_DAYS,
     analyticsProvider: 'none',
     analyticsConfig: {},
@@ -652,6 +658,8 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   const [initialAdminRetryAttempts, setInitialAdminRetryAttempts] = useState(1);
   // Coverage Report retention window (#5277 P1 WP2). Same Category C pattern.
   const [initialCoverageRetentionDays, setInitialCoverageRetentionDays] = useState(COVERAGE_RETENTION_DEFAULT_DAYS);
+  // Non-favorite telemetry retention (#6829). Same Category C pattern.
+  const [initialTelemetryRetentionDays, setInitialTelemetryRetentionDays] = useState(TELEMETRY_RETENTION_DAYS_DEFAULT);
   // Direct RF Contacts retention window (#6210). Same Category C pattern.
   const [initialDirectRfRetentionDays, setInitialDirectRfRetentionDays] = useState(DIRECT_RF_RETENTION_DEFAULT_DAYS);
   const [initialAnalyticsProvider, setInitialAnalyticsProvider] = useState<string>('none');
@@ -844,6 +852,10 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
           const coverageRetention = clampCoverageRetentionDays(settings.coverage_retention_days);
           updateField('coverageRetentionDays', coverageRetention);
           setInitialCoverageRetentionDays(coverageRetention);
+          // Non-favorite telemetry retention (#6829): default 7, clamped 1-3650.
+          const telemetryRetention = clampTelemetryRetentionDays(settings.telemetryRetentionDays);
+          updateField('telemetryRetentionDays', telemetryRetention);
+          setInitialTelemetryRetentionDays(telemetryRetention);
           // Direct RF Contacts retention (#6210): default 30, clamped 1-365.
           const directRfRetention = clampDirectRfRetentionDays(settings.direct_rf_contacts_retention_days);
           updateField('directRfRetentionDays', directRfRetention);
@@ -1171,6 +1183,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       meshcoreCrossSourceHopResolution: initialMeshcoreCrossSourceHopResolution,
       adminRetryAttempts: initialAdminRetryAttempts,
       coverageRetentionDays: initialCoverageRetentionDays,
+      telemetryRetentionDays: initialTelemetryRetentionDays,
       directRfRetentionDays: initialDirectRfRetentionDays,
       analyticsProvider: initialAnalyticsProvider,
       analyticsConfig: parsedAnalyticsConfig,
@@ -1221,7 +1234,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       solarMonitoringEnabled,
       initialPacketMonitorSettings, initialHomoglyphEnabled, initialLocalStatsIntervalMinutes, initialTxTargetMaxAgeHoursWhenUnlimited,
       initialMeshcoreCliTimeoutSeconds, initialMeshcoreCrossSourceHopResolution, initialAdminRetryAttempts,
-      initialCoverageRetentionDays, initialDirectRfRetentionDays,
+      initialCoverageRetentionDays, initialTelemetryRetentionDays, initialDirectRfRetentionDays,
       initialAnalyticsProvider, initialAnalyticsConfig, initialAppriseApiServerUrl, initialExternalUrl, initialElevationEnabled, initialElevationSourceUrl,
       initialPrivacyPolicyUrl, initialTermsOfServiceUrl, initialContactUrl,
       initialCartoApiKey, initialCotFeedEnabled, initialCotFeedPort,
@@ -1407,6 +1420,8 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     setInitialMeshcoreCrossSourceHopResolution(d.meshcoreCrossSourceHopResolution);
     setInitialAdminRetryAttempts(d.adminRetryAttempts);
     setInitialCoverageRetentionDays(d.coverageRetentionDays);
+    setInitialTelemetryRetentionDays(d.telemetryRetentionDays);
+    setTelemetryRetentionDays(d.telemetryRetentionDays);
     setInitialDirectRfRetentionDays(d.directRfRetentionDays);
     setInitialAnalyticsProvider(d.analyticsProvider);
     setInitialAnalyticsConfig(JSON.stringify(d.analyticsConfig));
@@ -1445,7 +1460,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     setInitialTranslationFields(savedTranslationFields);
     setInitialTranslationDefaultLanguage(d.translationDefaultLanguage.trim());
     setInitialTranslationDefaultOutgoingLanguage(d.translationDefaultOutgoingLanguage.trim());
-  }, [setNeighborInfoMinZoom, setDefaultMapCenterLat, setDefaultMapCenterLon, setDefaultMapCenterZoom,
+  }, [setNeighborInfoMinZoom, setTelemetryRetentionDays, setDefaultMapCenterLat, setDefaultMapCenterLon, setDefaultMapCenterZoom,
       setMapCenterTargetZoom, setMapZoomGateThreshold, setMapClusteringEnabled, setDefaultLandingPage, setAppearanceMode, setDarkTheme, setLightTheme,
       setNodeHopsCalculation, setPreferredDashboardSortOption, setLinkPreviewsEnabled, setDiscardInvalidPositions,
       setNoIndexEnabled, setMeshcoreChannelRetryEnabled, setHideIncompleteNodes,
@@ -1512,6 +1527,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
         meshcoreCrossSourceHopResolution: draft.meshcoreCrossSourceHopResolution ? '1' : '0',
         adminRetryAttempts: draft.adminRetryAttempts.toString(),
         coverage_retention_days: String(clampCoverageRetentionDays(draft.coverageRetentionDays)),
+        telemetryRetentionDays: String(clampTelemetryRetentionDays(draft.telemetryRetentionDays)),
         direct_rf_contacts_retention_days: String(clampDirectRfRetentionDays(draft.directRfRetentionDays)),
         nodeHopsCalculation: draft.nodeHopsCalculation,
         nodeDimmingEnabled: draft.nodeDimmingEnabled ? '1' : '0',
@@ -1833,6 +1849,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       updateField('discardInvalidPositions', true);
       updateField('meshcoreChannelRetryEnabled', false);
       updateField('coverageRetentionDays', COVERAGE_RETENTION_DEFAULT_DAYS);
+      updateField('telemetryRetentionDays', TELEMETRY_RETENTION_DAYS_DEFAULT);
       updateField('directRfRetentionDays', DIRECT_RF_RETENTION_DEFAULT_DAYS);
 
       // Update parent component with defaults
@@ -1864,6 +1881,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       // Update initial packet monitor settings
       setInitialPacketMonitorSettings({ enabled: false, maxCount: 1000, maxAgeHours: 24 });
       setInitialCoverageRetentionDays(COVERAGE_RETENTION_DEFAULT_DAYS);
+      setInitialTelemetryRetentionDays(TELEMETRY_RETENTION_DAYS_DEFAULT);
       setInitialDirectRfRetentionDays(DIRECT_RF_RETENTION_DEFAULT_DAYS);
 
       showToast(t('settings.reset_success'), 'success');
@@ -3141,6 +3159,24 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             onVisualizationHoursChange={(n) => updateField('telemetryVisualizationHours', n)}
             onFavoriteStorageDaysChange={(n) => updateField('favoriteTelemetryStorageDays', n)}
           />
+          {/* Admins only: the server drops this global-only key from anyone else's save. */}
+          {isAdmin && <div className="setting-item">
+            <label htmlFor="telemetryRetentionDays">
+              {t('settings.telemetry_retention_days', 'Telemetry retention (days)')}
+              <span className="setting-description">
+                {t('settings.telemetry_retention_help', 'How long the server keeps telemetry that is not favorited, for every source. Favorited charts keep their own window and never less than this one. Longer windows grow the database; lowering this value permanently deletes older telemetry on the next hourly purge. Default 7.')}
+              </span>
+            </label>
+            <NumberInput
+              id="telemetryRetentionDays"
+              min={TELEMETRY_RETENTION_DAYS_MIN}
+              max={TELEMETRY_RETENTION_DAYS_MAX}
+              integer
+              value={draft.telemetryRetentionDays}
+              onChange={(n) => updateField('telemetryRetentionDays', n)}
+              className="setting-input"
+            />
+          </div>}
         </div>}
 
         {show('settings-security') && <div id="settings-security" className="settings-section">

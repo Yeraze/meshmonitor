@@ -194,4 +194,22 @@ describe('#5080 favorite telemetry retention reads per-source settings', () => {
     );
     expect(otherRows).toHaveLength(0);
   });
+
+  it('never keeps a favorite for less time than the plain window (#6829)', async () => {
+    // Plain retention (20 d) is longer than the favorite's own window (7 d):
+    // the favorite must not be purged sooner than a non-favorited series.
+    await databaseService.settings.setSetting(
+      `source:${SOURCE_ID}:telemetryFavorites`,
+      JSON.stringify([{ nodeId: NODE, telemetryType: 'batteryLevel' }])
+    );
+    await databaseService.settings.setSetting(`source:${SOURCE_ID}:favoriteTelemetryStorageDays`, '7');
+
+    await databaseService.purgeOldTelemetryAsync(20 * 24, 7);
+
+    const battery = await remainingTimestampsFor('batteryLevel');
+    const voltage = await remainingTimestampsFor('voltage');
+    expect(Math.min(...battery)).toBeLessThan(Date.now() - 19 * DAY);
+    expect(Math.min(...voltage)).toBeLessThan(Date.now() - 19 * DAY);
+    expect(battery.every((t) => t >= Date.now() - 20 * DAY - HOUR)).toBe(true);
+  });
 });

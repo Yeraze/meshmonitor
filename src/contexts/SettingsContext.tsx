@@ -49,6 +49,7 @@ import {
 } from '../utils/nodeDisplayStorage';
 import type { MapStyle } from '../server/services/mapStyleService.js';
 import { isMeshCoreMqttFedSourceType } from '../utils/meshcoreSourceTypes.js';
+import { clampTelemetryRetentionDays, TELEMETRY_RETENTION_DAYS_KEY } from '../utils/telemetryRangePresets.js';
 
 // #4412 Phase 3 (WP2): one-time purge of the legacy un-namespaced Node
 // Display localStorage keys, so a stale global value from before the
@@ -171,6 +172,8 @@ interface SettingsContextType {
   positionHistoryLineStyle: PositionHistoryLineStyle;
   telemetryVisualizationHours: number;
   favoriteTelemetryStorageDays: number;
+  /** Days the server keeps non-favorited telemetry (#6829). Global. */
+  telemetryRetentionDays: number;
   preferredSortField: SortField;
   preferredSortDirection: SortDirection;
   preferredDashboardSortOption: DashboardSortOption;
@@ -264,6 +267,7 @@ interface SettingsContextType {
   setPositionHistoryLineStyle: (style: PositionHistoryLineStyle) => void;
   setTelemetryVisualizationHours: (hours: number) => void;
   setFavoriteTelemetryStorageDays: (days: number) => void;
+  setTelemetryRetentionDays: (days: number) => void;
   setPreferredSortField: (field: SortField) => void;
   setPreferredSortDirection: (direction: SortDirection) => void;
   setPreferredDashboardSortOption: (option: DashboardSortOption) => void;
@@ -583,6 +587,10 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     return saved ? parseInt(saved) : 7;
   });
 
+  const [telemetryRetentionDays, setTelemetryRetentionDaysState] = useState<number>(() =>
+    clampTelemetryRetentionDays(localStorage.getItem(TELEMETRY_RETENTION_DAYS_KEY)),
+  );
+
   const [preferredSortField, setPreferredSortFieldState] = useState<SortField>(() => {
     const saved = localStorage.getItem('preferredSortField');
     // Was a bare cast — the only setting unchecked on BOTH paths.
@@ -896,6 +904,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
   const setFavoriteTelemetryStorageDays = React.useCallback((days: number) => {
     setFavoriteTelemetryStorageDaysState(days);
     localStorage.setItem('favoriteTelemetryStorageDays', days.toString());
+  }, []);
+
+  const setTelemetryRetentionDays = React.useCallback((days: number) => {
+    setTelemetryRetentionDaysState(days);
+    localStorage.setItem(TELEMETRY_RETENTION_DAYS_KEY, days.toString());
   }, []);
 
   const setPreferredSortField = React.useCallback((field: SortField) => {
@@ -1767,6 +1780,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
             }
           }
 
+          {
+            const value = clampTelemetryRetentionDays(settings.telemetryRetentionDays);
+            setTelemetryRetentionDaysState(value);
+            localStorage.setItem(TELEMETRY_RETENTION_DAYS_KEY, value.toString());
+          }
+
           if (settings.tracerouteIntervalMinutes !== undefined) {
             const value = parseInt(settings.tracerouteIntervalMinutes);
             if (!isNaN(value)) {
@@ -2174,6 +2193,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     positionHistoryLineStyle,
     telemetryVisualizationHours,
     favoriteTelemetryStorageDays,
+    telemetryRetentionDays,
     preferredSortField,
     preferredSortDirection,
     preferredDashboardSortOption,
@@ -2239,6 +2259,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     setPositionHistoryLineStyle,
     setTelemetryVisualizationHours,
     setFavoriteTelemetryStorageDays,
+    setTelemetryRetentionDays,
     setPreferredSortField,
     setPreferredSortDirection,
     setPreferredDashboardSortOption,
@@ -2300,6 +2321,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     positionHistoryLineStyle,
     telemetryVisualizationHours,
     favoriteTelemetryStorageDays,
+    telemetryRetentionDays,
     preferredSortField,
     preferredSortDirection,
     preferredDashboardSortOption,
@@ -2364,6 +2386,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
     setPositionHistoryLineStyle,
     setTelemetryVisualizationHours,
     setFavoriteTelemetryStorageDays,
+    setTelemetryRetentionDays,
     setPreferredSortField,
     setPreferredSortDirection,
     setPreferredDashboardSortOption,
@@ -2514,6 +2537,7 @@ export const useTelemetrySettings = () => {
   return {
     telemetryVisualizationHours: s.telemetryVisualizationHours, setTelemetryVisualizationHours: s.setTelemetryVisualizationHours,
     favoriteTelemetryStorageDays: s.favoriteTelemetryStorageDays, setFavoriteTelemetryStorageDays: s.setFavoriteTelemetryStorageDays,
+    telemetryRetentionDays: s.telemetryRetentionDays, setTelemetryRetentionDays: s.setTelemetryRetentionDays,
   };
 };
 
