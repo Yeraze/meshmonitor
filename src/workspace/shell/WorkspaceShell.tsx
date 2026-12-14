@@ -276,7 +276,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
     return (
       <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
         <div className={styles.shell} data-workspace-shell="">
-          <div className={styles.main}>
+          <div className={`${styles.main} ${styles.phone}`}>
             <PhoneShell sources={sources} openId={openId} home={home} mode={mode}>
               {page}
             </PhoneShell>
@@ -291,7 +291,8 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   }
 
   const showSidebar = !firstRun && (!narrow || drawerOpen);
-  const frame = { '--ws-frame-width': `${narrow ? RAIL : RAIL + SIDEBAR}px` } as CSSProperties;
+  // The rail grows by the left inset (a landscape cutout, #6804), so the frame does too.
+  const frame = { '--ws-frame-width': `calc(${narrow ? RAIL : RAIL + SIDEBAR}px + env(safe-area-inset-left, 0px))` } as CSSProperties;
 
   return (
     <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>

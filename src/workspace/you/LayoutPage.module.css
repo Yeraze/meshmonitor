@@ -265,7 +265,8 @@
 
 /* Phone (useIsPhone sets data-phone): one column, under the tab bar. */
 .page[data-phone] {
-  padding: 0 16px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
+  /* No device header here: start below the status bar / cutout (#6804). */
+  padding: var(--app-header-height) 16px calc(var(--app-nav-bar-height) + env(safe-area-inset-bottom, 0px) + 24px);
 }
 
 .page[data-phone] .cards {
