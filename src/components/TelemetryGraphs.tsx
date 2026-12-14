@@ -30,8 +30,7 @@ import {
   type TelemetryCategory,
 } from '../utils/telemetryCategory';
 import { downloadTelemetryCsv, resolveSeriesDisplay } from '../utils/telemetrySeriesDisplay';
-import { TELEMETRY_MAX_QUERY_HOURS } from '../utils/telemetryRangePresets';
-import { useTelemetryRangePresets } from '../hooks/useTelemetryRangePresets';
+import { TELEMETRY_MAX_QUERY_HOURS, telemetryRangePresets } from '../utils/telemetryRangePresets';
 import { UiIcon } from './icons';
 import SolarCredit from './SolarCredit';
 import NodeTimezoneControl from './NodeTimezoneControl';
@@ -668,8 +667,11 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
     const { t } = useTranslation();
     const csrfFetch = useCsrfFetch();
     const { showToast } = useToast();
-    const { solarMonitoringEnabled, timeFormat } = useSettings();
-    const rangePresets = useTelemetryRangePresets();
+    const { solarMonitoringEnabled, timeFormat, telemetryRetentionDays, favoriteTelemetryStorageDays } = useSettings();
+    const rangePresets = useMemo(
+      () => telemetryRangePresets(telemetryRetentionDays, favoriteTelemetryStorageDays),
+      [telemetryRetentionDays, favoriteTelemetryStorageDays],
+    );
     const { hasPermission, authStatus } = useAuth();
     // The outlier purge routes are admin-only (#5333); hide the menu item otherwise.
     const isAdmin = authStatus?.user?.isAdmin ?? false;
