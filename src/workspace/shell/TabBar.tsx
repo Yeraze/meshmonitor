@@ -85,7 +85,10 @@ export default function TabBar({ home, device, active }: TabBarProps) {
             </span>
           );
         }
-        const current = active === key && (key === 'you' || pathname === '/' || matchPath({ path: base ?? '/overview', end: false }, pathname));
+        // Home is lit on the Overview too, whatever device it leads back to.
+        const current =
+          active === key &&
+          (key === 'you' || pathname === '/' || !!matchPath({ path: '/overview', end: false }, pathname) || (!!base && !!matchPath({ path: base, end: false }, pathname)));
         return (
           <Link
             key={key}

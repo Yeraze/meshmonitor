@@ -14,9 +14,13 @@
  *
  * An OIDC account sees only the API Token: password, two-factor and passkeys
  * are local-account features (the user menu's `authProvider === 'local'`).
+ * Signed out (also `/you/password`, which comes here): a line saying to log
+ * in, with today's Login.
  */
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { SignInDialog } from '../auth/SignInCard';
 import { useAuth } from '../../contexts/AuthContext';
 import { useMfa } from '../../components/account/useMfa';
 import { usePasskeys } from '../../components/account/usePasskeys';
@@ -39,10 +43,21 @@ export default function SecurityPage() {
   const user = authStatus?.authenticated ? authStatus.user : null;
   const isLocal = user?.authProvider === 'local';
   const title = t('workspace.you.sign_in_security');
+  const [loginOpen, setLoginOpen] = useState(false);
 
   if (!user || !isLocal) {
     return (
       <YouPageFrame title={title} scope={t('workspace.you.security.scope')} back={{ label: t('workspace.tabs.you'), to: '/you' }}>
+        {!user && (
+          <div className={styles.card} data-pad="">
+            <p className={styles.sheetText}>{t('workspace.you.security.signed_out')}</p>
+            <button type="button" className={styles.btn} onClick={() => setLoginOpen(true)}>
+              <UiIcon name="user" size={16} />
+              {t('auth.login')}
+            </button>
+            <SignInDialog open={loginOpen} onClose={() => setLoginOpen(false)} />
+          </div>
+        )}
         {user && (
           <Section title={t('api_token.title')}>
             <ApiTokenSection compact />

@@ -36,9 +36,9 @@ export type WorkspaceSource = DashboardSource & {
   live: SourceStatus | null;
 };
 
-/** Up to two letters: the initials of the first two words, or the first two letters of one. */
+/** Up to two letters: the initials of the first two words, or the first two letters of one. Punctuation does not count. */
 export function abbrevOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
+  const words = name.replace(/[^\p{L}\p{N}\s]/gu, '').trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2);
   return letters.toUpperCase();
 }

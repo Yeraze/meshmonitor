@@ -40,7 +40,7 @@ export default function YouSidebar({ onNavigate }: { onNavigate?: () => void }) 
   return (
     <aside className={shell.sidebar} aria-label={t('workspace.tabs.you')}>
       <div className={`${shell.head} ${styles.head}`}>
-        <span className={styles.avatar} aria-hidden="true">{abbrevOf(name)}</span>
+        <span className={styles.avatar} aria-hidden="true">{user ? abbrevOf(name) : <UiIcon name="user" size={18} />}</span>
         <div className={shell.headText}>
           <h2 className={shell.title} title={name}>{name}</h2>
           {user && <p className={shell.status}>{user.isAdmin ? `${t('user_menu.administrator')} · ${provider}` : provider}</p>}

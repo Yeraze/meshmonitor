@@ -6,8 +6,7 @@
  * Classic's list): spacer rows keep the scroll height, so it stays a <table>,
  * with aria-rowcount / aria-rowindex for the rows not drawn.
  */
-import { Fragment, useRef } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { Fragment, useRef, type MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
@@ -15,7 +14,7 @@ import type { DeviceInfo } from '../../types/device';
 import type { SortDirection, SortField } from '../../types/ui';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import { isSecurityFlagged } from '../../utils/nodeAdvancedFilter';
-import { NODE_COLUMNS, avatarStyle, nodeIdOf, nodeNameOf, shortLabel, type CellContext } from './nodeColumns';
+import { NODE_COLUMNS, avatarStyle, nodeIdOf, nodeNameOf, shortLabel, useNodeRows, type CellContext } from './nodeColumns';
 import styles from './NodesTable.module.css';
 
 export interface NodesTableProps {
@@ -26,17 +25,19 @@ export interface NodesTableProps {
   sortField: SortField;
   sortDirection: SortDirection;
   onSort(field: SortField): void;
+  /** The first row in view, shared with the phone list (useNodeRows). */
+  topRow: MutableRefObject<number>;
 }
 
 /** A row's height before it is measured (40 px avatar, padding, border). */
 const ROW_PX = 57;
 
-export default function NodesTable({ sourceId, nodes, columns, ctx, sortField, sortDirection, onSort }: NodesTableProps) {
+export default function NodesTable({ sourceId, nodes, columns, ctx, sortField, sortDirection, onSort, topRow }: NodesTableProps) {
   const { t } = useTranslation();
   const shown = columns.flatMap((id) => NODE_COLUMNS.filter((c) => c.id === id));
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rows = useVirtualizer({
+  const rows = useNodeRows(topRow, {
     count: nodes.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_PX,

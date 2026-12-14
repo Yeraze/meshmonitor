@@ -352,7 +352,7 @@ export function CustomThemeList() {
           );
         })}
         <div className={styles.foot}>
-          <span className={styles.footText}>{t('workspace.prefs.needs_themes_write')}</span>
+          {!canWrite && <span className={styles.footText}>{t('workspace.prefs.themes_create_needs_write')}</span>}
           {canWrite && (
             <Link to={`${THEMES_PATH}/new`} className={`${styles.button} ${styles.primary}`} data-phone={isPhone || undefined}>
               <UiIcon name="plus" size={16} />

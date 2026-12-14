@@ -72,8 +72,10 @@ interface Row extends DeviceInfo {
 function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const { hasPermission } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const { pollData: poll } = useChatRuntime(-1);
+  // A guest has no DMs tab (TabBar); by URL the inbox reads, with nothing to write.
+  const guest = authStatus?.authenticated !== true;
   const { nodeHopsCalculation, hideIncompleteNodes, timeFormat, dateFormat } = useSettings();
   const canRead = hasPermission('messages', 'read', { sourceId });
   const { data: unread } = useOpenDeviceUnread(sourceId);
@@ -159,7 +161,7 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
           <h1 className={threadStyles.title}>{t('workspace.shell.direct_messages')}</h1>
           <p className={threadStyles.subtitle}>{deviceName}</p>
         </div>
-        {canRead && (
+        {canRead && !guest && (
           <button
             type="button"
             className={styles.iconButton}
@@ -189,14 +191,16 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
             </label>
             <div className={styles.row2}>
               <DmFilterSelect value={filter} onChange={setFilter} />
-              <MarkAllReadButton
-                className={styles.markAll}
-                label={t('messages.mark_all_read_button')}
-                title={t('messages.mark_all_read_title')}
-                unreadCount={totalUnread}
-                confirmMessage={t('workspace.chat.mark_read_confirm')}
-                onMarkAll={markAllRead}
-              />
+              {!guest && (
+                <MarkAllReadButton
+                  className={styles.markAll}
+                  label={t('messages.mark_all_read_button')}
+                  title={t('messages.mark_all_read_title')}
+                  unreadCount={totalUnread}
+                  confirmMessage={t('workspace.chat.mark_read_confirm')}
+                  onMarkAll={markAllRead}
+                />
+              )}
             </div>
           </div>
           <ul className={styles.list} aria-label={t('workspace.shell.direct_messages')}>

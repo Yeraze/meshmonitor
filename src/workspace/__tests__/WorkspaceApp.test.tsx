@@ -513,10 +513,10 @@ describe('MeshCore and Reticulum views come from the URL', () => {
 });
 
 describe('unknown sources (Review Focus 4)', () => {
-  it('shows the Overview with a device-not-found state', async () => {
+  it('shows a device-not-found state, with no Classic page', async () => {
     renderAt('/source/no-such-device/nodes');
-    await expectPage('dashboard');
-    expect(screen.getByText('This device was not found.')).toBeInTheDocument();
+    expect(await screen.findByText('This device was not found.')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-dashboard')).toBeNull();
     expect(screen.queryByTestId('page-app')).toBeNull();
   });
 });
@@ -527,7 +527,6 @@ describe('sockets (Ruling N)', () => {
     [`${heltec}/map`, 'meshcore'],
     ['/overview/reports', 'reports-route'],
     ['/', 'overview-map'],
-    ['/source/no-such-device/nodes', 'dashboard'],
   ])('%s has exactly one WebSocketProvider', async (route, page) => {
     const { container } = renderAt(route);
     await (page === 'overview-map' || page === 'reports-route' ? screen.findByTestId(`page-${page}`) : expectPage(page));

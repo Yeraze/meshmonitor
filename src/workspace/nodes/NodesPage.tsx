@@ -9,7 +9,7 @@
  * Desktop shows NodesTable, phone NodesList. Nothing here transmits or runs
  * a timer: Add node from URL writes a row on the server only.
  */
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -84,6 +84,8 @@ const EXPORT_COLUMNS = NODE_EXPORT_COLUMNS.map((c) => ({ key: c.key, label: c.la
 function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  // The first node row in view, so the list and the table open at the same row across 768 px.
+  const topRow = useRef(0);
   const { pollData } = useChatRuntime(-1);
   const { hasPermission } = useAuth();
   const { showToast } = useToast();
@@ -223,8 +225,8 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
     : shown.length === 0
       ? <StateView kind="empty" />
       : isPhone
-        ? <NodesList sourceId={sourceId} nodes={shown} ctx={ctx} />
-        : <NodesTable sourceId={sourceId} nodes={shown} columns={columns} ctx={ctx} sortField={ui.sortField} sortDirection={ui.sortDirection} onSort={onSort} />;
+        ? <NodesList sourceId={sourceId} nodes={shown} ctx={ctx} topRow={topRow} />
+        : <NodesTable sourceId={sourceId} nodes={shown} columns={columns} ctx={ctx} sortField={ui.sortField} sortDirection={ui.sortDirection} onSort={onSort} topRow={topRow} />;
   const base = `/source/${encodeURIComponent(sourceId)}`;
 
   return (

@@ -45,11 +45,13 @@ interface ActivityListProps {
   deviceName: string;
   activity: Activity;
   phone: boolean;
+  /** False: no "what pushes to this phone" link (a guest). */
+  push?: boolean;
   /** Called after a row (or the empty state's link) is followed: the panel closes. */
   onNavigate?: () => void;
 }
 
-export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate }: ActivityListProps) {
+export function ActivityList({ sourceId, deviceName, activity, phone, push = true, onNavigate }: ActivityListProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const settings = useSettingsOptional();
@@ -80,7 +82,7 @@ export function ActivityList({ sourceId, deviceName, activity, phone, onNavigate
           title={t('workspace.activity.empty_title', { name: deviceName })}
           detail={t('workspace.activity.empty_detail')}
         />
-        {phone && (
+        {phone && push && (
           <Link className={styles.emptyLink} to={`${base}/settings/notifications`} onClick={onNavigate}>
             {t('workspace.activity.push_phone')}
           </Link>

@@ -5,7 +5,8 @@
  * shown. The visible set and its order are the user preference
  * `workspace.nodes.columns` (`useNodeColumns`).
  */
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
@@ -22,6 +23,25 @@ import { formatDuration } from '../../utils/telemetryFormat';
 import { logger } from '../../utils/logger';
 import { useUserPreferences } from '../prefs/useUserPreferences';
 import styles from './NodesTable.module.css';
+
+/**
+ * The table's and the phone list's virtualizer. They are different scrollers, so crossing 768 px swaps one for
+ * the other: `topRow` (held by NodesPage) keeps the first row in view, and the new one opens there.
+ */
+export function useNodeRows(topRow: MutableRefObject<number>, opts: Omit<Parameters<typeof useVirtualizer<HTMLDivElement, Element>>[0], 'onChange'>): Virtualizer<HTMLDivElement, Element> {
+  const start = useRef(topRow.current);
+  const rows = useVirtualizer<HTMLDivElement, Element>({
+    ...opts,
+    onChange: (v) => {
+      if (v.range) topRow.current = v.range.startIndex;
+    },
+  });
+  useLayoutEffect(() => {
+    if (start.current > 0) rows.scrollToIndex(start.current, { align: 'start' });
+    start.current = 0;
+  }, [rows]);
+  return rows;
+}
 
 export interface CellContext {
   t: TFunction;
