@@ -16,6 +16,14 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.scrollTo !== 'fun
   Element.prototype.scrollTo = function scrollTo() {};
 }
 
+// jsdom 31.2 added WebKitCSSMatrix and CSS transitions, so Leaflet (which
+// probes at load) turns on zoom/fade animation. Its timers then fire after a
+// test unmounts the map and throw `_leaflet_pos` as an unhandled error, and
+// fading popups linger in the DOM. L_DISABLE_3D is Leaflet's own opt-out.
+if (typeof window !== 'undefined') {
+  (window as unknown as { L_DISABLE_3D?: boolean }).L_DISABLE_3D = true;
+}
+
 // DOM-only setup loads only in DOM-environment files (`@vitest-environment
 // jsdom`). Most of the suite runs in the node environment, and importing
 // Testing Library, the jest-dom matchers and React (via vectorSupport) there
