@@ -46,7 +46,8 @@ describe('b-set-d5-notifications', () => {
       fixtures: meshmonitorFixtures(),
       permissions: { global: {}, bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false } } } },
     });
-    expect(await screen.findByText("You don't have permission to do this", {}, T)).toBeInTheDocument();
+    // No grant at all on the broker: the device-level note (U24), before any settings page is drawn.
+    expect(await screen.findByText('You do not have permission to view this device.', {}, T)).toBeInTheDocument();
     expect(screen.queryByText('Something went wrong')).toBeNull();
   });
 
