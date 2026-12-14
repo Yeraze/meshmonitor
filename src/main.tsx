@@ -174,7 +174,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               element={sharedProviders(
                 // SettingsProvider so the embedded <LinkPreview> can read the
                 // global "show link previews" toggle (issue #3416).
-                <SettingsProvider>
+                <SettingsProvider baseUrl={appBasename}>
                   <UnifiedMessagesPage />
                 </SettingsProvider>
               )}

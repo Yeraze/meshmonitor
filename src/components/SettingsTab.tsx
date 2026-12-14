@@ -3159,7 +3159,8 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
             onVisualizationHoursChange={(n) => updateField('telemetryVisualizationHours', n)}
             onFavoriteStorageDaysChange={(n) => updateField('favoriteTelemetryStorageDays', n)}
           />
-          {canWriteSettings && <div className="setting-item">
+          {/* Admins only: the server drops this global-only key from anyone else's save. */}
+          {isAdmin && <div className="setting-item">
             <label htmlFor="telemetryRetentionDays">
               {t('settings.telemetry_retention_days', 'Telemetry retention (days)')}
               <span className="setting-description">
