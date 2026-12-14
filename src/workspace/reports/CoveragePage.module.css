@@ -104,13 +104,14 @@
   cursor: default;
 }
 
-/* The header's buttons sit in ReportFrame's action row as before; today's
-   export and import buttons (`.reports-btn`) get the icon gap ours have (#6365). */
-.actionButtons {
+/* The header's buttons and the page body sit in ReportFrame as before; today's
+   buttons (`.reports-btn`: export, import, survey, imports, receivers, guidance)
+   get the icon gap ours have (#6365). */
+.iconButtons {
   display: contents;
 }
 
-.actionButtons :global(.reports-btn) {
+.iconButtons :global(.reports-btn) {
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -82,6 +82,14 @@ describe('read-only states', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('a signed-in reader without messages:write sees why a DM has no composer', async () => {
+    renderChat(`/source/${SOURCE_IDS.g2}/dm/!a1b2c301`, {
+      permissions: { bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false } } } },
+    });
+    expect(await screen.findByRole('note', {}, { timeout: 8000 })).toHaveTextContent("You don't have permission to send direct messages.");
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('a DM on an MQTT mirror hides the log, the composer and Ask the node; Organise and Data stay', async () => {
     await mqttMirrorDm(false);
     const head = within(screen.getByTestId('dm-header'));

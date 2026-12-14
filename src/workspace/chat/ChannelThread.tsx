@@ -127,7 +127,8 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const scope = { sourceId: sourceId ?? undefined };
   // Classic's gate: a Channel Database channel (100+) needs its entry in the viewer's list.
   const dbChannel = channel >= CHANNEL_DB_OFFSET;
-  const { entries: dbEntries, isPending: dbPending } = useChannelDatabaseEntries(dbChannel && !isBridge);
+  // A bridge shows every heard channel, but marking one read still takes its entry (the chat list's cache entry).
+  const { entries: dbEntries, isPending: dbPending } = useChannelDatabaseEntries(dbChannel);
   const canRead = canReadChannel(channel, {
     mqttReadOnly: isBridge,
     channelDatabaseEntries: dbEntries,
@@ -153,13 +154,20 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   useEffect(() => {
     if (!authLoading && (!signedIn || !firstUnread.isPending)) setAnchorsReady(true);
   }, [authLoading, signedIn, firstUnread.isPending]);
-  // Only a channel the viewer may read is selected, as Classic lists only those: the hook's mark-read trusts it.
+  // Only a channel /mark-read takes is selected (the hook's mark-read trusts it): one the viewer may read, and
+  // a Channel Database channel with its entry in the viewer's list, on a bridge too. Otherwise the old
+  // selection is dropped, as this thread stays mounted from channel to channel.
+  const selectable = canRead && (!dbChannel || dbEntries.some((e) => e.id === channel - CHANNEL_DB_OFFSET));
   useEffect(() => {
-    if (!anchorsReady || !canRead) return;
+    if (!anchorsReady) return;
+    if (!selectable) {
+      setSelectedChannel(-1);
+      return;
+    }
     setSelectedChannel(channel);
     setReplyingTo(null);
     setUnreadCounts((prev) => ({ ...prev, [channel]: 0 }));
-  }, [anchorsReady, canRead, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
+  }, [anchorsReady, selectable, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
 
   const nodeName = useCallback(
     (nodeId: string) => {

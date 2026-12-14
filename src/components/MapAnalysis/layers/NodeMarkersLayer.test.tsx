@@ -14,7 +14,10 @@ import { MapAnalysisProvider } from '../MapAnalysisContext';
 import NodeMarkersLayer from './NodeMarkersLayer';
 import { AnalysisSurfaceContext, type AnalysisSurface } from '../analysisSurface';
 
+// The map's width in px, as Leaflet reports it (the popup needs its pan padding plus its own width clear).
+let mapWidth = 1200;
 vi.mock('react-leaflet', () => ({
+  useMap: () => ({ getSize: () => ({ x: mapWidth, y: 800 }), on: () => undefined, off: () => undefined }),
   Marker: (p: { opacity?: number; children?: React.ReactNode }) => (
     <div data-testid="marker" data-opacity={p.opacity}>
       {p.children}
@@ -127,6 +130,18 @@ describe('NodeMarkersLayer popup (what the surface asks for)', () => {
     const [popup] = screen.getAllByTestId('popup');
     expect(popup).toHaveAttribute('data-tl', '[12,172]');
     expect(popup).toHaveAttribute('data-br', '[364,12]');
+  });
+
+  it('no popup when the map is too narrow for the popup between its pan paddings (the inspector shows the node)', () => {
+    const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
+    mapWidth = 758; // 1100 px window less the rail and sidebar
+    renderLayer({ nodePopup });
+    expect(screen.getAllByTestId('marker')).toHaveLength(2);
+    expect(screen.queryByTestId('popup')).toBeNull();
+    mapWidth = 938; // 1280 px window
+    renderLayer({ nodePopup });
+    expect(screen.getAllByTestId('popup')).toHaveLength(2);
+    mapWidth = 1200;
   });
 
   it('no popup when the surface shows the node elsewhere', () => {

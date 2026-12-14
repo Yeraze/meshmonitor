@@ -155,6 +155,7 @@ function OverviewSurface({ landing }: { landing: boolean }) {
       onSourceSelect,
       // Phone: the inspector under the map shows the node. Desktop: pan clear of the bar and chips (top 172 px,
       // where Leaflet's zoom sits too), the legend (bottom left, up to 240 px wide) and the 340 px inspector.
+      // A map too narrow for the popup between these paddings opens none (NodeMarkersLayer); the inspector shows it.
       nodePopup: isPhone ? false : { autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] },
     }),
     [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect, isPhone],

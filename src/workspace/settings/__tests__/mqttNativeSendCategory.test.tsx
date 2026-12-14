@@ -200,6 +200,20 @@ describe('Send over MQTT (no radio)', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  // The shell's chip reads the same status; the page reuses that refused read instead of asking again.
+  it('a refused status read is asked once per open, and not again after leaving and coming back', async () => {
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: failWith(403) } });
+    await screen.findByText("You don't have permission to do this", {}, { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls('GET', ROUTE)).toHaveLength(1);
+    goTo(`${mqtt}/settings/node-display`);
+    await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 10_000 });
+    goTo(page);
+    await screen.findByText("You don't have permission to do this", {}, { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls('GET', ROUTE)).toHaveLength(1);
+  }, 30_000);
+
   it('a failed status read (500) shows the error state, and Try again reads it again', async () => {
     let fail = true;
     renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: () => (fail ? failWith(500)() : { success: true, data: athensFixture.mqttNative }) } });

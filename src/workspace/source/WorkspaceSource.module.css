@@ -1,0 +1,2 @@
+/* A device-level state starts below the phone shell's fixed header (0 px when the page draws its own, and on desktop). */
+.deviceState { padding-top: var(--app-header-height); }

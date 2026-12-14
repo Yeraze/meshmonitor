@@ -624,8 +624,9 @@ export function useMessagingView() {
     m => m.fromNodeId !== currentNodeId && !m.isLocalMessage && !olderRowIdsRef.current.has(m.id),
   );
   // Only what /mark-read takes: a signed-in viewer who can read the channel (a guest keeps no read state).
-  // A Channel Database channel is selectable only from the entries the server sent this viewer (both
-  // layouts list and select it through canReadChannel), and hasChannelDbPermission is admin-only data.
+  // A Channel Database channel is selected only with its entry in the list the server sent this viewer
+  // (Workspace: ChannelThread; Classic: its channel list, which on a bridge mirror lists every heard channel
+  // and posts on click anyway). hasChannelDbPermission is admin-only data.
   const canMarkChannel = signedIn && selectedChannel >= 0 && (selectedChannel >= CHANNEL_DB_OFFSET
     || hasPermission(`channel_${selectedChannel}` as ResourceType, 'read'));
   useEffect(() => {

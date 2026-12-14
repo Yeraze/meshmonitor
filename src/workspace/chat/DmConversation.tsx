@@ -339,6 +339,8 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
               deviceName={deviceName}
               openOn={radioDevice && { name: radioDevice.name, to: `/source/${encodeURIComponent(radioDevice.id)}/dm/${encodeURIComponent(nodeId)}` }}
             />
+          ) : showLog && signedIn && !canWrite ? (
+            <ReadOnlyNote kind="reason" text={t('workspace.chat.no_send_permission_dm')} />
           ) : (
             showLog && canWrite && gate.show && (
               <Composer

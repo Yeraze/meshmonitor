@@ -41,3 +41,11 @@ describe('Nodes ?show=', () => {
     expect(screen.getByRole('button', { name: /^Online/ })).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+describe('Nodes on a device that is not connected', () => {
+  it('says to connect to see its nodes, not the map\'s words', async () => {
+    renderChat(`/source/${SOURCE_IDS.rak}/nodes`);
+    expect(await screen.findByText('Connect to a Meshtastic node to see its nodes.', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText(/view node locations on the map/)).toBeNull();
+  });
+});

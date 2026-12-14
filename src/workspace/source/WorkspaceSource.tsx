@@ -81,6 +81,7 @@ import { isMeshtasticFamily } from '../shell/deviceTabs';
 import { INFO_GROUPS, type InfoGroup } from '../tools/deviceTools';
 import StateView from '../patterns/StateView';
 import PhoneDeviceHeader from '../meshcore/PhoneDeviceHeader';
+import styles from './WorkspaceSource.module.css';
 import { SOURCEY_RESOURCES } from '../../types/permission';
 import { canOpenSourceSettings } from '../../components/nav/sourceSettingsAccess';
 import { isMeshCoreMqttFedSourceType } from '../../utils/meshcoreSourceTypes';
@@ -529,9 +530,9 @@ export default function WorkspaceSource() {
 function DeviceState({ sourceId, title, kind = 'noPermission' }: { sourceId: string; title?: string; kind?: 'noPermission' | 'notFound' }) {
   const isPhone = useIsPhone();
   return (
-    <>
+    <div className={styles.deviceState}>
       {isPhone && <PhoneDeviceHeader sourceId={sourceId} />}
       <StateView kind={kind} title={title} />
-    </>
+    </div>
   );
 }

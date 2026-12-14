@@ -38,7 +38,7 @@ export default function AuditPage() {
   if (loading) return <StateView kind="loading" />;
   if (!hasPermission('audit', 'read')) {
     return (
-      <div className={styles.page} data-phone={isPhone ? '' : undefined}>
+      <div className={`${styles.page} ${styles.denied}`} data-phone={isPhone ? '' : undefined}>
         {isPhone && <PhoneHead />}
         <StateView kind="noPermission" title={t('audit.no_permission')} />
       </div>

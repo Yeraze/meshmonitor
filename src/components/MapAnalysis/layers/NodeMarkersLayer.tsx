@@ -1,4 +1,6 @@
-import { Popup } from 'react-leaflet';
+import { useEffect, useState } from 'react';
+import { point } from 'leaflet';
+import { Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
 import { useDashboardSources } from '../../../hooks/useDashboardData';
 import { useHopByKey, lookupHops } from '../../../hooks/useHopByKey';
@@ -92,6 +94,21 @@ export default function NodeMarkersLayer() {
 
   // What the surface adds (analysisSurface): nothing on Classic Map Analysis.
   const surface = useAnalysisSurface();
+  // A padded popup needs its pan padding plus Leaflet's popup width (maxWidth 300) clear across the map; on a
+  // narrower map it would sit under the overlays, so the surface's inspector shows the node alone (as on phone).
+  const map = useMap() as ReturnType<typeof useMap> | null; // null under some test stubs
+  const [mapWidth, setMapWidth] = useState(() => map?.getSize().x ?? Infinity);
+  useEffect(() => {
+    if (!map) return;
+    const onResize = () => setMapWidth(map.getSize().x);
+    map.on('resize', onResize);
+    return () => {
+      map.off('resize', onResize);
+    };
+  }, [map]);
+  const pad = surface.nodePopup;
+  const showPopup = pad !== false && (!pad?.autoPanPaddingTopLeft || !pad.autoPanPaddingBottomRight
+    || mapWidth >= point(pad.autoPanPaddingTopLeft).x + point(pad.autoPanPaddingBottomRight).x + 300);
   // #5578 (Workspace Overview): the marker only; the node keeps its place in every other list.
   const markerNodes = filteredNodes.filter(({ node }) =>
     !(surface.hidePositionlessAdverts && node.isMeshCore && isHiddenByPositionlessAdvert(node as Parameters<typeof isHiddenByPositionlessAdvert>[0], true))
@@ -173,7 +190,7 @@ export default function NodeMarkersLayer() {
             ...(unifiedKey ? { nodeKey: unifiedKey } : {}),
           }),
       },
-      children: surface.nodePopup !== false && (
+      children: showPopup && (
         // Same rich card as the Unified/Dashboard map, incl. the "Seen by
         // N sources" list for multi-source nodes. Rendered in the default
         // popupPane (z-index 700): without this the Popup inherits the

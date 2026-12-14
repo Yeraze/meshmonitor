@@ -285,7 +285,7 @@ export default function CoveragePage() {
       title={t('analysis.coverage.title', 'Coverage Report')}
       subtitle={t('workspace.reports.coverage_live')}
       actions={
-        <span className={styles.actionButtons}>
+        <span className={styles.iconButtons}>
           <button type="button" className={styles.button} onClick={c.handleRefresh} disabled={c.isLoading}>
             <UiIcon name="refresh" size={16} />
             {t('analysis.coverage.refresh', 'Refresh')}
@@ -307,40 +307,42 @@ export default function CoveragePage() {
         </span>
       }
     >
-      {isPhone ? (
-        <>
-          <div className={styles.phoneBar} data-testid="coverage-survey">{surveyBar}</div>
-          {importsPanel}
-          {banners}
-          {walkabout}
-          {map}
-          <section className={styles.panel} data-testid="coverage-panel">
-            {summary}
-            <h2 className={styles.label}>{t('common.filters')}</h2>
+      <div className={styles.iconButtons}>
+        {isPhone ? (
+          <>
+            <div className={styles.phoneBar} data-testid="coverage-survey">{surveyBar}</div>
+            {importsPanel}
+            {banners}
+            {walkabout}
+            {map}
+            <section className={styles.panel} data-testid="coverage-panel">
+              {summary}
+              <h2 className={styles.label}>{t('common.filters')}</h2>
+              <CoverageControls c={c} />
+              {!c.isWalkabout && receivers}
+            </section>
+            {below}
+          </>
+        ) : (
+          <>
             <CoverageControls c={c} />
-            {!c.isWalkabout && receivers}
-          </section>
-          {below}
-        </>
-      ) : (
-        <>
-          <CoverageControls c={c} />
-          {surveyBar}
-          {importsPanel}
-          {banners}
-          {c.isWalkabout ? (
-            walkabout
-          ) : (
-            <div className={styles.split}>
-              {receivers}
-              <div className={styles.main}>{map}</div>
-            </div>
-          )}
-          {summary}
-          {below}
-        </>
-      )}
-      <CoverageSetupGuidance />
+            {surveyBar}
+            {importsPanel}
+            {banners}
+            {c.isWalkabout ? (
+              walkabout
+            ) : (
+              <div className={styles.split}>
+                {receivers}
+                <div className={styles.main}>{map}</div>
+              </div>
+            )}
+            {summary}
+            {below}
+          </>
+        )}
+        <CoverageSetupGuidance />
+      </div>
     </ReportFrame>
   );
 }

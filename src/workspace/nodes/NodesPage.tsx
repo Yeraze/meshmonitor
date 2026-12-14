@@ -221,7 +221,7 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
   // Today's quick age window sits beside the count, as on Classic's Nodes header.
   const age = <NodeQuickAgeFilter settingsHours={settings.maxNodeAgeHours} />;
   const body = !view.shouldShowData() && !isLoading && nodes.length === 0
-    ? <StateView kind="empty" title={t('workspace.map.not_connected')} />
+    ? <StateView kind="empty" title={t('workspace.nodes.not_connected')} />
     : shown.length === 0
       ? <StateView kind="empty" />
       : isPhone

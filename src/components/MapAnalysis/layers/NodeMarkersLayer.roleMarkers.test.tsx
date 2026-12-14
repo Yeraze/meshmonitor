@@ -18,6 +18,7 @@ vi.mock('react-leaflet', () => ({
     <div data-testid="marker" data-html={p.icon?.options?.html ?? ''} />
   ),
   Popup: () => null,
+  useMap: () => null,
 }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('../../../hooks/useMarkerSpiderfier', () => ({

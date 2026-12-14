@@ -18,6 +18,11 @@
   color: var(--color-text);
 }
 
+/* No permission on desktop: the card centred in the page, as Users' is. */
+.denied:not([data-phone]) {
+  justify-content: center;
+}
+
 .head {
   display: flex;
   align-items: flex-start;

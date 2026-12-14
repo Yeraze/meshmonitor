@@ -17,13 +17,21 @@ const h = vi.hoisted(() => ({
   csrfFetch: vi.fn(),
   showToast: vi.fn(),
   invalidateQueries: vi.fn(),
+  queryClient: null as unknown,
 }));
+h.queryClient = {
+  invalidateQueries: (...a: unknown[]) => h.invalidateQueries(...a),
+  getQueryState: () => undefined,
+  fetchQuery: (o: { queryFn: () => unknown }) => o.queryFn(),
+};
 
 vi.mock('../../services/api', () => ({ default: { get: h.apiGet } }));
 vi.mock('../../hooks/useCsrfFetch', () => ({ useCsrfFetch: () => h.csrfFetch }));
 vi.mock('../ToastContainer', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: h.invalidateQueries }),
+  // One client, as the real hook gives; the form reads the shared status entry, and with nothing cached
+  // here each read runs its query.
+  useQueryClient: () => h.queryClient,
 }));
 
 function status(overrides: Partial<MqttNativeStatus> = {}): MqttNativeStatus {
