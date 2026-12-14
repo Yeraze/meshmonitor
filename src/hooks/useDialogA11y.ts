@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 
 /**
@@ -8,9 +8,9 @@ import type React from 'react';
  *
  * Provides the same contract as `common/Modal.tsx`:
  *   - Escape closes the dialog (document-level listener)
- *   - the content element is focused on mount, and focus is restored to the
- *     previously-focused element on unmount
- *   - Tab / Shift+Tab cycle within the dialog (focus trap)
+ *   - the content element is focused on mount unless a child already took
+ *     focus (autoFocus), and focus is restored to the opener on unmount
+ *   - Tab / Shift+Tab cycle within the dialog's enabled, visible controls (focus trap)
  *
  * Usage — spread onto the modal *content* element and mark it up as a dialog:
  *   const { contentRef, onKeyDown } = useDialogA11y(onClose);
@@ -23,20 +23,22 @@ export function useDialogA11y(onClose: () => void): {
   onKeyDown: (e: React.KeyboardEvent) => void;
 } {
   const contentRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  // The opener, read during the first render: a child's autoFocus runs before any effect.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
-  // Focus the dialog on mount; restore the trigger element's focus on unmount.
-  // Also lock body scroll while open (same contract as common/Modal).
+  // Focus the dialog on mount unless focus is already inside it; restore the
+  // opener's focus on unmount. Also lock body scroll while open (same contract as common/Modal).
   useEffect(() => {
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    contentRef.current?.focus();
+    const node = contentRef.current;
+    if (!node?.contains(document.activeElement)) node?.focus();
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = originalOverflow;
-      previousFocusRef.current?.focus?.();
+      // Still in the document: StrictMode's dev re-run, not a close, so focus stays inside.
+      if (!node?.isConnected) opener?.focus?.();
     };
-  }, []);
+  }, [opener]);
 
   // Escape dismisses.
   useEffect(() => {
@@ -50,12 +52,13 @@ export function useDialogA11y(onClose: () => void): {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Focus trap — same focusable query as common/Modal.tsx.
+  // Focus trap — common/Modal.tsx's focusable query, less disabled and hidden
+  // controls (Tab never lands on those, so one as "last" let focus escape).
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Tab' || !contentRef.current) return;
-    const focusable = contentRef.current.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    );
+    const focusable = [...contentRef.current.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    )].filter((el) => !el.closest('[hidden]'));
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];

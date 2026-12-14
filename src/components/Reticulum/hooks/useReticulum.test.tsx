@@ -36,10 +36,7 @@ class FakeSocket extends EventEmitter {
 const socketHolder = vi.hoisted(() => ({ current: null as FakeSocket | null }));
 
 vi.mock('../../../contexts/WebSocketContext', () => ({
-  useWebSocketContext: () => ({
-    state: { connected: true, socketId: 's1', error: null, socket: socketHolder.current },
-    enabled: true,
-  }),
+  useOptionalSocket: () => socketHolder.current,
 }));
 
 import api from '../../../services/api';
