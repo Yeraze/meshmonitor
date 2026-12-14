@@ -351,6 +351,7 @@
 .chips {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 4px;
 }
@@ -366,6 +367,11 @@
 .chips .select {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* The channel picker takes its own line, so a label like "#LongFast (2)" or "All Channels" is never cut. */
+.chips .select:first-child {
+  flex-basis: 100%;
 }
 
 .chips .button {

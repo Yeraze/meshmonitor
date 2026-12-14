@@ -203,42 +203,46 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
               )}
             </div>
           </div>
-          <ul className={styles.list} aria-label={t('workspace.shell.direct_messages')}>
-            {rows.map((r) => (
-              <li key={r.id} className={styles.item}>
-                <Link
-                  to={`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(r.id)}`}
-                  className={`${styles.link} ${r.unreadCount > 0 ? styles.unread : ''}`}
-                >
-                  <span className={styles.avatar} aria-hidden="true">
-                    {r.user?.shortName || '?'}
-                    <span className={styles.presence} data-presence={isHeardRecently(r.lastHeard) ? 'online' : 'offline'} />
-                  </span>
-                  <span className={styles.text}>
-                    <span className={styles.line}>
-                      <span className={styles.name}>{r.name}</span>
-                      {r.lastMessageTime > 0 && <span className={styles.time}>{formatRelativeTime(r.lastMessageTime, timeFormat, dateFormat)}</span>}
+          {query && rows.length === 0 ? (
+            <p className={threadStyles.empty}>{t('workspace.dms.no_match')}</p>
+          ) : (
+            <ul className={styles.list} aria-label={t('workspace.shell.direct_messages')}>
+              {rows.map((r) => (
+                <li key={r.id} className={styles.item}>
+                  <Link
+                    to={`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(r.id)}`}
+                    className={`${styles.link} ${r.unreadCount > 0 ? styles.unread : ''}`}
+                  >
+                    <span className={styles.avatar} aria-hidden="true">
+                      {r.user?.shortName || '?'}
+                      <span className={styles.presence} data-presence={isHeardRecently(r.lastHeard) ? 'online' : 'offline'} />
                     </span>
-                    <span className={styles.line}>
-                      <span className={styles.preview}>{r.preview}</span>
-                      {r.unreadCount > 0 && <span className={styles.badge}>{r.unreadCount}</span>}
+                    <span className={styles.text}>
+                      <span className={styles.line}>
+                        <span className={styles.name}>{r.name}</span>
+                        {r.lastMessageTime > 0 && <span className={styles.time}>{formatRelativeTime(r.lastMessageTime, timeFormat, dateFormat)}</span>}
+                      </span>
+                      <span className={styles.line}>
+                        <span className={styles.preview}>{r.preview}</span>
+                        {r.unreadCount > 0 && <span className={styles.badge}>{r.unreadCount}</span>}
+                      </span>
                     </span>
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  className={`${styles.pin} ${r.pinned ? styles.pinned : ''}`}
-                  aria-pressed={r.pinned}
-                  title={t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}
-                  onClick={() => toggleSticky(r.nodeNum)}
-                >
-                  <UiIcon name="pin" size={18} />
-                  <span className={threadStyles.srOnly}>{`${t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}: ${r.name}`}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {rows.length === 0 && <StateView kind="empty" />}
+                  </Link>
+                  <button
+                    type="button"
+                    className={`${styles.pin} ${r.pinned ? styles.pinned : ''}`}
+                    aria-pressed={r.pinned}
+                    title={t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}
+                    onClick={() => toggleSticky(r.nodeNum)}
+                  >
+                    <UiIcon name="pin" size={18} />
+                    <span className={threadStyles.srOnly}>{`${t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}: ${r.name}`}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {rows.length === 0 && !query && <StateView kind="empty" />}
         </>
       )}
     </div>

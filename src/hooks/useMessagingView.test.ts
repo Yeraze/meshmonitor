@@ -17,9 +17,11 @@ const mockUseUI = vi.fn();
 const mockUseSettings = vi.fn();
 const mockUseNotificationMuteSettings = vi.fn();
 const mockUseToast = vi.fn();
+const mockUseAuth = vi.fn();
 
 vi.mock('../contexts/SourceContext', () => ({ useSource: () => mockUseSource() }));
 vi.mock('../contexts/DataContext', () => ({ useData: () => mockUseData() }));
+vi.mock('../contexts/AuthContext', () => ({ useAuth: () => mockUseAuth() }));
 vi.mock('../contexts/MessagingContext', () => ({ useMessaging: () => mockUseMessaging() }));
 vi.mock('../contexts/UIContext', () => ({ useUI: () => mockUseUI() }));
 vi.mock('../contexts/SettingsContext', () => ({
@@ -85,7 +87,8 @@ describe('useMessagingView', () => {
     showToast = vi.fn();
 
     mockUseSource.mockReturnValue({ sourceId: 'src-1', sourceName: 'Test', sourceType: 'meshtastic_tcp' });
-    mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa' });
+    mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: 'connected' });
+    mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: () => true, hasChannelDbPermission: () => true });
     mockUseMessaging.mockReturnValue({
       selectedChannel: 0,
       selectedDMNode: '',
@@ -209,6 +212,56 @@ describe('useMessagingView', () => {
       const before = markMessagesAsRead.mock.calls.length;
       act(() => result.current.setChannelMessages((prev) => ({ 0: [...(prev[0] ?? []), { ...chRow('temp_1', 0, '!aaaaaaaa'), isLocalMessage: true }] })));
       expect(markMessagesAsRead.mock.calls.length).toBe(before);
+    });
+  });
+
+  describe('mark-read gate', () => {
+    const openChannel = (channel: number) => {
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedChannel: channel });
+      return renderHook(() => useMessagingView());
+    };
+    const openDm = () => {
+      mockUseUI.mockReturnValue({ activeTab: 'messages' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '!bbbbbbbb' });
+      return renderHook(() => useMessagingView());
+    };
+
+    it('a signed-in viewer who can read the channel posts once', () => {
+      openChannel(0);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 0);
+    });
+
+    it('a guest posts nothing for a channel or a DM', () => {
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: false }, hasPermission: () => true, hasChannelDbPermission: () => true });
+      openChannel(0);
+      openDm();
+      expect(markMessagesAsRead).not.toHaveBeenCalled();
+    });
+
+    it('a channel the viewer cannot read posts nothing', () => {
+      const hasPermission = vi.fn((resource: string) => resource !== 'channel_1');
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission, hasChannelDbPermission: () => false });
+      openChannel(1);
+      openChannel(101);
+      expect(markMessagesAsRead).not.toHaveBeenCalled();
+    });
+
+    it('a Channel Database channel follows its read grant', () => {
+      const hasChannelDbPermission = vi.fn(() => true);
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: () => false, hasChannelDbPermission });
+      openChannel(102);
+      expect(hasChannelDbPermission).toHaveBeenCalledWith(2, 'read');
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 102);
+    });
+
+    it('a DM without messages:read, or on a disconnected device, posts nothing', () => {
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: (r: string) => r !== 'messages', hasChannelDbPermission: () => true });
+      openDm();
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: () => true, hasChannelDbPermission: () => true });
+      mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: 'disconnected' });
+      openDm();
+      expect(markMessagesAsRead).not.toHaveBeenCalled();
     });
   });
 

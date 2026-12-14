@@ -73,6 +73,15 @@ describe.each([
 });
 
 describe('read-only states', () => {
+  it('a signed-in reader without channel_0:write sees why there is no composer', async () => {
+    renderChat(`/source/${SOURCE_IDS.g2}/channel/0`, {
+      permissions: { bySource: { [SOURCE_IDS.g2]: { channel_0: { read: true, write: false } } } },
+    });
+    await screen.findByText('Glyfada Beach checking in');
+    expect(await screen.findByRole('note')).toHaveTextContent("You don't have permission to send on this channel.");
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('a DM on an MQTT mirror hides the log, the composer and Ask the node; Organise and Data stay', async () => {
     await mqttMirrorDm(false);
     const head = within(screen.getByTestId('dm-header'));
