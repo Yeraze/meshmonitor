@@ -13,6 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { HELTEC, renderMeshCore, requests } from './renderMeshCore';
+import { mcPackets } from '../../__fixtures__/meshcoreTools';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => (await import('./mocks')).wsMock(orig));
 
@@ -39,6 +40,20 @@ describe('8-12-packet-detail', () => {
     const sheet = screen.getByRole('dialog', { name: /Packet Decode/ });
     await within(sheet).findByText('Lycabettus Repeater', { selector: '[data-observer]' });
     expectBoard('8-29-packet-detail', sheet);
+  });
+
+  it('the reception time follows the user\'s time and date format (24 h, DD/MM/YYYY)', async () => {
+    localStorage.setItem('timeFormat', '24');
+    localStorage.setItem('dateFormat', 'DD/MM/YYYY');
+    renderMeshCore(`${HELTEC}/packets`);
+    await openGroupFrame();
+    const label = screen.getAllByText('Time').find((el) => el.parentElement!.className.includes('decodeRow'))!;
+    const two = (n: number) => String(n).padStart(2, '0');
+    const expected = mcPackets.map((p) => {
+      const d = new Date(p.timestamp);
+      return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+    });
+    expect(expected).toContain(label.nextElementSibling!.textContent);
   });
 
   it('decrypt is today\'s one request per opened frame, and opening the page sends nothing', async () => {

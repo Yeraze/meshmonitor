@@ -14,6 +14,7 @@ import { MC } from '../../__fixtures__/meshcore';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { runSweep } from '../settings/sweepStore';
 import { HELTEC, renderMeshCore } from './renderMeshCore';
+import en from '../../../../public/locales/en.json';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => (await import('./mocks')).wsMock(orig));
 
@@ -144,8 +145,52 @@ describe('8-11-nodes', () => {
     const sheet = await openImport();
     fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: `<${KEY}:1:Vouliagmeni Boat>` } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
-    expect(await within(sheet).findByText('Importing needs a connected Companion radio and permission to edit nodes.')).toBeInTheDocument();
+    expect(await within(sheet).findByText('Only a Companion source has a contact list to import into.')).toBeInTheDocument();
     expect(sends(log, '/contacts/import-token')).toBe(0);
+  });
+
+  // The token route needs nodes:write on this source, and a signed-in user.
+  const heltecNodes = (write: boolean) =>
+    ({ bySource: { [SOURCE_IDS.heltec]: { nodes: { read: true, write }, connection: { read: true, write: true }, messages: { read: true, write: true } } } }) as never;
+
+  it('Import contact shows for an admin', async () => {
+    renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    expect(screen.getByRole('button', { name: 'Import contact' })).toBeInTheDocument();
+  });
+
+  it('Import contact is hidden from a reader without nodes:write', async () => {
+    renderMeshCore(route, { permissions: heltecNodes(false) });
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    expect(screen.queryByRole('button', { name: 'Import contact' })).toBeNull();
+  });
+
+  it('Import contact is hidden from a guest, even one granted nodes:write', async () => {
+    renderMeshCore(route, { anonymous: true, permissions: heltecNodes(true) });
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    expect(screen.queryByRole('button', { name: 'Import contact' })).toBeNull();
+  });
+
+  it('the import sheet uses the design\'s placeholder, and its button and failure keys exist', async () => {
+    renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    expect(within(sheet).getByRole('textbox')).toHaveAttribute('placeholder', 'e.g. <04A3B7…:1:Alice> or 04a3b7c2d1…');
+    const keys = en as Record<string, string>;
+    expect(keys['meshcore.import_contact.import']).toBe('Import');
+    expect(keys['meshcore.import_contact.failed']).toBe('Import failed — invalid advert data or device not connected.');
+  });
+
+  it('Tab from Cancel stays inside the import sheet while Import is disabled', async () => {
+    renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    expect(within(sheet).getByRole('button', { name: 'Import' })).toBeDisabled();
+    const cancel = within(sheet).getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    expect(cancel).not.toHaveFocus();
   });
 
   it('text that is neither a token nor hex says what to paste, and sends nothing', async () => {

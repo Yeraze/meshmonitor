@@ -14,6 +14,8 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon, type UiIconName } from '../../../components/icons';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useSettings } from '../../../contexts/SettingsContext';
+import { formatTime } from '../../../utils/datetime';
 import { useCliHistory } from '../../../components/MeshCore/hooks/useCliHistory';
 import { cliActorLabel } from '../../../components/MeshCore/cliHistoryApi';
 import {
@@ -29,8 +31,6 @@ import Sheet from '../../patterns/Sheet';
 import { useIsPhone } from '../../shell/useIsPhone';
 import type { MeshCoreTarget } from './remoteTarget';
 import styles from './McRemote.module.css';
-
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** A panel on desktop; on the phone, a row that opens it in a sheet. */
 function PhoneRow({ icon, title, meta, children }: { icon: UiIconName; title: string; meta: string; children: ReactNode }) {
@@ -55,9 +55,10 @@ function PhoneRow({ icon, title, meta, children }: { icon: UiIconName; title: st
 export function RemoteStatusPanel({ target }: { target: MeshCoreTarget }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  const { timeFormat } = useSettings();
   const { status, loading, error, lastUpdated, load } = target.stats;
   const title = t('meshcore.remoteStats.title', 'Remote node status');
-  const fetched = lastUpdated !== null ? t('workspace.meshcore.remote.fetched', { time: clock(lastUpdated) }) : null;
+  const fetched = lastUpdated !== null ? t('workspace.meshcore.remote.fetched', { time: formatTime(new Date(lastUpdated), timeFormat) }) : null;
   const off = loading || target.receiveOnly;
   const fields: Array<[string, string]> = status
     ? [
@@ -143,6 +144,7 @@ export function HistoryPanel({ target, sourceId }: { target: string; sourceId: s
 function HistoryBody({ target, sourceId, heading }: { target: string; sourceId: string; heading?: string }) {
   const { t } = useTranslation();
   const { authStatus } = useAuth();
+  const { timeFormat } = useSettings();
   const me = authStatus?.user?.username;
   const [mine, setMine] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -173,7 +175,7 @@ function HistoryBody({ target, sourceId, heading }: { target: string; sourceId: 
               <button type="button" className={styles.historyRow} aria-expanded={expanded === e.id} onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
                 <span className={styles.historyUser}>{cliActorLabel(e, vn, unknown)}</span>
                 <code className={styles.historyCommand}>{e.command}</code>
-                <span className={styles.muted}>{clock(e.timestamp)}</span>
+                <span className={styles.muted}>{formatTime(new Date(e.timestamp), timeFormat)}</span>
               </button>
               {expanded === e.id && (e.reply ?? e.error) && <pre className={styles.historyReply}>{e.reply ?? e.error}</pre>}
             </li>
