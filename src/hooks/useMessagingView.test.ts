@@ -243,15 +243,15 @@ describe('useMessagingView', () => {
       const hasPermission = vi.fn((resource: string) => resource !== 'channel_1');
       mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission, hasChannelDbPermission: () => false });
       openChannel(1);
-      openChannel(101);
       expect(markMessagesAsRead).not.toHaveBeenCalled();
     });
 
-    it('a Channel Database channel follows its read grant', () => {
-      const hasChannelDbPermission = vi.fn(() => true);
-      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: () => false, hasChannelDbPermission });
+    // Both layouts select a Channel Database channel only from the entries the server sent this
+    // viewer; hasChannelDbPermission holds admin-only data, so a non-admin's grant never shows there.
+    it('a selected Channel Database channel posts once for a signed-in non-admin', () => {
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: () => false, hasChannelDbPermission: () => false });
       openChannel(102);
-      expect(hasChannelDbPermission).toHaveBeenCalledWith(2, 'read');
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
       expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 102);
     });
 

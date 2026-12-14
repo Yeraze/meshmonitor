@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
+import { channelDatabase } from '../../__fixtures__/users';
 import { renderChat } from './renderChat';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -40,6 +41,28 @@ describe('mark-read on open', () => {
 
   it('a reader opening a channel they cannot read posts nothing', async () => {
     renderChat(`/source/${SOURCE_IDS.g2}/channel/1`, reader);
+    await screen.findByText(/not available/i);
+    await settle();
+    expect(markReads()).toEqual([]);
+  });
+
+  // The server sends a non-admin only the Channel Database entries their grants let them read
+  // (getUserReadableVirtualChannelIds): entry 11 is channel 111.
+  it('a reader with a Channel Database read grant opening that channel posts once', async () => {
+    renderChat(`/source/${SOURCE_IDS.g2}/channel/111`, {
+      ...reader,
+      fixtures: { 'GET /api/channel-database': () => ({ success: true, data: channelDatabase }) },
+    });
+    await screen.findAllByText(/Athens Public/);
+    await settle();
+    expect(markReads()).toEqual(['{"channelId":111,"sourceId":"src-g2"}']);
+  });
+
+  it('a reader without that grant opening a Channel Database channel posts nothing', async () => {
+    renderChat(`/source/${SOURCE_IDS.g2}/channel/111`, {
+      ...reader,
+      fixtures: { 'GET /api/channel-database': () => ({ success: true, data: [] }) },
+    });
     await screen.findByText(/not available/i);
     await settle();
     expect(markReads()).toEqual([]);

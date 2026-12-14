@@ -119,7 +119,7 @@ export function useMessagingView() {
   const { showToast } = useToast();
   const { sourceId } = useSource();
   const { currentNodeId, connectionStatus } = useData();
-  const { authStatus, hasPermission, hasChannelDbPermission } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const signedIn = authStatus?.authenticated === true;
   const {
     activeTab,
@@ -624,9 +624,10 @@ export function useMessagingView() {
     m => m.fromNodeId !== currentNodeId && !m.isLocalMessage && !olderRowIdsRef.current.has(m.id),
   );
   // Only what /mark-read takes: a signed-in viewer who can read the channel (a guest keeps no read state).
+  // A Channel Database channel is selectable only from the entries the server sent this viewer (both
+  // layouts list and select it through canReadChannel), and hasChannelDbPermission is admin-only data.
   const canMarkChannel = signedIn && selectedChannel >= 0 && (selectedChannel >= CHANNEL_DB_OFFSET
-    ? hasChannelDbPermission(selectedChannel - CHANNEL_DB_OFFSET, 'read')
-    : hasPermission(`channel_${selectedChannel}` as ResourceType, 'read'));
+    || hasPermission(`channel_${selectedChannel}` as ResourceType, 'read'));
   useEffect(() => {
     if (activeTab === 'channels' && canMarkChannel) {
       void markMessagesAsRead(undefined, selectedChannel);

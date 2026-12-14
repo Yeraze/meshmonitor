@@ -153,12 +153,13 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   useEffect(() => {
     if (!authLoading && (!signedIn || !firstUnread.isPending)) setAnchorsReady(true);
   }, [authLoading, signedIn, firstUnread.isPending]);
+  // Only a channel the viewer may read is selected, as Classic lists only those: the hook's mark-read trusts it.
   useEffect(() => {
-    if (!anchorsReady) return;
+    if (!anchorsReady || !canRead) return;
     setSelectedChannel(channel);
     setReplyingTo(null);
     setUnreadCounts((prev) => ({ ...prev, [channel]: 0 }));
-  }, [anchorsReady, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
+  }, [anchorsReady, canRead, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
 
   const nodeName = useCallback(
     (nodeId: string) => {
