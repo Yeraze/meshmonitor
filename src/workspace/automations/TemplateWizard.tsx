@@ -37,6 +37,8 @@ const iconOf = (name: string): UiIconName => (name in UI_ICON_DEFINITIONS ? name
 export default function TemplateWizard({ templateId }: { templateId: string | null }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  const { hasPermission } = useAuth();
+  const canRead = hasPermission('automations', 'read');
   const template = TEMPLATES.find((x) => x.id === templateId) ?? null;
 
   if (isPhone && template) return <Wizard key={template.id} template={template} />;
@@ -67,7 +69,9 @@ export default function TemplateWizard({ templateId }: { templateId: string | nu
     <div className={styles.page} data-phone={isPhone || undefined}>
       {!isPhone && <Link className={own.crumb} to={ENGINE}><UiIcon name="back" size={14} /> {t('workspace.meshcore.auto.title')}</Link>}
       <ToolHead title={t('workspace.meshcore.auto.templates')} subtitle={t('workspace.rules.tpl.subtitle')} back={{ label: t('workspace.meshcore.auto.title'), to: ENGINE }} />
-      {template ? (
+      {!canRead ? (
+        <StateView kind="noPermission" />
+      ) : template ? (
         <div className={own.withPanel}>
           {gallery}
           <Wizard key={template.id} template={template} />

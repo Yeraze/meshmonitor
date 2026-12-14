@@ -51,6 +51,7 @@ export default function WhenSheet({ kind, open, onClose, onPick }: { kind: Picke
           <span className={styles.srOnly}>{t('workspace.rules.picker.search_label')}</span>
           <input type="search" value={query} placeholder={t('workspace.rules.picker.search', { count })} onChange={(e) => setQuery(e.target.value)} />
         </label>
+        {groups.every((g) => !g.blocks.some(match)) && <p className={styles.muted}>{t('workspace.automations.no_match')}</p>}
         {groups.map((g) => {
           const blocks = g.blocks.filter(match);
           if (blocks.length === 0) return null;

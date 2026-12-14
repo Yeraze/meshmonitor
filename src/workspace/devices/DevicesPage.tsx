@@ -22,7 +22,7 @@
  * dashboard filled. No read of their own.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
@@ -100,6 +100,8 @@ function DevicesBody() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [params] = useSearchParams();
+  // First run's Add device says where it came from; closing the flow goes back there (#6365).
+  const from = (useLocation().state as { from?: string } | null)?.from;
   // #6800: device management lists lookup-only MQTT sources too.
   const { data: sources = [], isLoading } = useDashboardSources({ includeLookupOnly: true });
   const { sources: live } = useWorkspaceSources();
@@ -258,7 +260,7 @@ function DevicesBody() {
 
   const closeFlow = () => {
     setEditId(null);
-    if (adding || editParam) void navigate('/server/devices', { replace: true });
+    if (adding || editParam) void navigate(from ?? '/server/devices', { replace: true });
   };
 
   const words: Record<ConfirmKind, { title: string; confirm: string; body: ReactNode; danger?: boolean }> | null = confirm && {

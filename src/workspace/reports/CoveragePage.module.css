@@ -104,6 +104,18 @@
   cursor: default;
 }
 
+/* The header's buttons sit in ReportFrame's action row as before; today's
+   export and import buttons (`.reports-btn`) get the icon gap ours have (#6365). */
+.actionButtons {
+  display: contents;
+}
+
+.actionButtons :global(.reports-btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .segments button:focus-visible,
 .button:focus-visible {
   outline: 2px solid var(--color-accent);

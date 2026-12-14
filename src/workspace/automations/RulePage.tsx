@@ -69,6 +69,8 @@ export default function RulePage() {
 
   const fallback = (view: ReactNode) => (
     <div className={styles.page} data-phone={isPhone || undefined}>
+      {/* The phone head has Back; desktop gets the Templates page's crumb, so an unknown rule is not a dead end. */}
+      {!isPhone && <Link className={own.crumb} to={ENGINE}><UiIcon name="back" size={14} /> {t('workspace.meshcore.auto.title')}</Link>}
       <ToolHead title={t('workspace.meshcore.auto.title')} back={{ label: t('workspace.meshcore.auto.title'), to: ENGINE }} />
       {view}
     </div>

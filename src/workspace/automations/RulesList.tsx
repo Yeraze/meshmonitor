@@ -64,7 +64,8 @@ function Engine({ variables }: { variables: boolean }) {
       </Link>
     </nav>
   );
-  const templates = (
+  // The wizard's own gate: the gallery needs automations:read.
+  const templates = canRead && (
     <Link className={styles.button} to={ENGINE_TEMPLATES}>
       <UiIcon name="dashboard" size={16} />
       {t('workspace.meshcore.auto.templates')}

@@ -14,13 +14,14 @@ import { BLOCK_BY_TYPE } from '../../components/automations/catalog';
 import { parseJsonColumn, summarizeTriggerEvent } from '../../components/automations/eventSummary';
 import { pretty } from '../../components/automations/automationsPageLogic';
 import type { TraceStep } from '../../components/automations/outcomeMeta';
+import { useSettings } from '../../contexts/SettingsContext';
+import { formatDateTime, formatTime } from '../../utils/datetime';
 import StateView from '../patterns/StateView';
+import { useShellDevices } from '../shell/shellDevices';
 import { useIsPhone } from '../shell/useIsPhone';
 import { runKind, runsQuery, type RunKind } from './rules';
 import styles from '../meshcore/McTools.module.css';
 import own from './Rules.module.css';
-
-const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** One step of a run or a trace: the keyword, what ran, and how it went. */
 export function StepLines({ steps }: { steps: TraceStep[] }) {
@@ -47,6 +48,8 @@ export function StepLines({ steps }: { steps: TraceStep[] }) {
 export default function RunsTab({ ruleId, name, limited }: { ruleId: string; name: string; limited: boolean }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  const { timeFormat, dateFormat } = useSettings();
+  const { sources } = useShellDevices();
   const { data: runs, isLoading, isError } = useQuery({ ...runsQuery(ruleId), refetchOnMount: false }); // the rule page's own observer reads it once per open
   const [filter, setFilter] = useState<RunKind | 'all'>('all');
   const [open, setOpen] = useState<string | null>(null);
@@ -82,10 +85,13 @@ export default function RunsTab({ ruleId, name, limited }: { ruleId: string; nam
       </span>
     );
   };
-  const who = (r: (typeof rows)[number]) => [r.summary.node, r.summary.text && `“${r.summary.text}”`].filter(Boolean).join(': ') || r.summary.detail || r.run.sourceId || '—';
+  const time = (ms: number) => formatTime(new Date(ms), timeFormat);
+  // A device the viewer cannot see, or one since deleted, shows a short id, never a whole UUID.
+  const device = (id: string | null | undefined) => (id ? sources.find((s) => s.id === id)?.name ?? id.slice(0, 8) : null);
+  const who = (r: (typeof rows)[number]) => [r.summary.node, r.summary.text && `“${r.summary.text}”`].filter(Boolean).join(': ') || r.summary.detail || device(r.run.sourceId) || '—';
   const details = (r: (typeof rows)[number]) => (
     <div className={own.runDetail}>
-      {(r.summary.channel || r.run.sourceId) && <p className={styles.muted}>{[r.summary.channel, r.run.sourceId, new Date(r.run.startedAt).toLocaleString()].filter(Boolean).join(' · ')}</p>}
+      {(r.summary.channel || r.run.sourceId) && <p className={styles.muted}>{[r.summary.channel, device(r.run.sourceId), formatDateTime(new Date(r.run.startedAt), timeFormat, dateFormat)].filter(Boolean).join(' · ')}</p>}
       {r.steps && r.steps.length > 0 && <StepLines steps={r.steps} />}
       {!r.steps && r.run.log && <pre className={own.raw}>{r.run.log}</pre>}
       {r.run.triggerEvent && (

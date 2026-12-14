@@ -1431,3 +1431,8 @@
     min-height: 52px;
   }
 }
+
+/* Settings with no page this viewer may open: the card clears the phone shell's header (0 px on desktop). */
+.settingsDenied {
+  padding-top: var(--app-header-height);
+}

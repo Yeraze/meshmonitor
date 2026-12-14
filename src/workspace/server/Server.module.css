@@ -63,6 +63,11 @@
   width: 100%;
 }
 
+/* A URL takes its own line; what follows wraps under it. */
+.fieldLine > .wideInput {
+  flex-basis: 100%;
+}
+
 .field {
   display: flex;
   flex-direction: column;

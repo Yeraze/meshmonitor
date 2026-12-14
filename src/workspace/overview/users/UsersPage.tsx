@@ -44,13 +44,29 @@ function initials(name: string): string {
 
 export default function UsersPage() {
   const { t } = useTranslation();
+  const isPhone = useIsPhone();
   const { authStatus, loading } = useAuth();
   if (loading) return <StateView kind="loading" />;
   // Today's gate (UsersTab): admins only.
   if (!authStatus?.user?.isAdmin) {
-    return <div className={styles.page}><StateView kind="noPermission" title={t('users.access_denied')} /></div>;
+    const denied = <StateView kind="noPermission" title={t('users.access_denied')} />;
+    return isPhone ? <div className={styles.phonePage}><PhoneHead />{denied}</div> : <div className={`${styles.page} ${styles.single}`}>{denied}</div>;
   }
   return <UsersAdmin me={authStatus.user.id} />;
+}
+
+/** The phone page's header: Back to Overview and the title. */
+function PhoneHead() {
+  const { t } = useTranslation();
+  return (
+    <header className={`${bar.bar} ${styles.phoneHead}`}>
+      <Link to="/overview" className={`${bar.back} ${styles.back}`}>
+        <UiIcon name="back" size={20} />
+        <span className={bar.label}>{t('workspace.shell.overview')}</span>
+      </Link>
+      <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('users.title')}</h1>
+    </header>
+  );
 }
 
 function UsersAdmin({ me }: { me: number }) {
@@ -136,8 +152,8 @@ function UsersAdmin({ me }: { me: number }) {
     showToast(t(done, { username: user.username }), 'success');
   };
 
-  if (loadFailed && !users) return <div className={styles.page}><StateView kind="error" title={t('users.failed_load')} onRetry={() => void fetchUsers()} /></div>;
-  if (!users || !sources) return <div className={styles.page}><StateView kind="loading" title={t('users.loading')} /></div>;
+  if (loadFailed && !users) return <div className={`${styles.page} ${styles.single}`}><StateView kind="error" title={t('users.failed_load')} onRetry={() => void fetchUsers()} /></div>;
+  if (!users || !sources) return <div className={`${styles.page} ${styles.single}`}><StateView kind="loading" title={t('users.loading')} /></div>;
 
   const meta = (u: AdminUser) =>
     [`@${u.username}`, u.authProvider.toUpperCase(), ...((u.passkeyCount ?? 0) > 0 ? [t('passkey_admin.count', { count: u.passkeyCount })] : [])].join(' · ');
@@ -275,13 +291,7 @@ function UsersAdmin({ me }: { me: number }) {
     const inactive = users.filter((u) => !u.isActive).length;
     return (
       <div className={styles.phonePage}>
-        <header className={`${bar.bar} ${styles.phoneHead}`}>
-          <Link to="/overview" className={`${bar.back} ${styles.back}`}>
-            <UiIcon name="back" size={20} />
-            <span className={bar.label}>{t('workspace.shell.overview')}</span>
-          </Link>
-          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('users.title')}</h1>
-        </header>
+        <PhoneHead />
         <p className={styles.scope}>
           <UiIcon name="users" size={18} />
           {t('workspace.users.summary', { count: users.length, inactive })}

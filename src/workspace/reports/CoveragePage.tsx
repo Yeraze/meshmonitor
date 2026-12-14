@@ -285,7 +285,7 @@ export default function CoveragePage() {
       title={t('analysis.coverage.title', 'Coverage Report')}
       subtitle={t('workspace.reports.coverage_live')}
       actions={
-        <>
+        <span className={styles.actionButtons}>
           <button type="button" className={styles.button} onClick={c.handleRefresh} disabled={c.isLoading}>
             <UiIcon name="refresh" size={16} />
             {t('analysis.coverage.refresh', 'Refresh')}
@@ -304,7 +304,7 @@ export default function CoveragePage() {
               <CoverageImportButton defaultSourceId={c.receiverQuery.sources?.length === 1 ? c.receiverQuery.sources[0] : undefined} />
             </>
           )}
-        </>
+        </span>
       }
     >
       {isPhone ? (

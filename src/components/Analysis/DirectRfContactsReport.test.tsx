@@ -32,6 +32,7 @@ vi.mock('react-i18next', async () => {
 vi.mock('../icons', () => ({ UiIcon: ({ name }: { name: string }) => <i data-icon={name} /> }));
 
 import DirectRfContactsReport from './DirectRfContactsReport';
+import { AuthContext, type AuthContextType } from '../../contexts/AuthContext';
 
 const SOURCES = [
   { id: 'mt-1', name: 'Home', type: 'meshtastic_tcp' },
@@ -121,6 +122,27 @@ describe('DirectRfContactsReport', () => {
     get.mockImplementation(async () => [{ id: 'mqtt-1', name: 'Broker', type: 'mqtt_broker' }]);
     render(<DirectRfContactsReport />);
     expect(await screen.findByTestId('direct-rf-no-sources')).toBeTruthy();
+  });
+
+  it('does not preselect a disabled source; the list keeps today\'s order (#6365 U56)', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/sources') return [{ ...SOURCES[0], enabled: false }, SOURCES[1], { ...SOURCES[2], enabled: true }];
+      return { success: true, data: { sourceId: 'x', from: 0, to: 1, retentionDays: 30, contacts: [] } };
+    });
+    render(<DirectRfContactsReport />);
+    await screen.findByTestId('direct-rf-empty');
+    const select = screen.getByTestId('direct-rf-source') as HTMLSelectElement;
+    expect(select.value).toBe('mc-1');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Home', 'Companion']);
+    expect(get.mock.calls.some((c) => String(c[0]).startsWith('/api/sources/mt-1/'))).toBe(false);
+  });
+
+  it('does not preselect a source the viewer cannot read (#6365 U56)', async () => {
+    respond([]);
+    const auth = { hasPermission: (_r: string, _a: string, o?: { sourceId?: string }) => o?.sourceId === 'mc-1' } as unknown as AuthContextType;
+    render(<AuthContext.Provider value={auth}><DirectRfContactsReport /></AuthContext.Provider>);
+    await screen.findByTestId('direct-rf-empty');
+    expect((screen.getByTestId('direct-rf-source') as HTMLSelectElement).value).toBe('mc-1');
   });
 
   it('waits for both custom dates before loading', async () => {

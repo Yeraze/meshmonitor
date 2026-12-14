@@ -15,6 +15,11 @@
   color: var(--color-text);
 }
 
+/* A state on its own (loading, error, no permission) spans the page, centred. */
+.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .listCol {
   min-height: 0;
   display: flex;

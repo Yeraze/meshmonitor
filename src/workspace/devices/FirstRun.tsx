@@ -5,7 +5,7 @@
  * getting-started guide. The type list names what can be added; it is not a
  * second flow.
  */
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { MESHMONITOR_WEBSITE_URL } from '../../components/SidebarFooter';
@@ -16,15 +16,17 @@ import styles from './FirstRun.module.css';
 export default function FirstRun() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  const { pathname } = useLocation();
   return (
     <section className={styles.page} data-phone={isPhone || undefined}>
       <span className={styles.mark} aria-hidden="true">
         <UiIcon name="radioSignal" size={36} />
       </span>
       <h1 className={styles.title}>{t('workspace.first_run.title')}</h1>
-      <p className={styles.body}>{t('workspace.first_run.body')}</p>
+      {/* No rail on the phone, so no "square on the left". */}
+      <p className={styles.body}>{t(isPhone ? 'workspace.first_run.body_phone' : 'workspace.first_run.body')}</p>
       <div className={styles.actions}>
-        <Link className={`${styles.button} ${styles.primary}`} to="/server/devices?add=1">
+        <Link className={`${styles.button} ${styles.primary}`} to="/server/devices?add=1" state={{ from: pathname }}>
           <UiIcon name="plus" size={18} />
           {t('workspace.first_run.add')}
         </Link>
