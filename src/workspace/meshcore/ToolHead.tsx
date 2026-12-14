@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { UiIcon } from '../../components/icons';
+import bar from '../patterns/PhoneBar.module.css';
 import { useIsPhone } from '../shell/useIsPhone';
 import styles from './McTools.module.css';
 
@@ -23,13 +24,13 @@ export default function ToolHead({ title, subtitle, back, actions, phoneActions 
   const isPhone = useIsPhone();
   if (isPhone) {
     return (
-      <header className={styles.phoneHead}>
-        <Link className={styles.back} to={back.to}>
+      <header className={`${bar.bar} ${styles.phoneHead}`}>
+        <Link className={`${bar.back} ${styles.back}`} to={back.to}>
           <UiIcon name="back" size={22} />
-          <span>{back.label}</span>
+          <span className={bar.label}>{back.label}</span>
         </Link>
-        <h1 className={styles.phoneTitle}>{title}</h1>
-        <span className={styles.phoneEnd}>{phoneActions}</span>
+        <h1 className={`${bar.title} ${styles.phoneTitle}`}>{title}</h1>
+        <span className={bar.end}>{phoneActions}</span>
       </header>
     );
   }

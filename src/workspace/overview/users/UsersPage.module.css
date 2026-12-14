@@ -286,22 +286,17 @@
   color: var(--color-text);
 }
 
+/* Phone bar: layout from patterns/PhoneBar. */
 .phoneHead {
   min-height: 56px;
   margin: 0 -12px;
   padding: 0 4px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
   gap: 4px;
   border-bottom: 1px solid var(--color-surface);
   background: var(--color-bg-sunken);
 }
 
 .back {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
   padding: 0 8px;
   border-radius: 10px;
@@ -312,10 +307,6 @@
 
 .phoneTitle {
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
   font-size: 17px;
   font-weight: 700;
 }

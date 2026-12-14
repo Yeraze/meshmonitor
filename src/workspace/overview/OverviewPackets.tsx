@@ -33,6 +33,7 @@ import { PacketList, PacketTable } from './PacketStream';
 import { packetKey } from './packetRows';
 import { useReadableSourceIds } from './readableSources';
 import styles from './OverviewPackets.module.css';
+import bar from '../patterns/PhoneBar.module.css';
 import StateView from '../patterns/StateView';
 
 type Monitor = ReturnType<typeof useUnifiedPacketMonitor>;
@@ -294,13 +295,13 @@ export default function OverviewPackets() {
   if (isPhone) {
     return (
       <div className={styles.page} data-phone="">
-        <header className={styles.phoneHead}>
-          <Link to="/overview" className={styles.back}>
+        <header className={`${bar.bar} ${styles.phoneHead}`}>
+          <Link to="/overview" className={`${bar.back} ${styles.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.shell.overview')}
+            <span className={bar.label}>{t('workspace.shell.overview')}</span>
           </Link>
-          <h1 className={styles.phoneTitle}>{title}</h1>
-          <span className={styles.phoneActions}>
+          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{title}</h1>
+          <span className={`${bar.end} ${styles.phoneActions}`}>
             <button type="button" className={styles.iconButton} aria-label={t('workspace.packets.charts')} onClick={() => setChartsOpen(true)}>
               <UiIcon name="telemetry" size={22} />
             </button>

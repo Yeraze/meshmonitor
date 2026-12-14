@@ -25,6 +25,7 @@ import { UiIcon } from '../../components/icons';
 import { NumberInputScope } from '../../components/common/NumberInputScope';
 import type { DashboardSource } from '../../hooks/useDashboardData';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import bar from '../patterns/PhoneBar.module.css';
 import { useIsPhone } from '../shell/useIsPhone';
 import ConnectionStep from './ConnectionStep';
 import { ConnectResult, NameFields } from './ConnectStep';
@@ -139,16 +140,18 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
         onKeyDown={onKeyDown}
       >
         {isPhone ? (
-          <div className={styles.phoneBar}>
+          <div className={`${bar.bar} ${styles.phoneBar}`}>
             {step === (editId ? 2 : 1) && !saved ? (
-              <button type="button" className={styles.barButton} onClick={close}>{t('common.cancel')}</button>
+              <button type="button" className={`${bar.back} ${styles.barButton}`} onClick={close}>
+                <span className={bar.label}>{t('common.cancel')}</span>
+              </button>
             ) : (
-              <button type="button" className={styles.barButton} onClick={back}>
+              <button type="button" className={`${bar.back} ${styles.barButton}`} onClick={back}>
                 <UiIcon name="back" size={20} />
-                {t('common.back')}
+                <span className={bar.label}>{t('common.back')}</span>
               </button>
             )}
-            <span className={styles.barTitle}>
+            <span className={`${bar.title} ${styles.barTitle}`}>
               <strong>{title}</strong>
               <span>{t('workspace.devices.step_of', { n: step })}</span>
             </span>

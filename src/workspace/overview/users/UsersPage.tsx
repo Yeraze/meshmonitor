@@ -25,6 +25,7 @@ import type { AdminUser, PermissionSource } from '../../../components/users/user
 import { useIsPhone } from '../../shell/useIsPhone';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
 import Sheet from '../../patterns/Sheet';
+import bar from '../../patterns/PhoneBar.module.css';
 import StateView from '../../patterns/StateView';
 import ManageUser from './ManageUser';
 import PermissionMatrix from './PermissionMatrix';
@@ -274,13 +275,12 @@ function UsersAdmin({ me }: { me: number }) {
     const inactive = users.filter((u) => !u.isActive).length;
     return (
       <div className={styles.phonePage}>
-        <header className={styles.phoneHead}>
-          <Link to="/overview" className={styles.back}>
+        <header className={`${bar.bar} ${styles.phoneHead}`}>
+          <Link to="/overview" className={`${bar.back} ${styles.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.shell.overview')}
+            <span className={bar.label}>{t('workspace.shell.overview')}</span>
           </Link>
-          <h1 className={styles.phoneTitle}>{t('users.title')}</h1>
-          <span />
+          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('users.title')}</h1>
         </header>
         <p className={styles.scope}>
           <UiIcon name="users" size={18} />

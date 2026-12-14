@@ -25,6 +25,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { rebootExpectation } from '../../utils/configRebootRules';
+import bar from '../patterns/PhoneBar.module.css';
 import StateView from '../patterns/StateView';
 import { useIsPhone } from '../shell/useIsPhone';
 import { SettingsCategoryContext } from './kit/useFieldRegistry';
@@ -124,14 +125,16 @@ export default function CategoryPage({ def, group, sub = '', categories, sourceI
   return (
     <main className={styles.page} data-phone={isPhone || undefined}>
       {isPhone ? (
-        <header className={styles.bar}>
-          <Link to={header?.back?.to ?? (def?.group ? `${base}/${def.group}` : base)} className={styles.back} data-testid="settings-back">
+        <header className={`${bar.bar} ${styles.bar}`}>
+          <Link to={header?.back?.to ?? (def?.group ? `${base}/${def.group}` : base)} className={`${bar.back} ${styles.back}`} data-testid="settings-back">
             <UiIcon name="back" size={22} />
-            <span>{header?.back?.label ?? t('nav.settings')}</span>
+            <span className={bar.label}>{header?.back?.label ?? t('nav.settings')}</span>
           </Link>
-          <h1 className={styles.barTitle}>{header?.phoneTitle ?? title}</h1>
-          {remote && def?.remote === 'only' && <TargetActionsButton />}
-          {pinnable && <PinButton id={def.id} name={label} />}
+          <h1 className={`${bar.title} ${styles.barTitle}`}>{header?.phoneTitle ?? title}</h1>
+          <span className={bar.end}>
+            {remote && def?.remote === 'only' && <TargetActionsButton />}
+            {pinnable && <PinButton id={def.id} name={label} />}
+          </span>
         </header>
       ) : (
         <header className={styles.header}>

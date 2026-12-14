@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { UiIcon } from '../../components/icons';
 import { useIsPhone } from '../shell/useIsPhone';
+import bar from '../patterns/PhoneBar.module.css';
 import layout from './LayoutPage.module.css';
 import styles from './YouAccount.module.css';
 
@@ -26,20 +27,20 @@ export default function YouPageFrame({ title, scope, crumb, back, actions, child
   const backInner = back && (
     <>
       <UiIcon name="back" size={20} />
-      {back.label}
+      <span className={bar.label}>{back.label}</span>
     </>
   );
   return (
     <div className={`${layout.page} ${styles.page}`} data-phone={isPhone || undefined}>
       {isPhone ? (
-        <header className={layout.phoneHead}>
+        <header className={`${bar.bar} ${layout.phoneHead}`}>
           {back &&
             (back.to !== undefined ? (
-              <Link to={back.to} className={layout.back}>{backInner}</Link>
+              <Link to={back.to} className={`${bar.back} ${layout.back}`}>{backInner}</Link>
             ) : (
-              <button type="button" className={`${layout.back} ${styles.backButton}`} onClick={back.onClick}>{backInner}</button>
+              <button type="button" className={`${bar.back} ${layout.back} ${styles.backButton}`} onClick={back.onClick}>{backInner}</button>
             ))}
-          <h1 className={layout.phoneTitle}>{title}</h1>
+          <h1 className={`${bar.title} ${layout.phoneTitle}`}>{title}</h1>
         </header>
       ) : (
         <header className={`${layout.head} ${styles.head}`}>

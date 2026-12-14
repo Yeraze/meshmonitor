@@ -18,6 +18,7 @@ import { MeshCoreCliActivity } from '../../../components/MeshCore/MeshCoreCliAct
 import { useAuditLog, type AuditLogEntry } from '../../../components/useAuditLog';
 import { useIsPhone } from '../../shell/useIsPhone';
 import Sheet from '../../patterns/Sheet';
+import bar from '../../patterns/PhoneBar.module.css';
 import StateView from '../../patterns/StateView';
 import TwoLineRow from '../../patterns/TwoLineRow';
 import AuditEntrySheet, { EntryDetails } from './AuditEntrySheet';
@@ -158,15 +159,17 @@ function AuditLog() {
   if (isPhone) {
     return (
       <div className={styles.page} data-phone="">
-        <header className={styles.phoneHead}>
-          <Link to="/overview" className={styles.back}>
+        <header className={`${bar.bar} ${styles.phoneHead}`}>
+          <Link to="/overview" className={`${bar.back} ${styles.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.shell.overview')}
+            <span className={bar.label}>{t('workspace.shell.overview')}</span>
           </Link>
-          <h1 className={styles.phoneTitle}>{t('audit.title')}</h1>
-          <button type="button" className={styles.iconButton} aria-label={t('audit.export_csv')} onClick={exportCsv} disabled={a.logs.length === 0}>
-            <UiIcon name="download" size={22} />
-          </button>
+          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('audit.title')}</h1>
+          <span className={bar.end}>
+            <button type="button" className={styles.iconButton} aria-label={t('audit.export_csv')} onClick={exportCsv} disabled={a.logs.length === 0}>
+              <UiIcon name="download" size={22} />
+            </button>
+          </span>
         </header>
         <p className={styles.scope}>
           <UiIcon name="reports" size={18} />
