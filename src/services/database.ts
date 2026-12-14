@@ -3801,9 +3801,15 @@ class DatabaseService {
     // `favoriteTelemetryStorageDays` (falling back to global, then the caller's
     // value). `favoriteCutoffTime` below only covers entries with no explicit
     // cutoff, which today means none — it is the safety net, not the policy.
-    const favorites = favoriteDaysToKeep ? await this.collectFavoriteRetentionsAsync(favoriteDaysToKeep) : [];
+    // A favorite is never kept for less time than a plain series (#6829): the
+    // plain window is configurable past the favorites cap, so each favorite's
+    // cutoff is floored at the regular one.
+    const favorites = (favoriteDaysToKeep ? await this.collectFavoriteRetentionsAsync(favoriteDaysToKeep) : [])
+      .map(f => (f.cutoffTimestamp === undefined
+        ? f
+        : { ...f, cutoffTimestamp: Math.min(f.cutoffTimestamp, regularCutoffTime) }));
     const favoriteCutoffTime = favoriteDaysToKeep
-      ? now - (favoriteDaysToKeep * 24 * 60 * 60 * 1000)
+      ? Math.min(now - (favoriteDaysToKeep * 24 * 60 * 60 * 1000), regularCutoffTime)
       : regularCutoffTime;
 
     const { nonFavoritesDeleted, favoritesDeleted, assetsDeleted } = isSql

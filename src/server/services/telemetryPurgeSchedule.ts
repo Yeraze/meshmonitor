@@ -8,10 +8,14 @@
  */
 import { logger } from '../../utils/logger.js';
 import { FAVORITE_STORAGE_DAYS_DEFAULT } from '../../utils/telemetryRetention.js';
-import { TELEMETRY_RETENTION_HOURS } from '../../utils/telemetryRangePresets.js';
+import {
+  clampTelemetryRetentionDays,
+  TELEMETRY_RETENTION_DAYS_KEY,
+  TELEMETRY_RETENTION_HOURS,
+} from '../../utils/telemetryRangePresets.js';
 import { skipStartupPurgeAfterRestore } from './restoreBootState.js';
 
-/** Keep telemetry for 7 days (168 hours). */
+/** Default window for non-favorited telemetry: 7 days (168 hours). */
 export { TELEMETRY_RETENTION_HOURS };
 /**
  * Fallback retention for FAVORITED telemetry when no namespace configures one.
@@ -25,6 +29,16 @@ export const TELEMETRY_STARTUP_PURGE_DELAY_MS = 5000;
 export interface TelemetryPurgeDb {
   waitForReady(): Promise<void>;
   purgeOldTelemetryAsync(hoursToKeep: number, favoriteDaysToKeep?: number): Promise<number>;
+  getSettingAsync(key: string): Promise<string | null>;
+}
+
+/**
+ * The configured non-favorite window in hours (#6829). Global-only setting,
+ * read on every run so a save takes effect at the next purge without a
+ * restart.
+ */
+export async function resolveTelemetryRetentionHours(db: TelemetryPurgeDb): Promise<number> {
+  return clampTelemetryRetentionDays(await db.getSettingAsync(TELEMETRY_RETENTION_DAYS_KEY)) * 24;
 }
 
 /** The hourly run. Never throws. */
@@ -33,7 +47,8 @@ export async function runScheduledTelemetryPurge(db: TelemetryPurgeDb): Promise<
     // Long migrations (e.g. on big MySQL telemetry tables) can keep the DB
     // unready well past the first tick — wait before touching repos.
     await db.waitForReady();
-    const purgedCount = await db.purgeOldTelemetryAsync(TELEMETRY_RETENTION_HOURS, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+    const hours = await resolveTelemetryRetentionHours(db);
+    const purgedCount = await db.purgeOldTelemetryAsync(hours, FAVORITE_TELEMETRY_DEFAULT_DAYS);
     if (purgedCount > 0) {
       logger.debug(`⏰ Hourly telemetry purge completed: removed ${purgedCount} records`);
     }
@@ -51,10 +66,11 @@ export async function runStartupTelemetryPurge(db: TelemetryPurgeDb): Promise<nu
     // on a large MySQL telemetry table) can run longer than the startup delay,
     // and accessing databaseService.settings before init throws.
     await db.waitForReady();
-    if (await skipStartupPurgeAfterRestore('telemetry', `${TELEMETRY_RETENTION_HOURS}h`, 'in about 1 hour')) {
+    const hours = await resolveTelemetryRetentionHours(db);
+    if (await skipStartupPurgeAfterRestore('telemetry', `${hours}h`, 'in about 1 hour')) {
       return 0;
     }
-    return await db.purgeOldTelemetryAsync(TELEMETRY_RETENTION_HOURS, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+    return await db.purgeOldTelemetryAsync(hours, FAVORITE_TELEMETRY_DEFAULT_DAYS);
   } catch (error) {
     logger.error('Error during initial telemetry purge:', error);
     return 0;

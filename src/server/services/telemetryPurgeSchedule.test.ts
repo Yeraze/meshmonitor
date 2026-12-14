@@ -20,10 +20,11 @@ import {
   startTelemetryPurgeSchedule,
 } from './telemetryPurgeSchedule.js';
 
-function makeDb() {
+function makeDb(retentionDays: string | null = null) {
   return {
     waitForReady: vi.fn().mockResolvedValue(undefined),
     purgeOldTelemetryAsync: vi.fn().mockResolvedValue(3),
+    getSettingAsync: vi.fn().mockResolvedValue(retentionDays),
   };
 }
 
@@ -93,5 +94,34 @@ describe('telemetryPurgeSchedule (#6354)', () => {
     await vi.advanceTimersByTimeAsync(TELEMETRY_STARTUP_PURGE_DELAY_MS);
     expect(db.purgeOldTelemetryAsync).toHaveBeenCalledTimes(1);
     vi.clearAllTimers();
+  });
+
+  describe('configurable retention (#6829)', () => {
+    it('reads telemetryRetentionDays on every run', async () => {
+      const db = makeDb('30');
+      await runScheduledTelemetryPurge(db);
+      expect(db.getSettingAsync).toHaveBeenCalledWith('telemetryRetentionDays');
+      expect(db.purgeOldTelemetryAsync).toHaveBeenCalledWith(30 * 24, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+
+      db.getSettingAsync.mockResolvedValue('2');
+      await runScheduledTelemetryPurge(db);
+      expect(db.purgeOldTelemetryAsync).toHaveBeenLastCalledWith(2 * 24, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+    });
+
+    it('startup purge uses the configured window', async () => {
+      markRestoreCheckStarted();
+      markRestoreCheckFinished();
+      const db = makeDb('365');
+      await runStartupTelemetryPurge(db);
+      expect(db.purgeOldTelemetryAsync).toHaveBeenCalledWith(365 * 24, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+    });
+
+    it('a bad stored value falls back to or clamps into the allowed range', async () => {
+      for (const [raw, hours] of [['abc', 168], ['0', 24], ['-5', 24], ['99999', 3650 * 24], ['14.9', 14 * 24]] as const) {
+        const db = makeDb(raw);
+        await runScheduledTelemetryPurge(db);
+        expect(db.purgeOldTelemetryAsync).toHaveBeenCalledWith(hours, FAVORITE_TELEMETRY_DEFAULT_DAYS);
+      }
+    });
   });
 });

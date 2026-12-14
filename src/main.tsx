@@ -181,7 +181,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             />
             <Route
               path="unified/telemetry"
-              element={sharedProviders(<UnifiedTelemetryPage />)}
+              element={sharedProviders(
+                // SettingsProvider so the range buttons follow the telemetry
+                // retention settings (#6829).
+                <SettingsProvider>
+                  <UnifiedTelemetryPage />
+                </SettingsProvider>
+              )}
             />
             <Route
               path="unified/packets"

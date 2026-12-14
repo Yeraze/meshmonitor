@@ -30,7 +30,8 @@ import {
   type TelemetryCategory,
 } from '../utils/telemetryCategory';
 import { downloadTelemetryCsv, resolveSeriesDisplay } from '../utils/telemetrySeriesDisplay';
-import { TELEMETRY_RANGE_PRESETS, TELEMETRY_RETENTION_HOURS } from '../utils/telemetryRangePresets';
+import { TELEMETRY_MAX_QUERY_HOURS } from '../utils/telemetryRangePresets';
+import { useTelemetryRangePresets } from '../hooks/useTelemetryRangePresets';
 import { UiIcon } from './icons';
 import SolarCredit from './SolarCredit';
 import NodeTimezoneControl from './NodeTimezoneControl';
@@ -668,6 +669,7 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
     const csrfFetch = useCsrfFetch();
     const { showToast } = useToast();
     const { solarMonitoringEnabled, timeFormat } = useSettings();
+    const rangePresets = useTelemetryRangePresets();
     const { hasPermission, authStatus } = useAuth();
     // The outlier purge routes are admin-only (#5333); hide the menu item otherwise.
     const isAdmin = authStatus?.user?.isAdmin ?? false;
@@ -699,7 +701,7 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
       try {
         const stored = window.localStorage.getItem(TELEMETRY_RANGE_STORAGE_KEY);
         const parsed = stored !== null ? parseFloat(stored) : NaN;
-        if (Number.isFinite(parsed) && parsed > 0 && parsed <= TELEMETRY_RETENTION_HOURS) {
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= TELEMETRY_MAX_QUERY_HOURS) {
           return parsed;
         }
       } catch {
@@ -1035,7 +1037,7 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
             role="group"
             aria-label={t('telemetry.time_range')}
           >
-            {TELEMETRY_RANGE_PRESETS.map(preset => (
+            {rangePresets.map(preset => (
               <button
                 key={preset.label}
                 type="button"
