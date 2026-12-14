@@ -88,10 +88,18 @@ export default function CategoryPage({ def, group, sub = '', categories, sourceI
 
   const extra = !ownScope && header?.scope && <span>{`· ${header.scope}`}</span>;
   const reads = !!remote && !!def && !!REMOTE_READS[def.id];
+  // This radio's config was never read (a node not yet connected, or the load failed): its rows show defaults.
+  const notRead = def?.scope === 'radio' && !remote && !!config && !config.state.loading && !config.state.configFromRadio;
 
   const body = def ? (
     <SettingsCategoryContext.Provider value={{ categoryId: def.id, readOnly }}>
       {reads && <RemoteReadBar id={def.id} />}
+      {notRead && (
+        <p className={styles.notRead} role="note">
+          <UiIcon name="alert" size={16} />
+          {t('config.load_warning')}
+        </p>
+      )}
       {/* A remote category's rows wait for its first read: until then they hold nothing the node said. */}
       {(!reads || remote.lastRead[def.id]) && (
         <Suspense fallback={<StateView kind="loading" page />}>

@@ -13,6 +13,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import './styles/fonts.css';
+import './styles/tokens.css';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { CsrfProvider } from '../contexts/CsrfContext';
 import { SettingsProvider } from '../contexts/SettingsContext';

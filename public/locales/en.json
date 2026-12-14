@@ -10358,6 +10358,8 @@
   "workspace.settings.remote.sent_waiting": "Sending…",
   "workspace.settings.remote.sent": "Sent",
   "workspace.settings.remote.passkey_sends": ", plus 1 for a session passkey",
+  "workspace.settings.remote.passkey_pending": "session passkey will be requested automatically",
+  "workspace.settings.remote.passkey_acquired": "session passkey acquired ({{seconds}}s remaining)",
   "workspace.settings.remote.disable_help": "Disables slot {{slot}} on {{name}}: its name is cleared and its role set to Disabled.",
   "workspace.settings.remote.aead_unknown": "Whether {{name}} can use AEAD is not known: it goes back as the node reported it.",
   "workspace.settings.remote.aead_read_only": "On a remote node AEAD goes back as the node reported it.",

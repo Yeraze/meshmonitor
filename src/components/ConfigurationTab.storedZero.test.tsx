@@ -192,3 +192,17 @@ describe('ConfigurationTab: a stored 0 interval', () => {
     expect(h.setDeviceConfig).not.toHaveBeenCalled();
   });
 });
+
+describe('a node whose configuration was never read from the radio', () => {
+  it('says the values shown are defaults (the same note as the Workspace)', async () => {
+    h.getCurrentConfig.mockResolvedValue({ deviceConfig: {}, moduleConfig: {}, localNodeInfo: null });
+    render(<ConfigurationTab nodes={[]} channels={[]} />);
+    // With the block's warning/error styling, not its success one.
+    expect(await screen.findByText('config.load_warning')).toHaveClass('error-message');
+  });
+
+  it('says nothing once the radio\'s config is read', async () => {
+    await renderLoaded();
+    expect(screen.queryByText('config.load_warning')).toBeNull();
+  });
+});

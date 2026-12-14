@@ -28,6 +28,7 @@ import { FactoryResetWipeList } from '../../../components/shared/config/FactoryR
 import { useAuth } from '../../../contexts/AuthContext';
 import { useSource } from '../../../contexts/SourceContext';
 import { usePoll } from '../../../hooks/usePoll';
+import { useCachedSourceStatus } from '../../../hooks/useDashboardData';
 import apiService from '../../../services/api';
 import { isTxDisabledError } from '../../../utils/txDisabled';
 import { mqttRootErrorMessage } from '../../../components/MQTT/mqttRootApiError';
@@ -84,11 +85,13 @@ export function DangerBody({ sourceId, target, readOnly }: CategoryProps) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ action: DeviceAction; name: string } | null>(null);
   // Today's canShutdown (DeviceActionsSection): for the local node the route answers from the
-  // manager's cache and sends nothing (adminRoutes get-device-metadata). Admins only, as the route.
+  // manager's cache and sends nothing (adminRoutes get-device-metadata). Admins only, as the route,
+  // and only while the device is connected (the rail's status poll; an offline radio has no cache: 404).
+  const connected = useCachedSourceStatus(sourceId)?.connected === true;
   const { data: metadata } = useQuery({
     queryKey: ['workspace', 'localDeviceMetadata', sourceId],
     queryFn: () => apiService.post<{ deviceMetadata?: { canShutdown?: boolean | null } }>('/api/admin/get-device-metadata', { sourceId }),
-    enabled: isAdmin && target.kind === 'local',
+    enabled: isAdmin && target.kind === 'local' && connected,
     staleTime: Infinity,
     retry: false,
   });

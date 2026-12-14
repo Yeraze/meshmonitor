@@ -4,6 +4,11 @@
   align-items: flex-start;
   gap: 6px;
   margin-top: 6px;
+  color: var(--ws-warning-text);
+}
+
+/* The icon keeps the theme's warning hue; the words use the readable mix. */
+.warning svg {
   color: var(--color-warning);
 }
 

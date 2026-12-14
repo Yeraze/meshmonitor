@@ -7,7 +7,7 @@
  * - A page's own unsaved edits (a channel's draft), which the leave guard
  *   lists and asks about before a link leaves `scope`.
  */
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 export interface PendingEdit {
   /** The router path the edits belong to: a link inside it never asks. */
@@ -23,7 +23,8 @@ export interface PendingEdit {
 
 export interface SettingsDock {
   claim(): () => void;
-  setPending(edit: PendingEdit | null): void;
+  /** Adds one set of unsaved edits until the returned function removes it. */
+  addPending(edit: PendingEdit): () => void;
 }
 
 export const SettingsDockContext = createContext<SettingsDock | null>(null);
@@ -32,6 +33,27 @@ export const SettingsDockContext = createContext<SettingsDock | null>(null);
 export function useClaimDock(active: boolean): void {
   const dock = useContext(SettingsDockContext);
   useEffect(() => (active && dock ? dock.claim() : undefined), [active, dock]);
+}
+
+/**
+ * A dock's open edits: each `addPending` holds one until removed, so two drafts on one page (Node
+ * Display's two inline-Save groups) both stay guarded until each is saved or reverted. The guard
+ * sees them as one: the first one's scope and title, every change, and Discard puts all back.
+ */
+export function usePendingEdits(): [PendingEdit | null, SettingsDock['addPending']] {
+  const [list, setList] = useState<PendingEdit[]>([]);
+  const addPending = useCallback((edit: PendingEdit) => {
+    setList((l) => [...l, edit]);
+    return () => setList((l) => l.filter((e) => e !== edit));
+  }, []);
+  const pending = useMemo<PendingEdit | null>(
+    () =>
+      list.length <= 1
+        ? list[0] ?? null
+        : { ...list[0], changes: list.flatMap((e) => e.changes), note: undefined, discard: () => list.forEach((e) => e.discard()) },
+    [list],
+  );
+  return [pending, addPending];
 }
 
 /** Reports this page's unsaved edits to the leave guard while it is mounted. */
@@ -43,8 +65,7 @@ export function usePendingEdit(edit: PendingEdit | null): void {
   useEffect(() => {
     if (!dock || !key) return;
     const e = latest.current!;
-    dock.setPending({ ...e, discard: () => latest.current?.discard() });
-    return () => dock.setPending(null);
+    return dock.addPending({ ...e, discard: () => latest.current?.discard() });
   }, [dock, key]);
 }
 

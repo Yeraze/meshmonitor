@@ -41,6 +41,15 @@ describe('b-set-d5-notifications', () => {
     expectBoard('b-set-d5-notifications', container);
   });
 
+  it('a reader who cannot read a broker\'s messages gets the no-permission state there, not Notifications\' error screen', async () => {
+    renderSettings(`${mqtt}/settings`, {
+      fixtures: meshmonitorFixtures(),
+      permissions: { global: {}, bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false } } } },
+    });
+    expect(await screen.findByText("You don't have permission to do this", {}, T)).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
   it('a preference saves on change, only the field it changes, for this source', async () => {
     renderSettings(`${g2}/settings/notifications`, { fixtures: meshmonitorFixtures() });
     fireEvent.click(await screen.findByRole('switch', { name: 'Newly Found Nodes' }, T));

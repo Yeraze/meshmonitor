@@ -67,4 +67,25 @@ describe('useDeviceConfigState', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.statusMessage).toBe('config.load_warning');
   });
+
+  it('a config never read from the radio (no device config) says so with the load warning; a read clears it', async () => {
+    h.getSecurityKeys.mockResolvedValue({});
+    h.getCurrentConfig.mockResolvedValue({ deviceConfig: {}, moduleConfig: {}, localNodeInfo: null });
+    const { result, rerender } = renderHook(({ trigger }) => useDeviceConfigState('src-9', trigger), { initialProps: { trigger: 0 } });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.configFromRadio).toBe(false);
+    expect(result.current.statusMessage).toBe('config.load_warning');
+
+    h.getCurrentConfig.mockResolvedValue({ deviceConfig: { lora: { hopLimit: 3 } }, moduleConfig: {} });
+    rerender({ trigger: 1 });
+    await waitFor(() => expect(result.current.configFromRadio).toBe(true));
+    expect(result.current.statusMessage).toBe('');
+  });
+
+  it('a failed load is not from the radio either', async () => {
+    h.getCurrentConfig.mockRejectedValue(new Error('down'));
+    const { result } = renderHook(() => useDeviceConfigState('src-9', 0));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.configFromRadio).toBe(false);
+  });
 });

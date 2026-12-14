@@ -231,6 +231,14 @@ describe('the danger zone', () => {
     expect(screen.queryByText('This node\'s metadata says it cannot shut down.')).toBeNull();
   });
 
+  it('a disconnected device is not asked for its metadata (no 404 for an offline radio)', async () => {
+    renderSettings(`/source/${SOURCE_IDS.rak}/settings/maintenance/danger`);
+    expect(await screen.findByRole('button', { name: 'Shut down' }, { timeout: 10_000 })).toBeEnabled();
+    await waitFor(() => expect(sent().some((r) => r.what === `GET /api/sources/${SOURCE_IDS.rak}/status`)).toBe(true));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sent().some((r) => r.what === 'POST /api/admin/get-device-metadata')).toBe(false);
+  });
+
   it('a TX-disabled refusal toasts today\'s words (Admin Commands\' mapping)', async () => {
     renderSettings(`${g2}/settings/maintenance/danger`, {
       fixtures: {

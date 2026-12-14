@@ -231,7 +231,7 @@
 }
 
 .to {
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
   font-weight: 600;
   overflow-wrap: break-word;
 }

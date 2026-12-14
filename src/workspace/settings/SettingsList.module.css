@@ -335,7 +335,7 @@
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 .status[data-tone='sent'] {
