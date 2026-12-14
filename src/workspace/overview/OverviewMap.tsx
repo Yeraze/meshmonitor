@@ -143,6 +143,7 @@ function OverviewSurface({ landing }: { landing: boolean }) {
     [navigate],
   );
 
+  const isPhone = useIsPhone();
   const surface = useMemo<AnalysisSurface>(
     () => ({
       ageGate: { maxAgeHours: mapAgeHours, infraMaxAgeHours: infraAgeHours },
@@ -150,8 +151,11 @@ function OverviewSurface({ landing }: { landing: boolean }) {
       repeatersOnly: m.showRepeatersOnly,
       ringColor,
       onSourceSelect,
+      // Phone: the inspector under the map shows the node. Desktop: pan clear of the bar and chips (top 172 px,
+      // where Leaflet's zoom sits too), the legend (bottom left, up to 240 px wide) and the 340 px inspector.
+      nodePopup: isPhone ? false : { autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] },
     }),
-    [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect],
+    [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect, isPhone],
   );
   const colourKey = unified && (colorNodesBySource || colorNodesByGateway)
     ? { title: colorNodesByGateway ? 'gateway' as const : 'source' as const, ids: colorNodesByGateway ? gatewayIds : colorSourceIds }

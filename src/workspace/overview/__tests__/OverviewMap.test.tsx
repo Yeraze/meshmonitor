@@ -80,6 +80,18 @@ describe('OverviewMap', () => {
     await waitFor(() => expect(realUrl()).toBe(`/source/${SOURCE_IDS.heltec}`));
   });
 
+  it('desktop: a node popup pans clear of the bar, chips, legend and inspector', async () => {
+    renderMap('/overview/analysis');
+    await map();
+    expect(seen.surface!.nodePopup).toEqual({ autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] });
+  });
+
+  it('phone: no map popup, the inspector sheet shows the node', async () => {
+    renderMap('/overview/analysis', { phone: true });
+    await map();
+    expect(seen.surface!.nodePopup).toBe(false);
+  });
+
   it.each([
     ['reports', '/reports'],
     ['unified-messages', '/unified/messages'],

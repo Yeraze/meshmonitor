@@ -173,14 +173,14 @@ export default function NodeMarkersLayer() {
             ...(unifiedKey ? { nodeKey: unifiedKey } : {}),
           }),
       },
-      children: (
+      children: surface.nodePopup !== false && (
         // Same rich card as the Unified/Dashboard map, incl. the "Seen by
         // N sources" list for multi-source nodes. Rendered in the default
         // popupPane (z-index 700): without this the Popup inherits the
         // surrounding <Pane name="markers"> (z600) from MapAnalysisCanvas
         // and the markers paint over it. Inject the hop count computed from
         // /api/analysis/hopCounts so the popup shows it.
-        <Popup pane="popupPane">
+        <Popup pane="popupPane" {...surface.nodePopup}>
           <DashboardNodePopup
             node={hopVal !== undefined ? { ...n, hopsAway: hopVal } : n}
             pos={{ lat, lng: lon }}

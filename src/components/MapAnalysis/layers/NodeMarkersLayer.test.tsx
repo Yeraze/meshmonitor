@@ -12,6 +12,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MapAnalysisProvider } from '../MapAnalysisContext';
 import NodeMarkersLayer from './NodeMarkersLayer';
+import { AnalysisSurfaceContext, type AnalysisSurface } from '../analysisSurface';
 
 vi.mock('react-leaflet', () => ({
   Marker: (p: { opacity?: number; children?: React.ReactNode }) => (
@@ -19,7 +20,9 @@ vi.mock('react-leaflet', () => ({
       {p.children}
     </div>
   ),
-  Popup: () => null,
+  Popup: (p: { autoPanPaddingTopLeft?: unknown; autoPanPaddingBottomRight?: unknown }) => (
+    <div data-testid="popup" data-tl={JSON.stringify(p.autoPanPaddingTopLeft ?? null)} data-br={JSON.stringify(p.autoPanPaddingBottomRight ?? null)} />
+  ),
 }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
@@ -56,13 +59,15 @@ vi.mock('../useAnalysisNodes', () => ({
   useAnalysisNodes: () => MOCK_ANALYSIS_NODES,
 }));
 
-function renderLayer() {
+function renderLayer(surface: AnalysisSurface = {}) {
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <MapAnalysisProvider>
-        <NodeMarkersLayer />
-      </MapAnalysisProvider>
+      <AnalysisSurfaceContext.Provider value={surface}>
+        <MapAnalysisProvider>
+          <NodeMarkersLayer />
+        </MapAnalysisProvider>
+      </AnalysisSurfaceContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -104,5 +109,29 @@ describe('NodeMarkersLayer selection dimming', () => {
     expect(markers).toHaveLength(2);
     const opacities = markers.map((m) => m.getAttribute('data-opacity'));
     expect(opacities).toEqual(['1', String(0.3)]);
+  });
+});
+
+describe('NodeMarkersLayer popup (what the surface asks for)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('Classic: the popup with Leaflet\'s default pan padding', () => {
+    renderLayer();
+    const popups = screen.getAllByTestId('popup');
+    expect(popups).toHaveLength(2);
+    expect(popups[0]).toHaveAttribute('data-tl', 'null');
+  });
+
+  it('pads the popup\'s auto-pan clear of the surface\'s overlays', () => {
+    renderLayer({ nodePopup: { autoPanPaddingTopLeft: [12, 172], autoPanPaddingBottomRight: [364, 12] } });
+    const [popup] = screen.getAllByTestId('popup');
+    expect(popup).toHaveAttribute('data-tl', '[12,172]');
+    expect(popup).toHaveAttribute('data-br', '[364,12]');
+  });
+
+  it('no popup when the surface shows the node elsewhere', () => {
+    renderLayer({ nodePopup: false });
+    expect(screen.getAllByTestId('marker')).toHaveLength(2);
+    expect(screen.queryByTestId('popup')).toBeNull();
   });
 });
