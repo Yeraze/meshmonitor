@@ -174,14 +174,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               element={sharedProviders(
                 // SettingsProvider so the embedded <LinkPreview> can read the
                 // global "show link previews" toggle (issue #3416).
-                <SettingsProvider>
+                <SettingsProvider baseUrl={appBasename}>
                   <UnifiedMessagesPage />
                 </SettingsProvider>
               )}
             />
             <Route
               path="unified/telemetry"
-              element={sharedProviders(<UnifiedTelemetryPage />)}
+              element={sharedProviders(
+                // SettingsProvider so the range buttons follow the telemetry
+                // retention settings (#6829).
+                <SettingsProvider baseUrl={appBasename}>
+                  <UnifiedTelemetryPage />
+                </SettingsProvider>
+              )}
             />
             <Route
               path="unified/packets"

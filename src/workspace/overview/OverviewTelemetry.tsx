@@ -34,7 +34,6 @@ import {
   type SortKey,
 } from '../../components/unifiedTelemetry/useUnifiedTelemetryLatest';
 import { useSettings } from '../../contexts/SettingsContext';
-import { TELEMETRY_RANGE_PRESETS } from '../../utils/telemetryRangePresets';
 import { TELEMETRY_CATEGORY_LABELS } from '../../utils/telemetryCategory';
 import DeviceTag from '../patterns/DeviceTag';
 import Sheet from '../patterns/Sheet';
@@ -276,7 +275,7 @@ function GraphsView({ view, onView }: { view: View; onView(v: View): void }) {
     [g.sections, readable],
   );
   const sources = g.sources.filter((s) => readable.has(s.id));
-  const ranges = TELEMETRY_RANGE_PRESETS.map((p) => ({ value: p.hours, label: spaced(p.label) }));
+  const ranges = g.presets.map((p) => ({ value: p.hours, label: spaced(p.label) }));
   const range = { options: ranges, value: g.hours, onChange: g.chooseHours };
   const source = <SourceSelect value={g.sourceFilter} onChange={g.setSourceFilter} sources={sources} />;
 

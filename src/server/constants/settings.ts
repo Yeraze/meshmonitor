@@ -179,6 +179,9 @@ export const VALID_SETTINGS_KEYS = [
   // Report RF-reception log (#5277 P1 WP2). Global, default 7, clamped 1-90
   // (see clampCoverageRetentionDays in src/utils/coverage.ts).
   'coverage_retention_days',
+  // #6829: days to keep non-favorited telemetry (default 7). Global, read by
+  // the hourly purge; see clampTelemetryRetentionDays.
+  'telemetryRetentionDays',
   // Rolling retention window (days) for direct_rf_contacts, the Direct RF
   // Contacts daily rollup (#6210). Global, default 30, clamped 1-365 (see
   // clampDirectRfRetentionDays in src/utils/directRfContacts.ts).
@@ -1122,6 +1125,8 @@ export const GLOBAL_ONLY_SETTINGS_KEYS = new Set<string>([
   // Global retention sweep (#5277), read via getSettingAsync by
   // coverageRetentionService — no per-source variant to read.
   'coverage_retention_days',
+  // #6829: one purge window per install; the purge reads the bare key.
+  'telemetryRetentionDays',
   // Global retention sweep (#6210), read via getSettingAsync by
   // directRfContactsRetentionService.
   'direct_rf_contacts_retention_days',

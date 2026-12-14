@@ -10,7 +10,6 @@ import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemperatureUnit } from '../../utils/temperature';
 import type { TimeFormat } from '../../contexts/SettingsContext';
-import { TELEMETRY_RANGE_PRESETS } from '../../utils/telemetryRangePresets';
 import { TELEMETRY_CATEGORY_LABELS } from '../../utils/telemetryCategory';
 import CombinedTelemetryChart from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { UiIcon } from '../icons';
@@ -31,7 +30,7 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
   const { t } = useTranslation();
   const {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
-    fetchSeries, sources, colorFor, sections, timeRange, removeFavorite,
+    fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
   } = useUnifiedTelemetrySeries(reloadToken);
 
   return (
@@ -40,7 +39,7 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
         {header}
         <div className="unified-controls">
           <div className="unified-btn-group" role="group" aria-label={t('unified.telemetry.range_aria')}>
-            {TELEMETRY_RANGE_PRESETS.map((p) => (
+            {presets.map((p) => (
               <button
                 key={p.label}
                 type="button"
