@@ -838,9 +838,25 @@ Admin-only setting that controls where users land at the root URL (`/`).
 
 **Where**: Classic **Settings › Telemetry**, or Workspace **Server › Background jobs**. Only admins can change it.
 
-**Effect**: The graph range buttons (Node Details, Telemetry Dashboard, Overview) grow to match: 14d, 30d, 90d, 180d and 1y appear once the longer of this window and the favorites window covers them. A favorited chart is never kept for less time than this window, even when its own Favorite Telemetry Storage setting is shorter.
+**Effect**: The graph range buttons (Node Details, Telemetry Dashboard, Overview) grow to match: 14d, 30d, 90d, 180d, 1y and 2y appear once the longer of this window and the favorites window covers them. A favorited chart is never kept for less time than this window, even when its own Favorite Telemetry Storage setting is shorter.
 
 **Side Effects**: Telemetry is the largest table, so each extra day keeps roughly one more day of rows for every node. Lowering the value deletes older telemetry at the next hourly purge, and that cannot be undone.
+
+### Favorite Telemetry Storage
+
+**Description**: How long the server keeps telemetry for favorited charts. Set per source; a source without its own value uses the global one.
+
+**Range**: 7-3650 days (was 7-90 before #6829)
+
+**Default**: 7 days
+
+**Effect**: Favorited rows are exempt from the regular purge until this window passes. Every raw row is kept; nothing is downsampled on disk.
+
+**Side Effects**: Each extra day keeps about one more day of rows for each favorited chart. A long window on a chatty node grows the database. Lowering the value deletes older favorited rows at the next hourly purge.
+
+### Custom Date Range
+
+Next to the range buttons on Node Details, the Telemetry Dashboard and the Workspace Overview, **Custom** opens a start/end date picker. Pick any stored window, such as one week last spring or the last six months. The server averages each series down to about 1000 points (Node Details) or 240 points (dashboard charts), so long ranges load quickly. A preset button clears the custom range.
 
 ## Telemetry Dashboard
 

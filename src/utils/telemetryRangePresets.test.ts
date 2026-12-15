@@ -31,5 +31,8 @@ describe('telemetryRangePresets (#6829)', () => {
     expect(labels(telemetryRangePresets(7, 90)).at(-1)).toBe('90d');
     expect(labels(telemetryRangePresets(400, 7)).at(-1)).toBe('1y');
     expect(labels(telemetryRangePresets(20)).at(-1)).toBe('14d');
+    // #6829: favorites can now outlive a year.
+    expect(labels(telemetryRangePresets(7, 730)).at(-1)).toBe('2y');
+    expect(labels(telemetryRangePresets(7, 3650)).at(-1)).toBe('2y');
   });
 });

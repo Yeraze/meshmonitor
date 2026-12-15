@@ -223,8 +223,13 @@ export interface TelemetrySeriesResponse {
  * those sources' favorites lists), with one line per readable source that has
  * data for the node. Averaged to ~240 points per line.
  */
-export async function getFavoriteTelemetrySeries(user: User | null | undefined, hours: number): Promise<TelemetrySeriesResponse> {
-  const cutoff = Date.now() - hours * 3600 * 1000;
+export async function getFavoriteTelemetrySeries(
+  user: User | null | undefined,
+  hours: number,
+  /** End of a custom window in ms (#6829); omitted means the window ends now. */
+  untilMs?: number,
+): Promise<TelemetrySeriesResponse> {
+  const cutoff = (untilMs ?? Date.now()) - hours * 3600 * 1000;
   const access = await loadNodeViewAccess(user);
   const sources = await readableSources(access);
   if (sources.length === 0) return { series: [] };
@@ -298,7 +303,7 @@ export async function getFavoriteTelemetrySeries(user: User | null | undefined, 
           let rows;
           try {
             rows = await databaseService.getTelemetryByNodeAveragedAsync(
-              subjectKey, cutoff, undefined, hours, source.id, [...queryTypes],
+              subjectKey, cutoff, undefined, hours, source.id, [...queryTypes], untilMs,
             );
           } catch (err) {
             logger.warn(`Unified telemetry series: failed to read ${subjectKey} on source ${source.id}:`, err);

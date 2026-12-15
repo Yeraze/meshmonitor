@@ -6,7 +6,7 @@ import { type TemperatureUnit, formatTemperature, isTemperatureType } from '../u
 import { logger } from '../utils/logger';
 import { useToast } from './ToastContainer';
 import { useCsrfFetch } from '../hooks/useCsrfFetch';
-import { useTelemetry, useSolarIrradiance, type TelemetryData } from '../hooks/useTelemetry';
+import { useTelemetry, useTelemetryWindow, useSolarIrradiance, type TelemetryData } from '../hooks/useTelemetry';
 import { useFavorites, useToggleFavorite } from '../hooks/useFavorites';
 import { formatChartAxisTimestamp, formatInTimeZone, formatTime } from '../utils/datetime';
 import { useSettings, type TimeFormat } from '../contexts/SettingsContext';
@@ -30,7 +30,9 @@ import {
   type TelemetryCategory,
 } from '../utils/telemetryCategory';
 import { downloadTelemetryCsv, resolveSeriesDisplay } from '../utils/telemetrySeriesDisplay';
-import { TELEMETRY_MAX_QUERY_HOURS, telemetryRangePresets } from '../utils/telemetryRangePresets';
+import { TELEMETRY_MAX_QUERY_HOURS, telemetryRangePresets, telemetryStoredDays } from '../utils/telemetryRangePresets';
+import { formatTelemetryWindow, windowHours, type TelemetryWindow } from '../utils/telemetryCustomRange';
+import TelemetryCustomRange from './telemetryRange/TelemetryCustomRange';
 import { UiIcon } from './icons';
 import SolarCredit from './SolarCredit';
 import NodeTimezoneControl from './NodeTimezoneControl';
@@ -712,9 +714,17 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
       return telemetryHours;
     });
 
-    const effectiveHours = showTimeRangeSelector ? selectedHours : telemetryHours;
+    // A custom start/end window (#6829) replaces the preset while set. Not
+    // persisted: a fixed past window would look stale on the next visit.
+    const [customRange, setCustomRange] = useState<TelemetryWindow | null>(null);
+    const storedDays = telemetryStoredDays(telemetryRetentionDays, favoriteTelemetryStorageDays);
+
+    const effectiveHours = customRange
+      ? windowHours(customRange)
+      : showTimeRangeSelector ? selectedHours : telemetryHours;
 
     const handleSelectRange = useCallback((hours: number) => {
+      setCustomRange(null);
       setSelectedHours(hours);
       try {
         window.localStorage.setItem(TELEMETRY_RANGE_STORAGE_KEY, String(hours));
@@ -724,17 +734,29 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
     }, []);
 
     // Fetch telemetry data using TanStack Query
-    const {
-      data: telemetryData = EMPTY_TELEMETRY,
-      isLoading: loading,
-      error: telemetryError,
-      refetch: refetchTelemetry,
-    } = useTelemetry({
+    const presetQuery = useTelemetry({
       nodeId,
       hours: effectiveHours,
       baseUrl,
       sourceId,
+      enabled: !customRange,
     });
+    // Custom range (#6829): the server averages the window to ~1000 points
+    // per series, so a year-long range stays fast.
+    const customQuery = useTelemetryWindow({
+      nodeId,
+      start: customRange?.startMs ?? 0,
+      end: customRange?.endMs ?? 0,
+      types: [],
+      baseUrl,
+      sourceId,
+      enabled: !!customRange,
+    });
+    const telemetryData = (customRange ? customQuery.data?.points : presetQuery.data) ?? EMPTY_TELEMETRY;
+    const loading = customRange ? customQuery.isLoading : presetQuery.isLoading;
+    const telemetryError = customRange ? customQuery.error : presetQuery.error;
+    const refetchTelemetry = customRange ? customQuery.refetch : presetQuery.refetch;
+    const windowEndMs = customRange?.endMs;
 
     // Time bounds for the sunlight overlay, from the telemetry window
     const telemetryTimeBounds = useMemo(() => {
@@ -749,9 +771,9 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
 
       return {
         start: Math.floor(minTime / 1000), // Convert to Unix timestamp (seconds)
-        end: Math.floor(Date.now() / 1000),
+        end: Math.floor((windowEndMs ?? Date.now()) / 1000),
       };
-    }, [telemetryData]);
+    }, [telemetryData, windowEndMs]);
 
     // This node's Open-Meteo sunlight curve (W/m², #6523)
     const { data: solarEstimates = EMPTY_SOLAR_ESTIMATES } = useSolarIrradiance({
@@ -1025,7 +1047,9 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
 
     // Sub-hour windows (e.g. the 15-minute preset) read awkwardly as
     // fractional hours, so render those with a minutes-based title instead.
-    const titleText = effectiveHours < 1
+    const titleText = customRange
+      ? t('telemetry.title_custom', { range: formatTelemetryWindow(customRange) })
+      : effectiveHours < 1
       ? t('telemetry.title_minutes', { count: Math.round(effectiveHours * 60) })
       : t('telemetry.title', { count: effectiveHours });
 
@@ -1043,13 +1067,19 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
               <button
                 key={preset.label}
                 type="button"
-                className={`telemetry-range-btn ${effectiveHours === preset.hours ? 'active' : ''}`}
+                className={`telemetry-range-btn ${!customRange && effectiveHours === preset.hours ? 'active' : ''}`}
                 onClick={() => handleSelectRange(preset.hours)}
-                aria-pressed={effectiveHours === preset.hours}
+                aria-pressed={!customRange && effectiveHours === preset.hours}
               >
                 {preset.label}
               </button>
             ))}
+            <TelemetryCustomRange
+              value={customRange}
+              onChange={setCustomRange}
+              maxDays={storedDays}
+              buttonClassName="telemetry-range-btn"
+            />
           </div>
         )}
       </div>
@@ -1111,8 +1141,8 @@ const TelemetryGraphs: React.FC<TelemetryGraphsProps> = React.memo(
         return null;
       }
 
-      // Use current time as the maximum time
-      const maxTime = Date.now();
+      // Use current time as the maximum time, or the custom window's end
+      const maxTime = customRange ? customRange.endMs : Date.now();
 
       return [minTime, maxTime];
     };

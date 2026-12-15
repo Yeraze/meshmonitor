@@ -78,6 +78,23 @@ describe('GET /telemetry/:nodeId detail window (#6598)', () => {
     expect(voltage[0].value).toBeCloseTo(11);
   });
 
+  it('treats an empty types= as every type (#6829 custom range)', async () => {
+    await seed(harness.sourceA, 'voltage', [0, 10_000]);
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.get(url(`start=${base}&end=${base + 2 * MINUTE}&types=`));
+    expect(res.status).toBe(200);
+    expect(res.body.data.points.some((p: { telemetryType: string }) => p.telemetryType === 'voltage')).toBe(true);
+  });
+
+  it('keeps a long custom range near 1000 buckets (#6829)', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const yearMs = 365 * 24 * 60 * MINUTE;
+    const res = await agent.get(url(`start=${Date.now() - yearMs}&end=${Date.now()}`));
+    expect(res.status).toBe(200);
+    // One year / 1000 buckets ≈ 526 minutes each.
+    expect(res.body.data.bucketMinutes).toBeGreaterThanOrEqual(Math.ceil(yearMs / MINUTE / 1000));
+  });
+
   it('rejects a bad window', async () => {
     const agent = await harness.loginAs(harness.admin);
     const res = await agent.get(url(`start=${base}&end=${base - 1}`));

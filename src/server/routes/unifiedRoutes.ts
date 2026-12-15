@@ -34,6 +34,7 @@ import {
   getLatestTelemetrySnapshot,
   parseTelemetryHours,
 } from '../services/unifiedTelemetryService.js';
+import { parseTelemetryWindow, windowHours } from '../../utils/telemetryCustomRange.js';
 import {
   unifiedChannelDisplayName,
   loadSourcePresetNames,
@@ -953,6 +954,7 @@ router.get('/telemetry', async (req: Request, res: Response) => {
 
 /**
  * GET /api/unified/telemetry/series?hours=24
+ * GET /api/unified/telemetry/series?start=<ms>&end=<ms>  (custom range, #6829)
  *
  * The cross-source Telemetry Dashboard (#5896): every favorited series across
  * the sources the caller may read, one chart per (node, type) with one line
@@ -961,6 +963,15 @@ router.get('/telemetry', async (req: Request, res: Response) => {
  */
 router.get('/telemetry/series', async (req: Request, res: Response) => {
   try {
+    // A custom range replaces `hours`; the start is clamped to the longest
+    // retention window and the averaging still targets ~240 points per line.
+    if (req.query.start !== undefined || req.query.end !== undefined) {
+      const window = parseTelemetryWindow(req.query.start, req.query.end);
+      if (!window) {
+        return fail(res, 400, 'INVALID_RANGE', 'start and end must be ms timestamps with end after start');
+      }
+      return ok(res, await getFavoriteTelemetrySeries(req.user, windowHours(window), window.endMs));
+    }
     const hours = parseTelemetryHours(req.query.hours);
     ok(res, await getFavoriteTelemetrySeries(req.user, hours));
   } catch (error) {

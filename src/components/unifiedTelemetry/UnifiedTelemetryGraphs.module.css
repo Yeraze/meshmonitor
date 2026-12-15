@@ -37,3 +37,19 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Custom date range toggle (#6829), matching .unified-btn-group buttons. */
+.customToggle {
+  border: none;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  background: var(--color-surface-hover);
+  color: var(--color-text-subtle);
+}
+
+.customToggleActive {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
