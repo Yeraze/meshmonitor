@@ -31,7 +31,9 @@ import {
   dashboardTracerouteSegments,
   passesDashboardAgeGate,
   dashboardMarkerAgeOpacity,
+  dashboardNodeSourceIds,
 } from './dashboardMapLinks';
+import { useNodeDimmingBySource } from '../../hooks/useNodeDisplaySettings';
 import GeoJsonOverlay from '../GeoJsonOverlay';
 import PolarGridOverlay from '../PolarGridOverlay';
 import MapLegend from '../MapLegend';
@@ -328,6 +330,15 @@ export default function DashboardMap({
   const infraNever = maxInfraNodeAgeHours <= 0;
   const effectiveInfraMaxAge = effectiveMapMaxAgeHours(mapMaxAgeHours, maxInfraNodeAgeHours);
 
+  // #6826: each marker fades by its OWN source's "Node dimming" settings, the
+  // ones the per-source maps use. Collect every source the nodes came from.
+  const dimmingSourceKey = useMemo(() => {
+    const ids = new Set<string>(sourceId ? [sourceId] : []);
+    for (const n of nodes) for (const id of dashboardNodeSourceIds(n, null)) ids.add(id);
+    return Array.from(ids).sort().join('\u0001');
+  }, [nodes, sourceId]);
+  const dimmingBySource = useNodeDimmingBySource(dimmingSourceKey ? dimmingSourceKey.split('\u0001') : []);
+
   // GeoJSON overlay layers (global, file-based). Fetched here so the dashboard
   // map can render and toggle them, mirroring the per-source NodesTab map.
   const csrfFetch = useCsrfFetch();
@@ -503,7 +514,7 @@ export default function DashboardMap({
       // gets the same fixed dim as the 2D marker, not the age fade.
       const opacity = isAgedOutAircraft(node)
         ? AGED_OUT_AIRCRAFT_OPACITY
-        : dashboardMarkerAgeOpacity(node, now, cutoffs);
+        : dashboardMarkerAgeOpacity(node, now, cutoffs, dimmingBySource, sourceId);
       return {
         key: unifiedNodeKey(node) ?? String(node.nodeNum ?? node.nodeId ?? node.user?.id),
         lat: pos.lat,
@@ -515,7 +526,7 @@ export default function DashboardMap({
         opacity,
       };
     });
-  }, [markerNodes, effectiveMaxAge, effectiveInfraMaxAge, infraNever]);
+  }, [markerNodes, effectiveMaxAge, effectiveInfraMaxAge, infraNever, dimmingBySource, sourceId]);
 
   // Visible node numbers for gating the 3D neighbor/traceroute lines to the
   // rendered markers, matching 2D — also keeps a null-sourceId dashboard from
@@ -712,11 +723,14 @@ export default function DashboardMap({
       // Rounded to 0.01 (no visible difference) so a 15 s poll, which moves
       // `nowMs` a hair, doesn't hand every marker a new opacity.
       // #6826: MeshCore repeaters/room servers fade across the infra window
-      // (the window that gates them), not the companion window.
+      // (the window that gates them), not the companion window. The fade follows
+      // the marker's own source's "Node dimming" settings; off = full opacity.
       const ageOpacity = Math.round(dashboardMarkerAgeOpacity(
         node,
         nowMs,
         { ageCutoffTime: cutoffTime, infraCutoffTime, infraNever },
+        dimmingBySource,
+        sourceId,
       ) * 100) / 100;
 
       // Likely-aircraft badge (#5364/#5365 Phase 1 WP4): 'show' never marks.
@@ -791,7 +805,7 @@ export default function DashboardMap({
     markerDescriptorCacheRef.current = nextCache;
     return descriptors;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- #6125/#6175 colorSourceIds/gatewayIds are fresh arrays each render (see line ~255), listed by their stable join like the sourceColorFor callback above (#4835); isUnified/colorNodesBySource/colorNodesByGateway drive the ring and are plain values.
-  }, [markerNodes, nowMs, cutoffTime, infraCutoffTime, infraNever, aircraftDisplayMode, mapPinStyle, mapPinColorMode, onNodeSourceSelect, colorNodesBySource, colorNodesByGateway, isUnified, colorSourceIds.join(','), gatewayIds.join(',')]);
+  }, [markerNodes, nowMs, cutoffTime, infraCutoffTime, infraNever, dimmingBySource, sourceId, aircraftDisplayMode, mapPinStyle, mapPinColorMode, onNodeSourceSelect, colorNodesBySource, colorNodesByGateway, isUnified, colorSourceIds.join(','), gatewayIds.join(',')]);
 
   // Position accuracy regions — drawn from precision_bits, mirroring NodesTab.
   // Shares the cell geometry with Map Analysis via `precisionCellBounds`. Uses

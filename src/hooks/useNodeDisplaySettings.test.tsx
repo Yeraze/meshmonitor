@@ -8,6 +8,7 @@ import React from 'react';
 import {
   useNodeDisplaySettings,
   useMaxNodeAgeHoursAcross,
+  useNodeDimmingBySource,
   parseNodeDisplaySettings,
   maxAcross,
   nodeDisplaySettingsQueryKey,
@@ -181,5 +182,38 @@ describe('useMaxNodeAgeHoursAcross', () => {
       wrapper,
     });
     expect(result.current).toBe(NODE_DISPLAY_NUMERIC_DEFAULTS.maxNodeAgeHours);
+  });
+});
+
+describe('useNodeDimmingBySource (#6826)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("reads each source's own dimming settings", async () => {
+    vi.mocked(apiService.get).mockImplementation((url: string) => {
+      if (url.includes('source-a')) {
+        return Promise.resolve({ nodeDimmingEnabled: '1', nodeDimmingStartHours: '4', nodeDimmingMinOpacity: '0.5' });
+      }
+      return Promise.resolve({ nodeDimmingEnabled: '0' });
+    });
+    const { result } = renderHook(() => useNodeDimmingBySource(['source-b', 'source-a']), { wrapper });
+    await waitFor(() => expect(result.current.size).toBe(2));
+    expect(result.current.get('source-a')).toEqual({ enabled: true, startHours: 4, minOpacity: 0.5 });
+    expect(result.current.get('source-b')?.enabled).toBe(false);
+    expect(apiService.get).toHaveBeenCalledWith('/api/settings?sourceId=source-a');
+    expect(apiService.get).toHaveBeenCalledWith('/api/settings?sourceId=source-b');
+  });
+
+  it('keeps the same map while the settings are unchanged', async () => {
+    vi.mocked(apiService.get).mockResolvedValue({ nodeDimmingEnabled: '1' });
+    const { result, rerender } = renderHook(() => useNodeDimmingBySource(['source-a']), { wrapper });
+    await waitFor(() => expect(result.current.size).toBe(1));
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
+
+  it('returns an empty map for no sources', () => {
+    const { result } = renderHook(() => useNodeDimmingBySource([]), { wrapper });
+    expect(result.current.size).toBe(0);
   });
 });
