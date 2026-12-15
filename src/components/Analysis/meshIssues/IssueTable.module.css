@@ -37,8 +37,14 @@
 /* Mandatory: without this, the nested `.reports-node__body` inside the
  * detail row can never scroll/wrap — the inherited `.reports-table td
  * { white-space: nowrap }` forces the cell wide (MqttViolationsReport
- * Phase 2 overflow lesson). */
-.detailCell {
+ * Phase 2 overflow lesson).
+ *
+ * SPECIFICITY (#6831): scoped through the global table class, same as
+ * `.wrapCell` below. A bare `.detailCell` (0,1,0) lost to `.reports-table
+ * td` (0,1,1), so `white-space: nowrap` was inherited by every evidence
+ * field and long values (MeshCore public keys, source UUIDs) ran across
+ * the neighbouring fields instead of wrapping. */
+:global(.reports-table) td.detailCell {
   padding: 0;
   white-space: normal;
 }
