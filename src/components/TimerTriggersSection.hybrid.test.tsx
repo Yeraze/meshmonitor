@@ -11,6 +11,8 @@
  *   - SaveBar Dismiss restores the saved list; a successful save clears dirty
  *     without waiting for the parent prop.
  *   - Test opens the script test modal only on an explicit click.
+ *   - The script picker refetches when another panel imports or deletes a
+ *     script (#6834).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -19,6 +21,8 @@ import { EngineNoteHarness } from '../test/EngineNoteHarness';
 import userEvent from '@testing-library/user-event';
 import TimerTriggersSection from './TimerTriggersSection';
 import type { TimerTrigger } from './auto-responder/types';
+import apiService from '../services/api';
+import { notifyScriptLibraryChanged } from '../hooks/useScriptLibraryVersion.js';
 import type { Channel } from '../types/device';
 
 const { csrfFetchMock, saveBarCapture, scriptTestProps } = vi.hoisted(() => ({
@@ -284,5 +288,20 @@ describe('TimerTriggersSection hybrid workflow (#5812)', () => {
     const link = await screen.findByRole('link', { name: /build this in the Automation Engine|automation\.engine_note/i });
     fireEvent.click(link);
     expect(await screen.findByTestId('automation-engine-page')).toBeInTheDocument();
+  });
+});
+
+describe('TimerTriggersSection script picker refresh (#6834)', () => {
+  it('refetches /api/scripts when the script library changes elsewhere', async () => {
+    const get = vi.mocked(apiService.get);
+    get.mockClear();
+    renderSection();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/scripts'));
+    const before = get.mock.calls.length;
+
+    // Script Management (another panel) imported or deleted a script.
+    act(() => { notifyScriptLibraryChanged(); });
+
+    await waitFor(() => expect(get.mock.calls.length).toBe(before + 1));
   });
 });

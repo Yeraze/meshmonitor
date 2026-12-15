@@ -6,6 +6,7 @@ import { useToast } from './ToastContainer';
 import { useCsrfFetch } from '../hooks/useCsrfFetch';
 import { useSourceQuery } from '../hooks/useSourceQuery';
 import { useSaveBar } from '../hooks/useSaveBar';
+import { useScriptLibraryVersion, notifyScriptLibraryChanged } from '../hooks/useScriptLibraryVersion.js';
 import {
   AutoResponderTrigger,
   AutoResponderSectionProps,
@@ -227,9 +228,11 @@ const AutoResponderSection: React.FC<AutoResponderSectionProps> = ({
       }
     };
 
+  // #6834: also refetch when any panel imports or deletes a script.
+  const scriptLibraryVersion = useScriptLibraryVersion();
   useEffect(() => {
     void fetchScripts();
-  }, [baseUrl]);
+  }, [baseUrl, scriptLibraryVersion]);
 
   // Script management handlers
   const handleImportScript = async (file: File) => {
@@ -251,7 +254,7 @@ const AutoResponderSection: React.FC<AutoResponderSectionProps> = ({
       }
 
       showToast(t('auto_responder.script_imported'), 'success');
-      await fetchScripts();
+      notifyScriptLibraryChanged();
       setShowImportModal(false);
     } catch (error: any) {
       showToast(error.message || t('auto_responder.script_import_failed'), 'error');
@@ -316,7 +319,7 @@ const AutoResponderSection: React.FC<AutoResponderSectionProps> = ({
       }
 
       showToast(t('auto_responder.script_deleted'), 'success');
-      await fetchScripts();
+      notifyScriptLibraryChanged();
       setSelectedScripts(prev => {
         const next = new Set(prev);
         next.delete(filename);
