@@ -4,6 +4,7 @@ import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { useToast } from '../ToastContainer';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSaveBar } from '../../hooks/useSaveBar';
+import { useScriptLibraryVersion } from '../../hooks/useScriptLibraryVersion.js';
 import { NumberInputScope } from '../common/NumberInputScope';
 import { useNumberInputScope } from '../common/numberInputScopeContext';
 import { UiIcon } from '../icons';
@@ -109,7 +110,9 @@ export const MeshCoreTimerTriggersSection: React.FC<MeshCoreTimerTriggersSection
   }, [baseUrl, sourceId, csrfFetch]);
 
   // Load available scripts (for responseType='script' picker). Shared
-  // with Meshtastic — /api/scripts is protocol-neutral.
+  // with Meshtastic — /api/scripts is protocol-neutral. Refetch when any
+  // panel imports or deletes a script (#6834).
+  const scriptLibraryVersion = useScriptLibraryVersion();
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -125,7 +128,7 @@ export const MeshCoreTimerTriggersSection: React.FC<MeshCoreTimerTriggersSection
       } catch { /* ignore */ }
     })();
     return () => { cancelled = true; };
-  }, [baseUrl, csrfFetch]);
+  }, [baseUrl, csrfFetch, scriptLibraryVersion]);
 
   // Load contacts (for DM destination)
   useEffect(() => {

@@ -6,6 +6,7 @@ import { useCsrfFetch } from '../hooks/useCsrfFetch';
 import { useSourceQuery } from '../hooks/useSourceQuery';
 import { Channel } from '../types/device';
 import { useSaveBar } from '../hooks/useSaveBar';
+import { useScriptLibraryVersion } from '../hooks/useScriptLibraryVersion.js';
 import ScriptTestModal from './ScriptTestModal';
 import { UiIcon } from './icons';
 import { ConfigSection, ConfigHeaderCount } from './shared/config/ConfigSection';
@@ -98,7 +99,8 @@ const TimerTriggersSection: React.FC<TimerTriggersSectionProps> = ({
     return JSON.stringify({ ...tr, enabled: orig.enabled }) !== JSON.stringify(orig);
   }, [savedById]);
 
-  // Fetch available scripts with metadata
+  // Fetch available scripts with metadata; refetch when the library changes (#6834).
+  const scriptLibraryVersion = useScriptLibraryVersion();
   useEffect(() => {
     const fetchScripts = async () => {
       try {
@@ -119,7 +121,7 @@ const TimerTriggersSection: React.FC<TimerTriggersSectionProps> = ({
       }
     };
     void fetchScripts();
-  }, [baseUrl]);
+  }, [baseUrl, scriptLibraryVersion]);
 
   // Once a timer shows errors, re-check it as the user types so they clear.
   useEffect(() => {
