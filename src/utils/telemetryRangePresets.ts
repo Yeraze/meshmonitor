@@ -49,7 +49,16 @@ export const ALL_TELEMETRY_RANGE_PRESETS: { label: string; hours: number }[] = [
   { label: '90d', hours: 90 * 24 },
   { label: '180d', hours: 180 * 24 },
   { label: '1y', hours: 365 * 24 },
+  { label: '2y', hours: 730 * 24 },
 ];
+
+/** The longest window either retention setting keeps, in days (at least 7). */
+export function telemetryStoredDays(
+  retentionDays: number = TELEMETRY_RETENTION_DAYS_DEFAULT,
+  favoriteDays = 0,
+): number {
+  return Math.max(TELEMETRY_RETENTION_DAYS_DEFAULT, retentionDays || 0, favoriteDays || 0);
+}
 
 /**
  * The presets that fit inside the stored data: the longer of the plain
@@ -60,7 +69,7 @@ export function telemetryRangePresets(
   retentionDays: number = TELEMETRY_RETENTION_DAYS_DEFAULT,
   favoriteDays = 0,
 ): { label: string; hours: number }[] {
-  const maxHours = Math.max(TELEMETRY_RETENTION_HOURS, retentionDays * 24, favoriteDays * 24);
+  const maxHours = telemetryStoredDays(retentionDays, favoriteDays) * 24;
   return ALL_TELEMETRY_RANGE_PRESETS.filter(p => p.hours <= maxHours);
 }
 

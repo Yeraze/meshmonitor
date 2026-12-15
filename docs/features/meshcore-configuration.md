@@ -132,7 +132,7 @@ The **Node Display** section of the MeshCore **Settings** tab also holds two per
 
 The MeshCore **Settings** tab has two telemetry controls, both scoped to the source you are viewing.
 
-- **Telemetry** section: **Telemetry Visualization (Hours)** (1-168) sets the graph window, and **Favorite Telemetry Storage Length (Days)** (7-90) sets how long favorited telemetry is kept. They save per source, so they never change another source. A source with no saved value follows the global default set on the Meshtastic side. Saving needs `settings:write` on the source.
+- **Telemetry** section: **Telemetry Visualization (Hours)** (1-168) sets the graph window, and **Favorite Telemetry Storage Length (Days)** (7-3650) sets how long favorited telemetry is kept. They save per source, so they never change another source. A source with no saved value follows the global default set on the Meshtastic side. Saving needs `settings:write` on the source.
 - **Telemetry data** section (admins only): **Purge telemetry (this source)** deletes the stored telemetry of this source and leaves every other source alone. **Clean outliers...** opens the outlier dialog for this source to preview and remove bad readings for one metric.
 
 ## Radio contact table vs MeshMonitor

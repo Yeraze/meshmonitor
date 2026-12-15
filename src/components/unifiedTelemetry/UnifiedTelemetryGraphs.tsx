@@ -14,6 +14,7 @@ import { TELEMETRY_CATEGORY_LABELS } from '../../utils/telemetryCategory';
 import CombinedTelemetryChart from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { UiIcon } from '../icons';
 import { useUnifiedTelemetrySeries } from './useUnifiedTelemetrySeries';
+import TelemetryCustomRange from '../telemetryRange/TelemetryCustomRange';
 import styles from './UnifiedTelemetryGraphs.module.css';
 import '../../styles/unified.css';
 
@@ -31,6 +32,7 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
   const {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
     fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
+    customRange, setCustomRange, storedDays,
   } = useUnifiedTelemetrySeries(reloadToken);
 
   return (
@@ -43,14 +45,21 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
               <button
                 key={p.label}
                 type="button"
-                className={hours === p.hours ? 'active' : ''}
-                aria-pressed={hours === p.hours}
+                className={!customRange && hours === p.hours ? 'active' : ''}
+                aria-pressed={!customRange && hours === p.hours}
                 onClick={() => chooseHours(p.hours)}
               >
                 {p.label}
               </button>
             ))}
           </div>
+          <TelemetryCustomRange
+            value={customRange}
+            onChange={setCustomRange}
+            maxDays={storedDays}
+            buttonClassName={styles.customToggle}
+            activeClassName={styles.customToggleActive}
+          />
 
           <select
             className="unified-select"

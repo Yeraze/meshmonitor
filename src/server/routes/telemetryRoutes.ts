@@ -25,6 +25,7 @@ import type { SourceSetScope } from '../../db/repositories/index.js';
 import type { User } from '../../types/auth.js';
 import { loadMqttConsentHiddenSet } from '../utils/mqttConsentVisibility.js';
 import { TELEMETRY_MAX_QUERY_HOURS } from '../../utils/telemetryRangePresets.js';
+import { parseTelemetryWindow } from '../../utils/telemetryCustomRange.js';
 
 /**
  * `info` and `dashboard`, which gate this router, are install-wide grants: they
@@ -167,14 +168,18 @@ router.get('/telemetry/:nodeId', optionalAuth(), requireSourceId('query'), async
     // else finer buckets than the dashboard uses. This mode answers with the
     // envelope; the bare-array reply below is unchanged for its callers.
     if (req.query.start !== undefined || req.query.end !== undefined) {
-      const startMs = Number(req.query.start);
-      const endMs = Number(req.query.end);
-      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs) {
+      // Clamped to the longest retention window and to now (#6829), so a
+      // custom date range can't ask for more than any source can hold.
+      const window = parseTelemetryWindow(req.query.start, req.query.end);
+      if (!window) {
         return fail(res, 400, 'INVALID_RANGE', 'start and end must be ms timestamps with end after start');
       }
-      const types = typeof req.query.types === 'string'
+      const { startMs, endMs } = window;
+      // An empty `types=` means every type (#6829 custom range), not none.
+      const typeList = typeof req.query.types === 'string'
         ? req.query.types.split(',').map(s => s.trim()).filter(Boolean)
-        : undefined;
+        : [];
+      const types = typeList.length > 0 ? typeList : undefined;
       if (types && types.length > MAX_DETAIL_TYPES) {
         return fail(res, 400, 'INVALID_PARAMETER', `At most ${MAX_DETAIL_TYPES} types`);
       }

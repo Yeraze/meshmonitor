@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import CombinedTelemetryChart, { type CombinedChartActions } from '../../components/CombinedTelemetryChart/CombinedTelemetryChart';
 import { useUnifiedTelemetrySeries } from '../../components/unifiedTelemetry/useUnifiedTelemetrySeries';
+import TelemetryCustomRange from '../../components/telemetryRange/TelemetryCustomRange';
 import {
   HOURS_LABELS,
   HOURS_OPTIONS,
@@ -276,7 +277,17 @@ function GraphsView({ view, onView }: { view: View; onView(v: View): void }) {
   );
   const sources = g.sources.filter((s) => readable.has(s.id));
   const ranges = g.presets.map((p) => ({ value: p.hours, label: spaced(p.label) }));
-  const range = { options: ranges, value: g.hours, onChange: g.chooseHours };
+  // A custom date range (#6829) leaves no preset pressed.
+  const range = { options: ranges, value: g.customRange ? -1 : g.hours, onChange: g.chooseHours };
+  const custom = (
+    <TelemetryCustomRange
+      value={g.customRange}
+      onChange={g.setCustomRange}
+      maxDays={g.storedDays}
+      buttonClassName={styles.button}
+      activeClassName={styles.buttonOn}
+    />
+  );
   const source = <SourceSelect value={g.sourceFilter} onChange={g.setSourceFilter} sources={sources} />;
 
   return (
@@ -290,6 +301,7 @@ function GraphsView({ view, onView }: { view: View; onView(v: View): void }) {
         <div className={styles.controls}>
           <span className={styles.label}>{t('workspace.overview.telemetry.range')}</span>
           <RangeGroup {...range} />
+          {custom}
           {source}
           <button type="button" className={styles.button} onClick={() => void g.fetchSeries()} disabled={g.loading}>
             <UiIcon name="refresh" size={16} />
@@ -306,6 +318,7 @@ function GraphsView({ view, onView }: { view: View; onView(v: View): void }) {
       sheet={
         <>
           <RangeGroup {...range} />
+          {custom}
           {source}
         </>
       }
