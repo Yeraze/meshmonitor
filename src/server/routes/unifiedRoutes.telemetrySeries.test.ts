@@ -175,6 +175,22 @@ describe('GET /api/unified/telemetry/series and the Latest snapshot', () => {
     expect(temp.lines[0].points.map((p) => p.value)).toEqual([22]);
   });
 
+  it('a custom start/end window keeps only the points inside it (#6829)', async () => {
+    // From 90 min ago to 10 min ago: the 60 min and 30 min points, not the 1 min one.
+    const list = await series(harness.admin, `?start=${now - 5_400_000}&end=${now - 600_000}`);
+    const temp = list.find((s) => s.subjectKey === hex(NODE) && s.type === 'temperature')!;
+    expect(temp.lines[0].points.map((p) => p.value)).toEqual([20, 21]);
+  });
+
+  it('rejects a custom window whose end is not after its start (#6829)', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.get(`/api/unified/telemetry/series?start=${now}&end=${now - 1000}`);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_RANGE');
+    const half = await agent.get(`/api/unified/telemetry/series?start=${now}`);
+    expect(half.status).toBe(400);
+  });
+
   it('a non-admin reads only sources with nodes:read and channels they can view there', async () => {
     await harness.grant(harness.limited.id, 'nodes', 'read', harness.sourceA);
     await harness.grant(harness.limited.id, 'channel_0', 'viewOnMap', harness.sourceA);

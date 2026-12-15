@@ -28,13 +28,14 @@ const STORAGE_DAYS_KEY = 'favoriteTelemetryStorageDays';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Bounds enforced by the Settings UI input (`min=7 max=90`). Applied again here
+ * Bounds enforced by the Settings UI input (`min=7 max=3650`, raised from 90
+ * in #6829 to match plain telemetry retention). Applied again here
  * because a hand-edited settings row is not validated by the UI, and a bogus
  * value would otherwise become an unbounded retention window (or an instant
  * purge of every favorite).
  */
 export const FAVORITE_STORAGE_DAYS_MIN = 7;
-export const FAVORITE_STORAGE_DAYS_MAX = 90;
+export const FAVORITE_STORAGE_DAYS_MAX = 3650;
 
 /** Fallback when nothing valid is configured anywhere. */
 export const FAVORITE_STORAGE_DAYS_DEFAULT = 7;

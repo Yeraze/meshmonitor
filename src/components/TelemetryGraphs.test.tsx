@@ -1051,6 +1051,28 @@ describe('TelemetryGraphs Component', () => {
       expect(screen.getByText('telemetry.title_minutes')).toBeInTheDocument();
     });
 
+    it('fetches a custom start/end window from the averaged detail endpoint (#6829)', async () => {
+      renderWithProviders(
+        <TelemetryGraphs nodeId={mockNodeId} telemetryHours={24} showTimeRangeSelector />
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'telemetry.custom_range.button' }));
+      // The picker opens on the last 7 days.
+      fireEvent.click(screen.getByRole('button', { name: 'telemetry.custom_range.apply' }));
+
+      await waitFor(() => {
+        const urls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+        const windowUrl = urls.find((u) => u.startsWith(`/api/telemetry/${mockNodeId}?start=`));
+        expect(windowUrl).toBeDefined();
+        const params = new URLSearchParams(windowUrl!.split('?')[1]);
+        expect(params.get('types')).toBe('');
+        expect(params.get('sourceId')).toBe('src-test');
+        expect(Number(params.get('end'))).toBeGreaterThan(Number(params.get('start')));
+      });
+      // No preset stays pressed while the custom window is active.
+      expect(await screen.findByRole('button', { name: '24h' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
     it('keeps the selector when the window is empty so it can be widened (#5498)', async () => {
       // A short window persisted from another node leaves this one empty.
       window.localStorage.setItem('deviceInfoTelemetryHours', '12');

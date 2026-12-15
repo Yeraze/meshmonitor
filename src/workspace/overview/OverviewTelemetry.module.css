@@ -123,6 +123,14 @@
   background: var(--color-surface-hover);
 }
 
+/* Custom date range toggle while open or in use (#6829). */
+.button.buttonOn,
+.button.buttonOn:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
 .button:disabled,
 .jumpChip:disabled {
   opacity: 0.5;

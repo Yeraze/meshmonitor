@@ -11,7 +11,8 @@ import apiService, { ApiError } from '../../services/api';
 import { setTelemetryFavorite } from '../../services/telemetryFavorites';
 import { resolveSourceColor } from '../../utils/sourceColors';
 import { ALL_TELEMETRY_RANGE_PRESETS } from '../../utils/telemetryRangePresets';
-import { useTelemetryRangePresets } from '../../hooks/useTelemetryRangePresets';
+import { useTelemetryRangePresets, useTelemetryStoredDays } from '../../hooks/useTelemetryRangePresets';
+import type { TelemetryWindow } from '../../utils/telemetryCustomRange';
 import { TELEMETRY_CATEGORY_ORDER, type TelemetryCategory } from '../../utils/telemetryCategory';
 import type { CombinedSeries } from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { parseChartYRangeMap, withChartYRange, type ChartYRange } from '../../utils/chartYRange';
@@ -53,6 +54,10 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
   const { t } = useTranslation();
   const [hours, setHours] = useState<number>(loadHours);
   const presets = useTelemetryRangePresets();
+  const storedDays = useTelemetryStoredDays();
+  // A custom start/end window (#6829) replaces `hours` while set; not kept in
+  // this browser, since a fixed past window would look stale next visit.
+  const [customRange, setCustomRange] = useState<TelemetryWindow | null>(null);
   const [series, setSeries] = useState<CombinedSeries[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -76,7 +81,10 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
   const fetchSeries = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiService.get<SeriesResponse>(`/api/unified/telemetry/series?hours=${hours}`);
+      const query = customRange
+        ? `start=${Math.floor(customRange.startMs)}&end=${Math.ceil(customRange.endMs)}`
+        : `hours=${hours}`;
+      const res = await apiService.get<SeriesResponse>(`/api/unified/telemetry/series?${query}`);
       setSeries(res?.data?.series ?? []);
       setFetchedAt(Date.now());
       setError('');
@@ -85,13 +93,14 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
     } finally {
       setLoading(false);
     }
-  }, [hours, t]);
+  }, [hours, customRange, t]);
 
   useEffect(() => {
     void fetchSeries();
   }, [fetchSeries, reloadToken]);
 
   const chooseHours = (h: number) => {
+    setCustomRange(null);
     setHours(h);
     try {
       localStorage.setItem(RANGE_STORAGE_KEY, String(h));
@@ -128,7 +137,10 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
     return TELEMETRY_CATEGORY_ORDER.filter((c) => by.has(c)).map((c) => ({ category: c, items: by.get(c)! }));
   }, [visible]);
 
-  const timeRange = useMemo<[number, number]>(() => [fetchedAt - hours * 3600 * 1000, fetchedAt], [fetchedAt, hours]);
+  const timeRange = useMemo<[number, number]>(
+    () => (customRange ? [customRange.startMs, customRange.endMs] : [fetchedAt - hours * 3600 * 1000, fetchedAt]),
+    [fetchedAt, hours, customRange],
+  );
 
   // Remove a series from every favorites list the viewer may change. A list on
   // a source they cannot change keeps it, so the chart may stay.
@@ -149,5 +161,6 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
   return {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
     fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
+    customRange, setCustomRange, storedDays,
   };
 }

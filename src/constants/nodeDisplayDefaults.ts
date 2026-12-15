@@ -294,5 +294,6 @@ export const NODE_DIMMING_RANGES = {
 /** Input ranges for the telemetry retention controls (shared by SettingsTab and the MeshCore section). */
 export const TELEMETRY_RETENTION_RANGES = {
   telemetryVisualizationHours: { min: 1, max: 168 },
-  favoriteTelemetryStorageDays: { min: 7, max: 90 },
+  // Mirrors FAVORITE_STORAGE_DAYS_MIN/MAX in src/utils/telemetryRetention.ts (#6829).
+  favoriteTelemetryStorageDays: { min: 7, max: 3650 },
 } as const;

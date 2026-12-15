@@ -119,7 +119,7 @@ describe('buildFavoriteRetentions (#5080)', () => {
     const tooBig = buildFavoriteRetentions(
       {
         'source:s:telemetryFavorites': favJson('!a', 'x'),
-        'source:s:favoriteTelemetryStorageDays': '3650',
+        'source:s:favoriteTelemetryStorageDays': '99999',
       },
       NOW,
       7
