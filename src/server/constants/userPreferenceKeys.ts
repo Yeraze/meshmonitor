@@ -1,4 +1,11 @@
 /** Allowed per-user preference keys and value validation (#6365). */
+import {
+  TELEMETRY_PANEL_ORDER_KEY,
+  MAX_TELEMETRY_ORDER_SECTIONS,
+  MAX_TELEMETRY_ORDER_PANELS,
+  MAX_TELEMETRY_ORDER_KEY_LENGTH,
+} from '../../utils/telemetryPanelOrder.js';
+
 export const MAX_PREFERENCE_BYTES = 65536;
 /** Per-user caps: distinct keys, and total stored value bytes across them. */
 export const MAX_PREFERENCE_KEYS_PER_USER = 200;
@@ -6,14 +13,43 @@ export const MAX_PREFERENCE_TOTAL_BYTES = 1024 * 1024;
 
 const KEY_PATTERNS = [/^workspace\.[a-z0-9.-]{1,64}$/i, /^dashboard\.(overview|[A-Za-z0-9_-]{1,64})$/];
 
+
 export function isAllowedUserPreferenceKey(key: string): boolean {
-  return key === 'layout' || key === 'settings.pins' || KEY_PATTERNS.some(p => p.test(key));
+  return (
+    key === 'layout' ||
+    key === 'settings.pins' ||
+    key === TELEMETRY_PANEL_ORDER_KEY ||
+    KEY_PATTERNS.some(p => p.test(key))
+  );
+}
+
+function validateTelemetryPanelOrder(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return 'telemetry.panelOrder must be an object with sections and panels';
+  }
+  const { sections, panels } = value as Record<string, unknown>;
+  const lists: Array<[string, unknown, number]> = [
+    ['sections', sections, MAX_TELEMETRY_ORDER_SECTIONS],
+    ['panels', panels, MAX_TELEMETRY_ORDER_PANELS],
+  ];
+  for (const [name, list, max] of lists) {
+    if (!Array.isArray(list)) return `telemetry.panelOrder.${name} must be an array`;
+    if (list.length > max) return `telemetry.panelOrder.${name} may hold at most ${max} entries`;
+    if (!list.every(k => typeof k === 'string' && k.length > 0 && k.length <= MAX_TELEMETRY_ORDER_KEY_LENGTH)) {
+      return `telemetry.panelOrder.${name} must hold non-empty strings of at most ${MAX_TELEMETRY_ORDER_KEY_LENGTH} characters`;
+    }
+  }
+  return null;
 }
 
 /** Returns an error message, or null when valid. The message 'too large' means HTTP 413. */
 export function validateUserPreferenceValue(key: string, value: unknown): string | null {
   if (key === 'layout' && value !== 'classic' && value !== 'workspace') {
     return "layout must be 'classic' or 'workspace'";
+  }
+  if (key === TELEMETRY_PANEL_ORDER_KEY) {
+    const err = validateTelemetryPanelOrder(value);
+    if (err) return err;
   }
   const json = JSON.stringify(value);
   if (json === undefined) return 'value must be JSON-serializable';
