@@ -128,6 +128,7 @@ If telemetry changed after the preview, MeshMonitor asks you to run the preview 
   - If those sources' values differ, the point shows their average. The tooltip names the sources behind each point.
   - **Split by source** on the chart brings back one line per source, so you can see where each one has gaps. The page does not remember this choice.
 - Charts sit in the same category sections as a source's own Telemetry Dashboard.
+- Signed-in users can put the charts and sections in their own order. Drag a chart by its handle within its section, or use the up and down arrows above it (on a phone, use the arrows). The arrows beside a section title move the whole section. Your order is saved to your account, so it follows you to other browsers and to the Workspace layout. A new favorite lands at the end of its section. Anonymous viewers see the default order.
 - The **Time range** presets run from 15 minutes to 7 days, and the page remembers your pick. A source filter narrows the lines, and **Refresh** reloads. The page loads on open, on a range change and on refresh. It does not poll.
 - **Export CSV** on each chart saves what the chart shows, with a `Source` column. A merged line lists every source behind a reading, separated by `; `.
 - With no favorites yet, the page says so. Star a reading on the **Latest** view, or a graph on a source's Telemetry Dashboard.

@@ -22,6 +22,8 @@ import { UiIcon } from '../../components/icons';
 import CombinedTelemetryChart, { type CombinedChartActions } from '../../components/CombinedTelemetryChart/CombinedTelemetryChart';
 import { useUnifiedTelemetrySeries } from '../../components/unifiedTelemetry/useUnifiedTelemetrySeries';
 import TelemetryCustomRange from '../../components/telemetryRange/TelemetryCustomRange';
+import TelemetryPanelSections from '../../components/unifiedTelemetry/TelemetryPanelSections';
+import { telemetryPanelKey } from '../../utils/telemetryPanelOrder';
 import {
   HOURS_LABELS,
   HOURS_OPTIONS,
@@ -35,7 +37,6 @@ import {
   type SortKey,
 } from '../../components/unifiedTelemetry/useUnifiedTelemetryLatest';
 import { useSettings } from '../../contexts/SettingsContext';
-import { TELEMETRY_CATEGORY_LABELS } from '../../utils/telemetryCategory';
 import DeviceTag from '../patterns/DeviceTag';
 import Sheet from '../patterns/Sheet';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -327,37 +328,36 @@ function GraphsView({ view, onView }: { view: View; onView(v: View): void }) {
         {g.loading && g.series.length === 0 && <StateView kind="loading" title={t('unified.telemetry.loading')} />}
         {g.error && <StateView kind="error" detail={g.error} />}
         {!g.loading && !g.error && sections.length === 0 && <p className={styles.state}>{t('unified.telemetry.no_favorites')}</p>}
-        {sections.map(({ category, items }) => {
-          const label = t(`telemetry.category.${category}`, TELEMETRY_CATEGORY_LABELS[category]);
-          return (
-            <section key={category} className={styles.section} aria-label={label}>
-              <h2 className={styles.sectionTitle}>{label}</h2>
-              <div className={styles.grid}>
-                {items.map((s) => {
-                  const key = `${s.subjectKey}|${s.type}`;
-                  const canRemove = s.lines.some((l) => l.favorited && l.canEditFavorite);
-                  return (
-                    <CombinedTelemetryChart
-                      key={key}
-                      series={s}
-                      colorFor={g.colorFor}
-                      temperatureUnit={temperatureUnit}
-                      timeFormat={timeFormat}
-                      hours={g.hours}
-                      timeRange={g.timeRange}
-                      onRemoveFavorite={canRemove ? () => void g.removeFavorite(s) : undefined}
-                      favoriteBusy={g.busyKey === key}
-                      yRange={g.yRanges[key] ?? null}
-                      onYRangeChange={(r) => g.changeYRange(key, r)}
-                      tagFor={tagFor}
-                      renderActions={renderActions}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        {g.orderSaveFailed && <StateView kind="error" detail={t('unified.telemetry.reorder.save_failed')} />}
+        <TelemetryPanelSections
+          sections={sections}
+          canReorder={g.canReorder}
+          movePanel={g.movePanel}
+          moveSection={g.moveSection}
+          sectionClassName={styles.section}
+          titleClassName={styles.sectionTitle}
+          gridClassName={styles.grid}
+          renderPanel={(s) => {
+            const key = telemetryPanelKey(s);
+            const canRemove = s.lines.some((l) => l.favorited && l.canEditFavorite);
+            return (
+              <CombinedTelemetryChart
+                series={s}
+                colorFor={g.colorFor}
+                temperatureUnit={temperatureUnit}
+                timeFormat={timeFormat}
+                hours={g.hours}
+                timeRange={g.timeRange}
+                onRemoveFavorite={canRemove ? () => void g.removeFavorite(s) : undefined}
+                favoriteBusy={g.busyKey === key}
+                yRange={g.yRanges[key] ?? null}
+                onYRangeChange={(r) => g.changeYRange(key, r)}
+                tagFor={tagFor}
+                renderActions={renderActions}
+              />
+            );
+          }}
+        />
       </div>
     </Frame>
   );
