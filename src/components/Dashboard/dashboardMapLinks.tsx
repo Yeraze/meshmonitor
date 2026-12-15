@@ -10,7 +10,8 @@ import type { PathOptions } from 'leaflet';
 import DashboardNeighborPopup from './DashboardNeighborPopup';
 import { isMeshCoreInfrastructureAdvType } from '../MeshCore/meshcoreRole';
 import { isAgedOutAircraft } from '../map/agedOutAircraft';
-import { markerAgeOpacity } from '../../utils/markerAgeOpacity';
+import { calculateNodeOpacity } from '../../utils/nodeDimming';
+import type { NodeDimmingSettings } from '../../hooks/useNodeDisplaySettings';
 import type { NeighborLinkDescriptor } from '../map/layers/NeighborLinksLayer';
 import { resolveMapEndpoint } from '../../utils/nodeHelpers';
 import { snrToNeighborOpacity, pairNeighborRecords } from '../../utils/neighborLinks';
@@ -63,29 +64,59 @@ export function passesDashboardAgeGate(n: AnyNode, { ageCutoffTime, infraCutoffT
 }
 
 /**
- * #3886/#6826: recency fade for a Dashboard marker, measured against the SAME
- * window that gates it (see {@link passesDashboardAgeGate}). MeshCore
- * infrastructure (repeaters/room servers) fades across the infra window and is
- * never faded when that window is "never" (0); everything else fades across
- * the companion window. Favorites and nodes with no lastHeard stay fully
- * opaque. Shared by the 2D and 3D Dashboard markers so they can't drift apart:
- * the 2D path once faded infra against the companion window, so a healthy
- * repeater between its 47-72 h flood adverts sat at the opacity floor.
+ * The sources a Dashboard node belongs to: every source in a merged Unified
+ * node's `sources` list, else its own `sourceId`, else the map's source.
+ */
+export function dashboardNodeSourceIds(n: AnyNode, fallbackSourceId: string | null): string[] {
+  const ids = new Set<string>();
+  if (Array.isArray(n?.sources)) {
+    for (const s of n.sources) if (typeof s?.sourceId === 'string') ids.add(s.sourceId);
+  }
+  if (ids.size === 0 && typeof n?.sourceId === 'string') ids.add(n.sourceId);
+  if (ids.size === 0 && fallbackSourceId) ids.add(fallbackSourceId);
+  return Array.from(ids);
+}
+
+/**
+ * #3886/#6826: recency fade for a Dashboard marker, following the "Node
+ * dimming" settings of the marker's OWN source: the settings and curve
+ * (`calculateNodeOpacity`) the per-source maps use. A source with dimming off,
+ * or whose settings have not loaded, draws its markers at full opacity.
  *
- * @param nowMs Reference "now" in milliseconds (the fully-opaque end).
+ * The fade runs across the SAME window that gates the marker (see
+ * {@link passesDashboardAgeGate}): MeshCore infrastructure (repeaters/room
+ * servers) across the infra window, never faded when that window is "never"
+ * (0); everything else across the companion window. A node heard by several
+ * sources takes the most opaque result, so one source with dimming off keeps
+ * it at full opacity (the Dashboard's most-permissive rule). Favorites and
+ * nodes with no lastHeard stay fully opaque. Shared by the 2D and 3D Dashboard
+ * markers so they can't drift apart.
+ *
+ * @param nowMs Reference "now" in milliseconds; the cutoffs are relative to it.
  */
 export function dashboardMarkerAgeOpacity(
   n: AnyNode,
   nowMs: number,
   { ageCutoffTime, infraCutoffTime, infraNever }: AgeGateCutoffs,
+  dimmingBySource: ReadonlyMap<string, NodeDimmingSettings>,
+  fallbackSourceId: string | null = null,
 ): number {
   if (n.isFavorite) return 1;
-  const lastHeardMs = n.lastHeard != null ? n.lastHeard * 1000 : null;
-  if (n.isMeshCore && isMeshCoreInfrastructureAdvType(n.advType)) {
-    if (infraNever) return 1;
-    return markerAgeOpacity(nowMs, infraCutoffTime * 1000, lastHeardMs);
+  const infra = n.isMeshCore && isMeshCoreInfrastructureAdvType(n.advType);
+  if (infra && infraNever) return 1;
+  const windowHours = (nowMs / 1000 - (infra ? infraCutoffTime : ageCutoffTime)) / 3600;
+  const ids = dashboardNodeSourceIds(n, fallbackSourceId);
+  if (ids.length === 0) return 1;
+  let opacity = 0;
+  for (const id of ids) {
+    const d = dimmingBySource.get(id);
+    if (!d?.enabled) return 1;
+    opacity = Math.max(
+      opacity,
+      calculateNodeOpacity(n.lastHeard ?? undefined, true, d.startHours, d.minOpacity, windowHours, nowMs),
+    );
   }
-  return markerAgeOpacity(nowMs, ageCutoffTime * 1000, lastHeardMs);
+  return opacity;
 }
 
 /**

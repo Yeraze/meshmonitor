@@ -33,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   // existing tests stay on the 2D BaseMap; the 3D tests flip it on.
   terrainCaps: { enabled: false, terrainTiles: false, isLoading: false },
   rendered3DNodes: [] as unknown[][],
+  // #6826: each source's "Node dimming" settings (empty = nothing dims).
+  dimmingBySource: new Map<string, { enabled: boolean; startHours: number; minOpacity: number }>(),
   geoJsonLayers: [] as Array<{ id: string; name: string; visible: boolean; style: { color: string } }>,
   // #5097: the Show RF / UDP / MQTT toggles have to vary per test to exercise
   // the route-segment transport filter. Defaults match what the static mock
@@ -291,6 +293,12 @@ vi.mock('../../hooks/useDashboardData', () => ({
   UNIFIED_SOURCE_ID: '__unified__',
 }));
 
+// #6826: per-source dimming settings come from a query (no QueryClient here).
+vi.mock('../../hooks/useNodeDisplaySettings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../hooks/useNodeDisplaySettings')>()),
+  useNodeDimmingBySource: () => mocks.dimmingBySource,
+}));
+
 // CSRF + api are provided by the app shell in production; mock them so the bare
 // component renders and the GeoJSON layer fetch is inert in tests.
 vi.mock('../../hooks/useCsrfFetch', () => ({
@@ -544,6 +552,7 @@ describe('DashboardMap', () => {
     // Default: terrain unavailable ⇒ no 3D toggle, stays on 2D BaseMap.
     mocks.terrainCaps = { enabled: false, terrainTiles: false, isLoading: false };
     mocks.rendered3DNodes.length = 0;
+    mocks.dimmingBySource = new Map();
     mocks.geoJsonLayers.length = 0;
     mocks.dashboardSources = [];
   });
@@ -702,9 +711,12 @@ describe('DashboardMap', () => {
   });
 
   it('fades markers by recency and keeps favorites fully opaque (#3886)', () => {
+    // #6826: the fade follows the source's "Node dimming" settings.
+    mocks.dimmingBySource = new Map([['src-a', { enabled: true, startHours: 0, minOpacity: 0.25 }]]);
     render(
       <DashboardMap
         {...defaultProps}
+        sourceId="src-a"
         // 72h window so the 48h-old stale node survives the cutoff and can fade.
         maxNodeAgeHours={72}
         nodes={[nodeWithPosition, staleNodeWithPosition, staleFavoriteNodeWithPosition]}
@@ -724,6 +736,48 @@ describe('DashboardMap', () => {
     // (newer = more transparent) slipping through, which `< fresh` alone would
     // miss for a node heard just inside a wide window.
     expect(staleOpacity).toBeLessThan(0.7);
+  });
+
+  describe("per-source Node dimming (#6826)", () => {
+    const at = (id: string, sourceId: string, hoursAgo: number, lat: number) => ({
+      user: { id, shortName: id, longName: id },
+      position: { latitude: lat, longitude: -80.0 },
+      hopsAway: 1,
+      role: 1,
+      nodeNum: lat * 1000,
+      sourceId,
+      lastHeard: nowSeconds - hoursAgo * 3600,
+    });
+    const nodes = [at('A', 'src-a', 36, 35.1), at('B', 'src-b', 36, 35.2), at('C', 'src-c', 36, 35.3)];
+
+    beforeEach(() => {
+      mocks.dimmingBySource = new Map([
+        ['src-a', { enabled: true, startHours: 0, minOpacity: 0.2 }],
+        ['src-b', { enabled: true, startHours: 12, minOpacity: 0.6 }],
+        ['src-c', { enabled: false, startHours: 0, minOpacity: 0.2 }],
+      ]);
+    });
+
+    it('draws every marker at full opacity when its source has dimming off', () => {
+      mocks.dimmingBySource = new Map([['src-a', { enabled: false, startHours: 0, minOpacity: 0.2 }]]);
+      render(<DashboardMap {...defaultProps} maxNodeAgeHours={72} sourceId="src-a" nodes={[staleNodeWithPosition]} />);
+      expect(screen.getByTestId('map-marker').getAttribute('data-opacity')).toBe('1');
+    });
+
+    it("fades each 2D marker by its own source's settings", () => {
+      render(<DashboardMap {...defaultProps} maxNodeAgeHours={72} nodes={nodes} />);
+      const opacities = screen.getAllByTestId('map-marker').map((m) => Number(m.getAttribute('data-opacity')));
+      // 36 h of a 72 h window. A: 1 - 0.5 * 0.8. B: 1 - (24/60) * 0.4. C: off.
+      expect(opacities).toEqual([0.6, 0.84, 1]);
+    });
+
+    it('gives the 3D markers the same per-source opacities', () => {
+      mocks.terrainCaps = { enabled: true, terrainTiles: true, isLoading: false };
+      render(<DashboardMap {...defaultProps} maxNodeAgeHours={72} nodes={nodes} />);
+      fireEvent.click(screen.getByLabelText('3D Terrain'));
+      const rendered = mocks.rendered3DNodes.at(-1) as Array<{ opacity: number }>;
+      expect(rendered.map((n) => Math.round(n.opacity * 100) / 100)).toEqual([0.6, 0.84, 1]);
+    });
   });
 
   // #4899: MeshCore infrastructure (advType 2/3) uses the separate infra
