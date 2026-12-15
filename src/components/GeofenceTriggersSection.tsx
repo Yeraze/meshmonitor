@@ -14,6 +14,7 @@ import { UiIcon } from './icons';
 import { useSourceQuery } from '../hooks/useSourceQuery';
 import { Channel, DeviceInfo } from '../types/device';
 import { useSaveBar } from '../hooks/useSaveBar';
+import { useScriptLibraryVersion } from '../hooks/useScriptLibraryVersion.js';
 import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
 import { useNumberInputScope } from './common/numberInputScopeContext';
@@ -114,7 +115,8 @@ const GeofenceTriggersSection: React.FC<GeofenceTriggersSectionProps> = ({
     setHasChanges(changed);
   }, [localTriggers, triggers]);
 
-  // Fetch available scripts
+  // Fetch available scripts; refetch when the library changes (#6834).
+  const scriptLibraryVersion = useScriptLibraryVersion();
   useEffect(() => {
     const fetchScripts = async () => {
       try {
@@ -134,7 +136,7 @@ const GeofenceTriggersSection: React.FC<GeofenceTriggersSectionProps> = ({
       }
     };
     void fetchScripts();
-  }, [baseUrl]);
+  }, [baseUrl, scriptLibraryVersion]);
 
   const handleSaveForSaveBar = useCallback(async () => {
     setIsSaving(true);

@@ -4,6 +4,7 @@ import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { useToast } from '../ToastContainer';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSaveBar } from '../../hooks/useSaveBar';
+import { useScriptLibraryVersion, notifyScriptLibraryChanged } from '../../hooks/useScriptLibraryVersion.js';
 import { NumberInputScope } from '../common/NumberInputScope';
 import { useNumberInputScope } from '../common/numberInputScopeContext';
 import { UiIcon } from '../icons';
@@ -162,7 +163,9 @@ export const MeshCoreAutoResponderSection: React.FC<MeshCoreAutoResponderSection
     } catch { /* ignore */ }
   }, [baseUrl, csrfFetch]);
 
-  useEffect(() => { void loadScripts(); }, [loadScripts]);
+  // #6834: refetch whenever any panel imports or deletes a script.
+  const scriptLibraryVersion = useScriptLibraryVersion();
+  useEffect(() => { void loadScripts(); }, [loadScripts, scriptLibraryVersion]);
 
   // Detect changes
   useEffect(() => {
@@ -291,7 +294,8 @@ export const MeshCoreAutoResponderSection: React.FC<MeshCoreAutoResponderSection
 
   // Script Management handlers (#6223). The /api/scripts library is global, so
   // these manage the SAME scripts as the Meshtastic responder panel. After any
-  // import/delete, loadScripts() refreshes both the picker and the panel list.
+  // import/delete, notifyScriptLibraryChanged() refreshes every script picker
+  // (this panel, Timer Triggers, Geofence Triggers) (#6834).
   const handleImportScript = async (file: File) => {
     setIsImporting(true);
     try {
@@ -309,7 +313,7 @@ export const MeshCoreAutoResponderSection: React.FC<MeshCoreAutoResponderSection
         throw new Error(error.error || t('auto_responder.script_import_failed'));
       }
       showToast(t('auto_responder.script_imported'), 'success');
-      await loadScripts();
+      notifyScriptLibraryChanged();
       setShowImportModal(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -371,7 +375,7 @@ export const MeshCoreAutoResponderSection: React.FC<MeshCoreAutoResponderSection
         throw new Error(error.error || t('auto_responder.script_delete_failed'));
       }
       showToast(t('auto_responder.script_deleted'), 'success');
-      await loadScripts();
+      notifyScriptLibraryChanged();
       setSelectedScripts(prev => {
         const next = new Set(prev);
         next.delete(filename);

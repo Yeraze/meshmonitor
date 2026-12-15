@@ -5,7 +5,9 @@
  *   - the shared ScriptManagement panel renders inline, listing scripts from
  *     the global /api/scripts library (parity with the Meshtastic responder);
  *   - deleting a script through the panel re-fetches /api/scripts so the
- *     responseType='script' picker and the panel list both refresh.
+ *     responseType='script' picker and the panel list both refresh;
+ *   - an import refreshes the Timer Triggers script picker too, with no page
+ *     reload (#6834).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -32,6 +34,7 @@ vi.mock('../../hooks/useSaveBar', () => ({
 }));
 
 import { MeshCoreAutoResponderSection } from './MeshCoreAutoResponderSection';
+import { MeshCoreTimerTriggersSection } from './MeshCoreTimerTriggersSection';
 
 const SCRIPTS = [
   { path: '/data/scripts/weather.py', filename: 'weather.py', name: 'Weather', language: 'Python' },
@@ -49,6 +52,9 @@ function mockFetch(scripts: unknown[]) {
     }
     if (url.includes('/channels/all')) {
       return Promise.resolve({ ok: true, json: async () => ([{ id: 0, name: 'Primary' }]) });
+    }
+    if (url.endsWith('/api/scripts/import') && init?.method === 'POST') {
+      return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
     }
     if (url.includes('/api/scripts/') && init?.method === 'DELETE') {
       return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
@@ -101,5 +107,45 @@ describe('MeshCoreAutoResponderSection Script Management (#6223)', () => {
       expect(delCall).toBeTruthy();
     });
     await waitFor(() => expect(scriptGets().length).toBeGreaterThan(getsBefore));
+  });
+
+  it('refreshes the Timer Triggers script picker after an import here (#6834)', async () => {
+    const user = userEvent.setup();
+    let library: unknown[] = [SCRIPTS[0]];
+    csrfFetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/automation/responder')) {
+        return Promise.resolve({ ok: true, json: async () => ({ success: true, data: { enabled: true, triggers: [] } }) });
+      }
+      if (url.endsWith('/api/scripts/import') && init?.method === 'POST') {
+        library = SCRIPTS;
+        return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+      }
+      if (url.endsWith('/api/scripts')) {
+        return Promise.resolve({ ok: true, json: async () => ({ scripts: library }) });
+      }
+      return Promise.resolve({ ok: false, json: async () => ({}) });
+    });
+
+    render(
+      <>
+        <MeshCoreAutoResponderSection baseUrl="" sourceId="src1" />
+        <MeshCoreTimerTriggersSection baseUrl="" sourceId="src1" />
+      </>,
+    );
+    // Each panel fetched the library once on mount.
+    await waitFor(() => expect(scriptGets().length).toBe(2));
+
+    // Import a script through the responder's Script Management panel.
+    await user.click(await screen.findByText('auto_responder.script_management'));
+    await user.click(screen.getByRole('button', { name: /auto_responder\.import_script/i }));
+    const dialog = await screen.findByRole('dialog');
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    // Choosing a file imports it straight away.
+    await user.upload(input, new File(['echo hi'], 'ping.sh', { type: 'text/x-sh' }));
+
+    await waitFor(() => expect(csrfFetchMock.mock.calls.some(([url, init]) =>
+      String(url).endsWith('/api/scripts/import') && (init as RequestInit | undefined)?.method === 'POST')).toBe(true));
+    // Both panels re-read the library, so the Timer Triggers picker sees the import.
+    await waitFor(() => expect(scriptGets().length).toBe(4));
   });
 });

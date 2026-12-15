@@ -8,6 +8,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import apiService from '../../services/api';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
+import { useScriptLibraryVersion, notifyScriptLibraryChanged } from '../../hooks/useScriptLibraryVersion.js';
 import { useToast } from '../ToastContainer';
 import type { UiIconName } from '../icons';
 
@@ -131,9 +132,11 @@ export function useScriptsInventory(baseUrl: string) {
     }
   }, [showToast]);
 
+  // #6834: also refetch when another panel imports or deletes a script.
+  const scriptLibraryVersion = useScriptLibraryVersion();
   useEffect(() => {
     void fetchInventory();
-  }, [fetchInventory]);
+  }, [fetchInventory, scriptLibraryVersion]);
 
   // #5255: ask GitHub what each script's source publishes. Manual, never on a
   // timer, so an operator is never surprised by outbound requests.
@@ -241,7 +244,7 @@ export function useScriptsInventory(baseUrl: string) {
         throw new Error(err.error || 'Failed to import script');
       }
       showToast(`Imported ${file.name}`, 'success');
-      await fetchInventory();
+      notifyScriptLibraryChanged();
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Failed to import script', 'error');
     } finally {
@@ -261,7 +264,7 @@ export function useScriptsInventory(baseUrl: string) {
       }
       showToast(`Deleted ${filename}`, 'success');
       setConfirmDelete(null);
-      await fetchInventory();
+      notifyScriptLibraryChanged();
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Failed to delete script', 'error');
     } finally {
