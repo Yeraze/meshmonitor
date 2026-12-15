@@ -828,6 +828,20 @@ Admin-only setting that controls where users land at the root URL (`/`).
 
 **Side Effects**: Larger values may result in slower graph rendering if you have many nodes with frequent telemetry updates.
 
+### Telemetry Retention
+
+**Description**: How long the server keeps telemetry that is not favorited. One value for the whole install, applied to every source by the hourly purge.
+
+**Range**: 1-3650 days
+
+**Default**: 7 days
+
+**Where**: Classic **Settings › Telemetry**, or Workspace **Server › Background jobs**. Only admins can change it.
+
+**Effect**: The graph range buttons (Node Details, Telemetry Dashboard, Overview) grow to match: 14d, 30d, 90d, 180d and 1y appear once the longer of this window and the favorites window covers them. A favorited chart is never kept for less time than this window, even when its own Favorite Telemetry Storage setting is shorter.
+
+**Side Effects**: Telemetry is the largest table, so each extra day keeps roughly one more day of rows for every node. Lowering the value deletes older telemetry at the next hourly purge, and that cannot be undone.
+
 ## Telemetry Dashboard
 
 The Telemetry Dashboard provides customizable monitoring of your mesh network with drag-and-drop widgets. Access it via the **Telemetry** tab in the main navigation.

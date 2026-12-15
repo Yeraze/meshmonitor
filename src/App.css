@@ -2165,8 +2165,10 @@ body {
     max-height: calc(100dvh - 1rem) !important;
   }
 
+  /* The modal fills the screen here, so its header (and close) clears the
+     status bar and cutouts of an iOS standalone PWA (#6804). */
   .modal-header {
-    padding: 0.75rem !important;
+    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) calc(0.75rem + env(safe-area-inset-right, 0px)) 0.75rem calc(0.75rem + env(safe-area-inset-left, 0px)) !important;
   }
 
   .modal-body {

@@ -24,6 +24,7 @@ import { listPermittedSourceIds, loadSourcePermissions } from '../utils/sourceSc
 import type { SourceSetScope } from '../../db/repositories/index.js';
 import type { User } from '../../types/auth.js';
 import { loadMqttConsentHiddenSet } from '../utils/mqttConsentVisibility.js';
+import { TELEMETRY_MAX_QUERY_HOURS } from '../../utils/telemetryRangePresets.js';
 
 /**
  * `info` and `dashboard`, which gate this router, are install-wide grants: they
@@ -318,10 +319,12 @@ router.get('/telemetry/:nodeId/smarthops', optionalAuth(), requireSourceId('quer
     if (!await checkNodeChannelAccess(nodeId, req.user, req.query.sourceId as string)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
-    // Validate and clamp hours (1-168, default 24)
-    const hoursParam = Math.max(1, Math.min(168, parseInt(req.query.hours as string) || 24));
-    // Validate and clamp interval (5-60 minutes, default 15)
-    const intervalParam = Math.max(5, Math.min(60, parseInt(req.query.interval as string) || 15));
+    // Validate and clamp hours (1 to the longest retention window, default 24; #6829)
+    const hoursParam = Math.max(1, Math.min(TELEMETRY_MAX_QUERY_HOURS, parseInt(req.query.hours as string) || 24));
+    // Validate and clamp interval (5-1440 minutes). The default grows with the
+    // window so a long one stays near 672 buckets (7 days at 15 minutes, #6829).
+    const defaultInterval = Math.max(15, Math.ceil((hoursParam * 60) / 672));
+    const intervalParam = Math.max(5, Math.min(1440, parseInt(req.query.interval as string) || defaultInterval));
 
     // Calculate cutoff timestamp for filtering
     const cutoffTime = Date.now() - hoursParam * 60 * 60 * 1000;
@@ -354,8 +357,8 @@ router.get('/telemetry/:nodeId/linkquality', optionalAuth(), requireSourceId('qu
     if (!await checkNodeChannelAccess(nodeId, req.user, req.query.sourceId as string)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
-    // Validate and clamp hours (1-168, default 24)
-    const hoursParam = Math.max(1, Math.min(168, parseInt(req.query.hours as string) || 24));
+    // Validate and clamp hours (1 to the longest retention window, default 24; #6829)
+    const hoursParam = Math.max(1, Math.min(TELEMETRY_MAX_QUERY_HOURS, parseInt(req.query.hours as string) || 24));
 
     // Calculate cutoff timestamp for filtering
     const cutoffTime = Date.now() - hoursParam * 60 * 60 * 1000;

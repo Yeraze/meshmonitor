@@ -16,7 +16,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { Popup } from 'react-leaflet';
 import { createNodeIcon } from '../../utils/mapIcons';
-import { markerAgeOpacity } from '../../utils/markerAgeOpacity';
 import { getNodeTypeCategory, categoryGlyphFamily, markerRoleProps, isRepeaterClassNode } from '../../utils/nodeTypeCategory';
 import { getHopColor } from '../../utils/mapIcons';
 import { NodeMarkersLayer, type NodeMarkerDescriptor } from '../map/layers/NodeMarkersLayer';
@@ -31,6 +30,7 @@ import {
   dashboardMeshtasticNeighborLinks,
   dashboardTracerouteSegments,
   passesDashboardAgeGate,
+  dashboardMarkerAgeOpacity,
 } from './dashboardMapLinks';
 import GeoJsonOverlay from '../GeoJsonOverlay';
 import PolarGridOverlay from '../PolarGridOverlay';
@@ -62,7 +62,6 @@ import { nodePassesTransportFilter, isMqttOnlySourceType } from '../../utils/nod
 import { shouldDiscardPosition } from '../../utils/nullIsland';
 import { getDiscardInvalidPositions } from '../../utils/positionDisplayConfig';
 import { effectiveMapMaxAgeHours } from '../../utils/mapAge';
-import { isMeshCoreInfrastructureAdvType } from '../MeshCore/meshcoreRole';
 import {
   isHiddenByPositionlessAdvert,
   readHidePositionlessAdverts,
@@ -364,7 +363,7 @@ export default function DashboardMap({
   // this keeps every downstream 3D GeoJSON input referentially stable (#4794).
   // The age reference advances whenever node polling or a filter setting changes,
   // which is when the visible set can meaningfully change.
-  const { nodesWithPosition, nowMs, cutoffTime, aircraftCountOnMap, agedOutCountOnMap } = useMemo(() => {
+  const { nodesWithPosition, nowMs, cutoffTime, infraCutoffTime, aircraftCountOnMap, agedOutCountOnMap } = useMemo(() => {
     const referenceNowMs = Date.now();
     const ageCutoffTime = referenceNowMs / 1000 - effectiveMaxAge * 60 * 60;
     const infraCutoffTime = referenceNowMs / 1000 - effectiveInfraMaxAge * 60 * 60;
@@ -413,7 +412,7 @@ export default function DashboardMap({
       { enabled: spreadNodes },
     ).map(({ item: node, latLng }) => ({ node, pos: { lat: latLng[0], lng: latLng[1] } }));
 
-    return { nodesWithPosition: positionedNodes, nowMs: referenceNowMs, cutoffTime: ageCutoffTime, aircraftCountOnMap: aircraftCount, agedOutCountOnMap: agedOutCount };
+    return { nodesWithPosition: positionedNodes, nowMs: referenceNowMs, cutoffTime: ageCutoffTime, infraCutoffTime, aircraftCountOnMap: aircraftCount, agedOutCountOnMap: agedOutCount };
   // `spreadNodes` (#5177) changes every resolved position without changing any
   // node, so it has to be a dependency or toggling it leaves the markers put.
   }, [nodes, effectiveMaxAge, effectiveInfraMaxAge, infraNever, showRfNodes, showUdpNodes, showMqttNodes, spreadNodes, aircraftDisplayMode, showAgedOutAircraft, showRepeatersOnly, publicView.active]);
@@ -492,21 +491,19 @@ export default function DashboardMap({
     // Computed once per recompute (not per render) — age dimming is approximate,
     // and pinning it to a dep-free `now` avoids re-setData churn (#4808).
     const now = Date.now();
-    const cutoffMs = (now / 1000 - effectiveMaxAge * 60 * 60) * 1000;
-    const infraCutoffMs = (now / 1000 - effectiveInfraMaxAge * 60 * 60) * 1000;
+    const cutoffs = {
+      ageCutoffTime: now / 1000 - effectiveMaxAge * 60 * 60,
+      infraCutoffTime: now / 1000 - effectiveInfraMaxAge * 60 * 60,
+      infraNever,
+    };
     return markerNodes.map(({ node, pos }) => {
-      // #4899: dim infra survivors against the infra window (never fully faded
-      // when the window is "never"), so a shown-but-old repeater isn't rendered
-      // near-invisible on the globe.
-      const isInfra = node.isMeshCore && isMeshCoreInfrastructureAdvType(node.advType);
-      const lastHeardMs = node.lastHeard != null ? node.lastHeard * 1000 : null;
+      // #4899/#6826: dim infra survivors against the infra window (never faded
+      // when the window is "never"), shared with the 2D markers.
       // #5364/#5365 Phase 2: an aged-out aircraft shown by "Show aged-out"
       // gets the same fixed dim as the 2D marker, not the age fade.
       const opacity = isAgedOutAircraft(node)
         ? AGED_OUT_AIRCRAFT_OPACITY
-        : node.isFavorite || (isInfra && infraNever)
-          ? 1
-          : markerAgeOpacity(now, isInfra ? infraCutoffMs : cutoffMs, lastHeardMs);
+        : dashboardMarkerAgeOpacity(node, now, cutoffs);
       return {
         key: unifiedNodeKey(node) ?? String(node.nodeNum ?? node.nodeId ?? node.user?.id),
         lat: pos.lat,
@@ -714,13 +711,13 @@ export default function DashboardMap({
       // presumed current.
       // Rounded to 0.01 (no visible difference) so a 15 s poll, which moves
       // `nowMs` a hair, doesn't hand every marker a new opacity.
-      const ageOpacity = node.isFavorite
-        ? 1
-        : Math.round(markerAgeOpacity(
-            nowMs,
-            cutoffTime * 1000,
-            node.lastHeard != null ? node.lastHeard * 1000 : null,
-          ) * 100) / 100;
+      // #6826: MeshCore repeaters/room servers fade across the infra window
+      // (the window that gates them), not the companion window.
+      const ageOpacity = Math.round(dashboardMarkerAgeOpacity(
+        node,
+        nowMs,
+        { ageCutoffTime: cutoffTime, infraCutoffTime, infraNever },
+      ) * 100) / 100;
 
       // Likely-aircraft badge (#5364/#5365 Phase 1 WP4): 'show' never marks.
       // An aged-out aircraft (Phase 2, only here when "Show aged-out" is on) is
@@ -794,7 +791,7 @@ export default function DashboardMap({
     markerDescriptorCacheRef.current = nextCache;
     return descriptors;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- #6125/#6175 colorSourceIds/gatewayIds are fresh arrays each render (see line ~255), listed by their stable join like the sourceColorFor callback above (#4835); isUnified/colorNodesBySource/colorNodesByGateway drive the ring and are plain values.
-  }, [markerNodes, nowMs, cutoffTime, aircraftDisplayMode, mapPinStyle, mapPinColorMode, onNodeSourceSelect, colorNodesBySource, colorNodesByGateway, isUnified, colorSourceIds.join(','), gatewayIds.join(',')]);
+  }, [markerNodes, nowMs, cutoffTime, infraCutoffTime, infraNever, aircraftDisplayMode, mapPinStyle, mapPinColorMode, onNodeSourceSelect, colorNodesBySource, colorNodesByGateway, isUnified, colorSourceIds.join(','), gatewayIds.join(',')]);
 
   // Position accuracy regions — drawn from precision_bits, mirroring NodesTab.
   // Shares the cell geometry with Map Analysis via `precisionCellBounds`. Uses

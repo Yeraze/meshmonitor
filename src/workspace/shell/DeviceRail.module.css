@@ -8,7 +8,8 @@
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 16px 0;
+  /* Clear the status bar, home indicator and a landscape left cutout (#6804); --ws-rail-width already adds the left inset. */
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 0 calc(16px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
   background: var(--color-bg-sunken);
   /* Many devices (Review Focus 1): the strip scrolls, never the page sideways. */
   overflow-x: hidden;

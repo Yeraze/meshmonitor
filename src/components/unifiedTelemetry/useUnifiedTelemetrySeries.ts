@@ -10,7 +10,8 @@ import { useTranslation } from 'react-i18next';
 import apiService, { ApiError } from '../../services/api';
 import { setTelemetryFavorite } from '../../services/telemetryFavorites';
 import { resolveSourceColor } from '../../utils/sourceColors';
-import { TELEMETRY_RANGE_PRESETS } from '../../utils/telemetryRangePresets';
+import { ALL_TELEMETRY_RANGE_PRESETS } from '../../utils/telemetryRangePresets';
+import { useTelemetryRangePresets } from '../../hooks/useTelemetryRangePresets';
 import { TELEMETRY_CATEGORY_ORDER, type TelemetryCategory } from '../../utils/telemetryCategory';
 import type { CombinedSeries } from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { parseChartYRangeMap, withChartYRange, type ChartYRange } from '../../utils/chartYRange';
@@ -35,7 +36,7 @@ function loadYRanges(): Record<string, ChartYRange> {
 function loadHours(): number {
   try {
     const saved = parseFloat(localStorage.getItem(RANGE_STORAGE_KEY) ?? '');
-    if (TELEMETRY_RANGE_PRESETS.some((p) => p.hours === saved)) return saved;
+    if (ALL_TELEMETRY_RANGE_PRESETS.some((p) => p.hours === saved)) return saved;
   } catch {
     // Storage blocked: use the default.
   }
@@ -51,6 +52,7 @@ interface SeriesResponse {
 export function useUnifiedTelemetrySeries(reloadToken = 0) {
   const { t } = useTranslation();
   const [hours, setHours] = useState<number>(loadHours);
+  const presets = useTelemetryRangePresets();
   const [series, setSeries] = useState<CombinedSeries[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -146,6 +148,6 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
 
   return {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
-    fetchSeries, sources, colorFor, sections, timeRange, removeFavorite,
+    fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
   };
 }

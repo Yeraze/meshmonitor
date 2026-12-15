@@ -29,9 +29,10 @@ import {
   type BatteryChemistry,
 } from '../../utils/batteryChemistry.js';
 import type { User } from '../../types/auth.js';
+import { TELEMETRY_MAX_QUERY_HOURS } from '../../utils/telemetryRangePresets.js';
 
-/** Longest window either read serves: the telemetry retention window. */
-export const UNIFIED_TELEMETRY_MAX_HOURS = 168;
+/** Longest window either read serves: the longest retention window allowed (#6829). */
+export const UNIFIED_TELEMETRY_MAX_HOURS = TELEMETRY_MAX_QUERY_HOURS;
 
 const FAVORITES_KEY = 'telemetryFavorites';
 

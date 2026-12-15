@@ -155,8 +155,9 @@ describe('McoImage', () => {
     } as unknown as CanvasRenderingContext2D);
     render(<McoImage payload={PAYLOAD} />);
     await canvasOf();
+    // Painting runs in a passive effect, which can land after findByRole resolves.
+    await waitFor(() => expect(putImageData).toHaveBeenCalledTimes(1));
     expect(createImageData).toHaveBeenCalledWith(2, 2);
-    expect(putImageData).toHaveBeenCalledTimes(1);
   });
 
   it('targets 192px display width', async () => {

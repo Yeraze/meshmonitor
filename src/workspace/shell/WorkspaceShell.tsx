@@ -273,7 +273,8 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   );
 
   const showSidebar = !isPhone && !firstRun && (!narrow || drawerOpen);
-  const frame = { '--ws-frame-width': `${narrow ? RAIL : RAIL + SIDEBAR}px` } as CSSProperties;
+  // The rail grows by the left inset (a landscape cutout, #6804), so the frame does too.
+  const frame = { '--ws-frame-width': `calc(${narrow ? RAIL : RAIL + SIDEBAR}px + env(safe-area-inset-left, 0px))` } as CSSProperties;
 
   return (
     <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
@@ -319,7 +320,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
         </div>
         {!isPhone && narrow && drawerOpen && <div className={styles.backdrop} onClick={() => closeDrawer(true)} aria-hidden="true" />}
         {/* A div, not <main>: re-hosted pages bring their own <main>. */}
-        <div className={isPhone ? styles.main : `${styles.main} ${styles.framed}`}>
+        <div className={isPhone ? `${styles.main} ${styles.phone}` : `${styles.main} ${styles.framed}`}>
           <PhoneShell phone={isPhone} sources={sources} openId={openId} home={home} mode={mode}>
             {page}
           </PhoneShell>

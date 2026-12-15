@@ -13,7 +13,8 @@
  *   is read again; status is read once on open, after a save and after a run.
  *   Recalculate now and auto-enrichment's Run now are admins only, as today;
  *   Run analysis now keeps today's settings:write.
- * - Coverage Report retention and Solar Monitoring: today's rows, saved as you
+ * - Coverage Report retention, telemetry retention (#6829) and Solar
+ *   Monitoring: today's rows, saved as you
  *   go; Fetch Estimates Now asks once. On phone Solar is a page of its own
  *   (s13n7).
  *
@@ -38,6 +39,7 @@ import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { appBasename } from '../../init';
 import apiService from '../../services/api';
 import { clampCoverageRetentionDays } from '../../utils/coverage';
+import { clampTelemetryRetentionDays, TELEMETRY_RETENTION_DAYS_MAX, TELEMETRY_RETENTION_DAYS_MIN } from '../../utils/telemetryRangePresets';
 import { logger } from '../../utils/logger';
 import SendsLine from '../patterns/SendsLine';
 import StateView from '../patterns/StateView';
@@ -169,6 +171,7 @@ export default function BackgroundJobsPage() {
           <PositionEstimationGroup />
           <MeshIssuesGroup />
           <CoverageGroup />
+          <TelemetryRetentionGroup />
           <SolarLink />
         </>
       ) : (
@@ -177,6 +180,7 @@ export default function BackgroundJobsPage() {
           <div className={prefs.column}>
             <PositionEstimationGroup />
             <CoverageGroup />
+            <TelemetryRetentionGroup />
             <SettingGroup title={t('settings.solar_monitoring')}>
               <SolarRows />
             </SettingGroup>
@@ -600,6 +604,26 @@ function CoverageGroup() {
         min={1}
         max={90}
         parse={(raw) => clampCoverageRetentionDays(raw)}
+      />
+    </SettingGroup>
+  );
+}
+
+/** Non-favorite telemetry retention (#6829): install-wide, admins only. */
+function TelemetryRetentionGroup() {
+  const { t } = useTranslation();
+  const s = useSettings();
+  return (
+    <SettingGroup title={t('settings.telemetry')}>
+      <AutoNumber
+        k="telemetryRetentionDays"
+        id="background-jobs.telemetryRetentionDays"
+        label={t('settings.telemetry_retention_days', 'Telemetry retention (days)')}
+        help={t('settings.telemetry_retention_help')}
+        min={TELEMETRY_RETENTION_DAYS_MIN}
+        max={TELEMETRY_RETENTION_DAYS_MAX}
+        parse={(raw) => clampTelemetryRetentionDays(raw)}
+        onSaved={s.setTelemetryRetentionDays}
       />
     </SettingGroup>
   );

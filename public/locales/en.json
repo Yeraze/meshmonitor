@@ -924,6 +924,8 @@
   "settings.coverage_section": "Coverage Report",
   "settings.coverage_retention_days": "RF reception retention (days)",
   "settings.coverage_retention_help": "How long Coverage Report RF receptions are kept before the hourly sweep deletes them. Lowering this value permanently deletes older receptions on the next sweep — that cannot be undone. Range 1-90; default 7.",
+  "settings.telemetry_retention_days": "Telemetry retention (days)",
+  "settings.telemetry_retention_help": "How long the server keeps telemetry that is not favorited, for every source. Favorited charts keep their own window and never less than this one. Longer windows grow the database; lowering this value permanently deletes older telemetry on the next hourly purge. Default 7.",
   "settings.direct_rf_retention_days": "Direct RF Contacts retention (days)",
   "settings.direct_rf_retention_help": "How long the Direct RF Contacts history (nodes your radio heard at zero hops over RF) is kept before the hourly sweep deletes it. Lowering this value permanently deletes older days on the next sweep. Range 1-365; default 30.",
   "settings.coverage_mqtt_section": "Coverage recording",
