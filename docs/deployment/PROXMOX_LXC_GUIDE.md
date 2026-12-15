@@ -613,10 +613,11 @@ meshmonitor-update -h    # see all options
 The first run asks for the script configuration (see
 [Script configuration](#script-configuration)):
 where to keep backups, and which updates you want — stable releases, release
-candidates too, or development (`main`). Installs follow stable releases unless
-you choose otherwise. In git mode (development, `main`) it fast-forwards the
-checkout to the latest `main`, rebuilds the app, and restarts services in
-place; release mode is below. What to expect:
+candidates too, or development (`main`). New installs follow stable releases
+unless you choose otherwise; existing ones keep what they follow. In git mode
+(development, `main`) it fast-forwards the checkout to the latest `main`,
+rebuilds the app, and restarts services in place; release mode is below. What to
+expect:
 
 - **It checks before stopping anything.** If tracked files in `/opt/meshmonitor`
   have local edits, it lists them and refuses, with MeshMonitor still running —
@@ -700,31 +701,31 @@ cp /opt/meshmonitor/lxc/meshmonitor-update /usr/local/bin/meshmonitor-update
 ### Script configuration
 
 The updater asks for its configuration — the backup directory, and which
-updates you want — on its first run, once after the updater has changed (it
-updated itself, or you copied a new one over it), and after
-`meshmonitor-update -c`. Your saved choices are offered as the defaults; no
-answer within 30 seconds takes the default (90 seconds for the backup
-directory on the very first run). Runs with no one to answer (cron, a
-systemd timer, `-y`, `-n`, no terminal) never wait: they take the defaults,
-and the script configuration stays due for the next run on a terminal. A
-rollback (`-r`) or backup list (`-l`) doesn't stop for the "which updates"
+updates you want — on its first run, when a newer updater has a new question,
+and after `meshmonitor-update -c`. Your saved choices are offered as the
+defaults; no answer within 30 seconds takes the default (90 seconds for the
+backup directory on the very first run). Runs with no one to answer (cron, a
+systemd timer, `-y`, `-n`, no terminal) never wait: they use the saved answers
+or the defaults, and the script configuration stays due for the next run on a
+terminal. A rollback (`-r`) or backup list (`-l`) doesn't stop for the "which updates"
 question. Values given on the command line (`UPDATE_MODE`, `UPDATE_CHANNEL`)
 answer the update choice and are saved; `UPDATE_CHANNEL` on its own means
 release mode.
 
-Installs follow stable releases unless someone explicitly chose otherwise. An
-explicit choice is an answer to the script configuration, `UPDATE_MODE` or
-`UPDATE_CHANNEL` given on the command line, or release mode set before
-(earlier updaters used release mode only when asked to). Earlier updaters
-wrote `UPDATE_MODE=git` into `/etc/meshmonitor/update-config` as their
-default, not as a choice, so on those installs the first run of this updater
-offers stable releases as the default, and an unattended run, a rollback (`-r`)
-or a backup list (`-l`) records stable releases (a dry run saves nothing). To keep following
-`main`, answer 3 (development) once, or run:
+New installs follow stable releases. Installs that follow `main` today stay on
+`main`. Earlier updaters wrote `UPDATE_MODE=git` into
+`/etc/meshmonitor/update-config` on their own, as a default, so an install can
+follow `main` without anyone having chosen it. On a terminal, the updater asks
+such an install once which updates to follow, with `main` as the default answer.
+A run that doesn't ask (cron, `-y`, `-r`, `-l`) stays on `main`. To move to
+stable releases, answer 1 (stable releases), or run this once:
 
 ```bash
-UPDATE_MODE=git meshmonitor-update
+UPDATE_CHANNEL=stable meshmonitor-update
 ```
+
+After the switch, an install already ahead of the latest stable release waits
+for the next one.
 
 ### Full template swap (alternative)
 

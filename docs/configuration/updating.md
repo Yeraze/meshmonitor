@@ -211,12 +211,13 @@ meshmonitor-update
 
 The first run asks for its script configuration: where to keep backups, and
 which updates you want — stable releases, release candidates too, or
-development (`main`). Installs follow stable releases unless you choose
-otherwise. Stable releases and release candidates install from a pre-built
-runtime when one matches the container, with no build; development
-fast-forwards to the latest `main` and rebuilds. The updater checks for local edits and enough memory before it
-stops anything, and if an update fails part-way it puts the previous version
-back and restarts it. When an update ships a newer updater, the installed copy
+development (`main`). New installs follow stable releases unless you choose
+otherwise; existing ones keep what they follow. Stable releases and release
+candidates install from a pre-built runtime when one matches the container,
+with no build; development fast-forwards to the latest `main` and rebuilds.
+The updater checks for local edits and enough memory before it stops anything,
+and if an update fails part-way it puts the previous version back and restarts
+it. When an update ships a newer updater, the installed copy
 updates itself. A copy without an `UPDATER_VERSION` line can't: copy the
 current one over it once, as described in
 [The updater updates itself](/deployment/PROXMOX_LXC_GUIDE#the-updater-updates-itself).

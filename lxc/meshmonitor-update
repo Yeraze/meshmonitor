@@ -33,8 +33,8 @@
 #
 # What this script does:
 #   - Updates itself first when the version it installs ships a newer updater
-#   - Asks for the script configuration on the first run, after -c and
-#     whenever the updater changed
+#   - Asks for the script configuration on the first run, after -c and when
+#     there is a new question
 #   - Checks the source tree and memory BEFORE stopping anything
 #   - Stops services, backs up /data/, meshmonitor.env and the unit files
 #   - Fast-forwards to the target (the release tag in release mode, origin/main
@@ -118,16 +118,12 @@
 #     moves an install back: if the install is not behind the release, it
 #     changes nothing and exits.
 #     RUNTIME_ARTIFACT=<path> uses a local runtime tarball (testing).
-#   - Script configuration: asked on the first run, after -c, and whenever
-#     UPDATER_VERSION differs from the one that last ran here: (1) the backup
-#     directory, (2) which updates: stable releases (recommended), release
-#     candidates too, or development (main). Saved answers are the defaults;
-#     with none, /var/backups/meshmonitor and stable releases. Only an explicit
-#     choice moves an install off stable releases: an answer here, UPDATE_MODE
-#     or UPDATE_CHANNEL in the environment, or release mode saved earlier.
-#     UPDATE_MODE=git written by an updater that didn't ask (no
-#     LAST_UPDATER_VERSION line in the file) is that updater's default, not a
-#     choice, so stable is offered instead. Each question waits 30 s (the
+#   - Script configuration: asked on the first run, after -c, and when a newer
+#     updater has a new question: (1) the backup directory, (2) which updates:
+#     stable releases (recommended), release candidates too, or development
+#     (main). Saved answers are the defaults; with none,
+#     /var/backups/meshmonitor and stable releases. An existing install that
+#     never chose which updates stays on main. Each question waits 30 s (the
 #     first-run backup question 90 s). UPDATE_MODE or UPDATE_CHANNEL in the
 #     environment answers (2). Unattended runs (-y, -n, no terminal) don't
 #     wait: they use the saved answers or the defaults and ask again on the
@@ -152,8 +148,7 @@ set -euo pipefail
 SCRIPT_START=$(date +%s)
 
 # Bump this by one whenever this script changes. The installed copy only
-# replaces itself with a copy whose number is higher (see SELF-UPDATE), and a
-# new number asks for the script configuration once (see SCRIPT CONFIGURATION).
+# replaces itself with a copy whose number is higher (see SELF-UPDATE).
 UPDATER_VERSION=36
 ORIG_ARGS=("$@")
 
@@ -283,29 +278,23 @@ done
 # Handle --clear-config immediately (no lock needed)
 if [ "${CLEAR_CONFIG:-0}" -eq 1 ]; then
     CONFIG_FILE="/etc/meshmonitor/update-config"
-    if [ -f "$CONFIG_FILE" ] && ! grep -q '^LAST_UPDATER_VERSION=' "$CONFIG_FILE"; then
-        # Written by an earlier updater: the next run asks for the script
-        # configuration anyway. Leave the file as it is, so its UPDATE_MODE=git
-        # (that updater's default) isn't mistaken for a choice.
-        ok "${BLD}${CONFIG_FILE}${N} has no configuration marker: the next run asks for the backup directory and which updates to follow anyway."
-    elif [ -f "$CONFIG_FILE" ]; then
-        # Empty only the configuration marker (LAST_UPDATER_VERSION): BACKUP_DIR /
-        # UPDATE_MODE / UPDATE_CHANNEL / BACKUP_KEEP stay, so -c never silently
-        # switches release mode back to git. The line itself stays: it marks the
-        # saved update choice as one made with this updater. The next run asks
-        # for the backup directory and which updates to follow again, with the
-        # saved values as the defaults.
+    if [ -f "$CONFIG_FILE" ]; then
+        # Empty only QUESTIONS_ANSWERED: BACKUP_DIR / UPDATE_MODE /
+        # UPDATE_CHANNEL / BACKUP_KEEP stay, so -c never silently switches
+        # release mode back to git. The next run asks for the backup directory
+        # and which updates to follow again, with the saved values as the
+        # defaults.
         if [ "$DRY_RUN" -eq 1 ]; then
-            warn "[DRY RUN] Would empty LAST_UPDATER_VERSION in ${CONFIG_FILE} (nothing changed)."
+            warn "[DRY RUN] Would empty QUESTIONS_ANSWERED in ${CONFIG_FILE} (nothing changed)."
             exit 0
         fi
         # grep exits 1 when no line is left — fine; anything else (2, a failed
         # write) must not replace the file.
         _tmp=$(mktemp "${CONFIG_FILE}.XXXXXX") || die "Could not rewrite ${CONFIG_FILE} — left unchanged."
-        { { grep -v '^LAST_UPDATER_VERSION=' "$CONFIG_FILE" || [ $? -eq 1 ]; } && echo "LAST_UPDATER_VERSION="; } > "$_tmp" \
+        { { grep -v '^QUESTIONS_ANSWERED=' "$CONFIG_FILE" || [ $? -eq 1 ]; } && echo "QUESTIONS_ANSWERED="; } > "$_tmp" \
             && chmod 0644 "$_tmp" && mv "$_tmp" "$CONFIG_FILE" \
             || { rm -f "$_tmp"; die "Could not rewrite ${CONFIG_FILE} — left unchanged."; }
-        ok "Cleared the configuration marker in ${BLD}${CONFIG_FILE}${N} (other settings kept)."
+        ok "Cleared the answered questions in ${BLD}${CONFIG_FILE}${N} (other settings kept)."
         ok "Next run will prompt for backup directory again, and for which updates to follow (saved answers are the defaults)."
     else
         warn "No saved config found at ${BLD}${CONFIG_FILE}${N} — nothing to clear."
@@ -493,21 +482,14 @@ resolve_release_tag() {
     fi | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/'
 }
 
-# The update choice saved in a configuration file, when it is one somebody made:
-# prints "release stable", "release prerelease" or "git", or nothing. Release
-# mode is always a choice. UPDATE_MODE=git counts only in a file written by an
-# updater that asks (it has a LAST_UPDATER_VERSION line): earlier updaters
-# wrote git as their default without asking.
-saved_update_choice() {
-    local file="$1" m="" c=""
-    [ -r "$file" ] || return 0
-    m=$(sed -n 's/^UPDATE_MODE=//p' "$file" | tail -n 1)
-    c=$(sed -n 's/^UPDATE_CHANNEL=//p' "$file" | tail -n 1)
-    case "$m" in
-        release) [ "$c" = "prerelease" ] && echo "release prerelease" || echo "release stable" ;;
-        git)     if grep -q '^LAST_UPDATER_VERSION=' "$file"; then echo "git"; fi ;;
-    esac
-    return 0
+# Prints the saved "<mode> <channel>" of a configuration file. A new install
+# (no file yet) gets stable releases; an existing one with no saved mode stays
+# on git.
+saved_updates() {
+    [ -e "$1" ] || { echo "release stable"; return 0; }
+    ( UPDATE_MODE=""; UPDATE_CHANNEL=""
+      [ ! -r "$1" ] || . "$1"
+      echo "${UPDATE_MODE:-git} ${UPDATE_CHANNEL:-stable}" )
 }
 
 # True when version $2 is newer than $1 (leading "v" ignored; 4.18.3-rc1 sorts
@@ -542,20 +524,14 @@ do_status() {
 
     # The same choice an update would make: UPDATE_MODE / UPDATE_CHANNEL in the
     # environment (UPDATE_CHANNEL alone means release mode), else the saved
-    # choice if somebody made one, else stable releases. Release mode follows
-    # releases, not main: comparing with main would advertise updates the
-    # updater then declines.
+    # choice. Release mode follows releases, not main: comparing with main
+    # would advertise updates the updater then declines.
     local mode="${UPDATE_MODE:-}" chan="${UPDATE_CHANNEL:-}" saved=""
-    saved=$(saved_update_choice /etc/meshmonitor/update-config)
+    saved=$(saved_updates /etc/meshmonitor/update-config)
     if [ -z "$mode" ]; then
-        if [ -n "$chan" ]; then mode=release
-        elif [ "$saved" = "git" ]; then mode=git
-        else mode=release
-        fi
+        if [ -n "$chan" ]; then mode=release; else mode="${saved% *}"; fi
     fi
-    if [ "$mode" = "release" ] && [ -z "$chan" ]; then
-        case "$saved" in "release prerelease") chan=prerelease ;; *) chan=stable ;; esac
-    fi
+    [ -n "$chan" ] || chan="${saved#* }"
     if [ "$mode" = "release" ]; then
         log "Update mode       : ${BLD}release${N} (channel: ${chan:-stable})"
         local tag=""
@@ -693,35 +669,32 @@ _UPDATE_MODE_ENV="${UPDATE_MODE:-}"
 _UPDATE_CHANNEL_ENV="${UPDATE_CHANNEL:-}"
 BACKUP_KEEP=5
 BACKUP_DIR=""
-UPDATE_MODE=git
-UPDATE_CHANNEL=stable
-LAST_UPDATER_VERSION=""
+QUESTIONS_ANSWERED=""
+NEW_INSTALL=1
+[ -e "$CONFIG_FILE" ] && NEW_INSTALL=0
 [ -r "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+read -r UPDATE_MODE UPDATE_CHANNEL <<< "$(saved_updates "$CONFIG_FILE")"
 
-# When it is asked: see "Script configuration" under Notes at the top. A
-# self-updated copy doesn't ask again when its parent already asked in this run
-# (MM_SETUP_ASKED).
-# Stable releases unless somebody chose otherwise (saved_update_choice): a
-# saved UPDATE_MODE=git that nobody chose is replaced by stable here, and the
-# script configuration offers stable as the default.
-SAVED_UPDATE_CHOICE=0
-UNCHOSEN_GIT=0
-if [ -n "$(saved_update_choice "$CONFIG_FILE")" ]; then
-    SAVED_UPDATE_CHOICE=1
-else
-    [ "$UPDATE_MODE" = "git" ] && [ -r "$CONFIG_FILE" ] && grep -q '^UPDATE_MODE=git' "$CONFIG_FILE" && UNCHOSEN_GIT=1
-    UPDATE_MODE=release; UPDATE_CHANNEL=stable
+# QUESTIONS_ANSWERED lists the questions already answered here (backup_dir,
+# update_choice). A new question gets a new name, so only that one is asked.
+answered()      { [[ ",${QUESTIONS_ANSWERED}," == *",$1,"* ]]; }
+mark_answered() { answered "$1" || QUESTIONS_ANSWERED="${QUESTIONS_ANSWERED:+${QUESTIONS_ANSWERED},}$1"; }
+[[ "$QUESTIONS_ANSWERED" =~ ^[a-z0-9_,]*$ ]] || QUESTIONS_ANSWERED=""
+# Earlier updaters didn't save that list: a saved backup directory or release
+# mode counts as an answer, the default git doesn't.
+if [ "$NEW_INSTALL" -eq 0 ] && ! grep -q '^QUESTIONS_ANSWERED=' "$CONFIG_FILE" 2>/dev/null; then
+    if [ -n "$BACKUP_DIR" ]; then mark_answered backup_dir; fi
+    if [ "$UPDATE_MODE" = "release" ]; then mark_answered update_choice; fi
 fi
+
 SETUP_INTERACTIVE=0
 [ -t 0 ] && [ "$ASSUME_YES" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && SETUP_INTERACTIVE=1
 
 setup_reason() {
     if [ -z "${BACKUP_DIR:-}" ]; then
         echo "first run"
-    elif [ -z "${LAST_UPDATER_VERSION:-}" ]; then
-        echo "first run of this updater here (or -c was used)"
-    elif [ "$LAST_UPDATER_VERSION" != "$UPDATER_VERSION" ]; then
-        echo "the updater changed (${LAST_UPDATER_VERSION} → ${UPDATER_VERSION})"
+    elif ! answered backup_dir || ! answered update_choice; then
+        echo "not answered yet"
     fi
 }
 
@@ -819,19 +792,18 @@ ask_backup_again() {
 # Which updates: stable (UPDATE_MODE=release, UPDATE_CHANNEL=stable), release
 # candidates too (release + prerelease) or development (UPDATE_MODE=git).
 ask_update_choice() {
-    local def=1 c="" how="default"
-    if [ "${UNCHOSEN_GIT:-0}" -eq 1 ]; then
-        log "The saved UPDATE_MODE=git was an earlier updater's default, not a choice: stable releases are the default now."
+    local def=1 c="" how="kept"
+    if [ "$UPDATE_MODE" = "git" ]; then def=3
+    elif [ "$UPDATE_CHANNEL" = "prerelease" ]; then def=2
     fi
-    if [ "$SAVED_UPDATE_CHOICE" -eq 1 ]; then
-        how="kept"
-        if [ "$UPDATE_MODE" = "git" ]; then def=3
-        elif [ "$UPDATE_CHANNEL" = "prerelease" ]; then def=2
-        fi
-    fi
+    [ "${NEW_INSTALL:-0}" -eq 1 ] && how="default"
     if [ "$SETUP_INTERACTIVE" -eq 1 ]; then
         echo
-        log "Which updates do you want?"
+        if [ "${NEW_INSTALL:-0}" -eq 1 ]; then
+            log "Which updates do you want?"
+        else
+            log "Which updates do you want? — now: ${BLD}$(update_choice_text)${N}"
+        fi
         echo "  1) Stable releases          (recommended: the newest full release, pre-built when available)"
         echo "  2) Release candidates too   (test versions of the next release, pre-built when available)"
         echo "  3) Development (main)       (every change, built here — needs 2.3-4.25 GB of memory)"
@@ -851,21 +823,18 @@ ask_update_choice() {
     ok "Updates: $(update_choice_text) (${how})"
 }
 
-SETUP_REASON=""
-SETUP_DEFERRED=0
-# MM_SETUP_ASKED: set by a parent copy that asked in this run, to its own
-# UPDATER_VERSION (see SAVE_UPDATER_VERSION below).
-[ -n "${MM_SETUP_ASKED:-}" ] || SETUP_REASON=$(setup_reason)
+SETUP_REASON=$(setup_reason)
 # A rollback (often urgent) or a backup listing skips the script
-# configuration; it stays due. With no saved update choice, stable is recorded.
-if [ -n "$SETUP_REASON" ] && { [ "$ROLLBACK" -eq 1 ] || [ "$LIST_BACKUPS" -eq 1 ]; }; then
-    SETUP_REASON=""; SETUP_DEFERRED=1
-fi
+# configuration; it stays due.
+if [ "$ROLLBACK" -eq 1 ] || [ "$LIST_BACKUPS" -eq 1 ]; then SETUP_REASON=""; fi
 if [ -n "$SETUP_REASON" ]; then
     hr
     log "Script configuration — ${SETUP_REASON}."
     [ "$SETUP_INTERACTIVE" -eq 1 ] || log "No one to ask (-y, -n or no terminal): using the saved answers or the defaults."
-    [ -n "$BACKUP_DIR" ] && ask_backup_again
+    if [ -n "$BACKUP_DIR" ] && ! answered backup_dir; then
+        ask_backup_again
+        if [ "$SETUP_INTERACTIVE" -eq 1 ]; then mark_answered backup_dir; fi
+    fi
 fi
 # UPDATE_MODE / UPDATE_CHANNEL given in the environment win over the saved ones.
 [ -n "$_UPDATE_MODE_ENV" ] && UPDATE_MODE="$_UPDATE_MODE_ENV"
@@ -883,7 +852,7 @@ if [ -z "${BACKUP_DIR:-}" ]; then
     hr
     log "First run — choose a backup directory."
     log "Backups include: /data/, meshmonitor.env, and systemd service files."
-    log "This choice is saved — you will not be asked again, except after -c or a new updater version (then it is the default)."
+    log "This choice is saved — you will not be asked again, except after -c (then it is the default)."
     echo
     echo "  1) /mnt/meshmonitor-backup   (external mount)"
     echo "  2) /var/backups/meshmonitor  (local, standard system backup location)"
@@ -910,28 +879,17 @@ if [ -z "${BACKUP_DIR:-}" ]; then
         warn "No input received — using default: /var/backups/meshmonitor"
         BACKUP_DIR="/var/backups/meshmonitor"
     fi
+    if [ "$SETUP_INTERACTIVE" -eq 1 ]; then mark_answered backup_dir; fi
 fi
 
 # Second question (which updates). UPDATE_MODE / UPDATE_CHANNEL in the
 # environment already answer it.
-if [ -n "$SETUP_REASON" ]; then
-    if [ -n "${_UPDATE_MODE_ENV}${_UPDATE_CHANNEL_ENV}" ]; then
-        ok "Updates: $(update_choice_text) (set by UPDATE_MODE/UPDATE_CHANNEL)"
-    else
-        ask_update_choice
-    fi
-    [ "$SETUP_INTERACTIVE" -eq 1 ] && export MM_SETUP_ASKED="$UPDATER_VERSION"
-fi
-# Which updater version to record: a script configuration that was due but
-# could not be asked (unattended run, -r, -l) stays due for the next run. A
-# copy started by a self-update whose parent asked records the parent's
-# version, so its own questions come up once on the next run with a terminal.
-SAVE_UPDATER_VERSION="$UPDATER_VERSION"
-if { [ -n "$SETUP_REASON" ] && [ "$SETUP_INTERACTIVE" -ne 1 ]; } || [ "$SETUP_DEFERRED" -eq 1 ]; then
-    SAVE_UPDATER_VERSION="${LAST_UPDATER_VERSION:-}"
-    [[ "$SAVE_UPDATER_VERSION" =~ ^[1-9][0-9]{0,5}$ ]] || SAVE_UPDATER_VERSION=""
-elif [[ "${MM_SETUP_ASKED:-}" =~ ^[1-9][0-9]{0,5}$ ]] && [ "$MM_SETUP_ASKED" != "$UPDATER_VERSION" ]; then
-    SAVE_UPDATER_VERSION="$MM_SETUP_ASKED"
+if [ -n "${_UPDATE_MODE_ENV}${_UPDATE_CHANNEL_ENV}" ]; then
+    [ -z "$SETUP_REASON" ] || ok "Updates: $(update_choice_text) (set by UPDATE_MODE/UPDATE_CHANNEL)"
+    mark_answered update_choice
+elif [ -n "$SETUP_REASON" ] && ! answered update_choice; then
+    ask_update_choice
+    if [ "$SETUP_INTERACTIVE" -eq 1 ]; then mark_answered update_choice; fi
 fi
 
 validate_backup_dir
@@ -939,10 +897,9 @@ validate_backup_dir
 if [ "$DRY_RUN" -eq 0 ]; then
     $SUDO mkdir -p "$(dirname "$CONFIG_FILE")"
     # %q: the file is sourced, so a quote or $ in the path must stay literal.
-    # LAST_UPDATER_VERSION: which updater last ran here, so a changed one (or
-    # -c, which empties it) asks for the script configuration again once.
-    printf 'BACKUP_DIR=%q\nBACKUP_KEEP=%s\nUPDATE_MODE=%s\nUPDATE_CHANNEL=%s\nLAST_UPDATER_VERSION=%s\n' \
-        "$BACKUP_DIR" "$BACKUP_KEEP" "$UPDATE_MODE" "$UPDATE_CHANNEL" "$SAVE_UPDATER_VERSION" \
+    # Written before a self-update, so the new copy doesn't ask again.
+    printf 'BACKUP_DIR=%q\nBACKUP_KEEP=%s\nUPDATE_MODE=%s\nUPDATE_CHANNEL=%s\nQUESTIONS_ANSWERED=%s\n' \
+        "$BACKUP_DIR" "$BACKUP_KEEP" "$UPDATE_MODE" "$UPDATE_CHANNEL" "$QUESTIONS_ANSWERED" \
         | { _tmp=$($SUDO mktemp "${CONFIG_FILE}.XXXXXX") && $SUDO tee "$_tmp" >/dev/null \
             && $SUDO chmod 0644 "$_tmp" && $SUDO mv "$_tmp" "$CONFIG_FILE" \
             || { [ -n "${_tmp:-}" ] && $SUDO rm -f "$_tmp"; false; }; } \
@@ -1547,11 +1504,12 @@ curl -fsSL --max-time 5 https://github.com >/dev/null 2>&1 \
 updater_version_of() { { sed -n -E 's/^UPDATER_VERSION=("([1-9][0-9]{0,5})"|([1-9][0-9]{0,5}))([[:space:]]+#.*|[[:space:]]*)$/\2\3/p' "$1" 2>/dev/null || true; } | head -1; }
 
 self_update() {
-    local ref="$1" tmp new_ver dir
+    local ref="$1" tmp staged="" new_ver dir
     [ "${MM_UPDATER_HANDOFF:-0}" = "1" ] && return 0
     [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] || return 0
     dir=$(dirname "$SELF_INSTALL_PATH")
-    tmp=$(mktemp "${dir}/.meshmonitor-update.XXXXXX") || { warn "Updater self-update skipped (cannot write ${dir})."; return 0; }
+    # Checked in a temp file first; only a good copy goes to /usr/local/bin.
+    tmp=$(mktemp) || { warn "Updater self-update skipped (no temp file)."; return 0; }
     if ! (cd "$INSTALL_DIR" && $GIT_CMD show "${ref}:lxc/meshmonitor-update") > "$tmp" 2>/dev/null \
        || [ ! -s "$tmp" ]; then
         rm -f "$tmp"; return 0
@@ -1568,9 +1526,15 @@ self_update() {
         echo "    [DRY RUN] Would update this updater ${UPDATER_VERSION} → ${new_ver} (from ${ref}) and restart with it"
         rm -f "$tmp"; return 0
     fi
-    chmod 0755 "$tmp"
-    cp -p "$SELF_INSTALL_PATH" "${SELF_INSTALL_PATH}.prev" 2>/dev/null || true
-    mv -f "$tmp" "$SELF_INSTALL_PATH" || { warn "Could not replace ${SELF_INSTALL_PATH} — keeping version ${UPDATER_VERSION}."; rm -f "$tmp"; return 0; }
+    # Same directory, so the mv is atomic.
+    if ! { staged=$($SUDO mktemp "${dir}/.meshmonitor-update.XXXXXX") \
+           && $SUDO cp "$tmp" "$staged" && $SUDO chmod 0755 "$staged"; }; then
+        warn "Updater self-update skipped (cannot write ${dir})."
+        rm -f "$tmp"; [ -z "$staged" ] || $SUDO rm -f "$staged"; return 0
+    fi
+    rm -f "$tmp"
+    $SUDO cp -p "$SELF_INSTALL_PATH" "${SELF_INSTALL_PATH}.prev" 2>/dev/null || true
+    $SUDO mv -f "$staged" "$SELF_INSTALL_PATH" || { warn "Could not replace ${SELF_INSTALL_PATH} — keeping version ${UPDATER_VERSION}."; $SUDO rm -f "$staged"; return 0; }
     hr
     ok "Updater updated: version ${UPDATER_VERSION} → ${new_ver} (from ${ref}); previous copy kept as ${SELF_INSTALL_PATH}.prev"
     log "Restarting with the new updater..."
