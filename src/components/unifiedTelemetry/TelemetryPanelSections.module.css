@@ -1,0 +1,90 @@
+/* Reorder controls for the Unified Telemetry graphs (#6829). */
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sectionMoves {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dragging {
+  position: relative;
+  z-index: 2;
+  opacity: 0.85;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: auto;
+  border-radius: 6px;
+  color: var(--color-text-disabled);
+  cursor: grab;
+}
+
+.handle:hover,
+.handle:focus-visible {
+  color: var(--color-text);
+}
+
+.handle:active {
+  cursor: grabbing;
+  color: var(--color-accent);
+}
+
+.move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.move:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.move:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Phone: no drag (the buttons do the job) and 44px touch targets. */
+@media (max-width: 600px) {
+  .handle {
+    display: none;
+  }
+
+  .move {
+    width: 44px;
+    height: 44px;
+  }
+}

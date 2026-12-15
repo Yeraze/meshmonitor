@@ -3,18 +3,19 @@
  *
  * Every favorited series across the sources the viewer may read, one chart per
  * (node, type) with one line per source, grouped into the per-source
- * dashboard's categories. Fetched once on load, on a range change and on the
+ * dashboard's categories, in the user's saved order (#6829). Fetched once on load, on a range change and on the
  * refresh button: no polling.
  */
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemperatureUnit } from '../../utils/temperature';
 import type { TimeFormat } from '../../contexts/SettingsContext';
-import { TELEMETRY_CATEGORY_LABELS } from '../../utils/telemetryCategory';
+import { telemetryPanelKey } from '../../utils/telemetryPanelOrder';
 import CombinedTelemetryChart from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { UiIcon } from '../icons';
 import { useUnifiedTelemetrySeries } from './useUnifiedTelemetrySeries';
 import TelemetryCustomRange from '../telemetryRange/TelemetryCustomRange';
+import TelemetryPanelSections from './TelemetryPanelSections';
 import styles from './UnifiedTelemetryGraphs.module.css';
 import '../../styles/unified.css';
 
@@ -32,7 +33,7 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
   const {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
     fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
-    customRange, setCustomRange, storedDays,
+    customRange, setCustomRange, storedDays, canReorder, movePanel, moveSection, orderSaveFailed,
   } = useUnifiedTelemetrySeries(reloadToken);
 
   return (
@@ -94,31 +95,35 @@ export default function UnifiedTelemetryGraphs({ header, temperatureUnit, timeFo
           <div className="unified-empty">{t('unified.telemetry.no_favorites')}</div>
         )}
 
-        {sections.map(({ category, items }) => (
-          <section key={category} className={styles.section} aria-label={t(`telemetry.category.${category}`, TELEMETRY_CATEGORY_LABELS[category])}>
-            <h2 className={styles.sectionTitle}>{t(`telemetry.category.${category}`, TELEMETRY_CATEGORY_LABELS[category])}</h2>
-            <div className={styles.grid}>
-              {items.map((s) => {
-                const canRemove = s.lines.some((l) => l.favorited && l.canEditFavorite);
-                return (
-                  <CombinedTelemetryChart
-                    key={`${s.subjectKey}|${s.type}`}
-                    series={s}
-                    colorFor={colorFor}
-                    temperatureUnit={temperatureUnit}
-                    timeFormat={timeFormat}
-                    hours={hours}
-                    timeRange={timeRange}
-                    onRemoveFavorite={canRemove ? () => void removeFavorite(s) : undefined}
-                    favoriteBusy={busyKey === `${s.subjectKey}|${s.type}`}
-                    yRange={yRanges[`${s.subjectKey}|${s.type}`] ?? null}
-                    onYRangeChange={(r) => changeYRange(`${s.subjectKey}|${s.type}`, r)}
-                  />
-                );
-              })}
-            </div>
-          </section>
-        ))}
+        {orderSaveFailed && <div className="unified-error">{t('unified.telemetry.reorder.save_failed')}</div>}
+
+        <TelemetryPanelSections
+          sections={sections}
+          canReorder={canReorder}
+          movePanel={movePanel}
+          moveSection={moveSection}
+          sectionClassName={styles.section}
+          titleClassName={styles.sectionTitle}
+          gridClassName={styles.grid}
+          renderPanel={(s) => {
+            const key = telemetryPanelKey(s);
+            const canRemove = s.lines.some((l) => l.favorited && l.canEditFavorite);
+            return (
+              <CombinedTelemetryChart
+                series={s}
+                colorFor={colorFor}
+                temperatureUnit={temperatureUnit}
+                timeFormat={timeFormat}
+                hours={hours}
+                timeRange={timeRange}
+                onRemoveFavorite={canRemove ? () => void removeFavorite(s) : undefined}
+                favoriteBusy={busyKey === key}
+                yRange={yRanges[key] ?? null}
+                onYRangeChange={(r) => changeYRange(key, r)}
+              />
+            );
+          }}
+        />
       </div>
     </>
   );

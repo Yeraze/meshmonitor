@@ -63,6 +63,37 @@ describe('user preferences API', () => {
     expect([over.status, over.body.code]).toEqual([413, 'PREFERENCE_TOO_LARGE']);
   });
 
+  describe('telemetry.panelOrder (#6829)', () => {
+    const KEY = 'telemetry.panelOrder';
+    afterEach(() => h.db.deleteUserPreferenceAsync(h.limited.id, KEY));
+
+    it('saves and returns the panel order for the signed-in user only', async () => {
+      const a = await h.loginAs(h.limited);
+      const value = { sections: ['power', 'environment'], panels: ['!abcd1234|temperature', '!abcd1234|batteryLevel'] };
+      expect((await a.put(`/api/user/preferences/${KEY}`).send({ value })).body).toEqual({ success: true });
+      expect((await a.get('/api/user/preferences')).body.data.preferences[KEY]).toEqual(value);
+      const other = await h.loginAs(h.admin);
+      expect((await other.get('/api/user/preferences')).body.data.preferences[KEY]).toBeUndefined();
+    });
+
+    it('rejects a malformed order', async () => {
+      const a = await h.loginAs(h.limited);
+      for (const value of [['a'], { sections: ['power'] }, { sections: [], panels: [1] }, { sections: [], panels: [''] }]) {
+        const res = await a.put(`/api/user/preferences/${KEY}`).send({ value });
+        expect([res.status, res.body.code]).toEqual([400, 'INVALID_PREFERENCE_VALUE']);
+      }
+      const many = await a.put(`/api/user/preferences/${KEY}`).send({ value: { sections: [], panels: Array.from({ length: 1001 }, (_, i) => `n${i}|t`) } });
+      expect([many.status, many.body.code]).toEqual([400, 'INVALID_PREFERENCE_VALUE']);
+    });
+
+    it('anonymous cannot save an order and reads none', async () => {
+      const anon = await h.loginAs(null);
+      const res = await anon.put(`/api/user/preferences/${KEY}`).send({ value: { sections: [], panels: [] } });
+      expect([res.status, res.body.code]).toEqual([403, 'ANONYMOUS_USER']);
+      expect((await anon.get('/api/user/preferences')).body.data.preferences).toEqual({});
+    });
+  });
+
   describe('per-user caps (200 keys, 1 MB total)', () => {
     const clear = async (userId: number) => {
       for (const k of Object.keys(await h.db.getUserPreferencesAsync(userId))) await h.db.deleteUserPreferenceAsync(userId, k);

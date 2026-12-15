@@ -2,7 +2,8 @@
  * The data of the cross-source Telemetry Dashboard's graphs view (#5896),
  * shared by UnifiedTelemetryGraphs and the Workspace's Overview › Telemetry
  * (#6365): the range (kept in this browser), the favorited series, the source
- * filter, sections by category, Y-axis ranges and removing a favorite.
+ * filter, sections by category in the user's saved order (#6829), Y-axis
+ * ranges and removing a favorite.
  * Fetched once on load, on a range change and on `fetchSeries`: no polling.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,6 +17,16 @@ import type { TelemetryWindow } from '../../utils/telemetryCustomRange';
 import { TELEMETRY_CATEGORY_ORDER, type TelemetryCategory } from '../../utils/telemetryCategory';
 import type { CombinedSeries } from '../CombinedTelemetryChart/CombinedTelemetryChart';
 import { parseChartYRangeMap, withChartYRange, type ChartYRange } from '../../utils/chartYRange';
+import {
+  MAX_TELEMETRY_ORDER_PANELS,
+  MAX_TELEMETRY_ORDER_SECTIONS,
+  moveKey,
+  sortBySavedOrder,
+  telemetryPanelKey,
+  withOrderedKeys,
+  type TelemetryPanelOrder,
+} from '../../utils/telemetryPanelOrder';
+import { useTelemetryPanelOrder } from './useTelemetryPanelOrder';
 
 const RANGE_STORAGE_KEY = 'unifiedTelemetryHours';
 const DEFAULT_HOURS = 24;
@@ -42,6 +53,24 @@ function loadHours(): number {
     // Storage blocked: use the default.
   }
   return DEFAULT_HOURS;
+}
+
+export interface TelemetrySection {
+  category: TelemetryCategory;
+  items: CombinedSeries[];
+}
+
+/** Group by category, then put sections and the panels in each in the saved order. */
+function orderedSections(list: CombinedSeries[], order: TelemetryPanelOrder): TelemetrySection[] {
+  const by = new Map<TelemetryCategory, CombinedSeries[]>();
+  for (const s of list) {
+    const cat = (TELEMETRY_CATEGORY_ORDER as string[]).includes(s.category) ? (s.category as TelemetryCategory) : 'other';
+    let items = by.get(cat);
+    if (!items) by.set(cat, (items = []));
+    items.push(s);
+  }
+  const categories = sortBySavedOrder(TELEMETRY_CATEGORY_ORDER.filter((c) => by.has(c)), (c) => c, order.sections);
+  return categories.map((c) => ({ category: c, items: sortBySavedOrder(by.get(c)!, telemetryPanelKey, order.panels) }));
 }
 
 interface SeriesResponse {
@@ -126,16 +155,27 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
       .filter((s) => s.lines.length > 0);
   }, [series, sourceFilter]);
 
-  const sections = useMemo(() => {
-    const by = new Map<TelemetryCategory, CombinedSeries[]>();
-    for (const s of visible) {
-      const cat = (TELEMETRY_CATEGORY_ORDER as string[]).includes(s.category) ? (s.category as TelemetryCategory) : 'other';
-      let list = by.get(cat);
-      if (!list) by.set(cat, (list = []));
-      list.push(s);
-    }
-    return TELEMETRY_CATEGORY_ORDER.filter((c) => by.has(c)).map((c) => ({ category: c, items: by.get(c)! }));
-  }, [visible]);
+  const { order, canSave: canReorder, save: saveOrder, saveFailed: orderSaveFailed } = useTelemetryPanelOrder();
+  const sections = useMemo(() => orderedSections(visible, order), [visible, order]);
+  // Moves work on every series, not just the ones shown, so a panel hidden by
+  // a filter keeps its place.
+  const allSections = useMemo(() => orderedSections(series, order), [series, order]);
+
+  /** Move panel `active` to where panel `over` sits in section `category`. */
+  const movePanel = useCallback((category: TelemetryCategory, active: string, over: string) => {
+    const keys = allSections.find((s) => s.category === category)?.items.map(telemetryPanelKey) ?? [];
+    const next = moveKey(keys, active, over);
+    if (next.every((k, i) => k === keys[i])) return;
+    void saveOrder({ ...order, panels: withOrderedKeys(order.panels, next, MAX_TELEMETRY_ORDER_PANELS) });
+  }, [allSections, order, saveOrder]);
+
+  /** Move section `active` to where section `over` sits. */
+  const moveSection = useCallback((active: TelemetryCategory, over: TelemetryCategory) => {
+    const keys = allSections.map((s) => s.category as string);
+    const next = moveKey(keys, active, over);
+    if (next.every((k, i) => k === keys[i])) return;
+    void saveOrder({ ...order, sections: withOrderedKeys(order.sections, next, MAX_TELEMETRY_ORDER_SECTIONS) });
+  }, [allSections, order, saveOrder]);
 
   const timeRange = useMemo<[number, number]>(
     () => (customRange ? [customRange.startMs, customRange.endMs] : [fetchedAt - hours * 3600 * 1000, fetchedAt]),
@@ -162,5 +202,6 @@ export function useUnifiedTelemetrySeries(reloadToken = 0) {
     hours, chooseHours, series, loading, error, sourceFilter, setSourceFilter, busyKey, yRanges, changeYRange,
     fetchSeries, sources, colorFor, sections, timeRange, removeFavorite, presets,
     customRange, setCustomRange, storedDays,
+    canReorder, movePanel, moveSection, orderSaveFailed,
   };
 }
