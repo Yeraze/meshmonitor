@@ -110,7 +110,7 @@ bash /opt/meshmonitor/lxc/meshmonitor-update
 meshmonitor-update
 ```
 
-This performs a `git pull`, rebuilds, and restarts services in place. No template redownload needed.
+This updates to the latest release, or to the latest `main` if that is what you follow, and restarts services in place. No template redownload needed. The first run asks where to keep backups and which updates you want.
 
 With `UPDATE_MODE=release` (and optionally `UPDATE_CHANNEL=prerelease`) it installs the newest GitHub release from the pre-built `meshmonitor-runtime-<version>-<arch>.tar.gz` attached to each release instead of building. `build-lxc-template.sh` produces that tarball from the template chroot, so its native modules match the container. See the Proxmox LXC guide.
 
