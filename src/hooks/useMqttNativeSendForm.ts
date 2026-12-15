@@ -89,7 +89,17 @@ export function useMqttNativeSendForm({ baseUrl, sourceId }: { baseUrl: string; 
         return;
       }
       setStatus(json.data as MqttNativeStatus);
-      setDraft(draftFrom(json.data as MqttNativeStatus));
+      // Re-seed only the fields this save sent (the server may clamp them): the switch's save sends
+      // `enabled` alone, and must not wipe the page's other unsaved edits.
+      const saved = draftFrom(json.data as MqttNativeStatus);
+      setDraft((d) => {
+        if (!d) return saved;
+        const next = { ...d };
+        for (const key of Object.keys(saved) as (keyof MqttNativeSendDraft)[]) {
+          if (key in body) (next as Record<string, unknown>)[key] = saved[key];
+        }
+        return next;
+      });
       // Lets App show or hide the composer for this source right away.
       void queryClient?.invalidateQueries({ queryKey: mqttNativeStatusQueryKey(sourceId) });
       showToast(t('settings.mqtt_native.saved', 'MQTT-native send saved'), 'success');

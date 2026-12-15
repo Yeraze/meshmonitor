@@ -271,4 +271,115 @@ describe('useMeshtasticMessageActions', () => {
     expect(showToast).toHaveBeenCalledWith('tx_disabled.send_blocked_toast', 'warning');
     expect(setError).not.toHaveBeenCalled();
   });
+
+  // Yeraze/meshmonitor#6792: a refused send kept nothing; the text is put back, and a 429 says when to retry.
+  describe('a refused send', () => {
+    const refused = (status: number, body: unknown, headers?: Record<string, string>) =>
+      vi.fn().mockResolvedValue({ ok: false, status, headers: new Headers(headers), json: async () => body });
+    const restoreCall = () => setNewMessage.mock.calls.map(([arg]) => arg).find((arg) => typeof arg === 'function') as
+      | ((prev: string) => string)
+      | undefined;
+    const inDm = (node = '!0000beef') => {
+      mockUseUI.mockReturnValue({ setError, activeTab: 'messages' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: node, selectedChannel: -1, replyingTo: null });
+    };
+
+    it('a refused DM puts the text back into an empty composer', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(500, { error: 'boom' }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(restoreCall()?.('')).toBe('hello there');
+    });
+
+    it('keeps text typed after Send', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(500, { error: 'boom' }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(restoreCall()?.('typed later')).toBe('typed later');
+    });
+
+    it("doesn't restore into another conversation", async () => {
+      inDm();
+      let answer: (r: unknown) => void = () => {};
+      const opts = makeOptions({ authFetch: vi.fn().mockReturnValue(new Promise((r) => { answer = r; })) });
+      const { result, rerender } = renderHook(() => useMeshtasticMessageActions(opts));
+      let sending: Promise<void> = Promise.resolve();
+      act(() => { sending = result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      inDm('!0000cafe');
+      rerender();
+      await act(async () => {
+        answer({ ok: false, status: 500, headers: new Headers(), json: async () => ({}) });
+        await sending;
+      });
+      expect(restoreCall()).toBeUndefined();
+    });
+
+    it("a refused DM shows the server's reason", async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(429, { error: 'Too many messages sent, please slow down', code: 'RATE_LIMITED', retryAfterSeconds: 12 }, { 'Retry-After': '12' }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(setError).toHaveBeenCalledWith('Failed to send direct message: Too many messages sent, please slow down');
+    });
+
+    it('a rate-limited DM with no reason says when to retry', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(429, {}, { 'Retry-After': '12' }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(setError).toHaveBeenCalledWith('unified.send.error.rate_limited');
+    });
+
+    it('a rate limit without a retry time says to wait a moment', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(429, {}) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(setError).toHaveBeenCalledWith('unified.send.error.rate_limited_generic');
+    });
+
+    it('a refused DM drops its pending entry', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(500, {}) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(opts.pendingMessagesRef.current.size).toBe(0);
+    });
+
+    it('a tx-disabled DM toasts the warning, as a channel send does', async () => {
+      inDm();
+      const opts = makeOptions({ authFetch: refused(409, { code: 'TX_DISABLED' }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      expect(showToast).toHaveBeenCalledWith('tx_disabled.send_blocked_toast', 'warning');
+      expect(setError).not.toHaveBeenCalled();
+    });
+
+    // Final review: the reply must not come back onto newer text typed meanwhile.
+    it('the reply comes back only with its text', async () => {
+      inDm();
+      const target = msg({ id: 'x', text: 'original' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), replyingTo: target });
+      const opts = makeOptions({ authFetch: refused(500, {}) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendDirectMessage('!0000beef', 'A', 42); });
+      const replyRestores = () => setReplyingTo.mock.calls.filter(([arg]) => typeof arg === 'function').length;
+      expect(restoreCall()?.('B')).toBe('B');
+      expect(replyRestores()).toBe(0);
+      expect(restoreCall()?.('')).toBe('A');
+      expect(replyRestores()).toBe(1);
+    });
+
+    it('a refused channel send puts the text back and says when to retry', async () => {
+      mockUseUI.mockReturnValue({ setError, activeTab: 'channels' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '', selectedChannel: 2, replyingTo: null });
+      const opts = makeOptions({ authFetch: refused(429, { retryAfterSeconds: 5 }) });
+      const { result } = renderHook(() => useMeshtasticMessageActions(opts));
+      await act(async () => { await result.current.sendChannelMessage(2, 'on the gauntlet'); });
+      expect(restoreCall()?.('')).toBe('on the gauntlet');
+      expect(setError).toHaveBeenCalledWith('unified.send.error.rate_limited');
+    });
+  });
 });

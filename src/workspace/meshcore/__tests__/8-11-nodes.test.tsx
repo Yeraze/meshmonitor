@@ -100,6 +100,64 @@ describe('8-11-nodes', () => {
     expect(log.writes.find((w) => w.path.endsWith('/contacts/import'))!.body).toEqual({ advertBytes: [4, 163, 183] });
   });
 
+  // #6370: a contact-share token <KEY:type:name>, as MeshCore One shares it.
+  const KEY = 'ab'.repeat(32);
+  const openImport = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Import contact' }));
+    return screen.findByRole('dialog', { name: 'Import contact' });
+  };
+
+  it('a contact token shows its preview, imports through the token route and says so', async () => {
+    const { log } = renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: `<${KEY}:1:Vouliagmeni Boat>` } });
+    expect(sheet).toHaveTextContent('Vouliagmeni Boat · Companion · ABABABAB…');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(sends(log, '/contacts/import-token')).toBe(1));
+    expect(log.writes.find((w) => w.path.endsWith('/contacts/import-token'))!.body).toEqual({ token: `<${KEY}:1:Vouliagmeni Boat>`, confirmFull: false });
+    expect(await screen.findByText('Imported to the radio.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import contact' })).toBeNull());
+    expect(sends(log, '/contacts/import')).toBe(0);
+  });
+
+  it('a full contact list asks first; Import anyway confirms, and editing the text asks again', async () => {
+    const { log } = renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    const box = within(sheet).getByRole('textbox');
+    fireEvent.change(box, { target: { value: `<${KEY}:1:Full Boat>` } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    expect(await within(sheet).findByText(/contact list is full \(350\/350\)\. Favourites are never replaced\. Add anyway\?/)).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: `<${KEY}:1:Full Boat >` } });
+    expect(within(sheet).getByRole('button', { name: 'Import' })).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Import anyway' }));
+    await waitFor(() => expect(sends(log, '/contacts/import-token')).toBe(3));
+    expect(log.writes.filter((w) => w.path.endsWith('/contacts/import-token')).map((w) => (w.body as { confirmFull: boolean }).confirmFull))
+      .toEqual([false, false, true]);
+  });
+
+  it('a token on a radio that is not a Companion says why, and never calls the token route', async () => {
+    const { log } = renderMeshCore(route, { meshcore: { deviceType: 3 } });
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: `<${KEY}:1:Vouliagmeni Boat>` } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    expect(await within(sheet).findByText('Importing needs a connected Companion radio and permission to edit nodes.')).toBeInTheDocument();
+    expect(sends(log, '/contacts/import-token')).toBe(0);
+  });
+
+  it('text that is neither a token nor hex says what to paste, and sends nothing', async () => {
+    const { log } = renderMeshCore(route);
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: 'hello there' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    expect(await within(sheet).findByText('Not a contact: paste a contact token <KEY:type:name>, or the full exported contact hex.')).toBeInTheDocument();
+    expect(sends(log, '/contacts/import') + sends(log, '/contacts/import-token')).toBe(0);
+  });
+
   it('a row\'s name and More details open its node page', async () => {
     renderMeshCore(route);
     const name = await screen.findByRole('link', { name: 'Glyfada Beach' });

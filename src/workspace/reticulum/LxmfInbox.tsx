@@ -1,6 +1,6 @@
 /**
  * `dms`, today's Messages view (the phone's DMs tab): the LXMF conversations,
- * each opening its thread. No "New conversation" (s9n2). Sends nothing.
+ * each opening its thread, and New conversation in the list heading (#6710). Sends nothing.
  */
 import { useTranslation } from 'react-i18next';
 import ToolHead from '../meshcore/ToolHead';

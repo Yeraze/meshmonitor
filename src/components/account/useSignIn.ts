@@ -10,7 +10,9 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { ApiError } from '../../services/api';
-import { passkeyLoginErrorMessage } from '../../hooks/usePasskeyLogin';
+import { isSessionExpiredError, passkeyLoginErrorMessage } from '../../hooks/usePasskeyLogin';
+
+export { isSessionExpiredError };
 import { logger } from '../../utils/logger';
 
 /** "Wait N minutes" (#2784), or the generic rate-limit words without a Retry-After. */
@@ -27,7 +29,7 @@ export function passwordLoginErrorMessage(err: unknown, t: TFunction): string {
   // CSRF token is stale (e.g. server restarted, session rotated). The
   // old "Session cookie" message pointed users at the wrong causes
   // (#2783). Direct them at the real fix: reload the page.
-  if (err instanceof ApiError && err.status === 403 && err.code?.startsWith('CSRF_')) return t('auth.session_expired');
+  if (isSessionExpiredError(err)) return t('auth.session_expired');
   if (err instanceof Error && err.message.includes('Session cookie')) return err.message;
   return t('auth.invalid_credentials');
 }
@@ -41,7 +43,13 @@ export function useSignIn(onSignedIn?: () => void) {
   const { login, verifyMfa, loginWithOIDC } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
+  // Whether `error` is an expired session, so a caller can offer Reload without matching its words.
+  const [errorExpired, setErrorExpired] = useState(false);
+  const setError = useCallback((message: string | null, expired = false) => {
+    setErrorText(message);
+    setErrorExpired(expired && message !== null);
+  }, []);
   const [loading, setLoading] = useState(false);
 
   // MFA state
@@ -67,7 +75,7 @@ export function useSignIn(onSignedIn?: () => void) {
       setPassword('');
     } catch (err) {
       logger.error('Login error:', err);
-      setError(passwordLoginErrorMessage(err, t));
+      setError(passwordLoginErrorMessage(err, t), isSessionExpiredError(err));
     } finally {
       setLoading(false);
     }
@@ -103,7 +111,7 @@ export function useSignIn(onSignedIn?: () => void) {
     setMfaCode('');
     setUseBackupCode(false);
     setError(null);
-  }, []);
+  }, [setError]);
 
   const backToLogin = () => {
     resetMfa();
@@ -125,14 +133,14 @@ export function useSignIn(onSignedIn?: () => void) {
   };
 
   return {
-    username, setUsername, password, setPassword, error, setError, loading,
+    username, setUsername, password, setPassword, error, errorExpired, setError, loading,
     mfaRequired, mfaCode, setMfaCode, useBackupCode,
     submitPassword, submitMfa, toggleBackupCode, resetMfa, backToLogin, signInWithOidc,
   };
 }
 
-/** "Sign in with a passkey": `onError` gets the message, or null to clear it. */
-export function usePasskeySignIn(onError: (message: string | null) => void) {
+/** "Sign in with a passkey": `onError` gets the message (and whether it is an expired session), or null to clear it. */
+export function usePasskeySignIn(onError: (message: string | null, expired?: boolean) => void) {
   const { t } = useTranslation();
   const { loginWithPasskey } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -144,7 +152,7 @@ export function usePasskeySignIn(onError: (message: string | null) => void) {
       await loginWithPasskey();
       // On success the page reloads.
     } catch (err) {
-      onError(passkeyLoginErrorMessage(err, t));
+      onError(passkeyLoginErrorMessage(err, t), isSessionExpiredError(err));
     } finally {
       setBusy(false);
     }

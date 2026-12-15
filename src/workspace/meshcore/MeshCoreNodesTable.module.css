@@ -161,6 +161,25 @@
   margin: 0;
 }
 
+.importPreview {
+  color: var(--color-text-subtle);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Body text with a warning icon: Classic's warning-coloured text is too faint on Latte. */
+.import .importFull {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.importFull svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-warning);
+}
+
 .textarea {
   box-sizing: border-box;
   width: 100%;

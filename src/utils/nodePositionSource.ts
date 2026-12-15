@@ -9,6 +9,7 @@ import type { DeviceInfo } from '../types/device.js';
 import { formatLocationSource } from './nodeHelpers.js';
 import { formatUncertaintyRadius, precisionBitsToAccuracyMeters } from './distance.js';
 import { hasAccuracyCell } from './precisionOffset.js';
+import { viewerPrecisionBits } from './publicInstanceMode.js';
 
 export interface NodePositionSource {
   kind: 'override' | 'estimated' | 'gps';
@@ -28,7 +29,16 @@ export interface NodePositionSource {
   exact: boolean;
 }
 
-export function nodePositionSource(node: DeviceInfo, t: TFunction, distanceUnit: 'km' | 'mi'): NodePositionSource {
+/**
+ * `coarse`: the viewer sees coarsened positions (a signed-out viewer of a public instance), so an
+ * override is snapped like any other position and is not exact.
+ */
+export function nodePositionSource(
+  node: DeviceInfo,
+  t: TFunction,
+  distanceUnit: 'km' | 'mi',
+  coarse = false,
+): NodePositionSource {
   return node.positionIsOverride
     ? {
         kind: 'override',
@@ -37,9 +47,12 @@ export function nodePositionSource(node: DeviceInfo, t: TFunction, distanceUnit:
           'node_details.position_source_override_tooltip',
           'Manually set position. Not reported by the device.',
         ),
-        // A user placed this pin exactly where they meant it — no error bar.
-        accuracy: null,
-        exact: true,
+        // A user placed this pin exactly where they meant it — no error bar, unless the viewer
+        // only gets it coarsened, as every position.
+        accuracy: coarse
+          ? formatUncertaintyRadius(precisionBitsToAccuracyMeters(viewerPrecisionBits(node.positionPrecisionBits, true) as number), distanceUnit)
+          : null,
+        exact: !coarse,
       }
     : node.positionIsEstimated
       ? {

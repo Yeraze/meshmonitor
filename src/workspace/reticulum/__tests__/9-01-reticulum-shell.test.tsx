@@ -24,7 +24,7 @@ describe('9-01-reticulum-shell', () => {
     expectBoard('9-01-reticulum-shell', container);
   });
 
-  it('the sidebar lists Map, Destinations, Dashboard, More tools… and LXMF MESSAGES, with no New conversation', async () => {
+  it('the sidebar lists Map, Destinations, Dashboard, More tools… and LXMF MESSAGES, with New conversation in its heading', async () => {
     renderReticulum(KIFISIA);
     const sidebar = await screen.findByRole('complementary', { name: 'Reticulum node' });
     await within(sidebar).findByText('Marousi Sideband');
@@ -34,7 +34,7 @@ describe('9-01-reticulum-shell', () => {
     expect(within(sidebar).getByText('LXMF messages')).toBeInTheDocument();
     // A peer that never announced shows its hash.
     expect(within(sidebar).getByText('<a91c…2f07>')).toBeInTheDocument();
-    expect(within(sidebar).queryByText(/new conversation/i)).toBeNull();
+    expect(within(sidebar).getByRole('button', { name: 'New conversation' })).toBeInTheDocument();
     expect(within(sidebar).getByText('Connected · own')).toBeInTheDocument();
     fireEvent.click(within(sidebar).getByRole('button', { name: /More tools/ }));
     expect(within(sidebar).getByRole('link', { name: 'Interfaces' })).toHaveAttribute('href', `${RNS_URL}/interfaces`);

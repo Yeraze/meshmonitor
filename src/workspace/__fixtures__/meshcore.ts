@@ -291,6 +291,13 @@ export function meshcoreFixtures(log: MeshCoreLog = { writes: [] }, opts: MeshCo
     'POST /api/sources/:id/meshcore/contacts/:pk/add-to-device': only(write(() => ok({ status: 'added' }))),
     'DELETE /api/sources/:id/meshcore/contacts/:pk': only(write()),
     'POST /api/sources/:id/meshcore/contacts/import': only(write()),
+    // Contact-share token import (#6370): a token named "Full …" meets a full contact list until confirmed.
+    'POST /api/sources/:id/meshcore/contacts/import-token': only(write((_u, b) => {
+      const { token, confirmFull } = b as { token: string; confirmFull: boolean };
+      return /:Full /.test(token) && !confirmFull
+        ? { success: false, code: 'CONTACT_TABLE_FULL_CONFIRM', error: "The radio's contact list is full (350/350)." }
+        : ok({ status: 'added' });
+    })),
     'POST /api/sources/:id/meshcore/contacts/refresh': only(write(() => ok(mcContacts))),
     // The Dashboard's node read (meshcoreDashboardSource, Task 8.1).
     'GET /api/sources/:id/meshcore/nodes': only(() => ok(mcNodes)),

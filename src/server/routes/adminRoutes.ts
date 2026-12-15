@@ -863,8 +863,9 @@ router.post('/get-channel', extendRequestTimeout(GET_CHANNEL_TIMEOUT_MS), requir
         
         // Handle module settings (may be moduleSettings or module_settings)
         const moduleSettings = settings.moduleSettings || settings.module_settings || {};
+        // No module settings means precision 0 (proto3 omits it): location off, never full precision.
         const positionPrecision = moduleSettings.positionPrecision !== undefined ? moduleSettings.positionPrecision :
-                                 (moduleSettings.position_precision !== undefined ? moduleSettings.position_precision : 32);
+                                 (moduleSettings.position_precision !== undefined ? moduleSettings.position_precision : 0);
         // ChannelSettings.use_aead (#5248). The UI carries this back in the
         // setChannel config, which is the only way a remote edit keeps it —
         // MeshMonitor stores no channel rows for remote nodes.
@@ -1232,8 +1233,9 @@ router.post('/export-config', extendRequestTimeout(EXPORT_CONFIG_TIMEOUT_MS), re
                           (settings.uplink_enabled !== undefined ? settings.uplink_enabled : true),
             downlinkEnabled: settings.downlinkEnabled !== undefined ? settings.downlinkEnabled : 
                             (settings.downlink_enabled !== undefined ? settings.downlink_enabled : true),
+            // No module settings means precision 0 (location off), as on get-channel.
             positionPrecision: moduleSettings.positionPrecision !== undefined ? moduleSettings.positionPrecision :
-                              (moduleSettings.position_precision !== undefined ? moduleSettings.position_precision : 32),
+                              (moduleSettings.position_precision !== undefined ? moduleSettings.position_precision : 0),
             useAead: !!(settings.useAead ?? settings.use_aead ?? false),
           });
         }

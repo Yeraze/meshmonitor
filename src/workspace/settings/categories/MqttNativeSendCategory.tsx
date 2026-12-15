@@ -7,6 +7,9 @@
  * `sources` write (the category's read-only gate). Saving never sends: the
  * NodeInfo announce is timed from the database, so a save only runs its due
  * check. Turning it on carries a typed root topic, which the server needs.
+ * Unsaved edits ask before a link or Back leaves the page (the leave guard;
+ * a broker or bridge has no radio frame to hold one, so the page mounts its
+ * own, as Reticulum's identity page does); Discard puts the saved values back.
  */
 import { useTranslation } from 'react-i18next';
 import { useMqttNativeSendForm } from '../../../hooks/useMqttNativeSendForm';
@@ -18,6 +21,7 @@ import SettingText from '../kit/SettingText';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly } from '../kit/useFieldRegistry';
 import type { CategoryProps } from '../categories';
+import LeaveGuard from '../LeaveGuard';
 import { Warn } from './RowParts';
 import pages from './SettingsPages.module.css';
 
@@ -27,6 +31,34 @@ export default function MqttNativeSendCategory({ sourceId }: CategoryProps) {
   // The category's gate (no sources:write): every row is view only and there is no Save.
   const viewOnly = useReadOnly();
   const { status, draft, saving } = form;
+  // Each draft field against its saved value, with today's label.
+  const fields = [
+    ['rootTopic', 'settings.mqtt_native.root_topic'],
+    ['longName', 'settings.mqtt_native.long_name'],
+    ['shortName', 'settings.mqtt_native.short_name'],
+    ['hopLimit', 'settings.mqtt_native.hop_limit'],
+    ['maxPerMinute', 'settings.mqtt_native.max_per_minute'],
+    ['maxPerHour', 'settings.mqtt_native.max_per_hour'],
+  ] as const;
+  const saved = (key: (typeof fields)[number][0]) => (key === 'rootTopic' ? status?.config.rootTopic ?? '' : status?.config[key]);
+  const changed = status && draft && !viewOnly ? fields.filter(([key]) => draft[key] !== saved(key)) : [];
+  const base = `/source/${encodeURIComponent(sourceId)}/settings`;
+  const pending =
+    changed.length
+      ? {
+          scope: `${base}/mqtt-native-send`,
+          title: t('settings.mqtt_native.title'),
+          // The rows' own labels, maximums included.
+          changes: changed.map(([key, label]) => t(label, { max: key === 'maxPerHour' ? status?.limits.hardMaxPerHour : status?.limits.hardMaxPerMinute })),
+          discard: () => {
+            for (const [key] of changed) {
+              const v = saved(key);
+              if (typeof v === 'number') form.setNumber(key as 'hopLimit' | 'maxPerMinute' | 'maxPerHour', v);
+              else form.setText(key as 'rootTopic' | 'longName' | 'shortName', v ?? '');
+            }
+          },
+        }
+      : null;
   if (!status || !draft) return null;
 
   const off = viewOnly || saving;
@@ -42,6 +74,7 @@ export default function MqttNativeSendCategory({ sourceId }: CategoryProps) {
 
   return (
     <>
+      <LeaveGuard base={base} pending={pending} />
       <SettingGroup title={t('settings.mqtt_native.title')}>
         <SettingRow id="mqtt-native-enabled" label={t('settings.mqtt_native.toggle')} help={toggleHelp}>
           <SettingToggle

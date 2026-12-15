@@ -191,7 +191,7 @@ const FeedRow = memo(function FeedRow({ message: m, parent, reactions, chips, al
 export default function OverviewMessages() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  // Per-channel drafts: the shell's, which outlive this page's remount at the breakpoint; our own outside a shell.
+  // Per-channel drafts: the shell's, which outlive this page's phone/desktop composers at the breakpoint; our own outside a shell.
   const ownDrafts = useRef(new Map<string, ComposeDraftStore>());
   const { timeFormat, dateFormat } = useSettings();
   const feed = useUnifiedMessagesFeed();
