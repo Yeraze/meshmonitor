@@ -610,6 +610,8 @@ meshmonitor-update -n    # dry run — preview what would change
 meshmonitor-update -h    # see all options
 ```
 
+Run it as root, or as a user with `sudo` rights: it restarts itself with `sudo`.
+
 The first run asks for the script configuration (see
 [Script configuration](#script-configuration)):
 where to keep backups, and which updates you want — stable releases, release

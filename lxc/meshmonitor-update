@@ -58,7 +58,7 @@
 #       /home/meshmonitor/meshmonitor
 #       current directory
 #   - Internet access to github.com (release mode also uses api.github.com)
-#   - Run as root (or with sudo)
+#   - Run as root, or as a user with sudo rights (it restarts itself with sudo)
 #
 # Usage:
 #   meshmonitor-update                    normal update
@@ -158,6 +158,34 @@ ORIG_ARGS=("$@")
 SELF_INSTALL_PATH="/usr/local/bin/meshmonitor-update"
 SCRIPT_PATH="$(realpath "${BASH_SOURCE[0]}")"
 
+# =============================================================================
+# ROOT / SUDO
+# Everything except -h needs root, so a run by another user starts again with
+# sudo here. sudo resets the environment, so the settings this script reads
+# from it are passed on. $SUDO stays empty: from here on the script is root.
+# =============================================================================
+SUDO=""
+_help=0
+for _a in "$@"; do
+    case "$_a" in
+        --help) _help=1 ;;
+        --*)    ;;
+        -*h*)   _help=1 ;;
+    esac
+done
+if [ "$EUID" -ne 0 ] && [ "$_help" -eq 0 ]; then
+    command -v sudo >/dev/null 2>&1 \
+        || { echo "[X] Not root and 'sudo' not found. Re-run as root or install sudo." >&2; exit 1; }
+    echo "[!] Not running as root — using sudo."
+    _env=()
+    for _v in UPDATE_MODE UPDATE_CHANNEL BACKUP_KEEP BUILD_MODE HEAP_TYPECHECK HEAP_SERVER RUNTIME_ARTIFACT; do
+        [ -z "${!_v:-}" ] || _env+=("${_v}=${!_v}")
+    done
+    _run=("$SCRIPT_PATH")
+    [ -x "$SCRIPT_PATH" ] || _run=(bash "$SCRIPT_PATH")
+    exec sudo -H -u root "${_env[@]}" "${_run[@]}" "$@"
+fi
+
 # Offer to install this copy when none is installed — not for --no-install, a
 # dry run, help, status, a backup list or -c (combined short flags such as -rn
 # count too).
@@ -189,7 +217,7 @@ if [ "$SCRIPT_PATH" != "$SELF_INSTALL_PATH" ] \
     fi
     if [[ "$_yn" =~ ^[Yy]$ ]]; then
         cp "$SCRIPT_PATH" "$SELF_INSTALL_PATH"
-        chmod +x "$SELF_INSTALL_PATH"
+        chmod 0755 "$SELF_INSTALL_PATH"
         export PATH="/usr/local/bin:$PATH"
         echo "  [OK] Installed to ${SELF_INSTALL_PATH}"
         if ! grep -q 'usr/local/bin' /root/.bashrc 2>/dev/null; then
@@ -202,7 +230,7 @@ if [ "$SCRIPT_PATH" != "$SELF_INSTALL_PATH" ] \
 fi
 
 # The installed copy adds /usr/local/bin to PATH in /root/.bashrc if missing.
-if [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] \
+if [ "$EUID" -eq 0 ] && [ "$SCRIPT_PATH" = "$SELF_INSTALL_PATH" ] \
    && ! grep -q 'usr/local/bin' /root/.bashrc 2>/dev/null; then
     echo 'export PATH="/usr/local/bin:$PATH"' >> /root/.bashrc
 fi
@@ -318,20 +346,8 @@ if ! flock -n "$LOCK_FD"; then
     die "Another instance of this script is already running (lock: $LOCK_FILE). Aborting."
 fi
 
-# =============================================================================
-# ROOT / SUDO DETECTION
-# =============================================================================
 hr
-if [ "$EUID" -eq 0 ]; then
-    SUDO=""
-    ok "Running as root."
-else
-    command -v sudo >/dev/null 2>&1 \
-        || die "Not root and 'sudo' not found. Re-run as root or install sudo."
-    SUDO="sudo"
-    warn "Not running as root — using sudo."
-    sudo -v || die "Failed to obtain sudo credentials. Try running as root."
-fi
+ok "Running as root."
 
 run() {
     if [ "$DRY_RUN" -eq 1 ]; then echo "    [DRY RUN] ${SUDO:+$SUDO }$*"; else $SUDO "$@"; fi
