@@ -27,12 +27,12 @@ import styles from './PositionTab.module.css';
 
 export default function PositionTab({ sourceId, node, mapNodes }: { sourceId: string; node: DeviceInfo; mapNodes: DeviceInfo[] }) {
   const { t } = useTranslation();
-  const { coarseTime } = usePublicInstanceView();
+  const { coarseTime, active: coarsePosition } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const map = useMapContext();
   const { distanceUnit, timeFormat, dateFormat } = useSettings();
   const pos = node.position;
-  const source = nodePositionSource(node, t, distanceUnit);
+  const source = nodePositionSource(node, t, distanceUnit, coarsePosition);
   const fixes = map.positionHistoryTotalFixes ?? map.positionHistory.length;
 
   const toggle = (label: string, checked: boolean, onChange: (v: boolean) => void, sub?: ReactNode) => (

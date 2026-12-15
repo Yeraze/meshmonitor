@@ -4,10 +4,12 @@
  * 1200×800 window; a new tab on a phone). It is one Meshtastic device's
  * monitor on today's hook (`usePacketMonitor`): today's filters, Capture
  * (`packet_log_enabled`, settings:write; server-side logging, it sends nothing
- * on the mesh), Pause, Export, Clear (admins, asks first), the raw packet
+ * on the mesh), Pause, Export (not for signed-out viewers of a public instance), Clear (admins, asks first), the raw packet
  * panel, and Close window (today's `window.close()`). There is no Pop out and
  * no shell; sender names stay plain text, as the window cannot open a node.
- * A MeshCore device (`?sourceId=`) keeps today's MeshCore window.
+ * A MeshCore device (`?sourceId=`) keeps today's MeshCore window; a Meshtastic
+ * device's `?sourceId=` (the device Packets page's Pop out) scopes the monitor
+ * and its permission check to that device. With none, it is today's window.
  */
 import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -20,7 +22,9 @@ import { PacketFilters, PacketFiltersSheetBody } from './PacketFilters';
 import { AuthProvider, useAuth } from '../../contexts/AuthContext';
 import { CsrfProvider } from '../../contexts/CsrfContext';
 import { SettingsProvider } from '../../contexts/SettingsContext';
+import { SourceProvider } from '../../contexts/SourceContext';
 import { useDashboardSources } from '../../hooks/useDashboardData';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { clearPackets } from '../../services/packetApi';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import Sheet from '../patterns/Sheet';
@@ -48,6 +52,8 @@ function PopoutWindow() {
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const isAdmin = authStatus?.user?.isAdmin === true;
+  // A public instance refuses exports to signed-out viewers; Classic hides the button.
+  const canExport = !usePublicInstanceView().active;
   const device = m.deviceInfo?.localNodeInfo?.longName;
   const monitor = t('packet_monitor.title');
   const title = device ? t('workspace.packets.window_title', { title: monitor, device }) : monitor;
@@ -152,9 +158,11 @@ function PopoutWindow() {
       <div className={styles.window} data-phone="">
         <header className={styles.phoneHead}>
           <h1 className={styles.title}>{monitor}</h1>
-          <button type="button" className={styles.iconButton} aria-label={exportLabel} title={exportLabel} disabled={m.total === 0} onClick={m.handleExport}>
-            <UiIcon name="download" size={22} />
-          </button>
+          {canExport && (
+            <button type="button" className={styles.iconButton} aria-label={exportLabel} title={exportLabel} disabled={m.total === 0} onClick={m.handleExport}>
+              <UiIcon name="download" size={22} />
+            </button>
+          )}
           {closeWindow}
         </header>
         <p className={styles.status}>
@@ -190,10 +198,12 @@ function PopoutWindow() {
       </header>
       <div className={styles.controls}>
         {controls}
-        <button type="button" className={styles.button} disabled={m.total === 0} onClick={m.handleExport}>
-          <UiIcon name="download" size={16} />
-          {exportLabel}
-        </button>
+        {canExport && (
+          <button type="button" className={styles.button} disabled={m.total === 0} onClick={m.handleExport}>
+            <UiIcon name="download" size={16} />
+            {exportLabel}
+          </button>
+        )}
         {clear}
         {closeWindow}
       </div>
@@ -229,7 +239,7 @@ export default function PacketsPopout() {
       );
     }
   }
-  return (
+  const monitor = (
     <CsrfProvider>
       <AuthProvider>
         <SettingsProvider>
@@ -240,4 +250,5 @@ export default function PacketsPopout() {
       </AuthProvider>
     </CsrfProvider>
   );
+  return requested ? <SourceProvider sourceId={requested}>{monitor}</SourceProvider> : monitor;
 }

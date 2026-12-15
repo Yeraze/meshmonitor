@@ -9,6 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { logger } from '../utils/logger';
+import { reloadApp } from '../workspace/settings/appReload';
 
 /**
  * Health response from the backend
@@ -114,7 +115,8 @@ export function useHealth({
           (reloadOnVersionChange ? ' - reloading page' : '')
       );
       if (reloadOnVersionChange) {
-        window.location.reload();
+        // The app's own reload: the Workspace settings leave guard doesn't ask before it.
+        reloadApp();
       }
     }
   }, [query.data?.version, reloadOnVersionChange]);

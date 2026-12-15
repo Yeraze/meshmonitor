@@ -93,6 +93,24 @@ function scrollToUnreadOrBottom(container: HTMLDivElement): void {
 }
 
 
+/**
+ * The id of the newest row `isIncoming` accepts (newest by sort time, ties by id), or '' if none.
+ * Mark-read keys on it: our own and optimistic rows, and rows from "load older", never change it.
+ */
+function newestIncomingId(rows: readonly MeshMessage[], isIncoming: (m: MeshMessage) => boolean): string {
+  let key = '';
+  let latest = -Infinity;
+  for (const m of rows) {
+    if (!isIncoming(m)) continue;
+    const time = getMessageSortTime(m);
+    if (time > latest || (time === latest && m.id > key)) {
+      latest = time;
+      key = m.id;
+    }
+  }
+  return key;
+}
+
 export function useMessagingView() {
   const { t } = useTranslation();
   const { showToast } = useToast();
@@ -132,6 +150,8 @@ export function useMessagingView() {
 
   const channelMessagesContainerRef = useRef<HTMLDivElement>(null);
   const dmMessagesContainerRef = useRef<HTMLDivElement>(null);
+  // Rows that came in through "load older": history, never the newest message to mark read.
+  const olderRowIdsRef = useRef<Set<string>>(new Set());
   const lastScrollLoadTimeRef = useRef<number>(0); // Throttle scroll-triggered loads (200ms)
 
   // Track latest channelMessages/messages via refs so the infinite-scroll loaders
@@ -200,6 +220,7 @@ export function useMessagingView() {
           const existingMessages = prev[selectedChannel] || [];
           const existingIds = new Set(existingMessages.map(m => m.id));
           const newMessages = processedMessages.filter(m => !existingIds.has(m.id));
+          newMessages.forEach(m => olderRowIdsRef.current.add(m.id));
           return {
             ...prev,
             [selectedChannel]: [...newMessages, ...existingMessages],
@@ -273,6 +294,7 @@ export function useMessagingView() {
           // Remove duplicates by id
           const existingIds = new Set(prev.map(m => m.id));
           const newMessages = processedMessages.filter(m => !existingIds.has(m.id));
+          newMessages.forEach(m => olderRowIdsRef.current.add(m.id));
           return [...newMessages, ...prev];
         });
 
@@ -591,30 +613,29 @@ export function useMessagingView() {
   // Without the message count dependency, new messages would show as "unread" until the user
   // clicks away and back (#2316).
   // [GATED EFFECT #6 — task54_spec.md §1.3]
-  const currentChannelMsgCount = (channelMessages[selectedChannel] || []).length;
+  // Keyed on the newest incoming row, so loading older rows or our own send does not post again.
+  const latestChannelMsgKey = newestIncomingId(
+    channelMessages[selectedChannel] || [],
+    m => m.fromNodeId !== currentNodeId && !m.isLocalMessage && !olderRowIdsRef.current.has(m.id),
+  );
   useEffect(() => {
     if (activeTab === 'channels' && selectedChannel >= 0) {
       void markMessagesAsRead(undefined, selectedChannel);
     }
-  }, [selectedChannel, activeTab, markMessagesAsRead, currentChannelMsgCount]);
+  }, [selectedChannel, activeTab, markMessagesAsRead, latestChannelMsgKey]);
 
   // Mark messages as read when viewing a DM conversation — also re-fires on new messages
   // Filter to only the selected conversation so we don't fire on messages from other DMs.
-  // Keyed on the conversation's newest row, not its row count, so loading older rows
-  // ("load older") does not post again; a new message still does (#2316).
+  // Keyed on the newest INCOMING DM row, not the row count or the newest row of any kind: loading
+  // older rows ("load older", #2316) and our own or optimistic sends don't post again, and a new
+  // incoming DM always does, whatever the sort time of our own rows (Yeraze/meshmonitor#6798 review).
   // [GATED EFFECT #7 — task54_spec.md §1.3]
-  let latestDMMsgKey = '';
-  if (selectedDMNode) {
-    let latestTime = -Infinity;
-    for (const msg of messages) {
-      if (msg.fromNodeId !== selectedDMNode && msg.toNodeId !== selectedDMNode) continue;
-      const time = getMessageSortTime(msg);
-      if (time >= latestTime) {
-        latestTime = time;
-        latestDMMsgKey = msg.id;
-      }
-    }
-  }
+  const latestDMMsgKey = selectedDMNode
+    ? newestIncomingId(
+        messages,
+        m => m.fromNodeId === selectedDMNode && m.channel === -1 && !olderRowIdsRef.current.has(m.id),
+      )
+    : '';
   useEffect(() => {
     if (activeTab === 'messages' && selectedDMNode) {
       void markMessagesAsRead(undefined, undefined, selectedDMNode);

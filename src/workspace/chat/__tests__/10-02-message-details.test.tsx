@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
-import { SOURCE_IDS } from '../../__fixtures__/athens';
+import { athensFixture as A, SOURCE_IDS } from '../../__fixtures__/athens';
 import { renderChat } from './renderChat';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -23,8 +23,8 @@ const route = `/source/${SOURCE_IDS.g2}/dm/!a1b2c301`;
 const OURS = 'Running one now, should be 2 hops via Hymettus';
 const rowOf = (text: string) => screen.getByText(text).closest('[data-message-id]') as HTMLElement;
 
-async function openDetails(text = OURS) {
-  const result = renderChat(route);
+async function openDetails(text = OURS, opts: Parameters<typeof renderChat>[1] = {}) {
+  const result = renderChat(route, opts);
   fireEvent.click(await screen.findByRole('button', { name: 'Message anyway' }, { timeout: 5000 }));
   await screen.findByText(text);
   const row = within(rowOf(text));
@@ -64,5 +64,14 @@ describe('10-02-message-details', () => {
     const { panel } = await openDetails('Can you run a traceroute to me?');
     expect(panel).toHaveTextContent('Message Details');
     for (const s of ['Route', 'Signal', 'Transport', 'Packet']) expect(panel).toHaveTextContent(s);
+  });
+
+  it('a received message\'s relay estimate reads its own device\'s direct neighbours', async () => {
+    const THEIRS = 'Can you run a traceroute to me?';
+    const relayed = { ...A.poll, messages: A.poll.messages.map((m) => (m.text === THEIRS ? { ...m, relayNode: 0x12 } : m)) };
+    await openDetails(THEIRS, { fixtures: { 'GET /api/poll': () => relayed } });
+    const urls = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/api/direct-neighbors'));
+    await waitFor(() => expect(urls().length).toBeGreaterThan(0));
+    expect(urls().every((u) => u.includes(`sourceId=${SOURCE_IDS.g2}`))).toBe(true);
   });
 });

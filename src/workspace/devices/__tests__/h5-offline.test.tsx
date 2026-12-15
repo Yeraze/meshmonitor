@@ -102,6 +102,19 @@ describe('h5 offline', () => {
     expect(screen.getByText(/no radio of its own/)).toBeInTheDocument();
   });
 
+  it('an offline MQTT bridge that may send over MQTT is told sending is paused', async () => {
+    const offline = (u: URL) => (u.pathname.includes(SOURCE_IDS.mqtt) ? { ...A.statuses[SOURCE_IDS.mqtt], connected: false } : A.statuses[u.pathname.split('/')[3]]);
+    renderChat(`/source/${SOURCE_IDS.mqtt}/channel/0`, {
+      fixtures: {
+        'GET /api/sources': () => A.sources.map((s) => (s.id === SOURCE_IDS.mqtt ? { ...s, type: 'mqtt_bridge' } : s)),
+        'GET /api/sources/:id/status': offline,
+        'GET /api/sources/:id/mqtt/native': () => ({ success: true, data: { ...A.mqttNative, enabled: true } }),
+      },
+    });
+    const banner = (await screen.findByText(/^Athens MQTT is offline\./)).closest('[role="status"]') as HTMLElement;
+    await waitFor(() => expect(banner).toHaveTextContent('Athens MQTT is offline. History stays here; sending is paused until it reconnects.'));
+  });
+
   it('Disconnect on a connected node: today\'s /api/connection/disconnect, once, with no confirm', async () => {
     renderChat(g2, { fixtures: { 'POST /api/connection/disconnect': ok } });
     const card = await openCard(/^Connected/);

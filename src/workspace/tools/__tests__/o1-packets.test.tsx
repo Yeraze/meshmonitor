@@ -126,7 +126,8 @@ describe('o1-packets', () => {
     renderTools(ROUTE);
     await screen.findAllByText('Nikos T-Echo');
     fireEvent.click(screen.getByRole('button', { name: 'Pop out to new window' }));
-    expect(open).toHaveBeenCalledWith(expect.stringContaining('/packet-monitor'), '_blank', 'width=1200,height=800');
+    // On this device: the window reads its packets with this device's grants.
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/packet-monitor\?sourceId=src-g2$/), '_blank', 'width=1200,height=800');
     fireEvent.click(screen.getByRole('button', { name: 'Pause auto-scroll' }));
     expect(screen.getByText(/Paused ·/)).toBeInTheDocument();
     expect(nonGets()).toEqual([]);

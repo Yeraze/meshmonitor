@@ -1306,3 +1306,42 @@
   margin-top: 3px;
   flex-shrink: 0;
 }
+
+/* New conversation (#6710): the + in the LXMF MESSAGES heading, and the picker's rows. */
+.headingAdd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.headingAdd:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.headingAdd:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.pickerList {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickerList .convo {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

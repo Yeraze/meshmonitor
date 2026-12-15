@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { g2, goBack, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
+import { g2, goBack, goForward, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
 import { markAppReload } from '../appReload';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -111,6 +111,30 @@ describe('leave guard', () => {
       expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
       goBack();
       expect(await sheet()).toBeInTheDocument();
+    });
+
+    it('a second Back while the sheet is open keeps asking; the edits stay, and Discard lands before the page', async () => {
+      await fromHome();
+      goBack();
+      await sheet();
+      goBack();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.getByRole('dialog', { name: 'Discard unsaved changes?' })).toBeInTheDocument();
+      expect(realUrl()).toBe(`${g2}/settings/lora`);
+      expect(screen.getByLabelText('Hop Limit')).toHaveValue(5);
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(realUrl()).toBe(g2));
+    });
+
+    it('Forward while the sheet is open goes nowhere, and Discard still lands before the page', async () => {
+      await fromHome();
+      goBack();
+      await sheet();
+      goForward();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(realUrl()).toBe(`${g2}/settings/lora`);
+      fireEvent.click(within(await sheet()).getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(realUrl()).toBe(g2));
     });
 
     it('Discard changes puts the edits back and goes back', async () => {

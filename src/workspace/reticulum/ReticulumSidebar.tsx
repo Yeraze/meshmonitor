@@ -3,12 +3,13 @@
  * on the phone Home (9-09): Map, Destinations (with today's count),
  * Dashboard and More tools… (Interfaces, Paths, Info), then LXMF MESSAGES:
  * one row per conversation with the peer, a preview and the time, newest
- * first. As today there are no unread dots, and no "New conversation" (s9n2):
- * a conversation exists once a peer has messaged this identity. A peer is
- * named from its announce; one that never announced shows its hash.
+ * first. As today there are no unread dots. A conversation exists once a peer
+ * has messaged this identity, or once New conversation (the + in the heading,
+ * #6710) opens one. A peer is named from its announce; one that never
+ * announced shows its hash.
  *
  * The lists come from the device screen's one poll (`rnsKeys.lists`): this
- * makes no request of its own and nothing here sends.
+ * makes no request of its own and nothing here sends (New conversation only opens a thread).
  */
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -22,6 +23,7 @@ import { formatTimeOrDate } from '../../utils/datetime';
 import RowMenu from '../patterns/RowMenu';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
 import { peerMark, peerTone, peerName, rnsKeys, type RnsLists } from './runtime';
+import NewConversationSheet from './NewConversationSheet';
 import listStyles from '../chat/ChannelList.module.css';
 import homeStyles from '../chat/PhoneHome.module.css';
 import mcStyles from '../meshcore/MeshCoreSidebar.module.css';
@@ -162,12 +164,34 @@ export function LxmfList({ sourceId, large, onNavigate }: { sourceId: string; la
   const settings = useSettingsOptional();
   const lists = useRnsLists(sourceId);
   const base = `/source/${encodeURIComponent(sourceId)}`;
+  const navigate = useNavigate();
+  const { authStatus, hasPermission } = useAuth();
+  // As Send message on a destination: signed in, with messages write on this source.
+  const canStart = authStatus?.authenticated === true && hasPermission('messages', 'write', { sourceId });
+  const [picking, setPicking] = useState(false);
   const time = (ms: number) => formatTimeOrDate(new Date(ms), settings?.timeFormat ?? '24', settings?.dateFormat ?? 'DD/MM/YYYY');
+  const newConversation = t('reticulum.dms.new_conversation', 'New conversation');
   return (
     <section className={mcStyles.section}>
       <div className={mcStyles.heading}>
         <h3 className={mcStyles.headingText}>{t('workspace.reticulum.lxmf_messages')}</h3>
+        {canStart && (
+          <button type="button" className={`${mcStyles.headingMenu} ${styles.headingAdd}`} aria-label={newConversation} title={newConversation} onClick={() => setPicking(true)}>
+            <UiIcon name="plus" size={16} />
+          </button>
+        )}
       </div>
+      {picking && (
+        <NewConversationSheet
+          destinations={lists.destinations}
+          onClose={() => setPicking(false)}
+          onPick={(hash) => {
+            setPicking(false);
+            void navigate(`${base}/dm/${encodeURIComponent(hash)}`);
+            onNavigate?.();
+          }}
+        />
+      )}
       {lists.conversations.length === 0 && <p className={mcStyles.empty}>{t('reticulum.dms.no_conversations', 'No conversations yet.')}</p>}
       <ul className={listStyles.list}>
         {lists.conversations.map((c) => {

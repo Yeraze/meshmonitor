@@ -18,6 +18,7 @@ import type { NodeFilterFeature } from '../../components/AdvancedNodeFilterPopup
 import NodeQuickAgeFilter from '../../components/NodeQuickAgeFilter';
 import { NodeSortControls } from '../../components/nodes/NodeSortControls';
 import { meshcoreRoleLabel, meshcoreRoleLabelKey } from '../../components/MeshCore/meshcoreRole';
+import { parseMeshCoreContactToken } from '../../utils/meshcoreContactToken';
 import { useToast } from '../../components/ToastContainer';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
@@ -127,6 +128,13 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const [importOpen, setImportOpen] = useState(false);
   const [importHex, setImportHex] = useState('');
   const [importing, setImporting] = useState(false);
+  // A token import met a full contact list: the server's words, shown until Import anyway (#6370).
+  const [importConfirmFull, setImportConfirmFull] = useState<string | null>(null);
+  // Classic's one-line preview of a pasted contact token (only for input that starts with '<').
+  const importTokenPreview = useMemo(() => {
+    const trimmed = importHex.trim();
+    return trimmed.startsWith('<') ? { token: parseMeshCoreContactToken(trimmed) } : null;
+  }, [importHex]);
   const [newKeys, setNewKeys] = useState<Set<string>>(() => new Set());
   const [favBusy, setFavBusy] = useState<string | null>(null);
   const [params] = useSearchParams();
@@ -189,18 +197,44 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
       setFavBusy(null);
     }
   };
+  const closeImport = () => {
+    setImportOpen(false);
+    setImportHex('');
+    setImportConfirmFull(null);
+  };
+  // Classic's token import (MeshCoreNodesView): Companion radios only; a full list asks first.
+  const importToken = async (token: string) => {
+    if (status?.deviceType !== 1) {
+      throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'));
+    }
+    setImporting(true);
+    const result = await actions.importContactToken(token, importConfirmFull !== null).finally(() => setImporting(false));
+    if (!result.success && result.code === 'CONTACT_TABLE_FULL_CONFIRM') {
+      setImportConfirmFull(result.error ?? t('meshcore.not_on_device.full_confirm', "The radio's contact list is full. Adding may replace the oldest non-favourite contact."));
+      return;
+    }
+    if (!result.success) throw new Error(result.error || t('meshcore.contact_token.import_failed', 'Could not import the contact.'));
+    closeImport();
+    showToast(
+      result.status === 'already_on_device'
+        ? t('meshcore.contact_token.already_on_radio', 'This contact is already in the radio. Nothing was changed.')
+        : t('meshcore.contact_token.imported', 'Imported to the radio.'),
+      'success',
+    );
+  };
   const importContact = async () => {
+    // A contact-share token is tried first; anything else is advert hex.
+    if (parseMeshCoreContactToken(importHex)) return importToken(importHex.trim());
     const hex = importHex.trim().replace(/^meshcore:\/\//i, '').replace(/\s+/g, '');
     if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length < 2 || hex.length % 2 !== 0) {
-      throw new Error(t('meshcore.import_contact.invalid_hex', 'Invalid hex — paste the full exported contact blob.'));
+      throw new Error(t('meshcore.import_contact.invalid_input', 'Not a contact: paste a contact token <KEY:type:name>, or the full exported contact hex.'));
     }
     const bytes: number[] = [];
     for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.substring(i, i + 2), 16));
     setImporting(true);
     const ok = await actions.importContact(bytes).finally(() => setImporting(false));
     if (!ok) throw new Error(t('meshcore.import_contact.failed', 'Import failed — invalid advert data or device not connected.'));
-    setImportOpen(false);
-    setImportHex('');
+    closeImport();
   };
   const exportRows = (format: 'csv' | 'html') =>
     exportNodeList(format, MESHCORE_NODE_EXPORT_COLUMNS, flat, { filenamePrefix: 'meshcore-nodes', title: t('meshcore.nav.nodes', 'Nodes') });
@@ -502,17 +536,34 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
         title={importLabel}
         body={
           <div className={styles.import} data-phone={isPhone || undefined}>
-            <p>{t('meshcore.import_contact.dialog_hint', 'Paste the hex-encoded signed advert blob or a meshcore:// URL exported from another node.')}</p>
-            <textarea className={styles.textarea} value={importHex} onChange={(e) => setImportHex(e.target.value)} rows={4}
-              aria-label={importLabel} placeholder="meshcore://04a3b7c2d1…" />
+            <p>{t('meshcore.import_contact.dialog_hint_token', 'Paste a contact token like <PUBLICKEY:1:Name> (as MeshCore One shares them), the hex-encoded signed advert blob, or a meshcore:// URL exported from another node.')}</p>
+            <textarea className={styles.textarea} value={importHex} rows={4} aria-label={importLabel} placeholder="meshcore://04a3b7c2d1…"
+              onChange={(e) => {
+                setImportHex(e.target.value);
+                setImportConfirmFull(null);
+              }} />
+            {importTokenPreview && (
+              <p className={styles.importPreview}>
+                {importTokenPreview.token
+                  ? `${importTokenPreview.token.name} · ${t(meshcoreRoleLabelKey(importTokenPreview.token.type), meshcoreRoleLabel(importTokenPreview.token.type))} · ${importTokenPreview.token.publicKey.slice(0, 8).toUpperCase()}…`
+                  : t('meshcore.import_contact.token_invalid', 'Not a valid contact token')}
+              </p>
+            )}
+            {importConfirmFull && (
+              <p className={styles.importFull} role="alert">
+                <UiIcon name="alert" size={18} />
+                <span>{importConfirmFull} {t('meshcore.not_on_device.full_confirm_question', 'Favourites are never replaced. Add anyway?')}</span>
+              </p>
+            )}
             <SendsLine>{t('workspace.meshcore.sends_import')}</SendsLine>
           </div>
         }
-        confirmLabel={t('meshcore.import_contact.import', 'Import')}
-        confirmDisabled={importHex.trim().length === 0}
+        confirmLabel={importConfirmFull ? t('meshcore.contact_token.import_anyway', 'Import anyway') : t('meshcore.import_contact.import', 'Import')}
+        // Input that looks like a token but doesn't parse can't be imported, as in Classic.
+        confirmDisabled={importHex.trim().length === 0 || (importTokenPreview !== null && !importTokenPreview.token)}
         busy={importing}
         submitOnEnter={false}
-        onCancel={() => setImportOpen(false)}
+        onCancel={closeImport}
         onConfirm={importContact}
       />
     </div>

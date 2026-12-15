@@ -10,6 +10,10 @@ import { fireEvent, screen } from '@testing-library/react';
 import { withRowLayout } from '../../nodes/__tests__/rowLayout';
 import { HELTEC, renderMeshCore } from '../../meshcore/__tests__/renderMeshCore';
 import { G2, renderTools } from './renderTools';
+import { renderWorkspace } from '../../test/renderWorkspace';
+import { SOURCE_IDS } from '../../__fixtures__/athens';
+import { captureOn } from '../../__fixtures__/packets';
+import PacketsPopout from '../PacketsPopout';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => (await import('../../meshcore/__tests__/mocks')).wsMock(orig));
 
@@ -55,5 +59,28 @@ describe('packet export for signed-out viewers', () => {
     renderMeshCore(`${HELTEC}/packets`, { publicInstance: {} });
     await screen.findByRole('button', { name: 'Refresh' });
     expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
+  });
+
+  describe('the packet monitor window', () => {
+    const renderWindow = (opts: Parameters<typeof renderWorkspace>[1]) =>
+      renderWorkspace(<PacketsPopout />, { route: `/packet-monitor?sourceId=${SOURCE_IDS.g2}`, ...opts, fixtures: captureOn });
+
+    it('offers no Export to a signed-out viewer', async () => {
+      renderWindow(anonPublic);
+      await screen.findAllByText('Hearing you direct from Marousi', {}, { timeout: 8000 });
+      expect(screen.queryByRole('button', { name: meshtasticExport })).toBeNull();
+    });
+
+    it('nor on the phone', async () => {
+      renderWindow({ ...anonPublic, phone: true });
+      await screen.findAllByText('Nikos T-Echo', {}, { timeout: 8000 });
+      expect(screen.queryByRole('button', { name: meshtasticExport })).toBeNull();
+    });
+
+    it('a signed-in viewer keeps Export on a public instance', async () => {
+      renderWindow({ publicInstance: {} });
+      await screen.findAllByText('Hearing you direct from Marousi', {}, { timeout: 8000 });
+      expect(screen.getByRole('button', { name: meshtasticExport })).toBeInTheDocument();
+    });
   });
 });

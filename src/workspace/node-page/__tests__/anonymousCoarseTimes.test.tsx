@@ -71,6 +71,17 @@ describe('coarse times for signed-out viewers on the node page and map peek', ()
     expect(admin).toHaveTextContent('within the last hour');
   });
 
+  it('a coarsened override position is not labelled Exact', async () => {
+    const poll = {
+      ...athensFixture.poll,
+      nodes: athensFixture.poll.nodes.map((n) => (n.nodeNum === 0xa1b2c302 ? { ...n, positionIsOverride: true } : n)),
+    };
+    renderChat(`${rover}/position`, { ...anonPublic, fixtures: { 'GET /api/poll': () => poll } });
+    await header();
+    expect(await screen.findAllByText('Override')).not.toHaveLength(0);
+    expect(screen.queryByText('Exact')).toBeNull();
+  });
+
   it('the map peek is coarse', async () => {
     renderChat(`${g2}/map`, { ...anonPublic, phone: true });
     fireEvent.click(await screen.findByRole('button', { name: 'Node list' }, { timeout: 5000 }));
