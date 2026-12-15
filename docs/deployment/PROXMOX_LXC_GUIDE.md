@@ -673,11 +673,9 @@ saved, and `meshmonitor-update -c` asks again. Runs with no one to answer (cron,
 don't wait: they use the saved answers or the defaults.
 
 New installs follow stable releases. Installs that follow `main` today stay on
-`main`. Earlier updaters wrote `UPDATE_MODE=git` into
-`/etc/meshmonitor/update-config` on their own, as a default, so an install can
-follow `main` without anyone having chosen it. On a terminal, the updater asks
-such an install once which updates to follow, with `main` as the default answer.
-A run that doesn't ask (cron, `-y`, `-r`, `-l`) stays on `main`. To move to
+`main`. Earlier updaters followed `main` by default, so on a terminal the updater
+asks these installs once which updates to follow, with `main` as the default
+answer. A run that doesn't ask (cron, `-y`, `-r`, `-l`) stays on `main`. To move to
 stable releases, answer 1 (stable releases), or run this once:
 
 ```bash
