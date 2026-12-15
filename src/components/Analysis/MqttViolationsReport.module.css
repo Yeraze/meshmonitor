@@ -41,8 +41,10 @@
 
 /* Mandatory: without this, the nested drill-down `.reports-table-wrap` can
  * never scroll — the inherited `.reports-table td { white-space: nowrap }`
- * forces the parent cell wide (Phase 2's overflow lesson, PHASE3 §2(i)). */
-.detailCell {
+ * forces the parent cell wide (Phase 2's overflow lesson, PHASE3 §2(i)).
+ * Scoped through the global table class (#6831): a bare `.detailCell`
+ * (0,1,0) loses to `.reports-table td` (0,1,1) and never applied. */
+:global(.reports-table) td.detailCell {
   padding: 0;
   white-space: normal;
 }
