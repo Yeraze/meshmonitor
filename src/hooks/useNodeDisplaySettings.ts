@@ -16,6 +16,7 @@
  *   someone; "never hide a node that a source-scoped view would show" is the
  *   only rule that cannot lose data.
  */
+import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import apiService from '../services/api';
 import {
@@ -199,6 +200,46 @@ export function useMaxInfraNodeAgeHoursAcross(sourceIds: string[]): number {
     .filter((r) => r.data !== undefined)
     .map((r) => parseMaxInfraNodeAgeHours(r.data?.maxInfraNodeAgeHours));
   return maxInfraAcross(loadedValues);
+}
+
+/** One source's "Node dimming" settings (enable, start hours, minimum opacity). */
+export interface NodeDimmingSettings {
+  enabled: boolean;
+  startHours: number;
+  minOpacity: number;
+}
+
+/**
+ * Each source's own "Node dimming" settings (#6826), for the cross-source
+ * Dashboard map, which fades every marker by its own source's settings. Read
+ * from the same cached `/api/settings?sourceId=` query as
+ * {@link useNodeDisplaySettings}, so a save there refreshes the Dashboard too.
+ * A source still loading is left out of the map (its markers are not dimmed).
+ */
+export function useNodeDimmingBySource(sourceIds: string[]): ReadonlyMap<string, NodeDimmingSettings> {
+  const stableIds = Array.from(new Set(sourceIds)).sort();
+  const results = useQueries({
+    queries: stableIds.map((id) => ({
+      queryKey: nodeDisplaySettingsQueryKey(id),
+      queryFn: () => fetchNodeDisplayRaw(id),
+      staleTime: 60_000,
+    })),
+  });
+  const entries: Array<[string, NodeDimmingSettings]> = [];
+  results.forEach((r, i) => {
+    if (r.data === undefined) return;
+    const s = parseNodeDisplaySettings(r.data);
+    entries.push([stableIds[i], {
+      enabled: s.nodeDimmingEnabled,
+      startHours: s.nodeDimmingStartHours,
+      minOpacity: s.nodeDimmingMinOpacity,
+    }]);
+  });
+  // Keep the map's identity stable while the values are unchanged, so the
+  // marker memos that depend on it don't recompute on every render.
+  const signature = JSON.stringify(entries);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- #6826 `entries` is rebuilt every render; `signature` is its value
+  return useMemo(() => new Map(entries), [signature]);
 }
 
 /**
