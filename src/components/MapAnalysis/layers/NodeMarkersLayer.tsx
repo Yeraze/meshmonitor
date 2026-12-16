@@ -100,10 +100,16 @@ export default function NodeMarkersLayer() {
   const [mapWidth, setMapWidth] = useState(() => map?.getSize().x ?? Infinity);
   useEffect(() => {
     if (!map) return;
-    const onResize = () => setMapWidth(map.getSize().x);
-    map.on('resize', onResize);
+    // Leaflet's `resize` fires only on a window resize, and getSize() is cached until then; a panel that
+    // opens beside the map changes its width without either. Watch the container and read it directly.
+    const container = typeof map.getContainer === 'function' ? map.getContainer() : null;
+    const measure = () => setMapWidth(container?.clientWidth || map.getSize().x);
+    map.on('resize', measure);
+    const observer = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(container as HTMLElement);
     return () => {
-      map.off('resize', onResize);
+      map.off('resize', measure);
+      observer?.disconnect();
     };
   }, [map]);
   const pad = surface.nodePopup;

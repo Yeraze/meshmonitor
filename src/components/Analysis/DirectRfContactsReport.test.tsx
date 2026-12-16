@@ -145,6 +145,22 @@ describe('DirectRfContactsReport', () => {
     expect((screen.getByTestId('direct-rf-source') as HTMLSelectElement).value).toBe('mc-1');
   });
 
+  it('preselects nothing while auth loads, then loads only the readable source (#6840 review)', async () => {
+    respond([]);
+    const can = (o?: { sourceId?: string }) => o?.sourceId === 'mc-1';
+    const loadingAuth = { loading: true, hasPermission: () => false } as unknown as AuthContextType;
+    const view = render(<AuthContext.Provider value={loadingAuth}><DirectRfContactsReport /></AuthContext.Provider>);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/sources'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(get.mock.calls.some((c) => String(c[0]).includes('/direct-rf-contacts'))).toBe(false);
+    const ready = { loading: false, hasPermission: (_r: string, _a: string, o?: { sourceId?: string }) => can(o) } as unknown as AuthContextType;
+    view.rerender(<AuthContext.Provider value={ready}><DirectRfContactsReport /></AuthContext.Provider>);
+    await screen.findByTestId('direct-rf-empty');
+    const reports = get.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/direct-rf-contacts'));
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatch(/^\/api\/sources\/mc-1\//);
+  });
+
   it('waits for both custom dates before loading', async () => {
     respond([]);
     render(<DirectRfContactsReport />);

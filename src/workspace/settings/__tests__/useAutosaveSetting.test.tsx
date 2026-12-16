@@ -8,10 +8,12 @@
  * the latest value is sent; a failure shows today's words and reverts.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWorkspace } from '../../test/renderWorkspace';
 import { useAutosaveSetting, type AutosaveOptions } from '../useAutosaveSetting';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
+import { CommitOnBlur } from '../categories/autosave';
 
 const SRC = SOURCE_IDS.g2;
 
@@ -121,6 +123,63 @@ describe('useAutosaveSetting', () => {
     fireEvent.click(screen.getByText('set77'));
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('Failed to save settings. Please try again.'));
     expect(screen.getByTestId('value')).toHaveTextContent('24');
+    expect(posts()).toHaveLength(1);
+  });
+});
+
+/** A blur row: the setters and commit sit outside the CommitOnBlur, so only its unmount can commit. */
+function BlurRow({ opts }: { opts: AutosaveOptions<number> }) {
+  const [value, set, status] = useAutosaveSetting<number>('maxNodeAgeHours', opts);
+  return (
+    <div>
+      <output data-testid="value">{String(value)}</output>
+      <output data-testid="status">{status.saved ? 'saved' : status.error ?? ''}</output>
+      <button type="button" onClick={() => set(77)}>set77</button>
+      <button type="button" onClick={() => status.commit()}>commit</button>
+      <CommitOnBlur status={status}><span>field</span></CommitOnBlur>
+    </div>
+  );
+}
+
+function renderBlurRow(fixtures: Fixtures = {}) {
+  return renderWorkspace(<StrictMode><BlurRow opts={{ sourceId: SRC, commit: 'blur', parse: num }} /></StrictMode>, {
+    route: `/source/${SRC}/settings/node-display`,
+    fixtures: {
+      'GET /api/settings': () => ({ maxNodeAgeHours: '24' }),
+      'POST /api/settings': () => ({ success: true }),
+      ...fixtures,
+    },
+  });
+}
+
+describe('CommitOnBlur on unmount (#6840 review)', () => {
+  it('sends nothing on the StrictMode remount or an unmount with nothing staged', async () => {
+    const view = renderBlurRow();
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    view.unmount();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('saves a staged, uncommitted value when the row unmounts', async () => {
+    const view = renderBlurRow();
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    fireEvent.click(screen.getByText('set77'));
+    expect(posts()).toHaveLength(0);
+    view.unmount();
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0].body).toEqual({ maxNodeAgeHours: '77' });
+  });
+
+  it('does not resend a failed save when the row showing the error unmounts', async () => {
+    const view = renderBlurRow({
+      'POST /api/settings': () => new Response(JSON.stringify({ error: 'nope' }), { status: 400 }),
+    });
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    fireEvent.click(screen.getByText('set77'));
+    fireEvent.click(screen.getByText('commit'));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('Failed to save settings. Please try again.'));
+    view.unmount();
+    await act(async () => {});
     expect(posts()).toHaveLength(1);
   });
 });

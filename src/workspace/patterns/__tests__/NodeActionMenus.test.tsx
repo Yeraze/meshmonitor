@@ -293,11 +293,24 @@ describe('header menu placement (map peek near the bottom)', () => {
     expect(pop.style.maxHeight).toBe('min(70vh, 566px)');
   });
 
-  it('never sets a height floor past the viewport', async () => {
+  it('keeps a 160px floor, sliding over the trigger so it stays inside the viewport', async () => {
     const pop = openAt(40, 700, 667);
-    // Neither side has room: below wins only if larger; here above (40 - 22 = 18) beats below (720 - 700 - 22 = -2).
-    await waitFor(() => expect(pop.style.bottom).toBe('686px'));
-    expect(pop.style.maxHeight).toBe('min(70vh, 18px)');
+    // Neither side has room: above (40 - 22 = 18) beats below (720 - 700 - 22 = -2), so it opens upward
+    // with the 160px floor, its bottom raised to 720 - 16 - 160 so its top stays 16px inside the viewport.
+    await waitFor(() => expect(pop.style.bottom).toBe('544px'));
+    expect(pop.style.maxHeight).toBe('min(70vh, 160px)');
+  });
+
+  it('clamps the floor to a tiny viewport', async () => {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(40, 70) as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(667);
+    renderWorkspace(<NodeActionMenus protocol="reticulum" sourceId={SOURCE_IDS.rns} node={kifisia} variant="menus" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Organise' }));
+    const pop = screen.getByRole('group', { name: 'Organise' }).parentElement as HTMLElement;
+    // Floor = 100 - 32 = 68px; above (18) beats below (8), bottom = 100 - 16 - 68.
+    await waitFor(() => expect(pop.style.bottom).toBe('16px'));
+    expect(pop.style.maxHeight).toBe('min(70vh, 68px)');
   });
 });
 
