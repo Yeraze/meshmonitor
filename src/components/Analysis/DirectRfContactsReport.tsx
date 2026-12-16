@@ -64,7 +64,10 @@ export default function DirectRfContactsReport() {
   const auth = useContext(AuthContext);
   // Preselect the first enabled source the viewer can read (the Workspace shell's rule), not a disabled or hidden one (#6365).
   const visible = (id: string) => !auth || SOURCEY_RESOURCES.some((r) => auth.hasPermission(r, 'read', { sourceId: id }));
-  const sourceId = picked || (sources?.find((s) => s.enabled !== false && visible(s.id)) ?? sources?.[0])?.id || '';
+  // While auth loads every permission reads false, so the fallback would pick sources[0] and then refetch
+  // for the right source once auth arrives: preselect nothing until it has loaded.
+  const authPending = auth?.loading === true;
+  const sourceId = picked || (authPending ? '' : (sources?.find((s) => s.enabled !== false && visible(s.id)) ?? sources?.[0])?.id || '');
 
   useEffect(() => {
     let cancelled = false;

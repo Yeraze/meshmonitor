@@ -40,6 +40,16 @@ export type SupportedModules = Partial<Record<ExcludedModuleKey, boolean>> & {
  * values that never loads from this source's radio: it starts not loading and
  * sends nothing; its owner fills it from what a remote node answers.
  */
+/**
+ * The status line after a config load. The load warning (no config from the radio, or the load
+ * failed) shows only on an empty line or replaces itself; it never overwrites another message,
+ * such as a save error. A good load clears a warning left from the previous load.
+ */
+export function nextLoadStatus(current: string, fromRadio: boolean, loadWarning: string): string {
+  if (fromRadio) return current === loadWarning ? '' : current;
+  return current === '' || current === loadWarning ? loadWarning : current;
+}
+
 export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: number, { load = true }: { load?: boolean } = {}) {
   const { t } = useTranslation();
 
@@ -364,8 +374,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
         // A node never read from the radio answers with no device config: its rows show defaults, as after a failed load.
         const fromRadio = Object.keys(config.deviceConfig ?? {}).length > 0;
         setConfigFromRadio(fromRadio);
-        const loadWarning = t('config.load_warning');
-        setStatusMessage((m) => (fromRadio ? (m === loadWarning ? '' : m) : loadWarning));
+        setStatusMessage((m) => nextLoadStatus(m, fromRadio, t('config.load_warning')));
 
         setIsBridged(config.isBridged || false);
         setMqttProxyClientAttached(config.mqttProxyClientAttached === true);
@@ -848,7 +857,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
       } catch (error) {
         logger.error('Error fetching configuration:', error);
         setConfigFromRadio(false);
-        setStatusMessage(t('config.load_warning'));
+        setStatusMessage((m) => nextLoadStatus(m, false, t('config.load_warning')));
       } finally {
         setIsLoading(false);
       }
