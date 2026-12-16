@@ -124,3 +124,16 @@
 .mqttDir.mqttOverlapInfo {
   color: var(--color-info);
 }
+
+/* #6844: two or more badges plus the kebab could squeeze the name to 0 px in
+   a narrow sidebar. The header wraps instead, so the badges drop below a name
+   that keeps at least 6ch. */
+.cardHeader.cardHeader {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.cardHeader .cardName {
+  flex: 1 1 6ch;
+  min-width: 6ch;
+}

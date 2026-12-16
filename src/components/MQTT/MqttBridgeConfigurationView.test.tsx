@@ -557,3 +557,58 @@ describe('MQTT overlap warnings on save (#5794 Phase 3)', () => {
     expect(screen.queryByText('network down')).not.toBeInTheDocument();
   });
 });
+
+describe('Lookup-only toggle (#6841, #6843)', () => {
+  const STANDALONE = {
+    upstream: { url: 'mqtt://upstream.example:1883' },
+    subscriptions: ['msh/CA/#'],
+    mode: 'subscribe_only',
+  };
+  const lookupBox = () => screen.getByRole('checkbox', { name: /Lookup-only: use this feed only to fill in NodeInfo/ }) as HTMLInputElement;
+
+  it('can be switched OFF from the bridge settings, with no confirm, and saves lookupOnly false', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    installFetch({ config: { ...STANDALONE, lookupOnly: true, lookupRetentionDays: 7 } });
+    await renderSection();
+    expect(lookupBox().checked).toBe(true);
+
+    fireEvent.click(lookupBox());
+    expect(lookupBox().checked).toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect((puts()[0].body as { config: { lookupOnly?: boolean } }).config.lookupOnly).not.toBe(true);
+    confirmSpy.mockRestore();
+  });
+
+  it('asks in the app dialog, not window.confirm, before turning it ON', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    installFetch({ config: STANDALONE });
+    await renderSection();
+
+    // Cancel leaves it off.
+    fireEvent.click(lookupBox());
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(lookupBox().checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(lookupBox().checked).toBe(false);
+
+    // Confirm turns it on.
+    fireEvent.click(lookupBox());
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on Lookup-only' }));
+    expect(lookupBox().checked).toBe(true);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it('keeps the input inside its label row, so the whole row is the tap target', async () => {
+    installFetch({ config: STANDALONE });
+    await renderSection();
+    const label = lookupBox().closest('label')!;
+    expect(label).not.toBeNull();
+    expect(label.className).toMatch(/checkboxRow/);
+  });
+});

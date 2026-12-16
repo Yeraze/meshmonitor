@@ -15,6 +15,13 @@ export const LOOKUP_RETENTION_DEFAULT_DAYS = 7;
 export const LOOKUP_RETENTION_MIN_DAYS = 1;
 export const LOOKUP_RETENTION_MAX_DAYS = 30;
 
+/**
+ * The "active nodes" window for a lookup-only source's status, in hours
+ * (#6842). Its `lastHeard` moves only on NodeInfo or a map report, and nodes
+ * send NodeInfo about every 3 h, so the usual 2 h window would undercount.
+ */
+export const LOOKUP_ONLY_ACTIVE_WINDOW_HOURS = 24;
+
 interface SourceLike {
   type?: unknown;
   config?: unknown;
