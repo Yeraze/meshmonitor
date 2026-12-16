@@ -16,7 +16,8 @@
  * - The geo filter's status comes from the shell's live per-device status
  *   read (the same query), so this page adds no status request.
  */
-import { confirmEnableLookupOnly } from '../../../components/MQTT/lookupOnlyConfirm';
+import { lookupOnlyConfirmMessage } from '../../../components/MQTT/lookupOnlyConfirm';
+import ConfirmSheet from '../../patterns/ConfirmSheet';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MqttOverlapBanner } from '../../../components/MQTT/MqttOverlapBanner';
@@ -362,6 +363,8 @@ function ConnectionRows({ b }: { b: MqttBridgeConfig }) {
 function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string }) {
   const { t } = useTranslation();
   const f = b.form;
+  // #6841: Lookup-only asks in the app's sheet, not window.confirm.
+  const [confirmLookupOnly, setConfirmLookupOnly] = useState(false);
   return (
     <>
       {/* #6800: lookup-only reference source (shared form state with the Classic view). */}
@@ -382,11 +385,23 @@ function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string 
           readOnly={!!f.brokerId && f.lookupOnly !== true}
           onChange={(v) => {
             // Turning it on deletes old data on the next sweep: ask first.
-            if (v && !confirmEnableLookupOnly(t, f.lookupRetentionDays)) return;
-            b.patch('lookupOnly', v);
+            if (v) setConfirmLookupOnly(true);
+            else b.patch('lookupOnly', false);
           }}
         />
       </SettingRow>
+      <ConfirmSheet
+        open={confirmLookupOnly}
+        title={t('mqtt_bridge_config.section_lookup_only', 'Lookup-only reference source')}
+        body={lookupOnlyConfirmMessage(t, f.lookupRetentionDays)}
+        confirmLabel={t('mqtt_bridge_config.lookup_only_confirm_action', 'Turn on Lookup-only')}
+        danger
+        onConfirm={() => {
+          setConfirmLookupOnly(false);
+          b.patch('lookupOnly', true);
+        }}
+        onCancel={() => setConfirmLookupOnly(false)}
+      />
       {f.lookupOnly === true && (
         <SettingRow stacked
           id="mqtt-bridge.lookupRetentionDays"

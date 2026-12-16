@@ -189,6 +189,32 @@ describe('DashboardSidebar', () => {
     expect(badge?.parentElement?.className).toMatch(/statusRow/);
   });
 
+  it('a lookup-only card keeps its node count and activity badge, labelled with the 24h window (#6842)', () => {
+    const sources: DashboardSource[] = [
+      { id: 'lk-1', name: 'Canada shadow', type: 'mqtt_bridge', enabled: true, lookupOnly: true } as DashboardSource,
+    ];
+    renderSidebar({
+      sources,
+      statusMap: new Map([['lk-1', { sourceId: 'lk-1', connected: true, nodeCount: 120, activeNodeCount: 80 } as SourceStatus]]),
+      nodeCounts: new Map([['lk-1', 120]]),
+    });
+    const badge = document.querySelector('.dashboard-activity-badge');
+    expect(badge).toBeInTheDocument();
+    const parts = Array.from(badge?.children ?? []).map((el) => el.textContent);
+    expect(parts).toEqual(['source.node_activity_count', 'source.node_activity_window_lookup']);
+    expect(badge?.getAttribute('title')).toBe('source.node_activity_lookup_title');
+  });
+
+  it('lets the card header wrap so badges never squeeze the name to nothing (#6844)', () => {
+    const sources: DashboardSource[] = [
+      { id: 'lk-1', name: 'Canada shadow', type: 'mqtt_bridge', enabled: true, lookupOnly: true } as DashboardSource,
+    ];
+    renderSidebar({ sources, statusMap: new Map(), nodeCounts: new Map() });
+    const name = screen.getByText('Canada shadow');
+    expect(name.className).toMatch(/cardName/);
+    expect(name.parentElement?.className).toMatch(/cardHeader/);
+  });
+
   it('renders mesh-activity badge with idle tone when zero nodes heard recently', () => {
     const statusMap = new Map<string, SourceStatus | null>([
       ['src-1', { sourceId: 'src-1', connected: true, activeNodeCount: 0 }],

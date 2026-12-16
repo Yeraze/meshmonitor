@@ -53,6 +53,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import DeviceSocket from './DeviceSocket';
 import { useDashboardSources } from '../../hooks/useDashboardData';
+import { isLookupOnlySource } from '../../utils/lookupOnlySource';
 import {
   MESHCORE_FALLBACK_VIEW,
   resolveMeshCoreView,
@@ -171,8 +172,8 @@ export default function WorkspaceSource() {
   const { sourceId = '', '*': splat = '' } = useParams<{ sourceId: string; '*': string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  // #6800: a lookup-only source is reachable by URL (its settings live here),
-  // though no source list or switcher offers it.
+  // #6800: a lookup-only source is reachable by URL (its settings live here)
+  // and from Server › Devices (#6843), though no device switcher offers it.
   const { data: sources, isLoading } = useDashboardSources({ includeLookupOnly: true });
   const { authStatus, loading: authLoading, hasPermission } = useAuth();
   const isPhone = useIsPhone();
@@ -187,6 +188,8 @@ export default function WorkspaceSource() {
   // place, so a URL fix-up does not remount the page.
   if (isLoading && !source) return <StateView kind="loading" page />;
   if (sources && !source) return <StateView kind="notFound" title={t('workspace.source.not_found')} page />;
+  // #6843: a lookup-only bridge has no radio and no views, only its bridge settings.
+  if (isLookupOnlySource(source) && !SETTINGS_PATH.test(splat)) return <Navigate replace to={`${base}/settings/mqtt-bridge`} />;
 
   if (source?.type === 'meshcore') {
     // The access rules need the grants; wait for them rather than redirect on an empty set.

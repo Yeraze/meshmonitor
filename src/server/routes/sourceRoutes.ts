@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { isLookupOnlySource, isValidLookupRetentionDays, LOOKUP_RETENTION_MIN_DAYS, LOOKUP_RETENTION_MAX_DAYS } from '../../utils/lookupOnlySource.js';
+import { isLookupOnlySource, isValidLookupRetentionDays, LOOKUP_RETENTION_MIN_DAYS, LOOKUP_RETENTION_MAX_DAYS, LOOKUP_ONLY_ACTIVE_WINDOW_HOURS } from '../../utils/lookupOnlySource.js';
 import { v4 as uuidv4 } from 'uuid';
 import databaseService from '../../services/database.js';
 import { walkaboutService } from '../services/walkaboutService.js';
@@ -2436,9 +2436,13 @@ router.get('/:id/status', optionalAuth(), async (req: Request, res: Response) =>
         activeNodeCount = 0;
       }
     } else {
+      // #6842: a lookup-only source hears only NodeInfo (about every 3 h), so
+      // its active count uses a 24 h window. Every other source keeps the 2 h
+      // default.
+      const activeWindowSeconds = isLookupOnlySource(source) ? LOOKUP_ONLY_ACTIVE_WINDOW_HOURS * 3600 : undefined;
       [nodeCount, activeNodeCount] = await Promise.all([
         databaseService.nodes.getNodeCount(source.id).catch(() => 0),
-        databaseService.nodes.getActiveNodeCount(source.id).catch(() => 0),
+        databaseService.nodes.getActiveNodeCount(source.id, activeWindowSeconds).catch(() => 0),
       ]);
       // The /:id/nodes endpoint injects the manager's local node into the
       // returned list whenever it isn't persisted for this source — most

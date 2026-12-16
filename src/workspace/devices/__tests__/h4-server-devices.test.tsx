@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { renderDevices } from './devicesHarness';
+import { deviceList } from '../../__fixtures__/devices';
 import { grants } from '../../server/__tests__/serverHarness';
 
 const rows = () => screen.getAllByTestId('device-row');
@@ -192,6 +193,18 @@ describe('h4 server devices', () => {
     seen.disconnect();
     expect(removed.some((text) => text.includes('Meshtastic node over the network') || text.includes('Host / IP'))).toBe(false);
     expect(within(screen.getByRole('dialog', { name: 'Edit device' })).getByLabelText('Upstream URL')).toBeInTheDocument();
+  });
+
+  it('#6843: a lookup-only bridge is listed with a Lookup-only chip and a Settings link to its bridge settings', async () => {
+    const lookup = {
+      id: 'src-lookup', name: 'CA feed', type: 'mqtt_bridge', enabled: true, lookupOnly: true,
+      config: { upstream: { url: 'mqtt://mqtt.example:1883' }, subscriptions: ['msh/CA/#'], lookupOnly: true },
+    };
+    renderDevices('/server/devices', { fixtures: { 'GET /api/sources': () => [...deviceList(), lookup] } });
+    await screen.findByText('CA feed');
+    expect(within(row('CA feed')).getByTestId('lookup-only-chip')).toHaveTextContent('Lookup-only');
+    expect(within(row('CA feed')).getByRole('link', { name: 'Settings' }).getAttribute('href')).toMatch(/\/source\/src-lookup\/settings\/mqtt-bridge$/);
+    expect(within(row('Old bridge')).queryByTestId('lookup-only-chip')).toBeNull();
   });
 
   it('phone: the head\'s Add device is a phone target', async () => {

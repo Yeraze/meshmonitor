@@ -22,7 +22,7 @@
  * `./mqttBridgeConfig` so the two editors can never drift.
  */
 
-import { confirmEnableLookupOnly } from './lookupOnlyConfirm';
+import { lookupOnlyConfirmMessage } from './lookupOnlyConfirm';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleSection } from '../MeshCore/CollapsibleSection';
@@ -31,6 +31,7 @@ import { bboxToFormStrings } from '../../pages/DashboardPage.bboxSeed';
 import { MqttOverlapBanner } from './MqttOverlapBanner';
 import { formatRelativeTime } from '../../utils/datetime';
 import { UiIcon } from '../icons';
+import { ConfirmDialog } from '../shared/automation/ConfirmDialog';
 import { PasswordField } from '../shared/config/PasswordField';
 import { useSaveBar } from '../../hooks/useSaveBar';
 import { MQTT_BRIDGE_SETTINGS_HASH } from '../../utils/tabHashRedirect';
@@ -120,6 +121,10 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
     onSave: handleSave,
     onDismiss: handleDismiss,
   });
+
+  // #6841: turning Lookup-only on asks first, in the app's dialog (not
+  // window.confirm, which iOS Safari could swallow).
+  const [confirmLookupOnly, setConfirmLookupOnly] = React.useState(false);
 
   const heading = (
     <>
@@ -251,8 +256,8 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
             disabled={!canWrite || (attached && form.lookupOnly !== true)}
             onChange={(e) => {
               // Turning it on deletes old data on the next sweep: ask first.
-              if (e.target.checked && !confirmEnableLookupOnly(t, form.lookupRetentionDays)) return;
-              patch('lookupOnly', e.target.checked);
+              if (e.target.checked) setConfirmLookupOnly(true);
+              else patch('lookupOnly', false);
             }}
           />
           <span>
@@ -272,6 +277,19 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
             )}
           </span>
         </label>
+        {confirmLookupOnly && (
+          <ConfirmDialog
+            title={t('mqtt_bridge_config.section_lookup_only', 'Lookup-only reference source')}
+            message={lookupOnlyConfirmMessage(t, form.lookupRetentionDays)}
+            confirmLabel={t('mqtt_bridge_config.lookup_only_confirm_action', 'Turn on Lookup-only')}
+            cancelLabel={t('common.cancel', 'Cancel')}
+            onConfirm={() => {
+              setConfirmLookupOnly(false);
+              patch('lookupOnly', true);
+            }}
+            onCancel={() => setConfirmLookupOnly(false)}
+          />
+        )}
         {form.lookupOnly === true && (
           <label className="dashboard-form-field">
             <span className="dashboard-form-label">

@@ -27,6 +27,9 @@ vi.mock('react-router-dom', async () => {
 const dashboardMapMocks = vi.hoisted(() => ({
   spy: vi.fn(),
 }));
+const sidebarMocks = vi.hoisted(() => ({
+  props: null as null | { nodeCounts: Map<string, number> },
+}));
 
 vi.mock('../hooks/useNodeDisplaySettings', () => ({
   useMaxNodeAgeHoursAcross: vi.fn(() => 24),
@@ -100,15 +103,19 @@ vi.mock('../contexts/SettingsContext', () => ({
 }));
 
 vi.mock('../components/Dashboard/DashboardSidebar', () => ({
-  default: ({ onAddSource, isAdmin }: { onAddSource: () => void; isAdmin: boolean }) => (
-    <div data-testid="dashboard-sidebar">
-      {isAdmin && (
-        <button type="button" onClick={onAddSource}>
-          source.add_short
-        </button>
-      )}
-    </div>
-  ),
+  default: (props: { onAddSource: () => void; isAdmin: boolean; nodeCounts: Map<string, number> }) => {
+    sidebarMocks.props = props;
+    const { onAddSource, isAdmin } = props;
+    return (
+      <div data-testid="dashboard-sidebar">
+        {isAdmin && (
+          <button type="button" onClick={onAddSource}>
+            source.add_short
+          </button>
+        )}
+      </div>
+    );
+  },
 }));
 
 vi.mock('../components/Dashboard/DashboardMap', () => ({
@@ -189,6 +196,30 @@ async function mockAdminAuth() {
 describe('DashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('gives a lookup-only bridge its polled node count on the sidebar card (#6842)', async () => {
+    const data = await import('../hooks/useDashboardData');
+    const sources = [
+      { id: 'src-1', name: 'Test Source', type: 'meshtastic_tcp', enabled: true },
+      { id: 'lk-1', name: 'Canada shadow', type: 'mqtt_bridge', enabled: true, lookupOnly: true },
+    ];
+    vi.mocked(data.useDashboardSources).mockReturnValue({ data: sources, isSuccess: true, isLoading: false } as never);
+    vi.mocked(data.useSourceStatuses).mockReturnValue(
+      new Map([
+        ['src-1', { sourceId: 'src-1', connected: true, nodeCount: 7 }],
+        ['lk-1', { sourceId: 'lk-1', connected: true, nodeCount: 42, activeNodeCount: 30 }],
+      ]) as never,
+    );
+    try {
+      renderPage();
+      await screen.findByTestId('dashboard-sidebar');
+      expect(sidebarMocks.props?.nodeCounts.get('lk-1')).toBe(42);
+    } finally {
+      // Back to the vi.fn() defaults above for the other tests.
+      vi.mocked(data.useDashboardSources).mockReset();
+      vi.mocked(data.useSourceStatuses).mockReset();
+    }
   });
 
   it('renders top bar with "MeshMonitor" text', () => {
