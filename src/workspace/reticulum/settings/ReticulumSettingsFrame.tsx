@@ -25,6 +25,7 @@ import CategoryPage from '../../settings/CategoryPage';
 import SettingsList from '../../settings/SettingsList';
 import { readOnlyFor, reticulumFacts, resolveSettingsPath, type CategoryTarget } from '../../settings/categories';
 import { useVisibleCategories } from '../../settings/useVisibleCategories';
+import styles from '../Reticulum.module.css';
 
 const LOCAL: CategoryTarget = { kind: 'local' };
 
@@ -71,7 +72,7 @@ function Frame({ sourceId, source, path }: ReticulumSettingsFrameProps) {
   } else if (categories.length > 0) {
     page = <Navigate replace to={`${base}/${categories[0].id}`} />;
   } else {
-    page = <StateView kind="noPermission" />;
+    page = <div className={styles.settingsDenied}><StateView kind="noPermission" /></div>;
   }
   return page;
 }

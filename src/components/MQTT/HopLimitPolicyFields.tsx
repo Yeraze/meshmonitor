@@ -51,7 +51,7 @@ export function HopLimitPolicyFields({ value, onChange, legacyNotice }: HopLimit
           'source.form.hop_policy_help',
           'Applies to packets this broker hands to a radio — both radios subscribed over MQTT and a device linked to this broker over TCP. Ingestion, the packet log, and upstream re-publishes always see the hop limit the packet arrived with.',
         )}
-      </span>
+      </span>{' '}
       <a className={styles.help} href={MQTT_AIRTIME_DOCS_URL} target="_blank" rel="noopener noreferrer">
         {t('source.form.hop_policy_docs', 'How much airtime broker traffic costs, and which setting to pick')}
       </a>

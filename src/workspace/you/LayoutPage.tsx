@@ -16,6 +16,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../components/ToastContainer';
 import { UiIcon } from '../../components/icons';
 import { logger } from '../../utils/logger';
+import bar from '../patterns/PhoneBar.module.css';
 import StateView from '../patterns/StateView';
 import TwoLineRow from '../patterns/TwoLineRow';
 import { useUserPreferences } from '../prefs/useUserPreferences';
@@ -87,12 +88,12 @@ export default function LayoutPage() {
   return (
     <div className={styles.page} data-phone={isPhone || undefined}>
       {isPhone ? (
-        <header className={styles.phoneHead}>
-          <Link to="/you" className={styles.back}>
+        <header className={`${bar.bar} ${styles.phoneHead}`}>
+          <Link to="/you" className={`${bar.back} ${styles.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.tabs.you')}
+            <span className={bar.label}>{t('workspace.tabs.you')}</span>
           </Link>
-          <h1 className={styles.phoneTitle}>{t('workspace.you.layout')}</h1>
+          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('workspace.you.layout')}</h1>
         </header>
       ) : (
         <header className={styles.head}>

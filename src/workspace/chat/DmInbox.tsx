@@ -72,8 +72,10 @@ interface Row extends DeviceInfo {
 function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const { hasPermission } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const { pollData: poll } = useChatRuntime(-1);
+  // A guest has no DMs tab (TabBar); by URL the inbox reads, with nothing to write.
+  const guest = authStatus?.authenticated !== true;
   const { nodeHopsCalculation, hideIncompleteNodes, timeFormat, dateFormat } = useSettings();
   const canRead = hasPermission('messages', 'read', { sourceId });
   const { data: unread } = useOpenDeviceUnread(sourceId);
@@ -159,7 +161,7 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
           <h1 className={threadStyles.title}>{t('workspace.shell.direct_messages')}</h1>
           <p className={threadStyles.subtitle}>{deviceName}</p>
         </div>
-        {canRead && (
+        {canRead && !guest && (
           <button
             type="button"
             className={styles.iconButton}
@@ -189,52 +191,58 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
             </label>
             <div className={styles.row2}>
               <DmFilterSelect value={filter} onChange={setFilter} />
-              <MarkAllReadButton
-                className={styles.markAll}
-                label={t('messages.mark_all_read_button')}
-                title={t('messages.mark_all_read_title')}
-                unreadCount={totalUnread}
-                confirmMessage={t('workspace.chat.mark_read_confirm')}
-                onMarkAll={markAllRead}
-              />
+              {!guest && (
+                <MarkAllReadButton
+                  className={styles.markAll}
+                  label={t('messages.mark_all_read_button')}
+                  title={t('messages.mark_all_read_title')}
+                  unreadCount={totalUnread}
+                  confirmMessage={t('workspace.chat.mark_read_confirm')}
+                  onMarkAll={markAllRead}
+                />
+              )}
             </div>
           </div>
-          <ul className={styles.list} aria-label={t('workspace.shell.direct_messages')}>
-            {rows.map((r) => (
-              <li key={r.id} className={styles.item}>
-                <Link
-                  to={`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(r.id)}`}
-                  className={`${styles.link} ${r.unreadCount > 0 ? styles.unread : ''}`}
-                >
-                  <span className={styles.avatar} aria-hidden="true">
-                    {r.user?.shortName || '?'}
-                    <span className={styles.presence} data-presence={isHeardRecently(r.lastHeard) ? 'online' : 'offline'} />
-                  </span>
-                  <span className={styles.text}>
-                    <span className={styles.line}>
-                      <span className={styles.name}>{r.name}</span>
-                      {r.lastMessageTime > 0 && <span className={styles.time}>{formatRelativeTime(r.lastMessageTime, timeFormat, dateFormat)}</span>}
+          {query && rows.length === 0 ? (
+            <p className={threadStyles.empty}>{t('workspace.dms.no_match')}</p>
+          ) : (
+            <ul className={styles.list} aria-label={t('workspace.shell.direct_messages')}>
+              {rows.map((r) => (
+                <li key={r.id} className={styles.item}>
+                  <Link
+                    to={`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(r.id)}`}
+                    className={`${styles.link} ${r.unreadCount > 0 ? styles.unread : ''}`}
+                  >
+                    <span className={styles.avatar} aria-hidden="true">
+                      {r.user?.shortName || '?'}
+                      <span className={styles.presence} data-presence={isHeardRecently(r.lastHeard) ? 'online' : 'offline'} />
                     </span>
-                    <span className={styles.line}>
-                      <span className={styles.preview}>{r.preview}</span>
-                      {r.unreadCount > 0 && <span className={styles.badge}>{r.unreadCount}</span>}
+                    <span className={styles.text}>
+                      <span className={styles.line}>
+                        <span className={styles.name}>{r.name}</span>
+                        {r.lastMessageTime > 0 && <span className={styles.time}>{formatRelativeTime(r.lastMessageTime, timeFormat, dateFormat)}</span>}
+                      </span>
+                      <span className={styles.line}>
+                        <span className={styles.preview}>{r.preview}</span>
+                        {r.unreadCount > 0 && <span className={styles.badge}>{r.unreadCount}</span>}
+                      </span>
                     </span>
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  className={`${styles.pin} ${r.pinned ? styles.pinned : ''}`}
-                  aria-pressed={r.pinned}
-                  title={t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}
-                  onClick={() => toggleSticky(r.nodeNum)}
-                >
-                  <UiIcon name="pin" size={18} />
-                  <span className={threadStyles.srOnly}>{`${t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}: ${r.name}`}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {rows.length === 0 && <StateView kind="empty" />}
+                  </Link>
+                  <button
+                    type="button"
+                    className={`${styles.pin} ${r.pinned ? styles.pinned : ''}`}
+                    aria-pressed={r.pinned}
+                    title={t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}
+                    onClick={() => toggleSticky(r.nodeNum)}
+                  >
+                    <UiIcon name="pin" size={18} />
+                    <span className={threadStyles.srOnly}>{`${t(r.pinned ? 'messages.unpin_node' : 'messages.pin_node')}: ${r.name}`}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {rows.length === 0 && !query && <StateView kind="empty" />}
         </>
       )}
     </div>

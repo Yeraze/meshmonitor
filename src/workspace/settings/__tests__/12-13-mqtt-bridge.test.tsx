@@ -48,6 +48,14 @@ describe('12-13-mqtt-bridge', () => {
     expectBoard('12-13-mqtt-bridge', container);
   });
 
+  // Classic keeps the bridge setup open to sources:read alone (canOpenSourceSettings): the MQTT
+  // device gate (U24) must not refuse it before the settings frame is drawn.
+  it('a viewer with only sources:read opens the bridge setup, not the device no-permission note', async () => {
+    renderSettings(route, { fixtures: bridgeFixtures(), permissions: { global: { sources: { read: true, write: false } }, bySource: {} } });
+    expect(await screen.findByDisplayValue('mqtts://mqtt.athensmesh.gr:8883', {}, T)).toBeInTheDocument();
+    expect(screen.queryByText('You do not have permission to view this device.')).toBeNull();
+  }, 20_000);
+
   it('draws the groups as kit cards, with no Classic heading or select of its own', async () => {
     renderSettings(route, { fixtures: bridgeFixtures() });
     await screen.findByDisplayValue('mqtts://mqtt.athensmesh.gr:8883', {}, T);

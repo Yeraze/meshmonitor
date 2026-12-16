@@ -1,8 +1,2 @@
-/* The "device not found" note above the Overview fallback. */
-.notice {
-  margin: 0;
-  padding: 12px 16px;
-  background: var(--color-bg-sunken);
-  color: var(--color-text);
-  border-bottom: 1px solid var(--color-border);
-}
+/* A device-level state starts below the phone shell's fixed header (0 px when the page draws its own, and on desktop). */
+.deviceState { padding-top: var(--app-header-height); }

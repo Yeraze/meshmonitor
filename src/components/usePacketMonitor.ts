@@ -187,13 +187,6 @@ export function usePacketMonitor() {
   const [captureEnabled, setCaptureEnabled] = useState<boolean | null>(null);
   const [togglingCapture, setTogglingCapture] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    getPacketStats(sourceId ?? undefined)
-      .then(stats => { if (!cancelled) setCaptureEnabled(stats.enabled); })
-      .catch(() => { /* leave unknown; button stays hidden */ });
-    return () => { cancelled = true; };
-  }, [sourceId]);
 
   const handleToggleCapture = useCallback(async () => {
     const next = !captureEnabled;
@@ -255,6 +248,16 @@ export function usePacketMonitor() {
 
   // Check permissions - user needs packetmonitor:read permission
   const canView = hasPermission('packetmonitor', 'read');
+
+  // A viewer without packetmonitor:read would only get a 403 here.
+  useEffect(() => {
+    if (!canView) return;
+    let cancelled = false;
+    getPacketStats(sourceId ?? undefined)
+      .then(stats => { if (!cancelled) setCaptureEnabled(stats.enabled); })
+      .catch(() => { /* leave unknown; button stays hidden */ });
+    return () => { cancelled = true; };
+  }, [sourceId, canView]);
 
   // Get own node number for filtering
   // Convert nodeId (hex string like "!43588558") to number

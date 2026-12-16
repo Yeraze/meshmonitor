@@ -62,6 +62,7 @@
   gap: 8px;
 }
 
+/* Phone bar: layout from patterns/PhoneBar. */
 .phoneHead {
   position: sticky;
   top: 0;
@@ -69,9 +70,6 @@
   margin: 0 -12px;
   padding: 0 4px;
   min-height: 56px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
   border-bottom: 1px solid var(--color-surface);
   background: var(--color-bg);
 }
@@ -80,22 +78,9 @@
   margin: 0;
   font-size: 20px;
   font-weight: 700;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.phoneEnd {
-  justify-self: end;
-  display: flex;
 }
 
 .back {
-  justify-self: start;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
   padding: 0 8px;
   color: var(--color-accent);

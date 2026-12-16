@@ -25,6 +25,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { rebootExpectation } from '../../utils/configRebootRules';
+import bar from '../patterns/PhoneBar.module.css';
 import StateView from '../patterns/StateView';
 import { useIsPhone } from '../shell/useIsPhone';
 import { SettingsCategoryContext } from './kit/useFieldRegistry';
@@ -88,10 +89,18 @@ export default function CategoryPage({ def, group, sub = '', categories, sourceI
 
   const extra = !ownScope && header?.scope && <span>{`· ${header.scope}`}</span>;
   const reads = !!remote && !!def && !!REMOTE_READS[def.id];
+  // This radio's config was never read (a node not yet connected, or the load failed): its rows show defaults.
+  const notRead = def?.scope === 'radio' && !remote && !!config && !config.state.loading && !config.state.configFromRadio;
 
   const body = def ? (
     <SettingsCategoryContext.Provider value={{ categoryId: def.id, readOnly }}>
       {reads && <RemoteReadBar id={def.id} />}
+      {notRead && (
+        <p className={styles.notRead} role="note">
+          <UiIcon name="alert" size={16} />
+          {t('config.load_warning')}
+        </p>
+      )}
       {/* A remote category's rows wait for its first read: until then they hold nothing the node said. */}
       {(!reads || remote.lastRead[def.id]) && (
         <Suspense fallback={<StateView kind="loading" page />}>
@@ -116,14 +125,16 @@ export default function CategoryPage({ def, group, sub = '', categories, sourceI
   return (
     <main className={styles.page} data-phone={isPhone || undefined}>
       {isPhone ? (
-        <header className={styles.bar}>
-          <Link to={header?.back?.to ?? (def?.group ? `${base}/${def.group}` : base)} className={styles.back} data-testid="settings-back">
+        <header className={`${bar.bar} ${styles.bar}`}>
+          <Link to={header?.back?.to ?? (def?.group ? `${base}/${def.group}` : base)} className={`${bar.back} ${styles.back}`} data-testid="settings-back">
             <UiIcon name="back" size={22} />
-            <span>{header?.back?.label ?? t('nav.settings')}</span>
+            <span className={bar.label}>{header?.back?.label ?? t('nav.settings')}</span>
           </Link>
-          <h1 className={styles.barTitle}>{header?.phoneTitle ?? title}</h1>
-          {remote && def?.remote === 'only' && <TargetActionsButton />}
-          {pinnable && <PinButton id={def.id} name={label} />}
+          <h1 className={`${bar.title} ${styles.barTitle}`}>{header?.phoneTitle ?? title}</h1>
+          <span className={bar.end}>
+            {remote && def?.remote === 'only' && <TargetActionsButton />}
+            {pinnable && <PinButton id={def.id} name={label} />}
+          </span>
         </header>
       ) : (
         <header className={styles.header}>

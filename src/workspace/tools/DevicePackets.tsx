@@ -167,7 +167,7 @@ function DevicePackets({ sourceId, deviceName }: { sourceId: string; deviceName:
     return (
       <div className={`${mc.page} ${styles.phoneScope}`} data-phone={isPhone ? '' : undefined}>
         <ToolHead title={title} back={back} />
-        <StateView kind="noPermission" title={t('packet_monitor.no_permission')} />
+        <StateView kind="noPermission" title={t('packet_monitor.no_permission_read')} />
       </div>
     );
   }

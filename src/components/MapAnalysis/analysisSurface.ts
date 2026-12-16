@@ -10,9 +10,12 @@
  * - `hidePositionlessAdverts`: #5578, MeshCore markers without a current
  *   position advert are not drawn;
  * - `ringColor`: #6125 / #6175, the colour ring by source or gateway;
- * - `onSourceSelect`: where a popup's "seen by" row goes.
+ * - `onSourceSelect`: where a popup's "seen by" row goes;
+ * - `nodePopup`: a marker's popup pan padding, clear of the surface's floating
+ *   controls, or `false` for no popup (the surface shows the node elsewhere).
  */
 import { createContext, useContext } from 'react';
+import type { PopupOptions } from 'leaflet';
 import type { NodeSourceRef } from '../Dashboard/DashboardNodePopup';
 
 export interface AnalysisSurface {
@@ -22,6 +25,7 @@ export interface AnalysisSurface {
   repeatersOnly?: boolean;
   ringColor?(node: { sourceId?: string; gateways?: unknown }): string | null;
   onSourceSelect?(source: NodeSourceRef, nodeId: string | undefined): void;
+  nodePopup?: false | Pick<PopupOptions, 'autoPanPaddingTopLeft' | 'autoPanPaddingBottomRight'>;
 }
 
 export const AnalysisSurfaceContext = createContext<AnalysisSurface>({});

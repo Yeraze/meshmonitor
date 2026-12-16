@@ -81,4 +81,17 @@ describe('q4-permissions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Users' }));
     expect(await screen.findByRole('list', { name: 'Users' })).toBeInTheDocument();
   });
+
+  it('the anonymous user with a write grant gets today\'s send warning', async () => {
+    renderUsers('/overview/users', {
+      phone: true,
+      fixtures: {
+        'GET /api/users/:id/permissions': (url: URL) =>
+          ({ permissions: url.pathname.split('/')[3] === '6' ? { messages: { read: true, write: true } } : {} }),
+      },
+    });
+    await openUser('Anonymous');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Permissions/ }));
+    expect(await screen.findByText('Write grants here have no effect unless Allow anonymous sending is on in Settings.', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
 });

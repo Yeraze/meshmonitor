@@ -225,7 +225,8 @@ function Checks({ field, value, onChange, readOnly }: { field: Field; value: unk
   const [pinned] = useState(() => new Set(value.map(String)));
   const options = field.options ?? [];
   const has = (o: string) => value.map(String).includes(o);
-  if (options.length === 0) return <span className={styles.muted}>{t('meshcore.automation.timers.no_channels', '(no channels loaded)')}</span>;
+  // The searchable lists are the node pickers (#6805); the others list channels.
+  if (options.length === 0) return <span className={styles.muted}>{field.searchable ? t('workspace.automations.no_nodes') : t('meshcore.automation.timers.no_channels', '(no channels loaded)')}</span>;
   const shown = field.searchable
     ? matchOptions(options, search).sort((a, c) => Number(pinned.has(c.value)) - Number(pinned.has(a.value)))
     : options;

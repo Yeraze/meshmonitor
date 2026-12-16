@@ -46,6 +46,13 @@ describe('b-set-d6-remote', () => {
     expectBoard('b-set-d6-remote', container);
   });
 
+  it('the scope line says Remote node once, then the passkey state', async () => {
+    renderSettings(POSITION, { fixtures: remoteFixtures() });
+    await screen.findByText(/session passkey acquired \(212s remaining\)/, {}, T);
+    const scope = screen.getAllByRole('button').find((b) => b.textContent?.startsWith('Remote node'))!;
+    expect(scope.textContent?.match(/Remote node/g)).toHaveLength(1);
+  });
+
   it('opening a remote category sends nothing on the mesh until Read from node is pressed', async () => {
     renderSettings(POSITION, { fixtures: remoteFixtures() });
     await screen.findByRole('button', { name: 'Read from node' }, T);

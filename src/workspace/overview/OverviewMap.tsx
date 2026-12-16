@@ -60,6 +60,8 @@ import LayersDrawer from '../map/LayersDrawer';
 import type { LayerGroupSpec, LayerItem } from '../map/LayerGroup';
 import { useStoredFlag } from '../map/deviceLayerGroups';
 import { useIsPhone } from '../shell/useIsPhone';
+import { canReadSource } from '../shell/useWorkspaceSources';
+import { useAuth } from '../../contexts/AuthContext';
 import AnalysisChips from './analysis/AnalysisChips';
 import InspectorPanelD from './analysis/InspectorPanelD';
 import NodeColourKey from './analysis/NodeColourKey';
@@ -143,6 +145,7 @@ function OverviewSurface({ landing }: { landing: boolean }) {
     [navigate],
   );
 
+  const isPhone = useIsPhone();
   const surface = useMemo<AnalysisSurface>(
     () => ({
       ageGate: { maxAgeHours: mapAgeHours, infraMaxAgeHours: infraAgeHours },
@@ -150,8 +153,12 @@ function OverviewSurface({ landing }: { landing: boolean }) {
       repeatersOnly: m.showRepeatersOnly,
       ringColor,
       onSourceSelect,
+      // Phone: the inspector under the map shows the node. Desktop: pan clear of the bar and chips (top 172 px,
+      // where Leaflet's zoom sits too), the legend (bottom left, up to 240 px wide) and the 340 px inspector.
+      // A map too narrow for the popup between these paddings opens none (NodeMarkersLayer); the inspector shows it.
+      nodePopup: isPhone ? false : { autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] },
     }),
-    [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect],
+    [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect, isPhone],
   );
   const colourKey = unified && (colorNodesBySource || colorNodesByGateway)
     ? { title: colorNodesByGateway ? 'gateway' as const : 'source' as const, ids: colorNodesByGateway ? gatewayIds : colorSourceIds }
@@ -184,6 +191,12 @@ function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps)
   const { pathname, state } = useLocation();
   const { defaultLandingPage, defaultMapCenterLat, defaultMapCenterLon, defaultMapCenterZoom } = useSettings();
   const { data: sources = [], isSuccess } = useDashboardSources();
+  const { hasPermission } = useAuth();
+  // The chip lists the sources the rail shows, not ones this viewer cannot read.
+  const chipSources = useMemo(
+    () => sources.filter((s) => canReadSource(hasPermission, s.id)).map((s) => ({ id: s.id, name: s.name })),
+    [sources, hasPermission],
+  );
   // Classic's "Sources" button opens `/` with `state.showList`: stay on the list.
   useDefaultLandingRedirect({ skip: !landing || !!(state as { showList?: boolean } | null)?.showList, isSuccess, defaultLandingPage, sources });
 
@@ -251,7 +264,7 @@ function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps)
   const layersOn = TIMED_LAYERS.filter((l) => config.layers[l.key].enabled).length;
   // Today's Map Analysis filters: on the desktop bar, in the phone's Layers sheet (Filters).
   const filters = [
-    { id: 'sources', label: 'Sources', node: <SourceMultiSelect sources={sources.map((s) => ({ id: s.id, name: s.name }))} value={config.sources} onChange={ctx.setSources} /> },
+    { id: 'sources', label: 'Sources', node: <SourceMultiSelect sources={chipSources} value={config.sources} onChange={ctx.setSources} /> },
     { id: 'node-types', label: 'Node types', node: <NodeTypeFilterControl /> },
     { id: 'transports', label: 'Transports', node: <TransportFilterControl /> },
     { id: 'nodes', label: 'Nodes', node: <NodeMultiSelect nodes={nodeOptions} value={config.selectedNodeIds} onChange={ctx.setSelectedNodeIds} /> },

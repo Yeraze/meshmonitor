@@ -19,6 +19,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSettings } from '../../contexts/SettingsContext';
 import { useFavorites, useToggleFavorite } from '../../hooks/useFavorites';
 import { useTelemetry } from '../../hooks/useTelemetry';
 import { appBasename } from '../../init';
@@ -26,6 +27,7 @@ import apiService from '../../services/api';
 import { getTelemetryLabel } from '../../components/TelemetryChart';
 import { useToast } from '../../components/ToastContainer';
 import { UiIcon } from '../../components/icons';
+import { formatDateTime } from '../../utils/datetime';
 import { logger } from '../../utils/logger';
 import SendsLine from '../patterns/SendsLine';
 import Sheet from '../patterns/Sheet';
@@ -113,6 +115,7 @@ export default function MeshCoreInfoPage() {
   const isPhone = useIsPhone();
   const { sourceId, deviceName, meshCore } = useMeshCoreRuntime();
   const { hasPermission } = useAuth();
+  const { timeFormat, dateFormat } = useSettings();
   const { showToast } = useToast();
   const [hours, setHours] = useState<number>(24);
   const [allGraphs, setAllGraphs] = useState(false);
@@ -276,7 +279,7 @@ export default function MeshCoreInfoPage() {
       [t('meshcore.info.last_rssi', 'Last RSSI'), fmt(latest.lastRssi, ' dBm')],
       [t('meshcore.info.last_snr', 'Last SNR'), fmt(latest.lastSnr, ' dB')],
       [t('meshcore.info.queue', 'TX queue'), fmt(latest.queueLen)],
-      [t('meshcore.info.last_poll', 'Last poll'), new Date(latest.timestamp).toLocaleString()],
+      [t('meshcore.info.last_poll', 'Last poll'), formatDateTime(new Date(latest.timestamp), timeFormat, dateFormat)],
     ])
   );
 

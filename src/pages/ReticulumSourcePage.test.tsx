@@ -99,6 +99,7 @@ vi.mock('../contexts/WebSocketContext', () => ({
     enabled: false,
   }),
   useWebSocketConnected: () => false,
+  useOptionalSocket: () => null,
 }));
 
 const sourceContext = { sourceId: 'rns-src-1' as string | null, sourceName: 'RNS Test' as string | null };

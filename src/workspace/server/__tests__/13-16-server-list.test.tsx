@@ -25,6 +25,14 @@ describe('13-16-server-list', () => {
     expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/server/security', '/server/map']);
   });
 
+  it('the note does not offer Backup to settings users: it is admins only (#6365 U41)', async () => {
+    renderServer('/server', { phone: true, permissions: grants({ read: true }) });
+    await screen.findByRole('link', { name: /Security & privacy/ });
+    const note = screen.getByText(/^Not an admin:/);
+    expect(note.textContent).not.toMatch(/Backup/);
+    expect(note.textContent).toMatch(/Security & privacy/);
+  });
+
   it('a phone category page goes back to the list', async () => {
     renderServer('/server/backup', { phone: true });
     expect(await screen.findByRole('link', { name: /Server/ })).toHaveAttribute('href', '/server');

@@ -5,9 +5,8 @@
  * Only the rows near the viewport are in the DOM, measured as they render
  * (NodesTab's pattern; an Imported row is taller).
  */
-import { useRef } from 'react';
+import { useRef, type MutableRefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import type { DeviceInfo } from '../../types/device';
@@ -15,21 +14,23 @@ import { formatRelativeTime } from '../../utils/datetime';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import { getDistanceToNode } from '../../utils/distance';
 import TwoLineRow from '../patterns/TwoLineRow';
-import { avatarStyle, batteryText, hopsText, nodeIdOf, nodeNameOf, shortLabel, type CellContext } from './nodeColumns';
+import { avatarStyle, batteryText, hopsText, nodeIdOf, nodeNameOf, shortLabel, useNodeRows, type CellContext } from './nodeColumns';
 import styles from './NodesTable.module.css';
 
 export interface NodesListProps {
   sourceId: string;
   nodes: DeviceInfo[];
   ctx: CellContext;
+  /** The first row in view, shared with the desktop table (useNodeRows). */
+  topRow: MutableRefObject<number>;
 }
 
-export default function NodesList({ sourceId, nodes, ctx }: NodesListProps) {
+export default function NodesList({ sourceId, nodes, ctx, topRow }: NodesListProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rows = useVirtualizer({
+  const rows = useNodeRows(topRow, {
     count: nodes.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 64,

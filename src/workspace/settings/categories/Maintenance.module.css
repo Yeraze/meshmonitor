@@ -59,6 +59,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A long label (Reset config, keeps identity key and BLE bonds) wraps inside its button, not past the card on a phone. */
+.actions > button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 .changes {
@@ -74,7 +83,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -89,7 +98,7 @@
 }
 
 .new {
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 .backups {
@@ -140,7 +149,7 @@
 .blocked {
   display: block;
   margin-top: 4px;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 .sent {
@@ -163,8 +172,13 @@
   margin: 0;
   padding: 10px 16px;
   border-top: 1px solid var(--color-border);
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
   font-size: 14px;
+}
+
+/* The icon keeps the theme's warning hue; the words use the readable mix. */
+.notice svg {
+  color: var(--color-warning);
 }
 
 .embedded {

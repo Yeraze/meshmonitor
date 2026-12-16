@@ -176,7 +176,7 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
         </div>
         <div className="packet-monitor-no-permission">
           <p>
-            {t('packet_monitor.no_permission')}
+            {t('packet_monitor.no_permission_read')}
           </p>
         </div>
       </div>

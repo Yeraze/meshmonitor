@@ -22,6 +22,7 @@ import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly } from '../kit/useFieldRegistry';
 import type { CategoryProps } from '../categories';
 import LeaveGuard from '../LeaveGuard';
+import StateView from '../../patterns/StateView';
 import { Warn } from './RowParts';
 import pages from './SettingsPages.module.css';
 
@@ -59,7 +60,9 @@ export default function MqttNativeSendCategory({ sourceId }: CategoryProps) {
           },
         }
       : null;
-  if (!status || !draft) return null;
+  if (form.loadError === 'forbidden') return <StateView kind="noPermission" />;
+  if (form.loadError) return <StateView kind="error" onRetry={form.reload} />;
+  if (!status || !draft) return <StateView kind="loading" />;
 
   const off = viewOnly || saving;
   const needsTopic = !status.enabled && !form.canTurnOn;

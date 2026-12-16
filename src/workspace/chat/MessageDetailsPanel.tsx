@@ -15,6 +15,7 @@ import apiService from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import type { MeshMessage } from '../../types/message';
 import { formatMessageTime } from '../../utils/datetime';
+import { getMeshtasticDeliveryState } from '../../utils/deliveryDiagnostics/status';
 import type { MessageDirection } from '../../utils/deliveryDiagnostics/types';
 import Sheet from '../patterns/Sheet';
 import styles from './MessageDetailsPanel.module.css';
@@ -67,6 +68,10 @@ export default function MessageDetailsPanel(props: MessageDetailsPanelProps) {
         message={message}
         nodes={candidates}
         onNodeClick={props.onNodeClick}
+        // The row says Failed, and the Workspace draws no red X, which Classic's meaning text names.
+        copy={direction === 'sent' && getMeshtasticDeliveryState(message) === 'failed'
+          ? { statusKey: 'workspace.chat.ack.failed', meaningKey: 'workspace.chat.details_failed_meaning' }
+          : undefined}
       />
     </div>
   );

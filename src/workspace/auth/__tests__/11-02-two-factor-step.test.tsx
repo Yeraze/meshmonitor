@@ -7,14 +7,14 @@
  * code" and clears the field; Back clears the password and the code.
  */
 import { describe, it, expect } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expectBoard } from '../../test/boardChecks';
 import { joined } from '../../you/__tests__/accountHarness';
 import { signInFixtures, TYPED_CODE, TYPED_PASS } from '../../__fixtures__/signIn';
 import SignInPage from '../SignInPage';
 import { bodies, renderSignIn, requests, submitPassword } from './signInHarness';
 
-async function toMfa(opts: { phone?: boolean; mfa?: 'ok' | 'invalid' } = {}) {
+async function toMfa(opts: { phone?: boolean; mfa?: 'ok' | 'invalid' | 'csrf' } = {}) {
   const r = renderSignIn(<SignInPage />, { phone: opts.phone, fixtures: signInFixtures({ login: 'mfa', mfa: opts.mfa }) });
   await submitPassword('giannoug', TYPED_PASS);
   await screen.findByText('Enter the 6-digit code from your authenticator app.');
@@ -52,6 +52,15 @@ describe('11-02-two-factor-step', () => {
     await screen.findByRole('alert');
     expect(bodies('/api/auth/verify-mfa')).toEqual([{ token: TYPED_CODE }, { backupCode: 'k7m2x9qa' }]);
     expect(requests().filter((r) => r.startsWith('POST'))).toEqual(['POST /api/auth/login', 'POST /api/auth/verify-mfa', 'POST /api/auth/verify-mfa']);
+  });
+
+  it('an expired session says so and offers Reload, as the password step does', async () => {
+    const { reload } = await toMfa({ mfa: 'csrf' });
+    verify(TYPED_CODE);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Your session has expired');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalled();
   });
 
   it('a 6-digit field, an 8-character backup field', async () => {

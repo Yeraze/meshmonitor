@@ -67,6 +67,18 @@ describe('8-14-automations', () => {
     expect(screen.getByText('Auto-announce')).toBeInTheDocument();
   });
 
+  it('Forwarding\'s state and the On count follow its switch', async () => {
+    renderMeshCore(`${HELTEC}/automations`, {
+      fixtures: { 'GET /api/sources/:id/forwarding': () => ({ success: true, data: { enabled: true, rules: [] } }) },
+    });
+    const sw = await screen.findByRole('switch', { name: 'Forwarding' });
+    expect(sw).toBeChecked();
+    const row = sw.closest('li')!;
+    expect(within(row).queryByText('Off')).toBeNull();
+    fireEvent.click(await enabledButton(/^On/));
+    expect(screen.getByRole('switch', { name: 'Forwarding' })).toBeInTheDocument();
+  });
+
   it('opening the page sends nothing; a switch queues, and Save sends today\'s one request with today\'s body', async () => {
     const { log } = renderMeshCore(`${HELTEC}/automations`);
     await screen.findByText('Remote Telemetry');

@@ -42,11 +42,10 @@ export function Redirect({ to, children }: { to: To | null; children: ReactNode 
  * (`landing`) should jump, so every other Overview URL hands the page a
  * location with `showList`. The real URL is untouched.
  */
-export function OverviewRehost({ landing = false, notice }: { landing?: boolean; notice?: ReactNode }) {
+export function OverviewRehost({ landing = false }: { landing?: boolean }) {
   const location = useLocation();
   const page = (
     <Rehost>
-      {notice}
       <DashboardPage />
     </Rehost>
   );

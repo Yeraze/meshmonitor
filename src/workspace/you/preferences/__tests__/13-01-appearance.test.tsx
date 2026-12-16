@@ -131,6 +131,12 @@ describe('13-01-appearance', () => {
     expect(within(screen.getByRole('radiogroup', { name: 'Appearance Mode' })).getByRole('radio', { name: 'Light' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reset to Defaults' })).toBeDisabled();
     expect(screen.queryByRole('link', { name: /Create New Theme/ })).toBeNull();
-    expect(screen.getByText('Needs themes:write')).toBeInTheDocument();
+    expect(screen.getByText('Creating themes needs permission to edit themes.')).toBeInTheDocument();
+  });
+
+  it('with themes:write, Create shows and the permission line does not (U31)', async () => {
+    appearance();
+    expect(await screen.findByRole('link', { name: /Create New Theme/ })).toBeInTheDocument();
+    expect(screen.queryByText('Creating themes needs permission to edit themes.')).toBeNull();
   });
 });

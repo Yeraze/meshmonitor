@@ -1,0 +1,64 @@
+/*
+ * A phone sub-page header (#6365 U20): the way back, the title, an optional
+ * end slot. Each header keeps its look (height, colours, border, sticky) in its
+ * own module and adds these classes for the layout only, so no header sets
+ * display, position or grid columns on these elements itself.
+ *
+ * The side columns stay equal while there is room, which centres the title,
+ * and never go under 44 px: a long title or back label ends in an ellipsis
+ * instead of drawing over the other.
+ */
+.bar {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+  align-items: center;
+}
+
+/* An end slot wider than 44 px (two buttons) keeps its width; the title gives way. */
+.bar:has(> .end) {
+  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+}
+
+.back {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  box-sizing: border-box;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.back > [data-ui-icon] {
+  flex: none;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.end {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}

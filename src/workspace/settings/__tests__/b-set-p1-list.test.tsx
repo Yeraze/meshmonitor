@@ -79,7 +79,8 @@ describe('b-set-p1-list', () => {
   it('a viewer without write access sees View only', async () => {
     renderSettings(`${g2}/settings`, {
       phone: true,
-      permissions: { bySource: { [SOURCE_IDS.g2]: { configuration: { read: true, write: false }, settings: { read: true, write: false } } } },
+      // messages read: Notifications (the viewer's own) need it on this source.
+      permissions: { bySource: { [SOURCE_IDS.g2]: { configuration: { read: true, write: false }, settings: { read: true, write: false }, messages: { read: true, write: false } } } },
     });
     const nav = await list();
     await within(nav).findByRole('link', { name: /Node Identity/ });

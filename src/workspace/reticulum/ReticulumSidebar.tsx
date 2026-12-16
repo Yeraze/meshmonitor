@@ -22,8 +22,7 @@ import { mapNav } from '../../components/nav/sourceNavEntries';
 import { formatTimeOrDate } from '../../utils/datetime';
 import RowMenu from '../patterns/RowMenu';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
-import { peerMark, peerTone, peerName, rnsKeys, type RnsLists } from './runtime';
-import NewConversationSheet from './NewConversationSheet';
+import { peerMark, peerTone, peerName, rnsKeys, useRnsPicker, type RnsLists } from './runtime';
 import listStyles from '../chat/ChannelList.module.css';
 import homeStyles from '../chat/PhoneHome.module.css';
 import mcStyles from '../meshcore/MeshCoreSidebar.module.css';
@@ -164,11 +163,11 @@ export function LxmfList({ sourceId, large, onNavigate }: { sourceId: string; la
   const settings = useSettingsOptional();
   const lists = useRnsLists(sourceId);
   const base = `/source/${encodeURIComponent(sourceId)}`;
-  const navigate = useNavigate();
   const { authStatus, hasPermission } = useAuth();
-  // As Send message on a destination: signed in, with messages write on this source.
-  const canStart = authStatus?.authenticated === true && hasPermission('messages', 'write', { sourceId });
-  const [picking, setPicking] = useState(false);
+  // As Send message on a destination: signed in, with messages write on this source. The screen
+  // that draws the sheet needs nodes read (ReticulumScreen's gate), so the + does too.
+  const canStart = authStatus?.authenticated === true && hasPermission('messages', 'write', { sourceId }) && hasPermission('nodes', 'read', { sourceId });
+  const [, setPicking] = useRnsPicker(sourceId);
   const time = (ms: number) => formatTimeOrDate(new Date(ms), settings?.timeFormat ?? '24', settings?.dateFormat ?? 'DD/MM/YYYY');
   const newConversation = t('reticulum.dms.new_conversation', 'New conversation');
   return (
@@ -181,17 +180,6 @@ export function LxmfList({ sourceId, large, onNavigate }: { sourceId: string; la
           </button>
         )}
       </div>
-      {picking && (
-        <NewConversationSheet
-          destinations={lists.destinations}
-          onClose={() => setPicking(false)}
-          onPick={(hash) => {
-            setPicking(false);
-            void navigate(`${base}/dm/${encodeURIComponent(hash)}`);
-            onNavigate?.();
-          }}
-        />
-      )}
       {lists.conversations.length === 0 && <p className={mcStyles.empty}>{t('reticulum.dms.no_conversations', 'No conversations yet.')}</p>}
       <ul className={listStyles.list}>
         {lists.conversations.map((c) => {

@@ -343,6 +343,8 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
   // UI State
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  // The last load carried the radio's device config (false while a never-connected node answers with none, or the load failed).
+  const [configFromRadio, setConfigFromRadio] = useState(false);
   const [isLoading, setIsLoading] = useState(load);
   const [isReloading, setIsReloading] = useState(false);
   const [configChanges, setConfigChanges] = useState<{ field: string; oldValue: string; newValue: string }[]>([]);
@@ -358,6 +360,12 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
         console.log('[ConfigurationTab] Fetching config from API...');
         const config = await apiService.getCurrentConfig(sourceId);
         console.log('[ConfigurationTab] Received config:', config);
+
+        // A node never read from the radio answers with no device config: its rows show defaults, as after a failed load.
+        const fromRadio = Object.keys(config.deviceConfig ?? {}).length > 0;
+        setConfigFromRadio(fromRadio);
+        const loadWarning = t('config.load_warning');
+        setStatusMessage((m) => (fromRadio ? (m === loadWarning ? '' : m) : loadWarning));
 
         setIsBridged(config.isBridged || false);
         setMqttProxyClientAttached(config.mqttProxyClientAttached === true);
@@ -839,6 +847,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
         }
       } catch (error) {
         logger.error('Error fetching configuration:', error);
+        setConfigFromRadio(false);
         setStatusMessage(t('config.load_warning'));
       } finally {
         setIsLoading(false);
@@ -948,7 +957,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
     setSecuritySerialEnabled, securityDebugLogApiEnabled, setSecurityDebugLogApiEnabled,
     securityAdminChannelEnabled, setSecurityAdminChannelEnabled, securityLoadedSignaturePolicy,
     setSecurityLoadedSignaturePolicy, securitySignaturePolicy, setSecuritySignaturePolicy, isSaving,
-    setIsSaving, statusMessage, setStatusMessage, isReloading, setIsReloading, configChanges,
+    setIsSaving, statusMessage, setStatusMessage, configFromRadio, isReloading, setIsReloading, configChanges,
     setConfigChanges, showChanges, setShowChanges, loadedSecurityPrivateKeyRef,
   };
 }

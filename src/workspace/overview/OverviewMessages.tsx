@@ -53,6 +53,7 @@ import OverviewComposer from './OverviewComposer';
 import type { ComposeDraftStore } from '../../contexts/composeDraftStore';
 import { readableChannels, readableMessage, useReadableSourceIds } from './readableSources';
 import styles from './OverviewMessages.module.css';
+import bar from '../patterns/PhoneBar.module.css';
 import StateView from '../patterns/StateView';
 
 /** The feed is read-only: rows offer no actions. */
@@ -359,23 +360,25 @@ export default function OverviewMessages() {
   if (isPhone) {
     return (
       <div className={styles.page} data-phone="">
-        <header className={styles.phoneHead}>
-          <Link to="/overview" className={styles.back}>
+        <header className={`${bar.bar} ${styles.phoneHead}`}>
+          <Link to="/overview" className={`${bar.back} ${styles.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.shell.overview')}
+            <span className={bar.label}>{t('workspace.shell.overview')}</span>
           </Link>
-          <h1 className={styles.phoneTitle}>{title}</h1>
-          {canReadAnyMessages && (
-            <Link
-              to="/overview/messages/export"
-              state={allChannels || !selectedChannel ? undefined : { channel: selectedChannel }}
-              className={styles.iconLink}
-              aria-label={t('unified.messages.export.button')}
-              title={t('unified.messages.export.button_title')}
-            >
-              <UiIcon name="download" size={22} />
-            </Link>
-          )}
+          <h1 className={`${bar.title} ${styles.phoneTitle}`}>{title}</h1>
+          <span className={bar.end}>
+            {canReadAnyMessages && (
+              <Link
+                to="/overview/messages/export"
+                state={allChannels || !selectedChannel ? undefined : { channel: selectedChannel }}
+                className={styles.iconLink}
+                aria-label={t('unified.messages.export.button')}
+                title={t('unified.messages.export.button_title')}
+              >
+                <UiIcon name="download" size={22} />
+              </Link>
+            )}
+          </span>
         </header>
         <div className={styles.chips}>
           <select

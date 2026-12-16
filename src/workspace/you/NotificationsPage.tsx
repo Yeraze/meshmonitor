@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { UiIcon } from '../../components/icons';
 import apiService from '../../services/api';
+import bar from '../patterns/PhoneBar.module.css';
 import TwoLineRow from '../patterns/TwoLineRow';
 import { familyOf, isReceiveOnly } from '../shell/deviceTabs';
 import { useMqttSendingIds } from '../shell/useMqttSendingIds';
@@ -45,12 +46,12 @@ export default function NotificationsPage() {
   return (
     <div className={layout.page} data-phone={isPhone || undefined}>
       {isPhone ? (
-        <header className={layout.phoneHead}>
-          <Link to="/you" className={layout.back}>
+        <header className={`${bar.bar} ${layout.phoneHead}`}>
+          <Link to="/you" className={`${bar.back} ${layout.back}`}>
             <UiIcon name="back" size={20} />
-            {t('workspace.tabs.you')}
+            <span className={bar.label}>{t('workspace.tabs.you')}</span>
           </Link>
-          <h1 className={layout.phoneTitle}>{title}</h1>
+          <h1 className={`${bar.title} ${layout.phoneTitle}`}>{title}</h1>
         </header>
       ) : (
         <header className={layout.head}>

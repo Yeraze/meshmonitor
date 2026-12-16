@@ -250,10 +250,20 @@ function DeviceMap({ sourceId, source, focusNodeId, onFocusHandled }: DeviceMapP
     const p = center ? positionOf(node) : null;
     if (p) setMapCenterTarget(centerTarget(p));
   };
-  const closePanel = () => {
+  const closePanel = useCallback(() => {
     if (panel?.kind === 'node') setSelectedNodeId(null);
     setPanel(null);
-  };
+  }, [panel, setSelectedNodeId]);
+  // Desktop: Escape closes the side panel. On window, so a node menu or sheet above (document, stopPropagation) wins.
+  const sidePanelOpen = !isPhone && panel !== null;
+  useEffect(() => {
+    if (!sidePanelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) closePanel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidePanelOpen, closePanel]);
 
   // Center on Map from elsewhere (Ruling AJ): handled once the nodes are in, then dropped. On a
   // phone it also waits for the 2D map, which the peek offset needs (a warm cache has the nodes first).

@@ -87,6 +87,9 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  /* Lets the password row shrink to the card, so the reveal toggle stays inside a 390 px phone. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .label {

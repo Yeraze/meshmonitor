@@ -80,6 +80,18 @@ describe('OverviewMap', () => {
     await waitFor(() => expect(realUrl()).toBe(`/source/${SOURCE_IDS.heltec}`));
   });
 
+  it('desktop: a node popup pans clear of the bar, chips, legend and inspector', async () => {
+    renderMap('/overview/analysis');
+    await map();
+    expect(seen.surface!.nodePopup).toEqual({ autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] });
+  });
+
+  it('phone: no map popup, the inspector sheet shows the node', async () => {
+    renderMap('/overview/analysis', { phone: true });
+    await map();
+    expect(seen.surface!.nodePopup).toBe(false);
+  });
+
   it.each([
     ['reports', '/reports'],
     ['unified-messages', '/unified/messages'],
@@ -118,5 +130,17 @@ describe('OverviewMap', () => {
     await waitFor(() => expect(localStorage.getItem('defaultLandingPage')).toBe('reports'), { timeout: 5000 });
     await waitFor(() => expect(realUrl()).toBe('/'));
     await waitFor(() => expect(realUrl()).toBe('/'));
+  });
+
+  it('the "All sources" chip counts only the sources the viewer can read', async () => {
+    renderMap('/overview/map', { permissions: { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } } as never });
+    await map();
+    expect(await screen.findByRole('button', { name: 'All sources (1)' })).toBeInTheDocument();
+  });
+
+  it('an admin\'s chip counts every source', async () => {
+    renderMap('/overview/map');
+    await map();
+    expect(await screen.findByRole('button', { name: 'All sources (5)' })).toBeInTheDocument();
   });
 });

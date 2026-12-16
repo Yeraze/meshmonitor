@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon, type UiIconName } from '../../components/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { matchesQuery, tokenize } from '../../components/search/configSearchMatch';
+import bar from '../patterns/PhoneBar.module.css';
 import { useShellDevices } from '../shell/shellDevices';
 import { useIsPhone } from '../shell/useIsPhone';
 import { isMac } from './kit/useFieldRegistry';
@@ -229,7 +230,7 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
   const Root = sidebar ? 'div' : 'main';
   return (
     <Root className={styles.frame} data-variant={variant}>
-      <div className={styles.head}>
+      <div className={sidebar ? styles.head : `${bar.bar} ${styles.head}`}>
         {sidebar ? (
           <Link to={device} className={styles.back} data-testid="settings-back" onClick={onNavigate}>
             <UiIcon name="back" size={20} />
@@ -240,11 +241,11 @@ export default function SettingsList({ sourceId, sourceName, sourceType, variant
           </Link>
         ) : (
           <>
-            <Link to={device} className={styles.pageBack} data-testid="settings-back">
+            <Link to={device} className={`${bar.back} ${styles.pageBack}`} data-testid="settings-back">
               <UiIcon name="back" size={22} />
-              <span>{t('workspace.tabs.home')}</span>
+              <span className={bar.label}>{t('workspace.tabs.home')}</span>
             </Link>
-            <h1 className={styles.pageTitle}>{sourceName}</h1>
+            <h1 className={`${bar.title} ${styles.pageTitle}`}>{sourceName}</h1>
           </>
         )}
       </div>

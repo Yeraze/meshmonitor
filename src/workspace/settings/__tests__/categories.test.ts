@@ -130,6 +130,16 @@ describe('categories', () => {
     expect(asked).toContainEqual(['messages', 'read', { sourceId: 's1' }]);
   });
 
+  it('Notifications need messages read on this source (its preferences route), on a radio, a broker and a Reticulum node', () => {
+    for (const sourceType of ['meshtastic_tcp', 'mqtt_broker', 'reticulum']) {
+      const ids = (hasPermission: GateCtx['hasPermission'], isAdmin = false) =>
+        visibleCategories(ctx({ sourceType, isAdmin, hasPermission })).map((c) => c.id);
+      expect(ids(() => true, true)).toContain('notifications');
+      expect(ids((r, a, o) => r === 'messages' && a === 'read' && (o as { sourceId?: string })?.sourceId === 's1')).toContain('notifications');
+      expect(ids((r) => r !== 'messages')).not.toContain('notifications');
+    }
+  });
+
   it('every label has an English string', () => {
     expect(CATEGORIES.filter((c) => !en[c.labelKey]).map((c) => c.labelKey)).toEqual([]);
   });
@@ -151,10 +161,10 @@ describe('categories', () => {
     // Firmware: an admin, on an install with OTA on.
     expect(visibleCategories(ctx({ firmwareOtaEnabled: false })).map((c) => c.id)).not.toContain('maintenance/firmware');
     expect(visibleCategories(ctx({ isAdmin: false })).map((c) => c.id)).not.toContain('maintenance/firmware');
-    // configuration:read only: the radio, PKI DMs (today in Configuration for them), Notifications (signed in).
+    // configuration:read only: the radio and PKI DMs (today in Configuration for them); Notifications also need messages read.
     const configOnly = visibleCategories(ctx({ hasPermission: (r) => r === 'configuration' })).map((c) => c.id);
     expect(configOnly).toContain('lora');
-    expect(configOnly.filter((id) => CATEGORIES.find((c) => c.id === id)!.scope !== 'radio')).toEqual(['notifications', 'pki-dm']);
+    expect(configOnly.filter((id) => CATEGORIES.find((c) => c.id === id)!.scope !== 'radio')).toEqual(['pki-dm']);
     // A bridge viewer with sources:read only keeps the bridge setup; send over MQTT also needs messages:read.
     expect(visibleCategories(ctx({ sourceType: 'mqtt_bridge', isAuthenticated: false, hasPermission: (r) => r === 'sources' })).map((c) => c.id))
       .toEqual(['mqtt-bridge']);

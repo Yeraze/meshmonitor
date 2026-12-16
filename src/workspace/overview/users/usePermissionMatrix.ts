@@ -139,6 +139,9 @@ export function usePermissionMatrix(user: AdminUser, sources: PermissionSource[]
     globals,
     failed,
     saving,
+    /** Today's UsersTab condition: the anonymous user holds write on a channel slot or messages somewhere. */
+    anonymousWrites: user.username === 'anonymous' && Object.values(devices ?? {}).some((d) =>
+      Object.entries(d.perms).some(([res, p]) => (isChannelSlot(res) || res === 'messages') && p?.write)),
     setLevel: (scope: string, resource: ResourceType, level: Level) =>
       save(scope, { [resource]: withLevel(grant(scope, resource), level) }),
     setViewOnMap: (scope: string, resource: ResourceType) =>

@@ -230,7 +230,10 @@ const MeshtasticHeardByRow: React.FC<{ entry: MeshtasticHeardByEntry }> = ({ ent
   );
 };
 
-type BodyProps = Omit<Props, 'onClose'>;
+type BodyProps = Omit<Props, 'onClose'> & {
+  /** Replaces the status label and meaning keys (the Workspace words a failed send as its row does). */
+  copy?: { statusKey: string; meaningKey: string };
+};
 
 /**
  * The details content (status, sections, relay candidates, propagation,
@@ -244,6 +247,7 @@ export const MessageDetailsBody: React.FC<BodyProps> = ({
   message,
   nodes,
   onNodeClick,
+  copy,
 }) => {
   const { t } = useTranslation();
   const isSent = direction === 'sent';
@@ -256,6 +260,7 @@ export const MessageDetailsBody: React.FC<BodyProps> = ({
     protocol === 'meshtastic'
       ? describeMeshtasticDelivery(message as MeshMessage, direction)
       : describeMeshCoreDelivery(message as MeshCoreMessage, direction);
+  const { statusKey, meaningKey } = copy ?? description;
 
   // Propagation (heard-by) is only meaningful for channel sends — an
   // outgoing DM has no self-echo re-flood to correlate against (Meshtastic:
@@ -288,13 +293,13 @@ export const MessageDetailsBody: React.FC<BodyProps> = ({
         <>
           <div className={styles.statusRow}>
             <span className={`${styles.statusPill} ${TONE_CLASS[description.tone]}`}>
-              {t(description.statusKey)}
+              {t(statusKey)}
             </span>
           </div>
 
           <section className={styles.section}>
             <h5>{t('delivery_details.meaning_title', 'What this means')}</h5>
-            <p className={styles.meaning}>{t(description.meaningKey)}</p>
+            <p className={styles.meaning}>{t(meaningKey)}</p>
           </section>
         </>
       )}

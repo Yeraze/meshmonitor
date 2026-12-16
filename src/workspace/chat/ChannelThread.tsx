@@ -127,7 +127,8 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const scope = { sourceId: sourceId ?? undefined };
   // Classic's gate: a Channel Database channel (100+) needs its entry in the viewer's list.
   const dbChannel = channel >= CHANNEL_DB_OFFSET;
-  const { entries: dbEntries, isPending: dbPending } = useChannelDatabaseEntries(dbChannel && !isBridge);
+  // A bridge shows every heard channel, but marking one read still takes its entry (the chat list's cache entry).
+  const { entries: dbEntries, isPending: dbPending } = useChannelDatabaseEntries(dbChannel);
   const canRead = canReadChannel(channel, {
     mqttReadOnly: isBridge,
     channelDatabaseEntries: dbEntries,
@@ -144,21 +145,29 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const signalDetail = prefs['workspace.signalDetail'] === 'always' ? 'always' : 'hover';
   const hopLimit = typeof deviceConfig?.lora?.hopLimit === 'number' ? deviceConfig.lora.hopLimit : undefined;
 
-  // Opening a channel selects it and marks it read, as a click in Classic's channel list does. The
-  // provider pins the "New" line when the selection changes, so wait for its first-unread read (same query).
+  // Opening a channel selects it, as a click in Classic's channel list does; useMessagingView then
+  // marks it read once, when the viewer may. The provider pins the "New" line when the selection
+  // changes, so wait for its first-unread read (same query).
   const firstUnread = useProviderFirstUnread(sourceId, showMqttMessages);
   // Latched: a later refetch (Show MQTT changes the query) must not re-open the channel and drop a reply.
   const [anchorsReady, setAnchorsReady] = useState(false);
   useEffect(() => {
     if (!authLoading && (!signedIn || !firstUnread.isPending)) setAnchorsReady(true);
   }, [authLoading, signedIn, firstUnread.isPending]);
+  // Only a channel /mark-read takes is selected (the hook's mark-read trusts it): one the viewer may read, and
+  // a Channel Database channel with its entry in the viewer's list, on a bridge too. Otherwise the old
+  // selection is dropped, as this thread stays mounted from channel to channel.
+  const selectable = canRead && (!dbChannel || dbEntries.some((e) => e.id === channel - CHANNEL_DB_OFFSET));
   useEffect(() => {
     if (!anchorsReady) return;
+    if (!selectable) {
+      setSelectedChannel(-1);
+      return;
+    }
     setSelectedChannel(channel);
     setReplyingTo(null);
-    void markMessagesAsRead(undefined, channel);
     setUnreadCounts((prev) => ({ ...prev, [channel]: 0 }));
-  }, [anchorsReady, channel, setSelectedChannel, setReplyingTo, markMessagesAsRead, setUnreadCounts]);
+  }, [anchorsReady, selectable, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
 
   const nodeName = useCallback(
     (nodeId: string) => {
@@ -428,18 +437,18 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
           />
         ) : !signedIn ? (
           <ReadOnlyNote kind="guest" />
-        ) : (
-          isMqtt && (
-            <ReadOnlyNote
-              kind="reason"
-              text={
-                canSend
-                  ? actionContext.writeReason ?? sendReason ?? ''
-                  : t('workspace.chat.mqtt_native_db_only')
-              }
-            />
-          )
-        )}
+        ) : isMqtt ? (
+          <ReadOnlyNote
+            kind="reason"
+            text={
+              canSend
+                ? actionContext.writeReason ?? sendReason ?? ''
+                : t('workspace.chat.mqtt_native_db_only')
+            }
+          />
+        ) : canSend && !canSendWrite ? (
+          <ReadOnlyNote kind="reason" text={t('workspace.chat.no_send_permission')} />
+        ) : null}
       </div>
       {messageActions.panel}
     </div>

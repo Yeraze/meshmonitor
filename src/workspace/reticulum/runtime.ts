@@ -5,8 +5,9 @@
  * shell's sidebar, which sits outside the screen, reads the lists the screen
  * publishes (`rnsKeys.lists`).
  */
-import { createContext, useContext } from 'react';
+import { createContext, useCallback, useContext } from 'react';
 import type { TFunction } from 'i18next';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseReticulumState } from '../../components/Reticulum/hooks/useReticulum';
 import type { ReticulumConversation, ReticulumDestinationRow, ReticulumPathRow } from '../../types/reticulum';
 
@@ -33,7 +34,20 @@ export interface RnsLists {
 
 export const rnsKeys = {
   lists: (sourceId: string) => ['workspace', 'reticulum', 'lists', sourceId] as const,
+  picker: (sourceId: string) => ['workspace', 'reticulum', 'picker', sourceId] as const,
 };
+
+/**
+ * Whether New conversation is open. The + sits in the shell's sidebar, which a
+ * phone drops on a conversation, so the screen draws the sheet and this flag is
+ * how the + reaches it: the sheet and its query then survive a 768 px crossing.
+ */
+export function useRnsPicker(sourceId: string): [boolean, (open: boolean) => void] {
+  const queryClient = useQueryClient();
+  const { data = false } = useQuery<boolean>({ queryKey: rnsKeys.picker(sourceId), queryFn: () => false, enabled: false });
+  const setOpen = useCallback((open: boolean) => queryClient.setQueryData(rnsKeys.picker(sourceId), open), [queryClient, sourceId]);
+  return [data, setOpen];
+}
 
 /** `<a91c…2f07>`: a hash with no announced name (s9n0). */
 export function shortHash(hash: string): string {

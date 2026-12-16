@@ -104,6 +104,19 @@
   cursor: default;
 }
 
+/* The header's buttons and the page body sit in ReportFrame as before; today's
+   buttons (`.reports-btn`: export, import, survey, imports, receivers, guidance)
+   get the icon gap ours have (#6365). */
+.iconButtons {
+  display: contents;
+}
+
+.iconButtons :global(.reports-btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .segments button:focus-visible,
 .button:focus-visible {
   outline: 2px solid var(--color-accent);

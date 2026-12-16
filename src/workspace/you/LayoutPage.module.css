@@ -22,25 +22,16 @@
   color: var(--color-text-subtle);
 }
 
-/* Phone: a page header with the way back to You (s3). */
+/* Phone: a page header with the way back to You (s3); layout from patterns/PhoneBar. */
 .phoneHead {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   min-height: 56px;
   margin: 0 -16px 16px;
-  padding: 0 16px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--color-surface);
   background: var(--color-bg-sunken);
 }
 
 .back {
-  position: absolute;
-  left: 8px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
   gap: 6px;
   padding: 0 8px;
   border-radius: 12px;

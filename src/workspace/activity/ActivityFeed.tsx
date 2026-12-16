@@ -46,10 +46,12 @@ export default function ActivityFeedRoute({ sourceId, source }: ActivityFeedRout
 function ActivityPage({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const { hasPermission } = useAuth();
+  const { authStatus, hasPermission } = useAuth();
   const { openSwitcher } = useShellDevices();
   useChatRuntime(-1);
   const canRead = canReadMessages(hasPermission, sourceId);
+  // A guest has no Activity tab (TabBar); by URL the feed reads, with no Mark all read or push links.
+  const guest = authStatus?.authenticated !== true;
   const activity = useActivity(sourceId, { enabled: canRead });
   const markSeen = useMarkSeen(activity);
   const [menu, setMenu] = useState(false);
@@ -87,6 +89,7 @@ function ActivityPage({ sourceId, deviceName }: { sourceId: string; deviceName: 
           )}
         </div>
         {canRead &&
+          !guest &&
           (isPhone ? (
             <button type="button" className={styles.iconButton} onClick={() => setMenu(true)} aria-label={t('common.options')}>
               <UiIcon name="more" size={22} />
@@ -96,9 +99,9 @@ function ActivityPage({ sourceId, deviceName }: { sourceId: string; deviceName: 
           ))}
       </header>
       <div className={styles.scroll}>
-        {canRead ? <ActivityList sourceId={sourceId} deviceName={deviceName} activity={activity} phone={isPhone} /> : <StateView kind="noPermission" />}
+        {canRead ? <ActivityList sourceId={sourceId} deviceName={deviceName} activity={activity} phone={isPhone} push={!guest} /> : <StateView kind="noPermission" />}
       </div>
-      {!isPhone && canRead && <PushLine sourceId={sourceId} />}
+      {!isPhone && canRead && !guest && <PushLine sourceId={sourceId} />}
       <Sheet open={menu} onClose={() => setMenu(false)} title={t('workspace.tabs.activity')}>
         <div className={styles.menu}>{markAll}</div>
       </Sheet>

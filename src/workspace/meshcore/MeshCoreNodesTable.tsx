@@ -108,7 +108,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const { coarseTime } = usePublicInstanceView();
   const isPhone = useIsPhone();
   const { showToast } = useToast();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
   const { timeFormat, dateFormat } = useSettings();
   const { sourceId, deviceName, meshCore, receiveOnly } = useMeshCoreRuntime();
   const { nodes, contacts, status, actions, hasLoadedOnce } = meshCore;
@@ -187,6 +187,8 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const sweep = useSweep(sourceId);
   const isRepeaterSource = status?.deviceType === 2;
   const canFavourite = hasPermission('nodes', 'write', { sourceId });
+  // The import routes need a signed-in user with nodes:write on this source.
+  const canImport = !feed && !!authStatus?.authenticated && canFavourite;
 
   const toggleFavourite = async (r: MeshCoreNodeRow) => {
     if (favBusy) return;
@@ -204,6 +206,9 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   };
   // Classic's token import (MeshCoreNodesView): Companion radios only; a full list asks first.
   const importToken = async (token: string) => {
+    if (typeof status?.deviceType === 'number' && status.deviceType !== 1) {
+      throw new Error(t('meshcore.contact_token.companion_only', 'Only a Companion source has a contact list to import into.'));
+    }
     if (status?.deviceType !== 1) {
       throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'));
     }
@@ -278,7 +283,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   };
 
   const importLabel = t('workspace.meshcore.import_contact');
-  const importButton = !feed && (
+  const importButton = canImport && (
     <button type="button" className={`${nodesStyles.button} ${styles.tall}`} data-phone={isPhone || undefined} onClick={() => setImportOpen(true)}>
       <UiIcon name="plus" size={18} />
       {importLabel}
@@ -537,7 +542,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
         body={
           <div className={styles.import} data-phone={isPhone || undefined}>
             <p>{t('meshcore.import_contact.dialog_hint_token', 'Paste a contact token like <PUBLICKEY:1:Name> (as MeshCore One shares them), the hex-encoded signed advert blob, or a meshcore:// URL exported from another node.')}</p>
-            <textarea className={styles.textarea} value={importHex} rows={4} aria-label={importLabel} placeholder="meshcore://04a3b7c2d1…"
+            <textarea className={styles.textarea} value={importHex} rows={4} aria-label={importLabel} placeholder={t('meshcore.import_contact.placeholder')}
               onChange={(e) => {
                 setImportHex(e.target.value);
                 setImportConfirmFull(null);

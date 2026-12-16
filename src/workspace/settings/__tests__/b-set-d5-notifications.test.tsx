@@ -41,6 +41,16 @@ describe('b-set-d5-notifications', () => {
     expectBoard('b-set-d5-notifications', container);
   });
 
+  it('a reader who cannot read a broker\'s messages gets the no-permission state there, not Notifications\' error screen', async () => {
+    renderSettings(`${mqtt}/settings`, {
+      fixtures: meshmonitorFixtures(),
+      permissions: { global: {}, bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false } } } },
+    });
+    // No grant at all on the broker: the device-level note (U24), before any settings page is drawn.
+    expect(await screen.findByText('You do not have permission to view this device.', {}, T)).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
   it('a preference saves on change, only the field it changes, for this source', async () => {
     renderSettings(`${g2}/settings/notifications`, { fixtures: meshmonitorFixtures() });
     fireEvent.click(await screen.findByRole('switch', { name: 'Newly Found Nodes' }, T));

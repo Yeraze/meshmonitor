@@ -74,6 +74,11 @@
   color: var(--color-text-subtle);
 }
 
+/* On the active row's accent background the count takes the row's colour (as DeviceSidebar). */
+.toolRow[aria-current='page'] .count {
+  color: inherit;
+}
+
 .section {
   margin-top: 12px;
 }

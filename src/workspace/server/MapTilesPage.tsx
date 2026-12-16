@@ -492,7 +492,7 @@ function MapStyles() {
         </span>
         <h3 className={styles.subTitle}>{t('map_style_manager.generate_title')}</h3>
         <span className={styles.fieldLine}>
-          <input className={pages.keyInput} aria-label={t('map_style_manager.tilejson_url_placeholder')} placeholder={t('map_style_manager.tilejson_url_placeholder')} disabled={readOnly} value={m.tileJsonUrl} onChange={(e) => m.setTileJsonUrl(e.target.value)} />
+          <input className={`${pages.keyInput} ${styles.wideInput}`} aria-label={t('map_style_manager.tilejson_url_placeholder')} placeholder={t('map_style_manager.tilejson_url_placeholder')} disabled={readOnly} value={m.tileJsonUrl} onChange={(e) => m.setTileJsonUrl(e.target.value)} />
           <input className={pages.keyInput} aria-label={t('workspace.server.generated_name')} placeholder={t('map_style_manager.name_placeholder')} disabled={readOnly} value={m.tileJsonName} onChange={(e) => m.setTileJsonName(e.target.value)} />
           <button type="button" className={pages.button} disabled={readOnly || m.generatingStyle || !m.tileJsonUrl.trim()} onClick={() => void m.handleGenerateFromTileserver()}>
             {m.generatingStyle ? t('map_style_manager.generating') : t('map_style_manager.generate_button')}

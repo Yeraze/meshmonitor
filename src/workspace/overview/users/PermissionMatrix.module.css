@@ -155,6 +155,15 @@
   color: var(--color-text-subtle);
 }
 
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ws-warning-text);
+}
+
 .card {
   display: flex;
   flex-direction: column;

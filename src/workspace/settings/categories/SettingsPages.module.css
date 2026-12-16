@@ -194,6 +194,11 @@
 }
 
 .warn {
+  color: var(--ws-warning-text);
+}
+
+/* The icon keeps the theme's warning hue; the words use the readable mix. */
+.warn svg {
   color: var(--color-warning);
 }
 
@@ -626,7 +631,7 @@
 }
 
 .block[data-near] {
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 /* Today's composite parts on a page (MeshBeacon's targets, Traffic Management's estimate): kit metrics for their own fields. */

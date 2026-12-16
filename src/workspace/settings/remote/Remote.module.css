@@ -46,7 +46,7 @@
 }
 
 .trigger[data-remote] .triggerValue {
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 /* The picker sheet (12-20). */
@@ -69,8 +69,13 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
   font-size: 14px;
+}
+
+/* The icon keeps the theme's warning hue; the words use the readable mix. */
+.notice svg {
+  color: var(--color-warning);
 }
 
 .options {
@@ -193,7 +198,7 @@
 
 .scopeRemote {
   margin-left: 6px;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
   font-weight: 600;
 }
 
