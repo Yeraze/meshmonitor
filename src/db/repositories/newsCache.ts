@@ -42,19 +42,37 @@ export class NewsCacheRepository extends BaseRepository {
   }
 
   /**
-   * Save news feed to cache (replaces any existing cache)
+   * Save news feed to cache (replaces any existing cache).
+   *
+   * The delete and insert run in one transaction so a failed insert (e.g. a
+   * feed too large for the column, #6846) keeps the previous cached copy
+   * instead of leaving the cache empty.
    */
   async saveNewsCache(cache: NewsCache): Promise<void> {
     const now = this.now();
     const { newsCache } = this.tables;
-    // Delete old cache entries
-    await this.db.delete(newsCache);
-    // Insert new cache
-    await this.db.insert(newsCache).values({
+    const row = {
       feedData: cache.feedData,
       fetchedAt: cache.fetchedAt ?? now,
       sourceUrl: cache.sourceUrl,
-    });
+    };
+
+    if (this.isSQLite()) {
+      this.getSqliteDb().transaction((tx) => {
+        tx.delete(newsCache).run();
+        tx.insert(newsCache).values(row).run();
+      });
+    } else if (this.isPostgres()) {
+      await this.getPostgresDb().transaction(async (tx) => {
+        await tx.delete(newsCache);
+        await tx.insert(newsCache).values(row);
+      });
+    } else {
+      await this.getMysqlDb().transaction(async (tx) => {
+        await tx.delete(newsCache);
+        await tx.insert(newsCache).values(row);
+      });
+    }
   }
 
   /**
