@@ -116,7 +116,7 @@ describe('AppBanners — update banner', () => {
 describe('AppBanners — warning banners', () => {
   it('renders the TX disabled banner', () => {
     render(<AppBanners {...baseProps} updateAvailable={false} isTxDisabled deploymentMethod="docker" />);
-    expect(screen.getByText(/banners\.tx_disabled/)).toBeInTheDocument();
+    expect(screen.getByText(/^banners\.tx_disabled$/)).toBeInTheDocument();
   });
 
   // #4394: radio TX off + UDP Broadcast on — sends still reach the mesh through a
@@ -126,7 +126,7 @@ describe('AppBanners — warning banners', () => {
     render(
       <AppBanners {...baseProps} updateAvailable={false} isTxDisabled={false} isUdpRelay deploymentMethod="docker" />
     );
-    expect(screen.getByText(/banners\.tx_disabled_udp_relay/)).toBeInTheDocument();
+    expect(screen.getByText(/^banners\.tx_disabled_udp_relay$/)).toBeInTheDocument();
   });
 
   it('shows no TX banner when TX is fine and there is no relay', () => {
@@ -141,7 +141,7 @@ describe('AppBanners — warning banners', () => {
     render(
       <AppBanners {...baseProps} updateAvailable={false} isTxDisabled isMeshCore deploymentMethod="docker" />
     );
-    expect(screen.getByText(/banners\.receive_only_meshcore/)).toBeInTheDocument();
+    expect(screen.getByText(/^banners\.receive_only_meshcore$/)).toBeInTheDocument();
     expect(screen.queryByText(/^banners\.tx_disabled$/)).not.toBeInTheDocument();
   });
 
