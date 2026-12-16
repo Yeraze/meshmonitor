@@ -117,6 +117,36 @@ function runNewsCacheTests(getBackend: () => TestBackend) {
     expect(JSON.parse(cached!.feedData)).toEqual({ new: true });
   });
 
+  it('saveNewsCache - stores a feed larger than 64 KiB (#6846)', async () => {
+    const backend = getBackend();
+    if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+    // ~260 KB, past MySQL TEXT's 65,535-byte cap; includes multibyte chars.
+    const items = Array.from({ length: 2000 }, (_, i) => ({ id: `n-${i}`, body: 'é'.repeat(60) + 'x'.repeat(40) }));
+    const feedData = JSON.stringify({ items });
+    expect(Buffer.byteLength(feedData, 'utf8')).toBeGreaterThan(65_535 * 3);
+
+    await repo.saveNewsCache({ feedData, fetchedAt: Date.now(), sourceUrl: 'https://example.com/feed' });
+
+    const cached = await repo.getNewsCache();
+    expect(cached!.feedData).toBe(feedData);
+  });
+
+  it('saveNewsCache - a failed insert keeps the previous cache (#6846)', async () => {
+    const backend = getBackend();
+    if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+    await repo.saveNewsCache({ feedData: '{"old": true}', fetchedAt: Date.now(), sourceUrl: 'https://old.com/feed' });
+    // NOT NULL violation stands in for "Data too long" — any insert failure.
+    await expect(
+      repo.saveNewsCache({ feedData: null as unknown as string, fetchedAt: Date.now(), sourceUrl: 'https://new.com/feed' }),
+    ).rejects.toThrow();
+
+    const cached = await repo.getNewsCache();
+    expect(cached).not.toBeNull();
+    expect(cached!.sourceUrl).toBe('https://old.com/feed');
+  });
+
   // ============ USER NEWS STATUS ============
 
   it('saveUserNewsStatus and getUserNewsStatus - create and retrieve', async () => {

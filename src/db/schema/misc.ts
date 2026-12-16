@@ -540,7 +540,8 @@ export const newsCachePostgres = pgTable('news_cache', {
 
 export const newsCacheMysql = mysqlTable('news_cache', {
   id: mySerial('id').primaryKey(),
-  feedData: myText('feedData').notNull(),
+  // MEDIUMTEXT: the feed exceeds MySQL TEXT's 64 KiB cap (#6846, migration 267).
+  feedData: myMediumText('feedData').notNull(),
   fetchedAt: myBigint('fetchedAt', { mode: 'number' }).notNull(),
   sourceUrl: myVarchar('sourceUrl', { length: 512 }).notNull(),
 });

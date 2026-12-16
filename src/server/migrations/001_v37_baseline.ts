@@ -1920,7 +1920,7 @@ export async function runMigration001Mysql(pool: MySQLPool): Promise<void> {
 
     `CREATE TABLE IF NOT EXISTS news_cache (
       id INT AUTO_INCREMENT PRIMARY KEY,
-      feedData TEXT NOT NULL,
+      feedData MEDIUMTEXT NOT NULL,
       fetchedAt BIGINT NOT NULL,
       sourceUrl VARCHAR(512) NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
