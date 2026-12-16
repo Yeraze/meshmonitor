@@ -93,11 +93,13 @@ describe('a-chat-D-phone', () => {
     await waitFor(async () => expect(await tab(/^You/)).toHaveAttribute('aria-current', 'page'));
   });
 
-  it('Home is not current on an Overview page once a device was opened', async () => {
+  it('Home stays current on an Overview page once a device was opened (U18)', async () => {
     renderShell(`/source/${SOURCE_IDS.rak}/nodes`);
     await waitFor(async () => expect(await tab(/^Home/)).toHaveAttribute('aria-current', 'page'));
     goTo('/overview/audit');
-    await waitFor(async () => expect(await tab(/^Home/)).not.toHaveAttribute('aria-current'));
+    await waitFor(() => expect(screen.getByTestId('real-url').textContent).toBe('/overview/audit'));
+    expect(await tab(/^Home/)).toHaveAttribute('href', `/source/${SOURCE_IDS.rak}`);
+    expect(await tab(/^Home/)).toHaveAttribute('aria-current', 'page');
   });
 
   it('Home goes to the last device opened, else the Overview; DMs fall back to the first enabled device (#6787)', async () => {

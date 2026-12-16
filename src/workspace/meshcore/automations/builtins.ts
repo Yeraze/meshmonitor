@@ -458,7 +458,8 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         const r = validateForwardingRules(v.rules);
         return r.ok ? null : r.error;
       },
-      isOn: (v) => b(v, 'enabled') && list(v, 'rules').some((r) => r.enabled === true),
+      // The row's state is its switch's (the master flag), so the label, the On count and the switch agree.
+      isOn: (v) => b(v, 'enabled'),
       summary: (v) => t('forwarding.count', { count: list(v, 'rules').length }),
       saveEffect: saveNothing,
       sends: () => t('workspace.meshcore.auto.forwarding_sends'),

@@ -216,7 +216,7 @@ function PublicInstanceRows() {
       label={t('settings.allow_anonymous_send')}
       parse={isOn}
       serialize={to01}
-      render={() => <Warn>{t('settings.allow_anonymous_send_warning')}</Warn>}
+      render={() => <div className={pages.groupNote}><Warn>{t('settings.allow_anonymous_send_warning')}</Warn></div>}
     />
     </>
   );

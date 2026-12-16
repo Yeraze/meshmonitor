@@ -138,4 +138,32 @@ describe('o4-users', () => {
     // The shell reads the viewer's own channel-database grants; the page reads nothing.
     expect(gets().filter((u) => u === '/api/users' || /^\/api\/users\/\d+\/permissions/.test(u) || u.startsWith('/api/channels/all'))).toEqual([]);
   });
+
+  describe('the anonymous user\'s send warning (today\'s UsersTab condition)', () => {
+    const anonPerms = (perms: Record<string, unknown>) => ({
+      'GET /api/users/:id/permissions': (url: URL) =>
+        ({ permissions: url.pathname.split('/')[3] === '6' && url.searchParams.get('sourceId') === S.g2 ? perms : {} }),
+    });
+    const WARNING = 'Write grants here have no effect unless Allow anonymous sending is on in Settings.';
+
+    it('shows with a write grant on a channel or messages', async () => {
+      renderUsers('/overview/users', { fixtures: anonPerms({ channel_0: { read: true, write: true } }) });
+      await openUser('Anonymous');
+      fireEvent.click(await screen.findByRole('tab', { name: 'Permissions' }));
+      expect(await screen.findByText(WARNING, {}, { timeout: 5000 })).toBeInTheDocument();
+    });
+
+    it('stays hidden with read-only grants', async () => {
+      renderUsers('/overview/users', { fixtures: anonPerms({ messages: { read: true, write: false } }) });
+      await openUser('Anonymous');
+      fireEvent.click(await screen.findByRole('tab', { name: 'Permissions' }));
+      await screen.findByRole('table', { name: 'On each device' }, { timeout: 5000 });
+      expect(screen.queryByText(WARNING)).toBeNull();
+    });
+
+    it('never shows for another user with write grants', async () => {
+      await openMatrix();
+      expect(screen.queryByText(WARNING)).toBeNull();
+    });
+  });
 });

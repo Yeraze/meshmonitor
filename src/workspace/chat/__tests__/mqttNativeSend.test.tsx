@@ -165,7 +165,8 @@ describe('send over MQTT with no radio', () => {
   });
 
   it('a guest still sees the guest note', async () => {
-    renderChat(dbChannel, { fixtures: nativeOn, anonymous: true });
+    // The guest reads this device (with no read grant at all it gets the permission note instead).
+    renderChat(dbChannel, { fixtures: nativeOn, anonymous: true, permissions: { global: {}, bySource: { [SOURCE_IDS.mqtt]: { messages: { read: true, write: false } } } } });
     await screen.findByText("You're viewing as a guest. Log in to send messages, see DMs and get notifications.");
     expect(document.querySelector('textarea')).toBeNull();
   });

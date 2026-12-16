@@ -79,10 +79,17 @@ describe('18-01-packets-popout', () => {
 
   it('a non-admin gets today\'s no-permission note: the window has no device context, as today', async () => {
     renderWindow({ permissions: { global: {}, bySource: { [S.g2]: { packetmonitor: { read: true, write: true } } } } });
-    expect(await screen.findByText(/You need both channels:read and messages:read/)).toBeInTheDocument();
+    expect(await screen.findByText(/You need Packet Monitor read permission to view packet logs/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear all packets' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Close window' })).toBeInTheDocument();
     expect(fetched().some((u) => u.includes('/api/packets?'))).toBe(false);
+    expect(fetched().some((u) => u.includes('/api/packets/stats'))).toBe(false);
+  });
+
+  it('an admin still reads the capture state', async () => {
+    renderWindow();
+    await row('Hearing you direct from Marousi');
+    expect(fetched().some((u) => u.includes('/api/packets/stats'))).toBe(true);
   });
 
   it('today\'s filters reach the server, and Hide Own Packets hides our own heard-back rows', async () => {
@@ -110,13 +117,13 @@ describe('18-01-packets-popout', () => {
       permissions: { bySource: { [S.g2]: { packetmonitor: read, nodes: read, connection: read, channel_0: read, messages: read } } },
     });
     expect(await row('Hearing you direct from Marousi')).toBeInTheDocument();
-    expect(screen.queryByText(/You need both channels:read and messages:read/)).toBeNull();
+    expect(screen.queryByText(/You need Packet Monitor read permission to view packet logs/)).toBeNull();
   });
 
   it('a viewer with no packet monitor grant on that device still gets today\'s refusal', async () => {
     const read = { read: true, write: false };
     renderWindow({ route: `/packet-monitor?sourceId=${S.g2}`, permissions: { bySource: { [S.rak]: { packetmonitor: read } } } });
-    expect(await screen.findByText(/You need both channels:read and messages:read/)).toBeInTheDocument();
+    expect(await screen.findByText(/You need Packet Monitor read permission to view packet logs/)).toBeInTheDocument();
   });
 
   it('a MeshCore device opens today\'s MeshCore window', async () => {

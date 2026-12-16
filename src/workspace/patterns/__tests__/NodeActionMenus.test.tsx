@@ -7,7 +7,7 @@
  * providers the node hook needs; the other protocols render on their own.
  */
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWorkspace } from '../../test/renderWorkspace';
 import { athensFixture, SOURCE_IDS } from '../../__fixtures__/athens';
@@ -261,5 +261,70 @@ describe('other protocols', () => {
     const tiles = await screen.findAllByRole('button', { name: /Organise|Data/ });
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) expect(tile).toHaveAttribute('aria-haspopup', 'dialog');
+  });
+});
+
+describe('header menu placement (map peek near the bottom)', () => {
+  const rect = (top: number, bottom: number) => ({ top, bottom, left: 900, right: 1000, width: 100, height: bottom - top, x: 900, y: top, toJSON: () => ({}) });
+
+  function openAt(top: number, bottom: number, contentHeight: number) {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(720);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(top, bottom) as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(contentHeight);
+    renderWorkspace(<NodeActionMenus protocol="reticulum" sourceId={SOURCE_IDS.rns} node={kifisia} variant="menus" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Organise' }));
+    return screen.getByRole('group', { name: 'Organise' }).parentElement as HTMLElement;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens above when the room below is too small and above is larger, capped to that room', async () => {
+    const pop = openAt(600, 632, 667);
+    // 720 - 600 + 6 from the bottom; 600 - 6 - 16 px of room above.
+    await waitFor(() => expect(pop.style.bottom).toBe('126px'));
+    expect(pop.style.top).toBe('');
+    expect(pop.style.maxHeight).toBe('min(70vh, 578px)');
+  });
+
+  it('stays below when the menu fits there', async () => {
+    const pop = openAt(100, 132, 300);
+    await waitFor(() => expect(pop.style.top).toBe('138px'));
+    expect(pop.style.bottom).toBe('');
+    expect(pop.style.maxHeight).toBe('min(70vh, 566px)');
+  });
+
+  it('never sets a height floor past the viewport', async () => {
+    const pop = openAt(40, 700, 667);
+    // Neither side has room: below wins only if larger; here above (40 - 22 = 18) beats below (720 - 700 - 22 = -2).
+    await waitFor(() => expect(pop.style.bottom).toBe('686px'));
+    expect(pop.style.maxHeight).toBe('min(70vh, 18px)');
+  });
+});
+
+describe('focus after a menu item opens a sheet', () => {
+  it('Purge Data › Cancel returns focus to the Data trigger', async () => {
+    renderChat(route);
+    const head = await screen.findByTestId('dm-header');
+    await within(head).findByText('Kifisia Rooftop');
+    const trigger = within(head).getByRole('button', { name: 'Data' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Data' })).getByRole('button', { name: /^Purge Data/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Purge Data for Kifisia Rooftop' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Escape in the Purge sheet also returns focus to the Data trigger', async () => {
+    renderChat(route);
+    const head = await screen.findByTestId('dm-header');
+    await within(head).findByText('Kifisia Rooftop');
+    const trigger = within(head).getByRole('button', { name: 'Data' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Data' })).getByRole('button', { name: /^Purge Data/ }));
+    await screen.findByRole('dialog', { name: 'Purge Data for Kifisia Rooftop' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -56,7 +56,7 @@ import RadioSaveBar from './RadioSaveBar';
 import LeaveGuard from './LeaveGuard';
 import { useSecuritySaveGuard } from './securitySaveGuard';
 import { meshBeaconTooLong } from './moduleChecks';
-import { SettingsDockContext, type PendingEdit } from './settingsDock';
+import { SettingsDockContext, usePendingEdits } from './settingsDock';
 import { isQueued } from './radioSections';
 import { useTargetNode } from './remote/useTargetNode';
 import type { RemoteNode } from './remote/remoteTargetStore';
@@ -216,16 +216,16 @@ function RadioConfig({ sourceId, deviceName, base, compact, remote, nodes, remot
   const classicDirty = [...useSaveBarContext().sections.values()].some((s) => s.hasChanges);
   // A page's own dock (reorder mode, a channel's edits) holds a claim; the radio bar yields to it.
   const [claims, setClaims] = useState(0);
-  const [pending, setPending] = useState<PendingEdit | null>(null);
+  const [pending, addPending] = usePendingEdits();
   const dock = useMemo(
     () => ({
       claim: () => {
         setClaims((n) => n + 1);
         return () => setClaims((n) => n - 1);
       },
-      setPending,
+      addPending,
     }),
-    [],
+    [addPending],
   );
   return (
     <DeviceConfigContext.Provider value={config}>

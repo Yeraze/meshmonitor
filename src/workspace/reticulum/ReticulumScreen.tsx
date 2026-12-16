@@ -17,6 +17,7 @@
  */
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { MapProvider } from '../../contexts/MapContext';
@@ -28,8 +29,9 @@ import { appBasename } from '../../init';
 import { useReticulum } from '../../components/Reticulum/hooks/useReticulum';
 import { useIsPhone } from '../shell/useIsPhone';
 import PhoneDeviceHeader from '../meshcore/PhoneDeviceHeader';
-import { RnsRuntimeContext, rnsKeys, type RnsLists } from './runtime';
+import { RnsRuntimeContext, rnsKeys, useRnsPicker, type RnsLists } from './runtime';
 import ReticulumStatusLine from './ReticulumStatusLine';
+import NewConversationSheet from './NewConversationSheet';
 import styles from './Reticulum.module.css';
 import StateView from '../patterns/StateView';
 
@@ -101,6 +103,10 @@ function Runtime({ sourceId, deviceName, screen }: { sourceId: string; deviceNam
     queryClient.setQueryData(rnsKeys.lists(sourceId), lists);
   }, [conversations, destinations, status?.destinationCount, queryClient, sourceId]);
   const runtime = useMemo(() => ({ sourceId, deviceName, rns }), [sourceId, deviceName, rns]);
+  // New conversation, opened by the + in LXMF MESSAGES: drawn here, which a phone keeps on a conversation.
+  const navigate = useNavigate();
+  const [picking, setPicking] = useRnsPicker(sourceId);
+  useEffect(() => () => setPicking(false), [setPicking]);
 
   // The phone's pages draw their own bar; Home carries the status in its header.
   const statusLine = !isPhone && <ReticulumStatusLine />;
@@ -129,6 +135,16 @@ function Runtime({ sourceId, deviceName, screen }: { sourceId: string; deviceNam
             <DestinationsPage />
           )}
         </Suspense>
+        {picking && (
+          <NewConversationSheet
+            destinations={destinations}
+            onClose={() => setPicking(false)}
+            onPick={(hash) => {
+              setPicking(false);
+              void navigate(`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(hash)}`);
+            }}
+          />
+        )}
       </section>
     </RnsRuntimeContext.Provider>
   );

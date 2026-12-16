@@ -18,6 +18,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useSource } from '../../contexts/SourceContext';
 import type { DeviceInfo } from '../../types/device';
 import { formatRelativeTime } from '../../utils/datetime';
+import { useHorizontalScrollEdges } from '../../hooks/useHorizontalScrollEdges';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { getDeviceRoleName } from '../../utils/deviceRole';
 import { getHardwareModelName } from '../../utils/nodeHelpers';
@@ -56,6 +57,17 @@ const TABS: Array<[NodeTab, string]> = [
   ['position', 'workspace.node.tab_position'],
   ['admin', 'workspace.node.tab_admin'],
 ];
+
+/** The tabs row; fades whichever edge still hides tabs (the phone has no scrollbar). Its own component so the measuring remounts with the row. */
+function TabsNav({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const edges = useHorizontalScrollEdges(ref);
+  return (
+    <nav ref={ref} className={styles.tabs} aria-label={label} data-overflow-start={String(edges.start)} data-overflow-end={String(edges.end)}>
+      {children}
+    </nav>
+  );
+}
 
 export default function NodeHeader({ sourceId, node, tab, parts }: NodeHeaderProps) {
   const { t } = useTranslation();
@@ -116,7 +128,7 @@ export default function NodeHeader({ sourceId, node, tab, parts }: NodeHeaderPro
     </Link>
   );
   const tabs = (
-    <nav className={styles.tabs} aria-label={name}>
+    <TabsNav label={name}>
       {parts?.tabs
         ? parts.tabs.map(({ key, label, to, external }) => (
             <Link key={key} className={styles.tab} to={to} aria-current={key === tab ? 'page' : undefined}>
@@ -129,7 +141,7 @@ export default function NodeHeader({ sourceId, node, tab, parts }: NodeHeaderPro
               {t(label)}
             </Link>
           ))}
-    </nav>
+    </TabsNav>
   );
   const menus = (variant: 'menus' | 'sheet' | 'buttons') =>
     signedIn && (parts?.menus ? parts.menus(variant) : <NodeActionMenus key={`${nodeId}-${variant}`} protocol={protocol} sourceId={sourceId} node={node} variant={variant} />);

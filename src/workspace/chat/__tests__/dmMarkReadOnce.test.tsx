@@ -7,8 +7,8 @@
  * than the first-unread read selected the DM with no messages (one POST) and
  * posted again as they loaded.
  */
-import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { useCallback, type ReactNode } from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { athensFixture, SOURCE_IDS } from '../../__fixtures__/athens';
 import { renderChat } from './renderChat';
@@ -18,6 +18,27 @@ vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
   WebSocketProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('../../../App', async () => ({ default: (await import('../../__tests__/pageStub')).pageStub('app') }));
+
+// Records every DM selection; the setter stays stable so DmConversation's effect runs as in the app.
+const selected: string[] = [];
+vi.mock('../../../contexts/MessagingContext', async (orig) => {
+  const mod = await orig<typeof import('../../../contexts/MessagingContext')>();
+  return {
+    ...mod,
+    useMessaging: () => {
+      const m = mod.useMessaging();
+      const { setSelectedDMNode: set } = m;
+      const setSelectedDMNode = useCallback((id: string) => {
+        selected.push(id);
+        set(id);
+      }, [set]);
+      return { ...m, setSelectedDMNode };
+    },
+  };
+});
+beforeEach(() => {
+  selected.length = 0;
+});
 
 const route = `/source/${SOURCE_IDS.g2}/dm/!a1b2c302`;
 const ONE_MARK = ['{"nodeId":"!a1b2c302","sourceId":"src-g2"}'];
@@ -57,12 +78,14 @@ describe('opening a DM marks it read once', () => {
     expect(markReads()).toEqual(ONE_MARK);
   });
 
-  it('offline device still selects', async () => {
-    // A poll that never answers: for an offline device the latch must not wait on it.
+  it('offline device still selects, and posts no mark-read', async () => {
+    // A poll that never answers: the latch does not wait on it, and the hook does not post while the
+    // device is known down (the server would answer 500 "Local node not connected").
     renderChat(route, { fixtures: { 'GET /api/sources/:id/status': () => ({ ...athensFixture.statuses[SOURCE_IDS.g2], connected: false }) } });
     const inner = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((url, init) => (String(url).includes('/api/poll') ? new Promise<Response>(() => {}) : inner(url, init)));
     await settle();
-    expect(markReads()).toEqual(ONE_MARK);
+    expect(selected).toContain('!a1b2c302');
+    expect(markReads()).toEqual([]);
   });
 });

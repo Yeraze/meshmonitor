@@ -14,6 +14,8 @@ import { RouteFlowMap } from '../../components/map/RouteFlowMap';
 import { RouteHopRows } from '../../components/MeshCore/MeshCoreRouteHops';
 import { routeFlowPoints, useResolvedRouteHops } from '../../components/MeshCore/useResolvedRouteHops';
 import { darkOverlayColors } from '../../config/overlayColors';
+import { useSettings } from '../../contexts/SettingsContext';
+import { formatTime } from '../../utils/datetime';
 import { parsePathHops } from '../../utils/meshcorePath';
 import { meshcoreDisplayTimeMs } from '../../utils/meshcoreMessageTime';
 import Sheet from '../patterns/Sheet';
@@ -25,6 +27,7 @@ import styles from './RouteDetails.module.css';
 
 export default function RouteDetails({ row, onClose }: { row: McRow; onClose(): void }) {
   const { t } = useTranslation();
+  const { timeFormat } = useSettings();
   const isPhone = useIsPhone();
   const { sourceId, meshCore } = useMeshCoreRuntime();
   const m = row.message;
@@ -52,7 +55,7 @@ export default function RouteDetails({ row, onClose }: { row: McRow; onClose(): 
       {m.text && <p className={styles.quote}>{t('workspace.meshcore.quoted', { text: m.text })}</p>}
       <dl className={styles.facts}>
         {fact(t('meshcore.route_detail_from', 'From'), row.name)}
-        {fact(t('meshcore.route_detail_time', 'Time'), new Date(meshcoreDisplayTimeMs(m)).toLocaleTimeString(), true)}
+        {fact(t('meshcore.route_detail_time', 'Time'), formatTime(new Date(meshcoreDisplayTimeMs(m)), timeFormat), true)}
         {fact(t('meshcore.route_detail_hops', 'Hops'), typeof m.hopCount === 'number' ? m.hopCount : '—', true)}
         {fact(t('meshcore.route_detail_scope', 'Scope'), scope)}
         {fact(t('meshcore.packets.hashWidth', 'Hash width'), `${width} B`, true)}

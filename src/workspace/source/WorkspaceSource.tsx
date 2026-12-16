@@ -41,13 +41,16 @@
  * - A MeshCore MQTT region feed: its Overview (the source URL) and its Nodes,
  *   Channels, Packets and Notifications tabs are the Workspace's RegionFeedPage
  *   (Task 7.5); any other URL keeps today's page.
- * - An unknown source shows the Overview with a "not found" note.
+ * - An unknown source shows a "not found" state, and so does an MQTT
+ *   bridge's Automation URL; an MQTT device the viewer can read nothing on,
+ *   or a Meshtastic-family device's gated page (Automation, Info, Security,
+ *   the packet monitor) without the grant, a no-permission state. None of
+ *   them falls through to a Classic page.
  */
 import { lazy, useCallback, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
-import { WebSocketProvider } from '../../contexts/WebSocketContext';
 import DeviceSocket from './DeviceSocket';
 import { useDashboardSources } from '../../hooks/useDashboardData';
 import {
@@ -67,7 +70,7 @@ import {
   reticulumScreenForPath,
   workspaceRedirect,
 } from '../routes';
-import { OverviewRehost, Redirect, Rehost } from '../rehost/pages';
+import { Redirect, Rehost } from '../rehost/pages';
 import { useHashTarget } from '../rehost/useHashTarget';
 import type { NodeTab } from '../node-page/NodePage';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -76,8 +79,11 @@ import { isMqttOnlySourceType } from '../../utils/nodeTransport';
 import { BUILTIN_IDS } from '../automations/ids';
 import { isMeshtasticFamily } from '../shell/deviceTabs';
 import { INFO_GROUPS, type InfoGroup } from '../tools/deviceTools';
-import styles from './WorkspaceSource.module.css';
 import StateView from '../patterns/StateView';
+import PhoneDeviceHeader from '../meshcore/PhoneDeviceHeader';
+import styles from './WorkspaceSource.module.css';
+import { SOURCEY_RESOURCES } from '../../types/permission';
+import { canOpenSourceSettings } from '../../components/nav/sourceSettingsAccess';
 import { isMeshCoreMqttFedSourceType } from '../../utils/meshcoreSourceTypes';
 
 // The same chunks Classic loads (main.tsx); Reticulum's page is the Workspace's own (Task 7.6).
@@ -180,14 +186,7 @@ export default function WorkspaceSource() {
   // Every branch below renders its page next to any <Redirect>, never in its
   // place, so a URL fix-up does not remount the page.
   if (isLoading && !source) return <StateView kind="loading" page />;
-  if (sources && !source) {
-    // The Overview's own socket, as on every non-source route (Ruling N).
-    return (
-      <WebSocketProvider>
-        <OverviewRehost notice={<p className={styles.notice} role="status">{t('workspace.source.not_found')}</p>} />
-      </WebSocketProvider>
-    );
-  }
+  if (sources && !source) return <StateView kind="notFound" title={t('workspace.source.not_found')} page />;
 
   if (source?.type === 'meshcore') {
     // The access rules need the grants; wait for them rather than redirect on an empty set.
@@ -299,6 +298,22 @@ export default function WorkspaceSource() {
     );
   }
 
+  if (source && isMeshtasticFamily(source.type)) {
+    // The gates below need the grants; wait for them rather than refuse on an empty set.
+    if (authLoading) return <StateView kind="loading" page />;
+    // An MQTT source the viewer reads nothing on (the rail's rule, no per-source read grant) shows the note
+    // and loads nothing, as MeshCore and Reticulum do; a page with a grant of its own still opens.
+    const pageGrant =
+      (INFO_PATH.test(splat) && hasPermission('info', 'read', { sourceId })) ||
+      (SECURITY_PATH.test(splat) && hasPermission('security', 'read', { sourceId })) ||
+      (DASHBOARD_PATH.test(splat) && hasPermission('dashboard', 'read', { sourceId })) ||
+      // Classic's settings gate: settings:read on any source, or sources:read for a bridge's setup.
+      (SETTINGS_PATH.test(splat) && canOpenSourceSettings(hasPermission, source.type));
+    if (isMqttOnlySourceType(source.type) && !pageGrant && !SOURCEY_RESOURCES.some((r) => hasPermission(r, 'read', { sourceId }))) {
+      return <DeviceState sourceId={sourceId} title={t('workspace.source.no_permission')} />;
+    }
+  }
+
   if (isMeshCoreMqttFedSourceType(source?.type)) {
     // The region feed (Task 7.5): its Overview and tabs are native; any other URL shows today's page.
     const feed = !location.hash && splat.match(FEED_PATH);
@@ -324,9 +339,17 @@ export default function WorkspaceSource() {
   const anchor = source && isMeshtasticFamily(source.type) && splat === '' && location.hash.match(TOOL_ANCHOR);
   if (anchor) return <Navigate replace to={`${base}/${anchor[1]}`} />;
 
-  // Tools, Info, Security and a device's own packet monitor (Task 8.5), under today's tab gates (App.tsx
-  // tabPermissions); without the grant the URL falls through to App, which sends the viewer on as today.
+  // Tools, Info, Security and a device's own packet monitor (Task 8.5), and Automation (Task 8.3), under
+  // today's tab gates (App.tsx tabPermissions); without the grant, a no-permission state, not App.
   if (source && isMeshtasticFamily(source.type)) {
+    const denied =
+      (INFO_PATH.test(splat) && !hasPermission('info', 'read', { sourceId })) ||
+      (SECURITY_PATH.test(splat) && !hasPermission('security', 'read', { sourceId })) ||
+      (!isMqttOnlySourceType(source.type) && PACKETS_PATH.test(splat) && !hasPermission('packetmonitor', 'read', { sourceId })) ||
+      (source.type !== 'mqtt_bridge' && AUTOMATION_PATH.test(splat) && !hasPermission('automation', 'read', { sourceId }));
+    if (denied) return device(<DeviceState sourceId={sourceId} />);
+    // An MQTT bridge has no Automation page (App.tsx tabPermissions).
+    if (source.type === 'mqtt_bridge' && AUTOMATION_PATH.test(splat)) return device(<DeviceState sourceId={sourceId} kind="notFound" />);
     if (TOOLS_PATH.test(splat)) {
       return device(
         <Rehost>
@@ -500,5 +523,16 @@ export default function WorkspaceSource() {
         </Routes>
       </Rehost>
     </Redirect>
+  );
+}
+
+/** A no-permission (or not-found) state where a page would be; on a phone under the device header (the shell hides its own there). */
+function DeviceState({ sourceId, title, kind = 'noPermission' }: { sourceId: string; title?: string; kind?: 'noPermission' | 'notFound' }) {
+  const isPhone = useIsPhone();
+  return (
+    <div className={styles.deviceState}>
+      {isPhone && <PhoneDeviceHeader sourceId={sourceId} />}
+      <StateView kind={kind} title={title} />
+    </div>
   );
 }

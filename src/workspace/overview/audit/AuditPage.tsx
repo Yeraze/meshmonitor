@@ -9,7 +9,7 @@
  * two-line rows, a Filters sheet and an entry sheet. Needs audit:read (the
  * server's gate; admins pass). Reads only; nothing transmits.
  */
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -18,6 +18,7 @@ import { MeshCoreCliActivity } from '../../../components/MeshCore/MeshCoreCliAct
 import { useAuditLog, type AuditLogEntry } from '../../../components/useAuditLog';
 import { useIsPhone } from '../../shell/useIsPhone';
 import Sheet from '../../patterns/Sheet';
+import bar from '../../patterns/PhoneBar.module.css';
 import StateView from '../../patterns/StateView';
 import TwoLineRow from '../../patterns/TwoLineRow';
 import AuditEntrySheet, { EntryDetails } from './AuditEntrySheet';
@@ -32,12 +33,33 @@ const PRESETS = [
 
 export default function AuditPage() {
   const { t } = useTranslation();
+  const isPhone = useIsPhone();
   const { hasPermission, loading } = useAuth();
   if (loading) return <StateView kind="loading" />;
   if (!hasPermission('audit', 'read')) {
-    return <div className={styles.page}><StateView kind="noPermission" title={t('audit.no_permission')} /></div>;
+    return (
+      <div className={`${styles.page} ${styles.denied}`} data-phone={isPhone ? '' : undefined}>
+        {isPhone && <PhoneHead />}
+        <StateView kind="noPermission" title={t('audit.no_permission')} />
+      </div>
+    );
   }
   return <AuditLog />;
+}
+
+/** The phone page's header: Back to Overview, the title and an optional end slot. */
+function PhoneHead({ end }: { end?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <header className={`${bar.bar} ${styles.phoneHead}`}>
+      <Link to="/overview" className={`${bar.back} ${styles.back}`}>
+        <UiIcon name="back" size={20} />
+        <span className={bar.label}>{t('workspace.shell.overview')}</span>
+      </Link>
+      <h1 className={`${bar.title} ${styles.phoneTitle}`}>{t('audit.title')}</h1>
+      {end && <span className={bar.end}>{end}</span>}
+    </header>
+  );
 }
 
 type Audit = ReturnType<typeof useAuditLog>;
@@ -158,16 +180,13 @@ function AuditLog() {
   if (isPhone) {
     return (
       <div className={styles.page} data-phone="">
-        <header className={styles.phoneHead}>
-          <Link to="/overview" className={styles.back}>
-            <UiIcon name="back" size={20} />
-            {t('workspace.shell.overview')}
-          </Link>
-          <h1 className={styles.phoneTitle}>{t('audit.title')}</h1>
-          <button type="button" className={styles.iconButton} aria-label={t('audit.export_csv')} onClick={exportCsv} disabled={a.logs.length === 0}>
-            <UiIcon name="download" size={22} />
-          </button>
-        </header>
+        <PhoneHead
+          end={
+            <button type="button" className={styles.iconButton} aria-label={t('audit.export_csv')} onClick={exportCsv} disabled={a.logs.length === 0}>
+              <UiIcon name="download" size={22} />
+            </button>
+          }
+        />
         <p className={styles.scope}>
           <UiIcon name="reports" size={18} />
           {t('workspace.audit.scope')}

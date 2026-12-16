@@ -182,6 +182,47 @@ describe('Send over MQTT (no radio)', () => {
     expect(screen.getByRole('switch', { name: 'Let this source send messages over MQTT' })).not.toBeChecked();
   });
 
+  const failWith = (status: number) => () =>
+    new Response(JSON.stringify({ success: false, code: 'X', error: 'no' }), { status, headers: { 'content-type': 'application/json' } });
+
+  it('shows the loading state while the status is read', async () => {
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: () => new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': 'application/json' } }) } });
+    await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 10_000 });
+    const inPage = () => screen.getByRole('main').querySelector('[data-kind="loading"]');
+    await waitFor(() => expect(inPage()).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(inPage()).toBeInTheDocument();
+  });
+
+  it('a refused status read (403) shows the no-permission state', async () => {
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: failWith(403) } });
+    expect(await screen.findByText("You don't have permission to do this", {}, { timeout: 10_000 })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  // The shell's chip reads the same status; the page reuses that refused read instead of asking again.
+  it('a refused status read is asked once per open, and not again after leaving and coming back', async () => {
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: failWith(403) } });
+    await screen.findByText("You don't have permission to do this", {}, { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls('GET', ROUTE)).toHaveLength(1);
+    goTo(`${mqtt}/settings/node-display`);
+    await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 10_000 });
+    goTo(page);
+    await screen.findByText("You don't have permission to do this", {}, { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls('GET', ROUTE)).toHaveLength(1);
+  }, 30_000);
+
+  it('a failed status read (500) shows the error state, and Try again reads it again', async () => {
+    let fail = true;
+    renderSettings(page, { fixtures: { [`GET ${ROUTE}`]: () => (fail ? failWith(500)() : { success: true, data: athensFixture.mqttNative }) } });
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 10_000 });
+    fail = false;
+    fireEvent.click(retry);
+    expect(await onSwitch()).toBeInTheDocument();
+  });
+
   it('without sources:write the rows are view only and there is no Save', async () => {
     renderSettings(page, { permissions: { global: { sources: { read: true, write: false } }, bySource: { [SOURCE_IDS.mqtt]: { messages: { read: true, write: false } } } } });
     expect(await onSwitch()).toBeDisabled();

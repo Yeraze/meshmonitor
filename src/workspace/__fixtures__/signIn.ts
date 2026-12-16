@@ -47,8 +47,8 @@ export function signInFixtures({
 }: {
   status?: AuthStatus;
   login?: LoginOutcome;
-  mfa?: 'ok' | 'invalid';
-  recover?: 'ok' | 'invalid';
+  mfa?: 'ok' | 'invalid' | 'csrf';
+  recover?: 'ok' | 'invalid' | 'csrf';
 } = {}): Record<string, FixtureHandler> {
   // A sign-in that worked sets the session; 'cookie' answers success but the browser never sends it back.
   let session: AuthStatus | null = null;
@@ -74,11 +74,13 @@ export function signInFixtures({
       }
     },
     'POST /api/auth/verify-mfa': () => {
+      if (mfa === 'csrf') return json(403, { error: 'Invalid CSRF token', code: 'CSRF_TOKEN_INVALID' });
       if (mfa !== 'ok') return json(401, { error: 'Invalid code' });
       signIn();
       return { success: true, user: athensFixture.authStatus.user };
     },
     'POST /api/auth/passkey/recover': () => {
+      if (recover === 'csrf') return json(403, { error: 'Invalid CSRF token', code: 'CSRF_TOKEN_INVALID' });
       if (recover !== 'ok') return json(401, { error: 'Invalid' });
       signIn({ passwordChangeRequired: true });
       return { success: true };

@@ -102,6 +102,8 @@ const ALL: SourceType[] = ['meshtastic_tcp', 'mqtt_broker', 'mqtt_bridge'];
 const canReadConfig = (c: GateCtx) => c.hasPermission('configuration', 'read', { sourceId: c.sourceId });
 // The Settings tab's gate (canOpenSourceSettings); its bridge exception opens only the bridge setup, which has its own gate.
 const canReadSettings = (c: GateCtx) => c.hasPermission('settings', 'read', { anySource: true });
+/** Signed in, with messages read on this source: what `/api/push/preferences?sourceId=` asks. */
+const canReadNotifications = (c: GateCtx) => c.isAuthenticated && c.hasPermission('messages', 'read', { sourceId: c.sourceId });
 
 const radio = (
   id: string,
@@ -244,7 +246,7 @@ export const RETICULUM_CATEGORIES: CategoryDef[] = [
   // Today's Notifications view for this source (signed-in users), beside the Global Settings link.
   meshmonitor('notifications', 'nav.notifications', lazy(() => import('./categories/NotificationsCategory.tsx')), {
     sourceTypes: ['reticulum'],
-    gate: (c) => c.isAuthenticated,
+    gate: canReadNotifications,
   }),
   // Today's blocked list (#6743), read with messages:read on this source, as its route.
   meshmonitor('blocked', 'reticulum.block.list_title', lazy(() => import('../reticulum/settings/BlockedCategory.tsx')), {
@@ -308,7 +310,7 @@ export const CATEGORIES: CategoryDef[] = [
   meshmonitor('node-display', 'settings.node_display', lazy(() => import('./categories/NodeDisplayCategory.tsx'))),
   meshmonitor('telemetry', 'settings.telemetry', lazy(() => import('./categories/TelemetryCategory.tsx'))),
   // App's Notifications tab is open to every signed-in user; its Audio row keeps the Settings tab's gate.
-  meshmonitor('notifications', 'nav.notifications', lazy(() => import('./categories/NotificationsCategory.tsx')), { gate: (c) => c.isAuthenticated }),
+  meshmonitor('notifications', 'nav.notifications', lazy(() => import('./categories/NotificationsCategory.tsx')), { gate: canReadNotifications }),
   meshmonitor('packet-monitor', 'settings.packet_monitor', lazy(() => import('./categories/PacketMonitorCategory.tsx'))),
   // Its routes check this source's `configuration`; today a viewer without Settings finds it in Configuration instead.
   meshmonitor('pki-dm', 'workspace.settings.label.pki_dm', lazy(() => import('./categories/PkiDmCategory.tsx')), { sourceTypes: RADIO, gate: canReadConfig }),

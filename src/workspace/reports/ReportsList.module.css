@@ -1,4 +1,10 @@
 /* Overview › Reports (boards 6-01, 6-08): a table on desktop, rows of at least 52 px on the phone. */
+
+/* A narrow window scrolls the table in its own box, never the page (#6365). */
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+}
 .table {
   width: 100%;
   border-collapse: separate;
@@ -34,8 +40,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  min-width: 260px;
-  max-width: 420px;
+  min-width: 200px;
+  max-width: 360px;
 }
 
 .icon {
@@ -86,8 +92,8 @@ a.name:hover {
 }
 
 .resultCell {
-  min-width: 160px;
-  max-width: 240px;
+  min-width: 120px;
+  max-width: 220px;
   overflow-wrap: break-word;
 }
 

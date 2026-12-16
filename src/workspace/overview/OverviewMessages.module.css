@@ -307,23 +307,17 @@
   gap: 8px;
 }
 
+/* Phone bar: layout from patterns/PhoneBar. */
 .phoneHead {
   flex: none;
   min-height: 56px;
   margin: 0 -12px;
   padding: 0 4px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
   border-bottom: 1px solid var(--color-surface);
   background: var(--color-bg-sunken);
 }
 
 .back {
-  justify-self: start;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
   padding: 0 8px;
   border-radius: 10px;
@@ -336,7 +330,6 @@
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  white-space: nowrap;
 }
 
 .iconLink {
@@ -358,6 +351,7 @@
 .chips {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 4px;
 }
@@ -373,6 +367,11 @@
 .chips .select {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* The channel picker takes its own line, so a label like "#LongFast (2)" or "All Channels" is never cut. */
+.chips .select:first-child {
+  flex-basis: 100%;
 }
 
 .chips .button {

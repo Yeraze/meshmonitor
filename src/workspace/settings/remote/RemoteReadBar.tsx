@@ -6,13 +6,14 @@
  * nowhere can be sent back. With transmit off on this radio, today's notice
  * replaces the button.
  */
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { formatRelativeTime } from '../../../utils/datetime';
 import SendsLine from '../../patterns/SendsLine';
 import { useIsPhone } from '../../shell/useIsPhone';
-import { updateRemote } from './remoteTargetStore';
-import { passkeyLine, useReadSends, useRemoteTarget } from './useRemoteTarget';
+import { updateRemote, type PasskeyState } from './remoteTargetStore';
+import { useReadSends, useRemoteTarget } from './useRemoteTarget';
 import styles from './Remote.module.css';
 
 /** "Remote node · Hilltop Relay · !7c3e10a2 · 3 hops away · <passkey>": opens the picker. */
@@ -30,10 +31,16 @@ export function RemoteScope({ sourceId }: { sourceId: string }) {
       {isPhone && <br />}
       <span>{`${isPhone ? '' : ' · '}${node.nodeId}`}</span>
       {node.hopsAway != null && <span>{` · ${t('workspace.settings.remote.hops_away', { count: node.hopsAway })}`}</span>}
-      {!isPhone && <span>{` · ${passkeyLine(t, node, remote.passkeyState)}`}</span>}
+      {!isPhone && <span>{` · ${scopePasskey(t, remote.passkeyState)}`}</span>}
     </button>
   );
 }
+
+/** passkeyLine without its "Remote node -" lead: the scope line has already said it. */
+const scopePasskey = (t: TFunction, p: PasskeyState | null) =>
+  p?.hasPasskey && p.remainingSeconds !== null
+    ? t('workspace.settings.remote.passkey_acquired', { seconds: p.remainingSeconds })
+    : t('workspace.settings.remote.passkey_pending');
 
 export default function RemoteReadBar({ id }: { id: string }) {
   const { t } = useTranslation();

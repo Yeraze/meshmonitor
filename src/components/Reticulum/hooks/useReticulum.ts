@@ -16,7 +16,7 @@
  * `reticulum:message` (an inbound row; server-side self-origin-guarded, so
  * this never fires for our own sends) and `reticulum:delivery-state:updated`
  * (a state transition for one of our own outbound sends) — forwarded over
- * the same Socket.io connection MeshCore uses (`useWebSocketContext`,
+ * the same Socket.io connection MeshCore uses (`useOptionalSocket`,
  * room-scoped per source via `join-source`, mirroring `useMeshCore`'s
  * push-event effect). Conversation summaries poll; the *active*
  * conversation's message list is fetched on demand (`loadConversation`) and
@@ -34,7 +34,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../../services/api';
-import { useWebSocketContext } from '../../../contexts/WebSocketContext';
+import { useOptionalSocket } from '../../../contexts/WebSocketContext';
 import { compareReticulumMessages } from '../messageOrder';
 import { RETICULUM_DESTINATION_UNKNOWN, RETICULUM_RATE_LIMITED } from '../reticulumDestinationTypes';
 import type {
@@ -260,8 +260,8 @@ function upsertConversation(
 
 export function useReticulum(options: UseReticulumOptions): UseReticulumState {
   const { sourceId, enabled = true } = options;
-  const { state: wsState } = useWebSocketContext();
-  const socket = wsState.socket;
+  // Optional: device settings (Blocked destinations) run this with no provider; polling still works.
+  const socket = useOptionalSocket();
 
   const prefix = `/api/sources/${encodeURIComponent(sourceId)}/reticulum`;
 

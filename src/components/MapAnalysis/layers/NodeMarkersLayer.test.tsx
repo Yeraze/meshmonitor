@@ -12,14 +12,20 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MapAnalysisProvider } from '../MapAnalysisContext';
 import NodeMarkersLayer from './NodeMarkersLayer';
+import { AnalysisSurfaceContext, type AnalysisSurface } from '../analysisSurface';
 
+// The map's width in px, as Leaflet reports it (the popup needs its pan padding plus its own width clear).
+let mapWidth = 1200;
 vi.mock('react-leaflet', () => ({
+  useMap: () => ({ getSize: () => ({ x: mapWidth, y: 800 }), on: () => undefined, off: () => undefined }),
   Marker: (p: { opacity?: number; children?: React.ReactNode }) => (
     <div data-testid="marker" data-opacity={p.opacity}>
       {p.children}
     </div>
   ),
-  Popup: () => null,
+  Popup: (p: { autoPanPaddingTopLeft?: unknown; autoPanPaddingBottomRight?: unknown }) => (
+    <div data-testid="popup" data-tl={JSON.stringify(p.autoPanPaddingTopLeft ?? null)} data-br={JSON.stringify(p.autoPanPaddingBottomRight ?? null)} />
+  ),
 }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
@@ -56,13 +62,15 @@ vi.mock('../useAnalysisNodes', () => ({
   useAnalysisNodes: () => MOCK_ANALYSIS_NODES,
 }));
 
-function renderLayer() {
+function renderLayer(surface: AnalysisSurface = {}) {
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <MapAnalysisProvider>
-        <NodeMarkersLayer />
-      </MapAnalysisProvider>
+      <AnalysisSurfaceContext.Provider value={surface}>
+        <MapAnalysisProvider>
+          <NodeMarkersLayer />
+        </MapAnalysisProvider>
+      </AnalysisSurfaceContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -104,5 +112,41 @@ describe('NodeMarkersLayer selection dimming', () => {
     expect(markers).toHaveLength(2);
     const opacities = markers.map((m) => m.getAttribute('data-opacity'));
     expect(opacities).toEqual(['1', String(0.3)]);
+  });
+});
+
+describe('NodeMarkersLayer popup (what the surface asks for)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('Classic: the popup with Leaflet\'s default pan padding', () => {
+    renderLayer();
+    const popups = screen.getAllByTestId('popup');
+    expect(popups).toHaveLength(2);
+    expect(popups[0]).toHaveAttribute('data-tl', 'null');
+  });
+
+  it('pads the popup\'s auto-pan clear of the surface\'s overlays', () => {
+    renderLayer({ nodePopup: { autoPanPaddingTopLeft: [12, 172], autoPanPaddingBottomRight: [364, 12] } });
+    const [popup] = screen.getAllByTestId('popup');
+    expect(popup).toHaveAttribute('data-tl', '[12,172]');
+    expect(popup).toHaveAttribute('data-br', '[364,12]');
+  });
+
+  it('no popup when the map is too narrow for the popup between its pan paddings (the inspector shows the node)', () => {
+    const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
+    mapWidth = 758; // 1100 px window less the rail and sidebar
+    renderLayer({ nodePopup });
+    expect(screen.getAllByTestId('marker')).toHaveLength(2);
+    expect(screen.queryByTestId('popup')).toBeNull();
+    mapWidth = 938; // 1280 px window
+    renderLayer({ nodePopup });
+    expect(screen.getAllByTestId('popup')).toHaveLength(2);
+    mapWidth = 1200;
+  });
+
+  it('no popup when the surface shows the node elsewhere', () => {
+    renderLayer({ nodePopup: false });
+    expect(screen.getAllByTestId('marker')).toHaveLength(2);
+    expect(screen.queryByTestId('popup')).toBeNull();
   });
 });

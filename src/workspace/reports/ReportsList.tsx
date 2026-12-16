@@ -119,48 +119,50 @@ export default function ReportsList() {
           ))}
         </ul>
       ) : (
-        <table className={styles.table} aria-label={pageTitle}>
-          <thead>
-            <tr>
-              <th scope="col">{t('workspace.reports.col_report')}</th>
-              <th scope="col">{t('workspace.reports.col_last_run')}</th>
-              <th scope="col">{t('workspace.reports.col_status')}</th>
-              <th scope="col">{t('workspace.reports.col_result')}</th>
-              <th scope="col"><span className={styles.srOnly}>{t('workspace.reports.col_action')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ r, s, to, title }) => (
-              <tr key={r.id} data-testid={`report-row-${r.id}`}>
-                <td>
-                  <div className={styles.report}>
-                    <span className={styles.icon}><UiIcon name={r.icon} size={22} /></span>
-                    <span className={styles.itemText}>
-                      <Link to={to} className={styles.name}>{title}</Link>
-                      <span className={styles.description}>{t(r.descriptionKey, r.description)}</span>
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  <span className={styles.lastRun}>{s.lastRun}</span>
-                  {s.lastRunNote && <span className={styles.note}>{s.lastRunNote}</span>}
-                </td>
-                <td>{chip(s) ?? '—'}</td>
-                <td className={styles.resultCell}>{s.result}</td>
-                <td className={styles.actionCell}>
-                  {r.id === 'mesh-issues' ? (
-                    mesh.canRunNow && runButton
-                  ) : (
-                    <Link to={to} className={styles.open}>
-                      <UiIcon name="chevronRight" size={16} />
-                      {t('workspace.reports.open')}
-                    </Link>
-                  )}
-                </td>
+        <div className={styles.tableWrap}>
+          <table className={styles.table} aria-label={pageTitle}>
+            <thead>
+              <tr>
+                <th scope="col">{t('workspace.reports.col_report')}</th>
+                <th scope="col">{t('workspace.reports.col_last_run')}</th>
+                <th scope="col">{t('workspace.reports.col_status')}</th>
+                <th scope="col">{t('workspace.reports.col_result')}</th>
+                <th scope="col"><span className={styles.srOnly}>{t('workspace.reports.col_action')}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ r, s, to, title }) => (
+                <tr key={r.id} data-testid={`report-row-${r.id}`}>
+                  <td>
+                    <div className={styles.report}>
+                      <span className={styles.icon}><UiIcon name={r.icon} size={22} /></span>
+                      <span className={styles.itemText}>
+                        <Link to={to} className={styles.name}>{title}</Link>
+                        <span className={styles.description}>{t(r.descriptionKey, r.description)}</span>
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <span className={styles.lastRun}>{s.lastRun}</span>
+                    {s.lastRunNote && <span className={styles.note}>{s.lastRunNote}</span>}
+                  </td>
+                  <td>{chip(s) ?? '—'}</td>
+                  <td className={styles.resultCell}>{s.result}</td>
+                  <td className={styles.actionCell}>
+                    {r.id === 'mesh-issues' ? (
+                      mesh.canRunNow && runButton
+                    ) : (
+                      <Link to={to} className={styles.open}>
+                        <UiIcon name="chevronRight" size={16} />
+                        {t('workspace.reports.open')}
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {mesh.runError && <p className={styles.error} role="alert">{mesh.runError}</p>}
       <p className={styles.footnote}>

@@ -239,3 +239,41 @@ describe('SettingsContext — per-source mutes (#5487)', () => {
     expect(body).toEqual({ sourceId: 'MC', mutedChannels: [{ channelId: 4, muteUntil: null }] });
   });
 });
+
+describe('SettingsContext — mutes need a signed-in viewer', () => {
+  beforeEach(() => {
+    rows = {};
+    vi.clearAllMocks();
+    installApi();
+  });
+
+  async function renderSignedIn(authenticated: boolean) {
+    const { SettingsProvider } = await import('./SettingsContext');
+    const { SourceProvider } = await import('./SourceContext');
+    const { AuthContext } = await import('./AuthContext');
+    const auth = { authStatus: { authenticated } } as any;
+    await act(async () => {
+      render(
+        <AuthContext.Provider value={auth}>
+          <SourceProvider sourceId="A" sourceType="meshtastic_tcp">
+            <SettingsProvider><span /></SettingsProvider>
+          </SourceProvider>
+        </AuthContext.Provider>,
+      );
+    });
+  }
+
+  const pushPrefCalls = () =>
+    mockApi.get.mock.calls.filter(([url]) => String(url).startsWith('/api/push/preferences'));
+
+  it('does not fetch push preferences when signed out', async () => {
+    await renderSignedIn(false);
+    await act(async () => { await Promise.resolve(); });
+    expect(pushPrefCalls()).toHaveLength(0);
+  });
+
+  it('fetches push preferences when signed in', async () => {
+    await renderSignedIn(true);
+    await waitFor(() => expect(pushPrefCalls()).toHaveLength(1));
+  });
+});

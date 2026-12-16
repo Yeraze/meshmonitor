@@ -10,10 +10,12 @@
  * `{ success, data }`; `ApiService` does not unwrap `data`, so it is read
  * explicitly.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiService from '../../services/api';
+import { AuthContext } from '../../contexts/AuthContext';
 import { useSettingsOptional } from '../../contexts/SettingsContext';
+import { SOURCEY_RESOURCES } from '../../types/permission';
 import { formatDateTime } from '../../utils/datetime';
 import { formatDistance } from '../../utils/distance';
 import { downloadTextFile } from '../../utils/nodeExport';
@@ -35,6 +37,7 @@ interface SourceRow {
   id: string;
   name: string;
   type?: string;
+  enabled?: boolean;
 }
 
 const PRESETS: Array<Exclude<DirectRfPreset, 'custom'>> = ['24h', '7d', '30d'];
@@ -49,7 +52,7 @@ export default function DirectRfContactsReport() {
   const distanceUnit = settings?.distanceUnit ?? 'km';
 
   const [sources, setSources] = useState<SourceRow[] | null>(null);
-  const [sourceId, setSourceId] = useState<string>('');
+  const [picked, setSourceId] = useState<string>('');
   const [preset, setPreset] = useState<DirectRfPreset>('7d');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -58,6 +61,10 @@ export default function DirectRfContactsReport() {
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<DirectRfSortKey>('lastHeardAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const auth = useContext(AuthContext);
+  // Preselect the first enabled source the viewer can read (the Workspace shell's rule), not a disabled or hidden one (#6365).
+  const visible = (id: string) => !auth || SOURCEY_RESOURCES.some((r) => auth.hasPermission(r, 'read', { sourceId: id }));
+  const sourceId = picked || (sources?.find((s) => s.enabled !== false && visible(s.id)) ?? sources?.[0])?.id || '';
 
   useEffect(() => {
     let cancelled = false;
@@ -66,7 +73,6 @@ export default function DirectRfContactsReport() {
         if (cancelled) return;
         const usable = (Array.isArray(rows) ? rows : []).filter((s) => isDirectRfSourceType(s.type));
         setSources(usable);
-        setSourceId((cur) => cur || usable[0]?.id || '');
       })
       .catch(() => { if (!cancelled) setSources([]); });
     return () => { cancelled = true; };

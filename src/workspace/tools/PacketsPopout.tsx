@@ -76,7 +76,7 @@ function PopoutWindow() {
           <h1 className={styles.title}>{monitor}</h1>
           {closeWindow}
         </header>
-        <StateView kind="noPermission" title={t('packet_monitor.no_permission')} />
+        <StateView kind="noPermission" title={t('packet_monitor.no_permission_read')} />
       </div>
     );
   }

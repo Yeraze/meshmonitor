@@ -79,6 +79,14 @@ describe('10-11-dm-inbox', () => {
     expect(screen.getByRole('button', { name: 'Unpin from top of list: Kifisia Rooftop' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('a search with no match says so where the list was, not the empty state', async () => {
+    await open();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter nodes or messages...' }), { target: { value: 'zzz-no-such-node' } });
+    expect(await screen.findByText('No conversations match your search.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Direct messages' })).toBeNull();
+    expect(screen.queryByText('Nothing here yet')).toBeNull();
+  });
+
   it('a pinned conversation stays when the filter field does not match it, as Classic', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Pin to top of list: Kifisia Rooftop' }));

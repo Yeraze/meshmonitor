@@ -79,7 +79,7 @@ export default function UnifiedPacketMonitorPage() {
           <h1>{t('unified.packets.title', 'Unified Packet Monitor')}</h1>
         </div>
         <div className="packet-monitor-no-permission">
-          <p>{t('packet_monitor.no_permission')}</p>
+          <p>{t('packet_monitor.no_permission_read')}</p>
         </div>
       </div>
     );

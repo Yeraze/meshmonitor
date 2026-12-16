@@ -78,6 +78,8 @@ const mockAuthStatus = {
   customLogoUrl: null,
 };
 
+const mockAdminAuthStatus = { ...mockAuthStatus, user: { ...mockUser, isAdmin: true } };
+
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <AuthProvider>{children}</AuthProvider>
 );
@@ -170,6 +172,11 @@ describe('AuthProvider — initial load', () => {
   });
 
   it.each([403, 500])('clears a previously signed-in user when /auth/status returns %s', async status => {
+    mockApi.get.mockImplementation((url: string) => {
+      if (url === '/api/auth/status') return Promise.resolve(mockAdminAuthStatus);
+      if (url.includes('channel-database-permissions')) return Promise.resolve({ data: defaultChannelDbPerms });
+      return Promise.resolve({});
+    });
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
     await waitFor(() => expect(result.current.authStatus?.channelDbPermissions[1]).toBeDefined());
@@ -190,9 +197,16 @@ describe('AuthProvider — initial load', () => {
     expect(result.current.hasPermission('nodes', 'read', { sourceId: TEST_SOURCE_ID })).toBe(false);
   });
 
-  it('fetches channel db permissions when authenticated', async () => {
+  it('does not request channel db permissions for a non-admin (admin-only route)', async () => {
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.authStatus?.authenticated).toBe(true);
+    expect(mockApi.get).not.toHaveBeenCalledWith(expect.stringContaining('channel-database-permissions'));
+  });
+
+  it('fetches channel db permissions for an admin', async () => {
     mockApi.get.mockImplementation((url: string) => {
-      if (url === '/api/auth/status') return Promise.resolve(mockAuthStatus);
+      if (url === '/api/auth/status') return Promise.resolve(mockAdminAuthStatus);
       if (url.includes('channel-database-permissions')) {
         return Promise.resolve({ data: [{ channelDatabaseId: 5, canViewOnMap: true, canRead: true }] });
       }
@@ -214,7 +228,7 @@ describe('AuthProvider — initial load', () => {
   it('publishes the auth status before channel db permissions arrive', async () => {
     let resolvePerms: (v: unknown) => void = () => {};
     mockApi.get.mockImplementation((url: string) => {
-      if (url === '/api/auth/status') return Promise.resolve(mockAuthStatus);
+      if (url === '/api/auth/status') return Promise.resolve(mockAdminAuthStatus);
       if (url.includes('channel-database-permissions')) {
         return new Promise((resolve) => { resolvePerms = resolve; });
       }
@@ -239,7 +253,7 @@ describe('AuthProvider — initial load', () => {
 
   it('does not fail when channel db permissions fetch errors', async () => {
     mockApi.get.mockImplementation((url: string) => {
-      if (url === '/api/auth/status') return Promise.resolve(mockAuthStatus);
+      if (url === '/api/auth/status') return Promise.resolve(mockAdminAuthStatus);
       if (url.includes('channel-database-permissions')) {
         return Promise.reject(new Error('forbidden'));
       }
@@ -392,11 +406,11 @@ describe('hasChannelDbPermission', () => {
     expect(result.current.hasChannelDbPermission(999, 'viewOnMap')).toBe(true);
   });
 
-  it('returns true for channel with viewOnMap permission', async () => {
+  it('returns false for a non-admin even with a grant (the server enforces grants; the route is admin-only)', async () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current.hasChannelDbPermission(1, 'viewOnMap')).toBe(true);
+    expect(result.current.hasChannelDbPermission(1, 'viewOnMap')).toBe(false);
   });
 
   it('returns false for channel without viewOnMap permission', async () => {

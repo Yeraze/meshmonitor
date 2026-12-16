@@ -46,6 +46,7 @@ import { useTranslation } from 'react-i18next';
 
 import { MeshMessage } from '../types/message';
 import { useSource } from '../contexts/SourceContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { useMessaging } from '../contexts/MessagingContext';
 import { useUI } from '../contexts/UIContext';
@@ -54,6 +55,8 @@ import api from '../services/api';
 import { isNearBottom, DEFAULT_NEAR_BOTTOM_THRESHOLD_PX } from '../utils/scrollNearBottom';
 import { logger } from '../utils/logger';
 import { getMessageSortTime } from '../utils/messageSort';
+import { CHANNEL_DB_OFFSET } from '../utils/channelReadAccess';
+import type { ResourceType } from '../types/permission';
 import { useMessageSound } from './useMessageSound';
 import type { PollData, RawMessage } from './usePoll';
 import { PortNum } from '../server/constants/meshtastic.js';
@@ -115,7 +118,9 @@ export function useMessagingView() {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { sourceId } = useSource();
-  const { currentNodeId } = useData();
+  const { currentNodeId, connectionStatus } = useData();
+  const { authStatus, hasPermission } = useAuth();
+  const signedIn = authStatus?.authenticated === true;
   const {
     activeTab,
   } = useUI();
@@ -618,11 +623,17 @@ export function useMessagingView() {
     channelMessages[selectedChannel] || [],
     m => m.fromNodeId !== currentNodeId && !m.isLocalMessage && !olderRowIdsRef.current.has(m.id),
   );
+  // Only what /mark-read takes: a signed-in viewer who can read the channel (a guest keeps no read state).
+  // A Channel Database channel is selected only with its entry in the list the server sent this viewer
+  // (Workspace: ChannelThread; Classic: its channel list, which on a bridge mirror lists every heard channel
+  // and posts on click anyway). hasChannelDbPermission is admin-only data.
+  const canMarkChannel = signedIn && selectedChannel >= 0 && (selectedChannel >= CHANNEL_DB_OFFSET
+    || hasPermission(`channel_${selectedChannel}` as ResourceType, 'read'));
   useEffect(() => {
-    if (activeTab === 'channels' && selectedChannel >= 0) {
+    if (activeTab === 'channels' && canMarkChannel) {
       void markMessagesAsRead(undefined, selectedChannel);
     }
-  }, [selectedChannel, activeTab, markMessagesAsRead, latestChannelMsgKey]);
+  }, [selectedChannel, activeTab, markMessagesAsRead, latestChannelMsgKey, canMarkChannel]);
 
   // Mark messages as read when viewing a DM conversation — also re-fires on new messages
   // Filter to only the selected conversation so we don't fire on messages from other DMs.
@@ -636,11 +647,13 @@ export function useMessagingView() {
         m => m.fromNodeId === selectedDMNode && m.channel === -1 && !olderRowIdsRef.current.has(m.id),
       )
     : '';
+  // Signed in with messages:read, and not while the device is known down (the server has no local node then).
+  const canMarkDM = signedIn && hasPermission('messages', 'read') && connectionStatus !== 'disconnected';
   useEffect(() => {
-    if (activeTab === 'messages' && selectedDMNode) {
+    if (activeTab === 'messages' && selectedDMNode && canMarkDM) {
       void markMessagesAsRead(undefined, undefined, selectedDMNode);
     }
-  }, [selectedDMNode, activeTab, markMessagesAsRead, latestDMMsgKey]);
+  }, [selectedDMNode, activeTab, markMessagesAsRead, latestDMMsgKey, canMarkDM]);
 
   // Timer to update message status indicators (timeout detection after 30s)
   // Only runs when on channels/messages tabs to reduce CPU usage on mobile (#1769)

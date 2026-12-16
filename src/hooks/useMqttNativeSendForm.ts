@@ -9,10 +9,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import apiService from '../services/api';
+import { ApiError } from '../services/api';
 import { useCsrfFetch } from './useCsrfFetch';
 import { useToast } from '../components/ToastContainer';
-import { mqttNativeStatusQueryKey, type MqttNativeStatus } from './useMqttNativeSendStatus';
+import { mqttNativeStatusQueryKey, mqttNativeStatusQueryOptions, type MqttNativeStatus } from './useMqttNativeSendStatus';
 
 export interface MqttNativeSendDraft {
   hopLimit: number;
@@ -55,25 +55,37 @@ export function useMqttNativeSendForm({ baseUrl, sourceId }: { baseUrl: string; 
   const [status, setStatus] = useState<MqttNativeStatus | null>(null);
   const [draft, setDraft] = useState<MqttNativeSendDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  // Why the status read failed: 'forbidden' (403) or 'failed'; null while loading or loaded.
+  const [loadError, setLoadError] = useState<'forbidden' | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
     let cancelled = false;
     setStatus(null);
+    setLoadError(null);
+    const options = mqttNativeStatusQueryOptions(sourceId);
+    // Through the shared cache entry (the shell's chip reads it too): a refused or failed read already
+    // there is shown as is, and only Try again asks again; otherwise read it fresh.
+    const cached = queryClient?.getQueryState(options.queryKey);
+    const load = (): Promise<MqttNativeStatus | null> =>
+      !queryClient ? options.queryFn()
+        : attempt === 0 && cached?.status === 'error' ? Promise.reject(cached.error)
+          : queryClient.fetchQuery({ ...options, staleTime: 0 });
     void (async () => {
       try {
-        const res = await apiService.get<{ success: boolean; data: MqttNativeStatus }>(
-          `/api/sources/${encodeURIComponent(sourceId)}/mqtt/native`,
-        );
-        if (!cancelled && res?.data) {
-          setStatus(res.data);
-          setDraft(draftFrom(res.data));
-        }
-      } catch {
-        if (!cancelled) setStatus(null);
+        const data = await load();
+        if (cancelled) return;
+        if (data) {
+          setStatus(data);
+          setDraft(draftFrom(data));
+        } else setLoadError('failed');
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof ApiError && err.status === 403 ? 'forbidden' : 'failed');
       }
     })();
     return () => { cancelled = true; };
-  }, [sourceId]);
+  }, [sourceId, attempt, queryClient]);
 
   const save = useCallback(async (body: Record<string, unknown>) => {
     setSaving(true);
@@ -136,5 +148,5 @@ export function useMqttNativeSendForm({ baseUrl, sourceId }: { baseUrl: string; 
   const canTurnOn = !!status && !!(typedTopic || status.config.rootTopic || status.rootTopicHint);
   const readOnly = !!status && !status.readiness.ok && status.readiness.code === 'READ_ONLY';
 
-  return { status, draft, saving, setText, setNumber, setEnabled, saveSettings, canTurnOn, readOnly };
+  return { status, draft, saving, loadError, reload, setText, setNumber, setEnabled, saveSettings, canTurnOn, readOnly };
 }

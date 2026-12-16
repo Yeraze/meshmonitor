@@ -11,19 +11,19 @@
 
 .head {
   flex: none;
-  display: flex;
   align-items: center;
   box-sizing: border-box;
   border-bottom: 1px solid var(--color-surface);
 }
 
 .frame[data-variant='sidebar'] .head {
+  display: flex;
   height: 56px;
   padding: 0 10px;
 }
 
+/* The phone page's bar: layout from patterns/PhoneBar. */
 .frame[data-variant='page'] .head {
-  position: relative;
   height: 56px;
   padding: 0 8px;
   background: var(--color-bg-raised);
@@ -66,12 +66,7 @@
 }
 
 .pageBack {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
-  min-height: 44px;
   padding: 0 8px;
   color: var(--color-accent);
   font-size: 17px;
@@ -79,16 +74,9 @@
 }
 
 .pageTitle {
-  position: absolute;
-  left: 96px;
-  right: 96px;
   margin: 0;
-  text-align: center;
   font-size: 18px;
   font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The list's own search (Task 5.4): this device only, ⌘, hint on desktop. */
@@ -335,7 +323,7 @@
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-warning);
+  color: var(--ws-warning-text);
 }
 
 .status[data-tone='sent'] {

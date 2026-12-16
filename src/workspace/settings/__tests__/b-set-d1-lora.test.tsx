@@ -29,6 +29,24 @@ const hops = async () => {
   return input;
 };
 
+const WARNING = 'Warning: Could not load current configuration. Default values shown.';
+
+describe('a device whose configuration was never read from the radio', () => {
+  it('radio pages say the values are defaults; In MeshMonitor pages do not', async () => {
+    renderSettings(`${g2}/settings/lora`, { fixtures: { 'GET /api/config/current': () => ({ deviceConfig: {}, moduleConfig: {}, localNodeInfo: null }) } });
+    expect(await screen.findByText(WARNING, {}, { timeout: 10_000 })).toBeInTheDocument();
+    goTo(`${g2}/settings/node-display`);
+    await screen.findByRole('heading', { level: 1, name: 'Node Display' }, { timeout: 10_000 });
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it('a device read from the radio shows no such note', async () => {
+    renderSettings(`${g2}/settings/lora`);
+    await hops();
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+});
+
 describe('b-set-d1-lora', () => {
   it('b-set-d1-lora shows the board', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');

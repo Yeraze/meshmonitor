@@ -184,6 +184,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
     securityLoadedSignaturePolicy, securitySignaturePolicy, setSecuritySignaturePolicy, isSaving,
     statusMessage, isReloading, configChanges, showChanges, setShowChanges,
   } = deviceConfigState;
+  // The load warning (failed load, or config never read from the radio) is a warning, not a success.
+  const statusIsError = statusMessage.startsWith('Error') || statusMessage === t('config.load_warning');
 
   // UI State
   // Which danger-zone action is waiting on its confirm dialog (#5830).
@@ -427,14 +429,14 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
 
       {statusMessage && (
         <div
-          className={statusMessage.startsWith('Error') ? 'error-message' : 'success-message'}
+          className={statusIsError ? 'error-message' : 'success-message'}
           style={{
             padding: '1rem',
             marginBottom: '1rem',
             borderRadius: '4px',
-            backgroundColor: statusMessage.startsWith('Error') ? '#ffebee' : '#e8f5e9',
-            color: statusMessage.startsWith('Error') ? '#c62828' : '#2e7d32',
-            border: `1px solid ${statusMessage.startsWith('Error') ? '#ef5350' : '#66bb6a'}`
+            backgroundColor: statusIsError ? '#ffebee' : '#e8f5e9',
+            color: statusIsError ? '#c62828' : '#2e7d32',
+            border: `1px solid ${statusIsError ? '#ef5350' : '#66bb6a'}`
           }}
         >
           {statusMessage}

@@ -10,9 +10,10 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { PERMISSION_KEYS, GLOBAL_PERMISSION_RESOURCES, isSourceRowShown, type AdminUser, type PermissionSource } from '../../../components/users/userPermissionModel';
 import { useShellDevices } from '../../shell/shellDevices';
+import bar from '../../patterns/PhoneBar.module.css';
 import StateView from '../../patterns/StateView';
 import { hasViewOnMap, levelOf, type PermissionMatrixModel } from './usePermissionMatrix';
-import { ChannelDbCard, GlobalRows, LevelSegments, MapToggle, MqttHint } from './PermissionMatrix';
+import { AnonymousSendWarning, ChannelDbCard, GlobalRows, LevelSegments, MapToggle, MqttHint } from './PermissionMatrix';
 import { resourceLabel, resourceTooltip } from './resourceLabels';
 import styles from './PhonePermissions.module.css';
 
@@ -29,13 +30,12 @@ export default function PhonePermissions({ user, sources, model, onBack }: {
 
   return (
     <div className={styles.page} data-testid="phone-permissions">
-      <header className={styles.phoneHead}>
-        <button type="button" className={styles.back} onClick={onBack}>
+      <header className={`${bar.bar} ${styles.phoneHead}`}>
+        <button type="button" className={`${bar.back} ${styles.back}`} onClick={onBack}>
           <UiIcon name="back" size={20} />
-          {t('nav.users')}
+          <span className={bar.label}>{t('nav.users')}</span>
         </button>
-        <h1 className={styles.phoneTitle}>{user.displayName || user.username}</h1>
-        <span />
+        <h1 className={`${bar.title} ${styles.phoneTitle}`}>{user.displayName || user.username}</h1>
       </header>
       <div className={styles.chips}>
         {sources.map((s) => (
@@ -71,6 +71,7 @@ export default function PhonePermissions({ user, sources, model, onBack }: {
                   </div>
                 ))}
               </div>
+              <AnonymousSendWarning model={model} />
               <MqttHint sources={[source]} />
             </>
           )}

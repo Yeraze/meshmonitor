@@ -17,7 +17,7 @@
  *   node page builds its own items (`groups`, Task 7.2); elsewhere (the map
  *   peek) MeshCore's asks are listed, off.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -427,21 +427,43 @@ function MenusView({ variant, node, groups, extras, onOpenNodePage }: MenusViewP
 function HeaderMenu({ label, children }: { label: string; children(close: () => void): ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   // The popover goes to <body> at fixed coordinates, so a scrolling parent (the map peek) cannot clip it.
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; room: number } | null>(null);
+  // Focus goes back to the trigger before the popover unmounts, so a sheet opened from an item restores to it.
+  const close = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+  const place = useCallback(() => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const right = Math.max(16, window.innerWidth - r.right);
+    const below = window.innerHeight - r.bottom - 6 - 16;
+    const above = r.top - 6 - 16;
+    // Open upward only when the menu does not fit below and there is more room above.
+    const need = popRef.current?.scrollHeight ?? 0;
+    setPos(need > below && above > below
+      ? { bottom: window.innerHeight - r.top + 6, right, room: above }
+      : { top: r.bottom + 6, right, room: below });
+  }, []);
+  // Once the popover exists, place again with its real height.
+  const mounted = open && pos !== null;
+  useLayoutEffect(() => {
+    if (mounted) place();
+  }, [mounted, place]);
   useEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = wrapRef.current?.getBoundingClientRect();
-      if (r) setPos({ top: r.bottom + 6, right: Math.max(16, window.innerWidth - r.right) });
-    };
+    if (!open) {
+      setPos(null);
+      return;
+    }
     place();
     // Escape closes this menu only (one layer, CR): the drawer listens on window, after the document.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      setOpen(false);
+      close();
     };
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -457,17 +479,17 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open]);
+  }, [open, place, close]);
   return (
     <div className={styles.wrap} ref={wrapRef}>
-      <button type="button" className={styles.trigger} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {label} <UiIcon name="chevronDown" size={14} />
       </button>
       {open &&
         pos &&
         createPortal(
-          <div ref={popRef} className={styles.popover} style={{ top: pos.top, right: pos.right, maxHeight: `min(70vh, ${Math.max(160, window.innerHeight - pos.top - 16)}px)` }}>
-            {children(() => setOpen(false))}
+          <div ref={popRef} className={styles.popover} style={{ top: pos.top, bottom: pos.bottom, right: pos.right, maxHeight: `min(70vh, ${Math.max(0, pos.room)}px)` }}>
+            {children(close)}
           </div>,
           document.body,
         )}

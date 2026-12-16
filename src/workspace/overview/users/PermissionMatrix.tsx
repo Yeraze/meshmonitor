@@ -96,6 +96,17 @@ export function GlobalRows({ model, scope, rowClassName, segmentsClassName }: {
   );
 }
 
+/** Write grants for the anonymous user do nothing until anonymous sending is on (today's UsersTab warning). */
+export function AnonymousSendWarning({ model }: { model: PermissionMatrixModel }) {
+  const { t } = useTranslation();
+  if (!model.anonymousWrites) return null;
+  return (
+    <p className={styles.warning} data-testid="anonymous-send-warning">
+      <UiIcon name="alert" size={16} /> {t('users.anonymous_send_warning')}
+    </p>
+  );
+}
+
 export function MqttHint({ sources }: { sources: PermissionSource[] }) {
   const { t } = useTranslation();
   return sources.some((s) => isMqttSourceType(s.type)) ? <p className={styles.note}>{t('users.mqtt_channel_permissions_hint', MQTT_HINT)}</p> : null;
@@ -215,6 +226,7 @@ export default function PermissionMatrix({ model, sources }: { model: Permission
         </table>
       </div>
       <p className={styles.hint}>{t('workspace.users.cycle_hint')}</p>
+      <AnonymousSendWarning model={model} />
       <MqttHint sources={sources} />
 
       <h3 id={globalId} className={styles.heading}>{t('workspace.users.across')}</h3>

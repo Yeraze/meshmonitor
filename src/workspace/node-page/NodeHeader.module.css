@@ -137,6 +137,8 @@
 }
 
 .tabs {
+  /* The edge fade where more tabs scroll (data-overflow-start/end, set by NodeHeader). */
+  composes: scroll from '../../components/common/HorizontalScroll.module.css';
   display: flex;
   gap: 4px;
   overflow-x: auto;

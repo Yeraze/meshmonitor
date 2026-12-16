@@ -22,6 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSettings } from '../../contexts/SettingsContext';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
@@ -38,6 +39,8 @@ import { toChartEntries } from '../../components/packetStatsChartData';
 import { formatTime, observerLabel, payloadLabel, resolvePacketFrom, routeLabel, validHash } from '../../components/MeshCore/meshcorePacketRows';
 import { candidatesTitle, hopText, useResolvedRouteHops } from '../../components/MeshCore/useResolvedRouteHops';
 import { isSourceNotConnectedError } from '../../utils/sourceNotConnected';
+import { formatDate, formatDateTime } from '../../utils/datetime';
+import { formatPacketTimestamp } from '../../utils/packetFormat';
 import { openPacketMonitorPopout } from '../../utils/packetMonitorPopout';
 import { decodeMeshCorePacket, MESHCORE_PAYLOAD_TYPES, MESHCORE_ROUTE_TYPES } from '../../utils/meshcorePacketDecode';
 import { hopByteForKey, type RepeaterOption } from '../../utils/meshcorePath';
@@ -572,6 +575,7 @@ function Decode({ packet, sourceId, contacts, grouped, nameOf }: {
   packet: Row; sourceId: string; contacts: MeshCoreContact[]; grouped: boolean; nameOf(key: string): string | null;
 }) {
   const { t } = useTranslation();
+  const { timeFormat, dateFormat } = useSettings();
   const rawHex = packet.rawHex ?? '';
   const decoded = useMemo(() => decodeMeshCorePacket(rawHex), [rawHex]);
   const group = decoded?.payload.groupText ?? decoded?.payload.groupData;
@@ -613,11 +617,10 @@ function Decode({ packet, sourceId, contacts, grouped, nameOf }: {
         ? t('meshcore.packets.keyOriginThisSource', 'this source')
         : t('meshcore.packets.keyOriginSource', 'key from source {{name}}', { name: plain.keyOrigin.sourceName })
     : null;
-  const time = new Date(packet.timestamp);
   return (
     <div className={styles.decode}>
       {title(t('meshcore.packets.reception', 'Reception'))}
-      {row(t('meshcore.packets.time', 'Time'), `${time.toLocaleString()}.${String(time.getMilliseconds()).padStart(3, '0')}`, true)}
+      {row(t('meshcore.packets.time', 'Time'), `${formatDate(new Date(packet.timestamp), dateFormat)} ${formatPacketTimestamp(packet.timestamp, timeFormat)}`, true)}
       {row(t('meshcore.packets.snr', 'SNR'), typeof packet.snr === 'number' ? `${packet.snr.toFixed(2)} dB` : '—', true)}
       {row(t('meshcore.packets.rssi', 'RSSI'), typeof packet.rssi === 'number' ? `${packet.rssi} dBm` : '—', true)}
       {title(t('meshcore.packets.header', 'Header'))}
@@ -681,7 +684,7 @@ function Decode({ packet, sourceId, contacts, grouped, nameOf }: {
             <>
               <p className={styles.quote}>{t('workspace.meshcore.quoted', { text: plain.text.text })}</p>
               {row(t('meshcore.packets.sender', 'Sender'), plain.text.sender ?? t('meshcore.packets.senderUnknown', '(not given)'))}
-              {row(t('meshcore.packets.senderTime', 'Sender time'), plain.text.timestampSec > 0 ? new Date(plain.text.timestampSec * 1000).toLocaleString() : '—', true)}
+              {row(t('meshcore.packets.senderTime', 'Sender time'), plain.text.timestampSec > 0 ? formatDateTime(new Date(plain.text.timestampSec * 1000), timeFormat, dateFormat) : '—', true)}
             </>
           )}
           {plain?.data && (
