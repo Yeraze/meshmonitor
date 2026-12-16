@@ -741,6 +741,11 @@
   color: var(--color-text-subtle);
 }
 
+/* #6843: a lookup-only bridge's way to its bridge settings. */
+.subLink {
+  color: var(--color-accent);
+}
+
 .status {
   flex: 0 0 180px;
   display: flex;

@@ -21,6 +21,7 @@ import { SourceProvider } from './contexts/SourceContext';
 import type { MeshCoreView } from './components/MeshCore/meshCoreViewAccess';
 import type { ReticulumView } from './types/reticulum';
 import { isMeshCoreMqttFedSourceType } from './utils/meshcoreSourceTypes.js';
+import { isLookupOnlySource } from './utils/lookupOnlySource.js';
 
 /**
  * The page components, passed in by each layout. They are not declared here:
@@ -33,6 +34,12 @@ export interface SourcePages {
   MeshCoreIngestSourcePage: ComponentType;
   /** Classic's Reticulum page; the Workspace draws its own (Task 7.6) and passes none. */
   ReticulumSourcePage?: ComponentType<Partial<NonNullable<SourceViews['reticulum']>>>;
+  /**
+   * Classic's page for a lookup-only MQTT bridge (#6843): its status and bridge
+   * settings only. The Workspace sends such a source to its own settings
+   * category and passes none.
+   */
+  LookupOnlyBridgeSourcePage?: ComponentType;
 }
 
 /** Controlled views for the MeshCore/Reticulum pages; the Workspace drives them from the URL. Classic passes none. */
@@ -42,7 +49,7 @@ export interface SourceViews {
 }
 
 export function renderSourceApp(
-  { App, MeshCoreSourcePage, MeshCoreIngestSourcePage, ReticulumSourcePage }: SourcePages,
+  { App, MeshCoreSourcePage, MeshCoreIngestSourcePage, ReticulumSourcePage, LookupOnlyBridgeSourcePage }: SourcePages,
   sourceId: string,
   source: DashboardSource | undefined,
   splat: string | undefined,
@@ -79,6 +86,16 @@ export function renderSourceApp(
         <WebSocketProvider>
           {ReticulumSourcePage && <ReticulumSourcePage key={sourceId} {...views.reticulum} />}
         </WebSocketProvider>
+      </SourceProvider>
+    );
+  }
+
+  // A lookup-only MQTT bridge (#6800) has no radio and no views: only its
+  // status and bridge settings (#6843), never the device shell below.
+  if (LookupOnlyBridgeSourcePage && isLookupOnlySource(source)) {
+    return (
+      <SourceProvider sourceId={sourceId} sourceName={source!.name} sourceType={source!.type}>
+        <LookupOnlyBridgeSourcePage key={sourceId} />
       </SourceProvider>
     );
   }

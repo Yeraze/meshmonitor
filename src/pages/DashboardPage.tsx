@@ -313,8 +313,10 @@ function DashboardInner() {
   // /api/unified/status — a single source of truth that stays stable as the
   // user clicks between sources (issue #2805). Falls back to the live merged
   // count when Unified is selected and the polled value hasn't arrived yet.
+  // Built from `allSources`: the sidebar lists lookup-only bridges too, and
+  // their /status carries a per-source nodeCount (#6842).
   const nodeCounts = new Map<string, number>(
-    sources.map((s) => {
+    allSources.map((s) => {
       // nodeCount: the total before the server's age cut (ageWindow below).
       if (s.id === selectedSourceId) return [s.id, sourceData.nodeCount ?? sourceData.nodes.length];
       const status = statusMap.get(s.id);

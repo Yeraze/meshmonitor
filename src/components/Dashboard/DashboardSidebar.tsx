@@ -2,7 +2,7 @@
  * DashboardSidebar — lists source cards with status, node counts, and admin kebab menu.
  */
 
-import { isLookupOnlySource } from '../../utils/lookupOnlySource';
+import { isLookupOnlySource, LOOKUP_ONLY_ACTIVE_WINDOW_HOURS } from '../../utils/lookupOnlySource';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -186,6 +186,7 @@ function getActivityBadge(
   total: number,
   active: number | undefined,
   t: TranslateFn,
+  lookupOnly = false,
 ): { count: string; window: string; tone: 'live' | 'partial' | 'idle'; title: string } | null {
   if (active === undefined || total <= 0) return null;
   // Live = >50% of heard nodes still active; partial = some but minority;
@@ -200,9 +201,15 @@ function getActivityBadge(
     // the "active · 2h" role label render as separate spans so the label can
     // sit quieter than the numbers.
     count: t('source.node_activity_count', { active, total }),
-    window: t('source.node_activity_window'),
+    // #6842: a lookup-only feed stores only NodeInfo, sent about every 3 h, so
+    // its /status counts a 24 h window. Say so, or the badge looks broken.
+    window: lookupOnly
+      ? t('source.node_activity_window_lookup', { hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS })
+      : t('source.node_activity_window'),
     tone,
-    title: t('source.node_activity_recent_title', { active, total }),
+    title: lookupOnly
+      ? t('source.node_activity_lookup_title', { active, total, hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS })
+      : t('source.node_activity_recent_title', { active, total }),
   };
 }
 
@@ -732,7 +739,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           ? isUnified
             ? getActivityBadge(unifiedStatus?.nodeCount ?? nodeCount, unifiedStatus?.activeNodeCount, t)
             : status
-              ? getActivityBadge(nodeCount, status.activeNodeCount as number | undefined, t)
+              ? getActivityBadge(nodeCount, status.activeNodeCount as number | undefined, t, isLookupOnlySource(source))
               : null
           : null;
 
@@ -772,8 +779,8 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               if (!lookupOnly && (e.key === 'Enter' || e.key === ' ')) handleSelectSource(source.id);
             }}
           >
-            <div className="dashboard-source-card-header">
-              <span className="dashboard-source-card-name" title={source.name}>
+            <div className={`dashboard-source-card-header ${styles.cardHeader}`}>
+              <span className={`dashboard-source-card-name ${styles.cardName}`} title={source.name}>
                 {source.name}
               </span>
               {!isUnified &&

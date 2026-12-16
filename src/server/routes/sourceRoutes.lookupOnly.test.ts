@@ -98,4 +98,29 @@ describe('sourceRoutes — lookup-only MQTT bridges (#6800)', () => {
     expect(other?.lookupOnly).toBe(false);
     await harness.db.sources.deleteSource('lookup-1');
   });
+
+  it('counts a lookup-only source as active over 24 h, other sources over 2 h (#6842)', async () => {
+    const config = { upstream: { url: 'mqtt://example.invalid' }, subscriptions: ['msh/CA/#'] };
+    await harness.db.sources.createSource({ id: 'lookup-status', name: 'CA feed', type: 'mqtt_bridge', config: { ...config, lookupOnly: true }, enabled: false });
+    await harness.db.sources.createSource({ id: 'plain-status', name: 'Plain bridge', type: 'mqtt_bridge', config, enabled: false });
+    const nowSec = Math.floor(Date.now() / 1000);
+    // One node heard 5 h ago (NodeInfo cadence) and one 30 h ago, on each source.
+    const seed = async (sourceId: string, base: number) => {
+      await harness.db.nodes.upsertNode({ nodeNum: base + 1, nodeId: `!${(base + 1).toString(16)}`, channel: 0, lastHeard: nowSec - 5 * 3600 } as never, sourceId);
+      await harness.db.nodes.upsertNode({ nodeNum: base + 2, nodeId: `!${(base + 2).toString(16)}`, channel: 0, lastHeard: nowSec - 30 * 3600 } as never, sourceId);
+    };
+    await seed('lookup-status', 0x68420000);
+    await seed('plain-status', 0x68430000);
+
+    const admin = await harness.loginAs(harness.admin);
+    const lookup = await admin.get('/lookup-status/status');
+    expect(lookup.status).toBe(200);
+    expect(lookup.body).toMatchObject({ nodeCount: 2, activeNodeCount: 1 });
+    const plain = await admin.get('/plain-status/status');
+    expect(plain.status).toBe(200);
+    expect(plain.body).toMatchObject({ nodeCount: 2, activeNodeCount: 0 });
+
+    await harness.db.sources.deleteSource('lookup-status');
+    await harness.db.sources.deleteSource('plain-status');
+  });
 });

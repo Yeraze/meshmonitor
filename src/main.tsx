@@ -63,6 +63,7 @@ const UsersPage = lazy(() => import('./pages/UsersPage.tsx'));
 const MeshCoreSourcePage = lazy(() => import('./pages/MeshCoreSourcePage.tsx'));
 const MeshCoreIngestSourcePage = lazy(() => import('./pages/MeshCoreIngestSourcePage.tsx'));
 const ReticulumSourcePage = lazy(() => import('./pages/ReticulumSourcePage.tsx'));
+const LookupOnlyBridgeSourcePage = lazy(() => import('./pages/LookupOnlyBridgeSourcePage.tsx'));
 
 // Publish the iOS keyboard overlay height as `--keyboard-inset` on
 // `document.documentElement` for the lifetime of the page (issue #2994).
@@ -99,11 +100,13 @@ export function SourceApp() {
 
 // The per-source pages. They stay declared here, in this order: the eager-CSS
 // plugin (vite.config.ts) walks this file's lazy() imports to fix the cascade.
-const SOURCE_PAGES: SourcePages = { App, MeshCoreSourcePage, MeshCoreIngestSourcePage, ReticulumSourcePage };
+const SOURCE_PAGES: SourcePages = { App, MeshCoreSourcePage, MeshCoreIngestSourcePage, ReticulumSourcePage, LookupOnlyBridgeSourcePage };
 
 function SourceAppDispatch() {
   const { sourceId, '*': splat } = useParams<{ sourceId: string; '*': string }>();
-  const { data: sources, isLoading } = useDashboardSources();
+  // #6843: a lookup-only MQTT bridge is reachable here (its settings page),
+  // though no view lists it; without this it fell through to the device shell.
+  const { data: sources, isLoading } = useDashboardSources({ includeLookupOnly: true });
 
   if (!sourceId) return <Navigate to="/" replace />;
 

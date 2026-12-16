@@ -43,15 +43,34 @@
   margin: 4px 0 8px;
 }
 
-/* #6800: lookup-only section. */
-.checkboxRow {
+/* #6800: lookup-only section. #6841: the global .dashboard-form-field sets
+   display: block, so the row says flex itself; the label wraps the input, so
+   the whole row is the tap target. */
+.checkboxRow.checkboxRow {
+  display: flex;
   flex-direction: row;
   align-items: flex-start;
   gap: 8px;
+  cursor: pointer;
 }
 
 .checkboxRow input {
-  margin-top: 3px;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+@media (pointer: coarse) {
+  .checkboxRow.checkboxRow {
+    min-height: 44px;
+  }
+
+  .checkboxRow input {
+    width: 24px;
+    height: 24px;
+    margin-top: 0;
+  }
 }
 
 .help {

@@ -54,6 +54,7 @@ import ConnectionCard from './ConnectionCard';
 import { endpointOf, sourceControls } from './deviceInfo';
 import { connectSourceAndWait, useConnectInFlight } from './useSourceForm';
 import styles from './Devices.module.css';
+import { isLookupOnlySource } from '../../utils/lookupOnlySource';
 
 type ConfirmKind = 'delete' | 'prune' | 'disable' | 'resync';
 
@@ -359,8 +360,13 @@ function DeviceRow({ source: s, shell, badges, primary, first, last, connecting,
   const busy = useConnectInFlight(s.id) || connecting;
   const endpoint = endpointOf(s.type, s.config, (port) => t('workspace.devices.port', { port }));
   const kind = t(`workspace.devices.type.${s.type}`, s.type);
+  // #6843: a lookup-only bridge has no device page, only its bridge settings; this row is the way there.
+  const lookupOnly = isLookupOnlySource(s);
+  const settingsTo = `/source/${encodeURIComponent(s.id)}/settings/mqtt-bridge`;
+  const navigate = useNavigate();
 
   const items: RowMenuItem[] = [
+    ...(lookupOnly ? [{ key: 'settings', label: t('source.lookup_only_open_settings', 'Settings'), icon: 'settings' as const, onSelect: () => void navigate(settingsTo) }] : []),
     { key: 'edit', label: t('source.kebab.edit'), icon: 'edit', onSelect: onEdit },
     ...(canConnect
       ? [{ key: 'connect', label: busy ? t('source.connecting') : gatewaysOnly ? t('source.retry_gateways') : t('source.connect'), icon: 'power' as const, disabled: busy, onSelect: onConnect }]
@@ -393,9 +399,24 @@ function DeviceRow({ source: s, shell, badges, primary, first, last, connecting,
         <span className={styles.rowName}>
           <span className={styles.ellipsis}>{s.name}</span>
           {primary && <span className={styles.chip}>{t('workspace.devices.primary')}</span>}
+          {lookupOnly && (
+            <span className={styles.chip} title={t('source.lookup_only_badge_title')} data-testid="lookup-only-chip">
+              {t('source.lookup_only_badge', 'Lookup-only')}
+            </span>
+          )}
           {badges}
         </span>
-        <span className={styles.rowSub}>{[kind, endpoint].filter(Boolean).join(' · ')}</span>
+        <span className={styles.rowSub}>
+          {[kind, endpoint].filter(Boolean).join(' · ')}
+          {lookupOnly && (
+            <>
+              {' · '}
+              <Link to={settingsTo} className={styles.subLink}>
+                {t('source.lookup_only_open_settings', 'Settings')}
+              </Link>
+            </>
+          )}
+        </span>
       </span>
       {/* ds6: the status line opens the device's Connection card. */}
       {shell ? (

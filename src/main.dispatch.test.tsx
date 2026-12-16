@@ -51,6 +51,9 @@ vi.mock('./pages/PrivacyDocumentPage.tsx', () => ({ default: () => null }));
 vi.mock('./pages/ReticulumSourcePage.tsx', () => ({
   default: () => <div data-testid="reticulum-source-page" />,
 }));
+vi.mock('./pages/LookupOnlyBridgeSourcePage.tsx', () => ({
+  default: () => <div data-testid="lookup-only-bridge-page" />,
+}));
 
 vi.mock('./config/i18n', () => ({}));
 vi.mock('./utils/keyboardInsets', () => ({ installKeyboardInsetsObserver: () => {} }));
@@ -59,9 +62,15 @@ vi.mock('./contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-let mockSources: Array<{ id: string; name: string; type: string; enabled: boolean }> = [];
+let mockSources: Array<{ id: string; name: string; type: string; enabled: boolean; lookupOnly?: boolean }> = [];
+const sourcesOptions: unknown[] = [];
 vi.mock('./hooks/useDashboardData', () => ({
-  useDashboardSources: () => ({ data: mockSources, isLoading: false }),
+  useDashboardSources: (options?: unknown) => {
+    sourcesOptions.push(options);
+    // The real hook drops lookup-only sources unless asked to keep them (#6800).
+    const keep = (options as { includeLookupOnly?: boolean } | undefined)?.includeLookupOnly === true;
+    return { data: keep ? mockSources : mockSources.filter((s) => !s.lookupOnly), isLoading: false };
+  },
 }));
 
 import { SourceApp } from './main';
@@ -86,6 +95,7 @@ describe('SourceApp dispatch (main.tsx)', () => {
       { id: 'mc-1', name: 'MC Source', type: 'meshcore', enabled: true },
       { id: 'mcm-1', name: 'MC MQTT Source', type: 'meshcore_mqtt', enabled: true },
       { id: 'mt-1', name: 'MT Source', type: 'meshtastic_tcp', enabled: true },
+      { id: 'lookup-1', name: 'CA feed', type: 'mqtt_bridge', enabled: true, lookupOnly: true },
     ];
   });
 
@@ -114,6 +124,13 @@ describe('SourceApp dispatch (main.tsx)', () => {
     expect(await screen.findByTestId('app-legacy')).toBeInTheDocument();
     expect(screen.queryByTestId('reticulum-source-page')).not.toBeInTheDocument();
     expect(screen.queryByTestId('meshcore-source-page')).not.toBeInTheDocument();
+  });
+
+  it('renders the bridge-settings page, not the device shell, for a lookup-only bridge (#6843)', async () => {
+    renderSourceApp('lookup-1');
+    expect(await screen.findByTestId('lookup-only-bridge-page')).toBeInTheDocument();
+    expect(screen.queryByTestId('app-legacy')).not.toBeInTheDocument();
+    expect(sourcesOptions.at(-1)).toEqual({ includeLookupOnly: true });
   });
 
   it('redirects when the sourceId has no matching entry yet and loading has finished', async () => {
