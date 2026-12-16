@@ -285,6 +285,7 @@ import { migration as addUserPreferencesMigration, runMigration263Postgres, runM
 import { migration as addNotifyOnReplyMigration, runMigration264Postgres, runMigration264Mysql } from '../server/migrations/264_add_notify_on_reply.js';
 import { migration as meshcorePathLinksMigration, runMigration265Postgres, runMigration265Mysql } from '../server/migrations/265_create_meshcore_path_links.js';
 import { migration as meshcorePathHashCollisionsMigration, runMigration266Postgres, runMigration266Mysql } from '../server/migrations/266_create_meshcore_path_hash_collisions.js';
+import { migration as widenNewsCacheFeedDataMigration, runMigration267Postgres, runMigration267Mysql } from '../server/migrations/267_widen_news_cache_feed_data.js';
 
 // =====================================================================
 // Registry
@@ -4254,4 +4255,18 @@ registry.register({
   sqlite: (db) => meshcorePathHashCollisionsMigration.up(db),
   postgres: (client) => runMigration266Postgres(client),
   mysql: (pool) => runMigration266Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 267: widen MySQL news_cache.feedData TEXT -> MEDIUMTEXT (#6846);
+// the news feed outgrew the 64 KiB TEXT cap. No-op on SQLite/PostgreSQL.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 267,
+  name: 'widen_news_cache_feed_data',
+  settingsKey: 'migration_267_widen_news_cache_feed_data',
+  sqlite: (db) => widenNewsCacheFeedDataMigration.up(db),
+  postgres: (client) => runMigration267Postgres(client),
+  mysql: (pool) => runMigration267Mysql(pool),
 });
