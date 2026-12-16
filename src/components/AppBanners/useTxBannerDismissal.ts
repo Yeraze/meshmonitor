@@ -52,13 +52,13 @@ export function useTxBannerDismissal(sourceId: string | null | undefined, txOff:
   const key = txBannerStorageKey(sourceId);
   // Choices made this session, by key; storage covers earlier sessions and
   // stands in when storage throws.
-  const [session, setSession] = useState<Record<string, boolean>>({});
-  const dismissed = session[key] ?? readStored(key);
+  const [session, setSession] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const dismissed = session.get(key) ?? readStored(key);
 
   const set = useCallback(
     (value: boolean) => {
       writeStored(key, value);
-      setSession(prev => ({ ...prev, [key]: value }));
+      setSession(prev => new Map(prev).set(key, value));
     },
     [key],
   );
