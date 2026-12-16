@@ -62,6 +62,8 @@ interface AppHeaderProps {
   showQuickStatus?: boolean;
   /** Source the quick-status pill reads and writes. */
   quickStatusSourceId?: string | null;
+  /** #6845: stands in for a dismissed Transmit Disabled banner. */
+  txStatusChip?: React.ReactNode;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -82,6 +84,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   mqttReadOnly = false,
   showQuickStatus = false,
   quickStatusSourceId = null,
+  txStatusChip,
 }) => {
   const { t } = useTranslation();
 
@@ -191,6 +194,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <div className="header-right">
         {/* In header-right, not header-left: the left half is `overflow:
             hidden` and would clip the popover (#5616). */}
+        {txStatusChip}
         {showQuickStatus && <QuickStatusPill sourceId={quickStatusSourceId} />}
         <div className="connection-status-container">
           {/* The badge cycles through Connected → Battery → Airtime for the
