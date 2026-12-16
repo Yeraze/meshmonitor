@@ -8,7 +8,7 @@
  * not marker/spiderfy behavior (already covered by other suites).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MapAnalysisProvider } from '../MapAnalysisContext';
 import NodeMarkersLayer from './NodeMarkersLayer';
@@ -16,8 +16,9 @@ import { AnalysisSurfaceContext, type AnalysisSurface } from '../analysisSurface
 
 // The map's width in px, as Leaflet reports it (the popup needs its pan padding plus its own width clear).
 let mapWidth = 1200;
+const mapContainer = document.createElement('div');
 vi.mock('react-leaflet', () => ({
-  useMap: () => ({ getSize: () => ({ x: mapWidth, y: 800 }), on: () => undefined, off: () => undefined }),
+  useMap: () => ({ getSize: () => ({ x: mapWidth, y: 800 }), getContainer: () => mapContainer, on: () => undefined, off: () => undefined }),
   Marker: (p: { opacity?: number; children?: React.ReactNode }) => (
     <div data-testid="marker" data-opacity={p.opacity}>
       {p.children}
@@ -142,6 +143,31 @@ describe('NodeMarkersLayer popup (what the surface asks for)', () => {
     renderLayer({ nodePopup });
     expect(screen.getAllByTestId('popup')).toHaveLength(2);
     mapWidth = 1200;
+  });
+
+  it('re-measures when a panel narrows or widens the map (no window resize, so no Leaflet resize event)', () => {
+    const callbacks: Array<() => void> = [];
+    const RO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) { callbacks.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
+      mapWidth = 758;
+      renderLayer({ nodePopup });
+      expect(screen.queryByTestId('popup')).toBeNull();
+      // The side panel closes: the container widens. jsdom has no layout, so clientWidth is 0 and the
+      // layer falls back to getSize(), which this stub answers with the new width.
+      mapWidth = 938;
+      act(() => callbacks.forEach((cb) => cb()));
+      expect(screen.getAllByTestId('popup')).toHaveLength(2);
+    } finally {
+      globalThis.ResizeObserver = RO;
+      mapWidth = 1200;
+    }
   });
 
   it('no popup when the surface shows the node elsewhere', () => {

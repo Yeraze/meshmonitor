@@ -444,9 +444,17 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
     const above = r.top - 6 - 16;
     // Open upward only when the menu does not fit below and there is more room above.
     const need = popRef.current?.scrollHeight ?? 0;
-    setPos(need > below && above > below
-      ? { bottom: window.innerHeight - r.top + 6, right, room: above }
-      : { top: r.bottom + 6, right, room: below });
+    // Keep at least 160px (or what the viewport holds) so a cramped trigger still gets a usable menu;
+    // when the floor wins, the popover slides over the trigger rather than past the viewport edge.
+    const floor = Math.max(0, Math.min(160, window.innerHeight - 32));
+    const edge = (room: number) => window.innerHeight - 16 - room;
+    if (need > below && above > below) {
+      const room = Math.max(floor, above);
+      setPos({ bottom: Math.min(window.innerHeight - r.top + 6, edge(room)), right, room });
+    } else {
+      const room = Math.max(floor, below);
+      setPos({ top: Math.min(r.bottom + 6, edge(room)), right, room });
+    }
   }, []);
   // Once the popover exists, place again with its real height.
   const mounted = open && pos !== null;
@@ -488,7 +496,7 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
       {open &&
         pos &&
         createPortal(
-          <div ref={popRef} className={styles.popover} style={{ top: pos.top, bottom: pos.bottom, right: pos.right, maxHeight: `min(70vh, ${Math.max(0, pos.room)}px)` }}>
+          <div ref={popRef} className={styles.popover} style={{ top: pos.top, bottom: pos.bottom, right: pos.right, maxHeight: `min(70vh, ${pos.room}px)` }}>
             {children(close)}
           </div>,
           document.body,

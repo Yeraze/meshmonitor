@@ -19,7 +19,7 @@ vi.mock('../../services/api', () => ({
   default: { getCurrentConfig: h.getCurrentConfig, getSecurityKeys: h.getSecurityKeys },
 }));
 
-import { useDeviceConfigState } from './useDeviceConfigState';
+import { nextLoadStatus, useDeviceConfigState } from './useDeviceConfigState';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -87,5 +87,20 @@ describe('useDeviceConfigState', () => {
     const { result } = renderHook(() => useDeviceConfigState('src-9', 0));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.configFromRadio).toBe(false);
+  });
+});
+
+describe('nextLoadStatus (#6840 review)', () => {
+  const W = 'Config not read from the radio';
+  it('shows the warning on an empty line, and keeps it', () => {
+    expect(nextLoadStatus('', false, W)).toBe(W);
+    expect(nextLoadStatus(W, false, W)).toBe(W);
+  });
+  it('never overwrites another message, such as a save error', () => {
+    expect(nextLoadStatus('Error: save failed', false, W)).toBe('Error: save failed');
+  });
+  it('a good load clears only the warning', () => {
+    expect(nextLoadStatus(W, true, W)).toBe('');
+    expect(nextLoadStatus('Error: save failed', true, W)).toBe('Error: save failed');
   });
 });
