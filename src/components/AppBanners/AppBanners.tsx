@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConfigIssue } from '../../hooks/useSecurityCheck';
 import './AppBanners.css';
+import styles from './AppBanners.module.css';
 import { UiIcon } from '../icons';
+import { txBannerTextKeys } from './useTxBannerDismissal';
 
 /** Matches the server's `detectDeploymentMethod()` (src/server/utils/deployment.ts). */
 export type DeploymentMethod = 'docker' | 'lxc' | 'kubernetes' | 'manual';
@@ -38,6 +40,10 @@ interface AppBannersProps {
    * up raw encrypted frames and MeshMonitor decodes and sends nothing.
    */
   isTransparentMode?: boolean;
+  /** #6845: the user hid the TX banner for this source (see useTxBannerDismissal). */
+  txBannerDismissed?: boolean;
+  /** #6845: hides the TX banner. Without it the banner has no close button. */
+  onDismissTxBanner?: () => void;
   configIssues: ConfigIssue[];
   updateAvailable: boolean;
   latestVersion: string;
@@ -66,6 +72,8 @@ export const AppBanners: React.FC<AppBannersProps> = ({
   isUdpRelay = false,
   isMeshCore = false,
   isTransparentMode = false,
+  txBannerDismissed = false,
+  onDismissTxBanner,
   configIssues,
   updateAvailable,
   latestVersion,
@@ -143,7 +151,8 @@ export const AppBanners: React.FC<AppBannersProps> = ({
   // At most one TX banner shows: either sends are blocked, or the radio is off
   // but UDP Broadcast relays them (#4394). Both occupy the same slot, so the
   // offsets below count them as one.
-  const showTxBanner = isTxDisabled || isUdpRelay;
+  const showTxBanner = (isTxDisabled || isUdpRelay) && !txBannerDismissed;
+  const txText = txBannerTextKeys(isTxDisabled, isMeshCore);
   // Banners stacked above the config-issue and update banners.
   const fixedBannersAbove = [showTxBanner, isTransparentMode].filter(Boolean).length;
   const offsetFor = (bannersAbove: number) =>
@@ -157,12 +166,24 @@ export const AppBanners: React.FC<AppBannersProps> = ({
       {showTxBanner && (
         <div
           className="warning-banner"
+          data-testid="tx-banner"
           style={{ top: 'var(--app-header-height)' }}
         >
           <UiIcon name="alert" />{' '}
-          {isTxDisabled
-            ? t(isMeshCore ? 'banners.receive_only_meshcore' : 'banners.tx_disabled')
-            : t('banners.tx_disabled_udp_relay')}
+          <span className={styles.txFull}>{t(txText.full)}</span>
+          {/* One line on a phone, where the full text covered the page (#6845). */}
+          <span className={styles.txShort} title={t(txText.full)}>
+            {t(txText.short)}
+          </span>
+          {onDismissTxBanner && (
+            <button
+              className="banner-dismiss config-issue-dismiss"
+              onClick={onDismissTxBanner}
+              aria-label={t('banners.tx_dismiss')}
+            >
+              <UiIcon name="close" size={16} />
+            </button>
+          )}
         </div>
       )}
 

@@ -33,7 +33,7 @@ import { ToastProvider, useToast } from './components/ToastContainer';
 import { shouldShowQuickStatus } from './components/QuickStatus/quickStatusGate';
 import DeviceNotificationToaster from './components/DeviceNotificationToaster';
 import { RebootModal } from './components/RebootModal';
-import { AppBanners } from './components/AppBanners';
+import { AppBanners, TxStatusChip, useTxBannerDismissal } from './components/AppBanners';
 import WorkspaceBanner from './components/WorkspaceBanner/WorkspaceBanner';
 import ConnectionErrorPanel from './components/ConnectionErrorPanel';
 import { AppHeader } from './components/AppHeader';
@@ -250,6 +250,9 @@ function App() {
   // Meshtastic copy when the prop is omitted, so Meshtastic behavior is
   // unchanged.
   const isMeshCoreSource = sourceType === 'meshcore';
+  // #6845: the TX banner can be dismissed per source; a header chip stands in.
+  const bannerTxDisabled = isTxDisabled && !isMqtt;
+  const txBanner = useTxBannerDismissal(sourceId, bannerTxDisabled || isUdpRelay);
   const txDisabledTooltip = t(
     isMqtt
       ? 'tx_disabled.no_local_radio_tooltip'
@@ -2349,14 +2352,19 @@ function App() {
           canWriteConfiguration: hasPermission('configuration', 'write'),
         })}
         quickStatusSourceId={sourceId}
+        txStatusChip={txBanner.dismissed && (bannerTxDisabled || isUdpRelay) ? (
+          <TxStatusChip isTxDisabled={bannerTxDisabled} isMeshCore={isMeshCoreSource} onRestore={txBanner.restore} />
+        ) : undefined}
       />}
 
       <WorkspaceBanner />
       <AppBanners
         // The TX-disabled banner blames the LoRa config; an MQTT source has no
         // radio at all, so the disabled controls' tooltip explains it instead.
-        isTxDisabled={isTxDisabled && !isMqtt}
+        isTxDisabled={bannerTxDisabled}
         isUdpRelay={isUdpRelay}
+        txBannerDismissed={txBanner.dismissed}
+        onDismissTxBanner={txBanner.dismiss}
         isTransparentMode={isTransparentMode && !isMqtt && !isMeshCoreSource}
         isMeshCore={isMeshCoreSource}
         configIssues={configIssues}
