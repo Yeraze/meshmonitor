@@ -39,7 +39,7 @@ describe('18-05-emoji-picker', () => {
     // Today's default set (35), the custom input up to 10 characters.
     expect(within(sheet).getByTitle('Thumbs up')).toBeInTheDocument();
     expect(within(sheet).getByTitle('100')).toBeInTheDocument();
-    expect(within(sheet).getByPlaceholderText('Type or paste emoji...')).toHaveAttribute('maxLength', '10');
+    expect(within(sheet).getByPlaceholderText('Type or paste emoji...')).toHaveAttribute('maxLength', '32');
   });
 
   it('picking one sends 1 tapback and closes', async () => {

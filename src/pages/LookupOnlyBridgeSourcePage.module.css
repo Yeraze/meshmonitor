@@ -1,6 +1,17 @@
 /* #6843: the Classic page for a lookup-only MQTT bridge. */
+
+/*
+ * #6854: `.dashboard-page` is a 100dvh flex column with overflow hidden, so
+ * this full-width pane must scroll itself (scrollbar at the window edge).
+ */
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .page {
-  padding: 16px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   max-width: 960px;
   margin: 0 auto;
 }

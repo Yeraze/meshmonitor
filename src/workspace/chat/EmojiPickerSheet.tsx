@@ -1,7 +1,7 @@
 /**
  * React with an emoji (boards 18-05, 18-06): today's EmojiPickerModal set
  * (the saved set from Appearance, else the defaults) and its custom input
- * (up to 10 characters) in a Sheet, with the Sends line. Picking one sends
+ * (one emoji, checked by isReactionEmoji) in a Sheet, with the Sends line. Picking one sends
  * 1 tapback, then closes. Mounted only while open, so the input starts closed.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import SendsLine from '../patterns/SendsLine';
 import Sheet from '../patterns/Sheet';
 import type { TapbackEmoji } from '../../components/EmojiPickerModal';
 import { CUSTOM_EMOJI_MAX_LENGTH, tapbackSet } from './messageActions';
+import { isReactionEmoji } from '../../utils/meshcoreReactions';
 import styles from './EmojiPickerSheet.module.css';
 
 export interface EmojiPickerSheetProps {
@@ -31,7 +32,8 @@ export default function EmojiPickerSheet({ sends, onPick, onClose, emojis, isAll
   const [custom, setCustom] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const trimmed = custom.trim();
-  const customOk = !!trimmed && (isAllowed ? isAllowed(trimmed) : true);
+  // #6855: a custom tapback must be one emoji on every protocol.
+  const customOk = !!trimmed && (isAllowed ?? isReactionEmoji)(trimmed);
 
   useEffect(() => {
     if (showCustom) inputRef.current?.focus();

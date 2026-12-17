@@ -104,5 +104,8 @@ export function tapbackSet(saved: TapbackEmoji[] | undefined): TapbackEmoji[] {
   return saved && saved.length > 0 ? saved : DEFAULT_TAPBACK_EMOJIS;
 }
 
-/** EmojiPickerModal's custom input limit (characters). */
-export const CUSTOM_EMOJI_MAX_LENGTH = 10;
+/**
+ * Custom tapback input limit in UTF-16 units. Room for long ZWJ sequences
+ * (the four-person family is 11); isReactionEmoji does the real check (#6855).
+ */
+export const CUSTOM_EMOJI_MAX_LENGTH = 32;
