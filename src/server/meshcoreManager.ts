@@ -166,7 +166,7 @@ import {
 } from './services/meshcoreLocalSenderNames.js';
 export { __resetSenderNameOverridesForTests } from './services/meshcoreLocalSenderNames.js';
 import { meshcoreMessageFilter, type MeshCoreClassifyResult } from './services/meshcoreMessageFilter.js';
-import { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
+import { DistanceDeleteScheduler, type DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 import { MeshCoreAutoFavoriteScheduler, runAutoFavoriteSweep as runAutoFavoriteSweepService } from './services/meshcoreAutoFavorite.js';
 import { claimAutoFloodSlot, autoFloodBudgetRemaining, recentAutoFloods, readAutoFloodBudget } from './services/meshcoreAutoFloodBudget.js';
 import { hasKnownOutPath, type AutoFloodKind } from '../utils/meshcoreAutoFloodBudget.js';
@@ -2182,8 +2182,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   }
 
   /** Start this source's per-source auto-delete-by-distance scheduler (#3901). */
-  async startDistanceDeleteScheduler(): Promise<void> {
-    await this.distanceDeleteScheduler.start();
+  async startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void> {
+    await this.distanceDeleteScheduler.start(reason);
   }
 
   /** Stop this source's per-source auto-delete-by-distance scheduler (#3901). */
@@ -15334,13 +15334,14 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * settings (#6224). `start()` is idempotent (it stops first) and a no-op when
    * the source has the feature disabled, so the settings route calls this after
    * every save to pick up a new interval / home / threshold immediately — the
-   * same contract the Meshtastic and MQTT sources already use on save.
+   * same contract the Meshtastic and MQTT sources already use on save. A save
+   * never brings a run forward: the next one stays at last run + interval (#6365).
    */
   async restartDistanceDeleteScheduler(): Promise<void> {
-    await this.distanceDeleteScheduler.start();
+    await this.distanceDeleteScheduler.start('settingsSaved');
   }
 
-  /** Whether the auto-delete-by-distance periodic timer is armed on this source. */
+  /** Whether an auto-delete-by-distance run is scheduled on this source. */
   isDistanceDeleteRunning(): boolean {
     return this.distanceDeleteScheduler.running;
   }

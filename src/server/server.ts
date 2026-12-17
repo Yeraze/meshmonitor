@@ -925,7 +925,8 @@ setSettingsCallbacks({
   restartAutoDeleteByDistanceService: (sourceId?: string | null) => {
     if (!sourceId) return;
     const mgr = sourceManagerRegistry.getManager(sourceId);
-    mgr?.startDistanceDeleteScheduler().catch((err: unknown) =>
+    // A save re-arms from the persisted last run; it never triggers a run (#6365).
+    mgr?.startDistanceDeleteScheduler('settingsSaved').catch((err: unknown) =>
       logger.error(`Failed to restart auto-delete-by-distance scheduler for source ${sourceId}:`, err));
   },
   stopAutoDeleteByDistanceService: (sourceId?: string | null) => {

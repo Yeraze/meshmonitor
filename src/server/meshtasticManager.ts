@@ -101,7 +101,7 @@ import type { WireWaypoint } from './services/waypointGeofence.js';
 // dependency chain: meshtasticManager → distanceDeleteScheduler →
 // autoDeleteByDistanceService → resolveSourceManager → meshtasticManager.
 // The class is loaded lazily via dynamic import() inside startDistanceDeleteScheduler().
-import type { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
+import type { DistanceDeleteScheduler, DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 import { MessageQueueService } from './messageQueueService.js';
 import { registerFallbackManager } from './fallbackManagerHolder.js';
 import { resolveAutoWelcomeDelaySeconds } from './autoWelcomeDelay.js';
@@ -3438,12 +3438,12 @@ class MeshtasticManager implements ISourceManager {
    * Subsequent calls re-arm the same instance (DistanceDeleteScheduler.start()
    * calls stop() internally before re-scheduling, so restarts are safe).
    */
-  public async startDistanceDeleteScheduler(): Promise<void> {
+  public async startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void> {
     if (!this.distanceDeleteScheduler) {
       const { DistanceDeleteScheduler: Scheduler } = await import('./services/distanceDeleteScheduler.js');
       this.distanceDeleteScheduler = new Scheduler(this.sourceId);
     }
-    await this.distanceDeleteScheduler.start();
+    await this.distanceDeleteScheduler.start(reason);
   }
 
   /** Stop this source's per-source auto-delete-by-distance scheduler (#3901). */

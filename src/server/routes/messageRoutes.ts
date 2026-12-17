@@ -1007,6 +1007,12 @@ router.post('/mark-read', optionalAuth(), async (req, res) => {
     // caller's own, so with no sourceId the checks keep their any-source
     // meaning; with one, they are checked on it.
     const markReadScope = typeof markReadSourceId === 'string' && markReadSourceId.length > 0 ? markReadSourceId : undefined;
+    // One DM conversation: a nodeId with no channel, or with channel -1 (what
+    // Classic sends). Channel -1 is where every DM is stored, so this has to be
+    // matched before the channel branch, which would mark every DM on the
+    // source read (#6365).
+    const isDmChannel = channelId === -1;
+    const dmConversation = Boolean(nodeId) && (channelId === undefined || channelId === null || isDmChannel);
 
     // If marking by channelId, check per-channel read permission. Virtual
     // (Channel Database) channels use per-entry `canRead` grants rather than a
@@ -1036,8 +1042,9 @@ router.post('/mark-read', optionalAuth(), async (req, res) => {
       }
     }
 
-    // If marking by nodeId (DMs) or allDMs, check messages permission
-    if ((nodeId && channelId === -1) || allDMs) {
+    // Every DM mark-read (one conversation, channel -1, or allDMs) needs
+    // messages:read on the source.
+    if (dmConversation || isDmChannel || allDMs) {
       const hasMessagesRead = req.user?.isAdmin || (req.user ? await hasPermission(req.user, 'messages', 'read', markReadScope) : false);
       if (!hasMessagesRead) {
         return res.status(403).json({
@@ -1065,10 +1072,7 @@ router.post('/mark-read', optionalAuth(), async (req, res) => {
         return res.status(500).json({ error: 'Local node not connected' });
       }
       markedCount = await databaseService.markAllDMMessagesAsReadAsync(localNodeInfo.nodeId, userId);
-    } else if (channelId !== undefined) {
-      // Mark all messages in a channel as read (specific channel permission already checked above)
-      markedCount = await databaseService.markChannelMessagesAsReadAsync(channelId, userId, beforeTimestamp, markReadSourceId);
-    } else if (nodeId) {
+    } else if (dmConversation) {
       // Mark all DMs with a node as read (permission already checked above)
       const localNodeInfo = markReadManager?.getLocalNodeInfo() ?? null;
       if (!localNodeInfo) {
@@ -1077,7 +1081,12 @@ router.post('/mark-read', optionalAuth(), async (req, res) => {
         if (isNonMeshtasticSource(markReadSourceId)) return res.json({ marked: 0 });
         return res.status(500).json({ error: 'Local node not connected' });
       }
-      markedCount = await databaseService.markDMMessagesAsReadAsync(localNodeInfo.nodeId, nodeId, userId, beforeTimestamp);
+      // Scoped to the request's source: the same local/peer pair can exist on
+      // another source the caller may not read (#6365).
+      markedCount = await databaseService.markDMMessagesAsReadAsync(localNodeInfo.nodeId, nodeId, userId, beforeTimestamp, markReadScope);
+    } else if (channelId !== undefined) {
+      // Mark all messages in a channel as read (specific channel permission already checked above)
+      markedCount = await databaseService.markChannelMessagesAsReadAsync(channelId, userId, beforeTimestamp, markReadSourceId);
     } else {
       return res.status(400).json({ error: 'Must provide messageIds, channelId, nodeId, or allDMs' });
     }
@@ -1579,10 +1588,9 @@ router.get('/unread-by-source', optionalAuth(), async (req, res) => {
  * semantics — it is the manual "open each thread" loop the reporter is doing
  * today, executed server-side.
  *
- * Note that repository call keys on node ids rather than `sourceId`, so two
- * sources sharing one local node (the same physical node reached over both TCP
- * and MQTT) have their DMs marked together. That is pre-existing and applies
- * identically to opening a single conversation; it is not introduced here.
+ * Each mark is scoped to the entry's source (#6365), so two sources sharing
+ * one local node (the same physical node reached over both TCP and MQTT) are
+ * swept separately, each only when the caller can read it.
  */
 router.post('/mark-all-dms-read', optionalAuth(), async (req, res) => {
   try {
@@ -1614,6 +1622,8 @@ router.post('/mark-all-dms-read', optionalAuth(), async (req, res) => {
           entry.localNodeId,
           senderNodeId,
           userId,
+          undefined,
+          entry.sourceId,
         );
       }
       if (entry.replyIds.length > 0) {

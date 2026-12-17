@@ -1277,14 +1277,19 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
       }
     }
 
-    if ('autoDeleteByDistanceLat' in filteredSettings) {
+    // An empty home coordinate clears the home point (#6365); with no home the
+    // distance delete does not run (autoDeleteByDistanceService skips it).
+    for (const key of ['autoDeleteByDistanceLat', 'autoDeleteByDistanceLon'] as const) {
+      if (key in filteredSettings && filteredSettings[key].trim() === '') filteredSettings[key] = '';
+    }
+    if ('autoDeleteByDistanceLat' in filteredSettings && filteredSettings.autoDeleteByDistanceLat !== '') {
       const lat = parseFloat(filteredSettings.autoDeleteByDistanceLat);
       if (isNaN(lat) || lat < -90 || lat > 90) {
         return res.status(400).json({ error: 'autoDeleteByDistanceLat must be between -90 and 90' });
       }
     }
 
-    if ('autoDeleteByDistanceLon' in filteredSettings) {
+    if ('autoDeleteByDistanceLon' in filteredSettings && filteredSettings.autoDeleteByDistanceLon !== '') {
       const lon = parseFloat(filteredSettings.autoDeleteByDistanceLon);
       if (isNaN(lon) || lon < -180 || lon > 180) {
         return res.status(400).json({ error: 'autoDeleteByDistanceLon must be between -180 and 180' });

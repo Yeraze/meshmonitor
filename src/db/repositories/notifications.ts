@@ -978,10 +978,14 @@ export class NotificationsRepository extends BaseRepository {
     localNodeId: string,
     remoteNodeId: string,
     userId: number | null,
-    beforeTimestamp?: number
+    beforeTimestamp?: number,
+    sourceId?: string
   ): Promise<number> {
     const now = this.now();
     const effectiveUserId = userId ?? 0;
+    // Source scope (#6365): the same local/peer pair can exist on two sources
+    // (one node reached over two links). With a sourceId, only that source's
+    // copy is marked; without one, every source's (legacy callers).
 
     try {
       if (this.isSQLite()) {
@@ -999,7 +1003,8 @@ export class NotificationsRepository extends BaseRepository {
             )
           ),
           eq(messagesSqlite.portnum, 1),
-          eq(messagesSqlite.channel, -1)
+          eq(messagesSqlite.channel, -1),
+          sourceId ? this.withSourceScope(messagesSqlite, sourceId) : undefined
         );
 
         let query = db
@@ -1041,6 +1046,9 @@ export class NotificationsRepository extends BaseRepository {
         return inserted;
       } else if (this.isPostgres()) {
         const db = this.getPostgresDb();
+        const pgSourceFilter = sourceId
+          ? sql` AND m.${this.col('sourceId')} = ${sourceId}`
+          : sql``;
         let result;
         if (beforeTimestamp !== undefined) {
           result = await db.execute(sql`
@@ -1050,7 +1058,7 @@ export class NotificationsRepository extends BaseRepository {
                 OR (m.${this.col('fromNodeId')} = ${remoteNodeId} AND m.${this.col('toNodeId')} = ${localNodeId}))
               AND m.portnum = 1
               AND m.channel = -1
-              AND m.timestamp <= ${beforeTimestamp}
+              AND m.timestamp <= ${beforeTimestamp}${pgSourceFilter}
               AND NOT EXISTS (
                 SELECT 1 FROM read_messages rm
                 WHERE rm.${this.col('messageId')} = m.id AND rm.${this.col('userId')} = ${effectiveUserId}
@@ -1063,7 +1071,7 @@ export class NotificationsRepository extends BaseRepository {
             WHERE ((m.${this.col('fromNodeId')} = ${localNodeId} AND m.${this.col('toNodeId')} = ${remoteNodeId})
                 OR (m.${this.col('fromNodeId')} = ${remoteNodeId} AND m.${this.col('toNodeId')} = ${localNodeId}))
               AND m.portnum = 1
-              AND m.channel = -1
+              AND m.channel = -1${pgSourceFilter}
               AND NOT EXISTS (
                 SELECT 1 FROM read_messages rm
                 WHERE rm.${this.col('messageId')} = m.id AND rm.${this.col('userId')} = ${effectiveUserId}
@@ -1074,6 +1082,9 @@ export class NotificationsRepository extends BaseRepository {
       } else {
         // MySQL
         const db = this.getMysqlDb();
+        const mysqlSourceFilter = sourceId
+          ? sql` AND sourceId = ${sourceId}`
+          : sql``;
         if (beforeTimestamp !== undefined) {
           const [result] = await db.execute(sql`
             INSERT IGNORE INTO read_messages (messageId, userId, readAt)
@@ -1082,7 +1093,7 @@ export class NotificationsRepository extends BaseRepository {
                 OR (fromNodeId = ${remoteNodeId} AND toNodeId = ${localNodeId}))
               AND portnum = 1
               AND channel = -1
-              AND timestamp <= ${beforeTimestamp}
+              AND timestamp <= ${beforeTimestamp}${mysqlSourceFilter}
           `);
           return Number((result as any).affectedRows ?? 0);
         } else {
@@ -1092,7 +1103,7 @@ export class NotificationsRepository extends BaseRepository {
             WHERE ((fromNodeId = ${localNodeId} AND toNodeId = ${remoteNodeId})
                 OR (fromNodeId = ${remoteNodeId} AND toNodeId = ${localNodeId}))
               AND portnum = 1
-              AND channel = -1
+              AND channel = -1${mysqlSourceFilter}
           `);
           return Number((result as any).affectedRows ?? 0);
         }

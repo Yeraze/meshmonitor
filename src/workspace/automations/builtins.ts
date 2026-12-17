@@ -803,10 +803,11 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           autoDeleteByDistanceEnabled: String(v.autoDeleteByDistanceEnabled), autoDeleteByDistanceIntervalHours: String(v.autoDeleteByDistanceIntervalHours),
           autoDeleteByDistanceThresholdKm: String(v.autoDeleteByDistanceThresholdKm), autoDeleteByDistanceAction: String(v.autoDeleteByDistanceAction),
         };
+        // A blank coordinate is sent as '' so a cleared home point is cleared on the server (#6365); no home, no purge.
         const lat = parseFloat(String(v.autoDeleteByDistanceLat));
         const lon = parseFloat(String(v.autoDeleteByDistanceLon));
-        if (!isNaN(lat)) body.autoDeleteByDistanceLat = String(lat);
-        if (!isNaN(lon)) body.autoDeleteByDistanceLon = String(lon);
+        body.autoDeleteByDistanceLat = !isNaN(lat) ? String(lat) : '';
+        body.autoDeleteByDistanceLon = !isNaN(lon) ? String(lon) : '';
         await postSettings(sourceId, body);
       },
       isOn: (v) => builtinIsOn('auto-delete-by-distance', v),
@@ -815,8 +816,8 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         distance: Math.round(toUnit(n(v, 'autoDeleteByDistanceThresholdKm'))), unit: miles ? 'mi' : 'km', hours: n(v, 'autoDeleteByDistanceIntervalHours'),
       }),
       sends: sends('auto-delete-by-distance'),
-      // Today's distanceDeleteScheduler: every save while on re-arms it with a first run 2 minutes later.
-      saveEffect: (v) => (b(v, 'autoDeleteByDistanceEnabled') ? t('workspace.automations.save.distance') : nothing()),
+      // distanceDeleteScheduler places the next run from the persisted last run; a save never brings one forward (#6365).
+      saveEffect: (v) => (b(v, 'autoDeleteByDistanceEnabled') ? t('workspace.automations.save.distance_next') : nothing()),
       fields: () => [
         { kind: 'number', key: 'autoDeleteByDistanceLat', label: t('automation.distance_delete.latitude'), nullable: true, min: -90, max: 90 },
         { kind: 'number', key: 'autoDeleteByDistanceLon', label: t('automation.distance_delete.longitude'), nullable: true, min: -180, max: 180 },

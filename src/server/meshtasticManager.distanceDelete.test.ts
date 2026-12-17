@@ -99,6 +99,17 @@ describe('MeshtasticManager — DistanceDeleteScheduler adoption (#3962 task 2.2
     expect(startSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('startDistanceDeleteScheduler() passes the start reason through (#6365)', async () => {
+    const startSpy = vi.spyOn(DistanceDeleteScheduler.prototype, 'start').mockResolvedValue(undefined);
+
+    const mgr = new MeshtasticManager('test-source-2b');
+    await mgr.startDistanceDeleteScheduler('settingsSaved');
+    await mgr.startDistanceDeleteScheduler();
+
+    expect(startSpy).toHaveBeenNthCalledWith(1, 'settingsSaved');
+    expect(startSpy).toHaveBeenNthCalledWith(2, undefined);
+  });
+
   it('stopDistanceDeleteScheduler() is a no-op when never started', () => {
     const mgr = new MeshtasticManager('test-source-3a');
     // Must not throw even when the scheduler was never created.
