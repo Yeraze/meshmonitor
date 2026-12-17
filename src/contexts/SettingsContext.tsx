@@ -1412,7 +1412,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
         headers['X-CSRF-Token'] = csrfToken;
       }
 
-      await fetch(`${baseUrl}/api/settings`, {
+      const response = await fetch(`${baseUrl}/api/settings`, {
         method: 'POST',
         headers,
         credentials: 'include',
@@ -1420,6 +1420,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children, ba
           customTapbackEmojis: JSON.stringify(emojis)
         })
       });
+      // A refused save is a failure too, so the editor does not report it as saved (#6365).
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       logger.debug(`✅ Tapback emojis saved (${emojis.length} emojis)`);
     } catch (error) {

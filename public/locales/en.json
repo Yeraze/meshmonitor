@@ -6948,6 +6948,7 @@
   "analysis.coverage.survey_error_not_live": "That survey is not live.",
   "analysis.coverage.survey_error_invalid_receivers": "The current receiver filter could not be saved with this survey.",
   "analysis.coverage.survey_error_invalid": "Check the survey name, window and interval.",
+  "analysis.mesh_issues.action_failed": "Could not update this finding",
   "analysis.mesh_issues.by_node.mesh_wide": "Mesh-wide",
   "analysis.mesh_issues.coverage.funnel_labelled": "Traceroute corpus: {{raw}} read, {{valid}} valid, {{deduped}} unique, {{sampled}} sampled, {{pairs}} distinct pairs{{capped}}",
   "analysis.mesh_issues.coverage.capped": "(capped)",

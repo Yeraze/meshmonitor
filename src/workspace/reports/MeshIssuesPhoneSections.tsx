@@ -146,6 +146,10 @@ export default function MeshIssuesPhoneSections({ m }: { m: Report }) {
     setViewState((vs) => ({ ...vs, expandedTypes: [...new Set([...vs.expandedTypes, ...toSeed])] }));
   }, [summary, setViewState]);
 
+  // The sheet stays open until the request settles, and says why when it fails (#6365).
+  const [acting, setActing] = useState(false);
+  const [actError, setActError] = useState<string | null>(null);
+
   const visible = m.filters.issueTypes.length > 0
     ? summary.byType.filter((s) => m.filters.issueTypes.includes(s.issueType))
     : summary.byType;
@@ -153,12 +157,21 @@ export default function MeshIssuesPhoneSections({ m }: { m: Report }) {
     return <p className={styles.note}>{t('analysis.mesh_issues.by_issue.no_match', 'No mesh issue types match the active filters.')}</p>;
   }
 
-  const act = (fn: (id: number) => void, row: MeshIssueRow) => () => {
-    fn(row.id);
-    setOpen(null);
+  const openRow = (row: MeshIssueRow | null) => {
+    setActError(null);
+    setOpen(row);
+  };
+  const act = (fn: (id: number) => Promise<string | null>, row: MeshIssueRow) => async () => {
+    if (acting) return;
+    setActing(true);
+    setActError(null);
+    const failure = await fn(row.id);
+    setActing(false);
+    if (failure) setActError(failure);
+    else setOpen(null);
   };
   const mute = (issueType: string) => {
-    setOpen(null);
+    openRow(null);
     setMuteType(issueType);
   };
   const muted = open ? m.disabledRules.includes(open.issueType) : false;
@@ -166,24 +179,25 @@ export default function MeshIssuesPhoneSections({ m }: { m: Report }) {
   return (
     <>
       {visible.map((s) => (
-        <TypeSection key={s.issueType} m={m} typeSummary={s} onOpen={setOpen} onMute={mute} />
+        <TypeSection key={s.issueType} m={m} typeSummary={s} onOpen={openRow} onMute={mute} />
       ))}
 
       <Sheet
         open={open !== null}
-        onClose={() => setOpen(null)}
+        onClose={() => !acting && openRow(null)}
         side="bottom"
         title={open && renderSubject(open)}
         footer={
           open && m.canAct && (
             <div className={styles.actions}>
+              {actError && <p className={styles.error} role="alert">{actError}</p>}
               {open.dismissed ? (
-                <button type="button" className={styles.action} onClick={act(m.handleRestore, open)}>
+                <button type="button" className={styles.action} disabled={acting} aria-busy={acting || undefined} onClick={() => void act(m.restoreAndSettle, open)()}>
                   <UiIcon name="refresh" size={16} />
                   {t('analysis.mesh_issues.restore', 'Restore')}
                 </button>
               ) : (
-                <button type="button" className={styles.action} onClick={act(m.handleDismiss, open)}>
+                <button type="button" className={styles.action} disabled={acting} aria-busy={acting || undefined} onClick={() => void act(m.dismissAndSettle, open)()}>
                   {t('analysis.mesh_issues.dismiss', 'Dismiss')}
                 </button>
               )}

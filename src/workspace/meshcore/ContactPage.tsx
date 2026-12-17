@@ -21,6 +21,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../../components/ToastContainer';
 import { useQuery } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreNeighboursFetchProgress } from '../../components/MeshCore/MeshCoreNeighboursFetchProgress';
@@ -116,6 +117,10 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const ignored = useMeshCoreIgnoredNodes(sourceId);
   const setIgnored = useSetMeshCoreIgnoredNode(sourceId);
   const removeIgnored = useRemoveMeshCoreIgnoredNode(sourceId);
+  const { showToast } = useToast();
+  // Ignore and Remove from ignore run from a menu with no line of their own: a failure says so (#6365).
+  const ignoreWrite = (write: Promise<unknown>) =>
+    void write.catch((err: unknown) => showToast(err instanceof Error && err.message ? err.message : t('meshcore.ignore.save_failed', 'Could not save'), 'error'));
 
   if (!contact) return <div className={pageStyles.page}><StateView kind={hasLoadedOnce ? 'notFound' : 'loading'} /></div>;
 
@@ -186,10 +191,10 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
         : []),
       ...(ignoreMode
         ? [{ id: 'unignore', icon: 'unmute' as const, label: t('meshcore.ignore.remove_button', 'Remove from ignore/block list'), reason: needs('nodes'),
-            run: () => void removeIgnored.mutateAsync(pk) }]
+            run: () => ignoreWrite(removeIgnored.mutateAsync(pk)) }]
         : [
             { id: 'ignore', icon: 'muted' as const, label: t('meshcore.ignore.ignore_button', 'Ignore'), reason: needs('nodes'),
-              run: () => void setIgnored.mutateAsync({ publicKey: pk, mode: 'ignore', name }) },
+              run: () => ignoreWrite(setIgnored.mutateAsync({ publicKey: pk, mode: 'ignore', name })) },
             { id: 'block', icon: 'blocked' as const, label: t('meshcore.ignore.block_button', 'Block'), reason: needs('nodes'), danger: true, run: () => setDialog('block') },
           ]),
     ],

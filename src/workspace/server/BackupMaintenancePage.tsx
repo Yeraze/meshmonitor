@@ -218,8 +218,8 @@ function BackupGroups() {
       void list.refetch();
     } catch (error) {
       logger.error('Error deleting system backup:', error);
+      // The backup is still there: the sheet stays, so Delete can be pressed again or cancelled (#6365).
       showToast(t('system_backup.toast_delete_failed', { error: message(error) }), 'error');
-      setDeleting(null);
     } finally {
       setBusy(false);
     }
