@@ -66,27 +66,47 @@ export function compareNodeInfoDonors(a: DonorRankInput, b: DonorRankInput): num
 
 /**
  * Key agreement (#6800 Phase 2): pass the rows EVERY lookup-only source holds
- * for one node. True when they carry more than one distinct non-blank public
- * key; a lookup-only key is then not trusted anywhere. Real sources do not
- * take part, and callers must not narrow the rows to a viewer's sources: this
- * is a safety gate, not a view.
+ * for one node, plus (Phase 2B) every key any upstream broker of a lookup-only
+ * source reported for it (`lookup_only_node_keys`). True when together they
+ * carry more than one distinct non-blank public key; a lookup-only key is then
+ * not trusted anywhere. Real sources do not take part, and callers must not
+ * narrow the inputs to a viewer's sources: this is a safety gate, not a view.
  */
 export function lookupOnlyKeysDisagree(
   lookupOnlyRows: ReadonlyArray<{ publicKey?: string | null } | null | undefined>,
+  brokerKeys: ReadonlyArray<string | null | undefined> = [],
 ): boolean {
   const keys = new Set<string>();
   for (const row of lookupOnlyRows) {
     if (row && !isNodeInfoFieldBlank(row.publicKey, 'publicKey')) keys.add(String(row.publicKey));
   }
+  for (const key of brokerKeys) {
+    if (!isNodeInfoFieldBlank(key, 'publicKey')) keys.add(String(key));
+  }
   return keys.size > 1;
 }
 
-/** Load every lookup-only source's row for `nodeNum` and apply {@link lookupOnlyKeysDisagree}. */
+/** Every per-broker key the lookup-only sources hold for `nodeNum` (#6800 Phase 2B). */
+async function loadLookupOnlyBrokerKeys(lookupOnlySourceIds: string[], nodeNum: number): Promise<string[]> {
+  if (lookupOnlySourceIds.length === 0) return [];
+  const rows = await databaseService.lookupOnlyNodeKeys.listKeysForNode(lookupOnlySourceIds, nodeNum);
+  return rows.map(r => r.publicKey);
+}
+
+/**
+ * Load every lookup-only source's row and per-broker keys for `nodeNum` and
+ * apply {@link lookupOnlyKeysDisagree}. One source can disagree with itself
+ * when two of its brokers report different keys.
+ */
 export async function loadLookupOnlyKeysDisagree(nodeNum: number): Promise<boolean> {
   const sources = (await databaseService.sources.getAllSources()).filter(s => isLookupOnlySource(s));
-  if (sources.length < 2) return false;
-  const rows = await Promise.all(sources.map(s => databaseService.nodes.getNode(nodeNum, s.id)));
-  return lookupOnlyKeysDisagree(rows);
+  if (sources.length === 0) return false;
+  const ids = sources.map(s => s.id);
+  const [rows, brokerKeys] = await Promise.all([
+    Promise.all(ids.map(id => databaseService.nodes.getNode(nodeNum, id))),
+    loadLookupOnlyBrokerKeys(ids, nodeNum),
+  ]);
+  return lookupOnlyKeysDisagree(rows, brokerKeys);
 }
 
 export interface CopyNodeInfoResult {
@@ -206,7 +226,9 @@ export async function findCopyCandidates(
     });
   }
 
-  if (lookupOnlyKeysDisagree(lookupOnlyRows)) {
+  const lookupOnlyIds = allSources.filter(s => isLookupOnlySource(s)).map(s => s.id);
+  const brokerKeys = await loadLookupOnlyBrokerKeys(lookupOnlyIds, nodeNum);
+  if (lookupOnlyKeysDisagree(lookupOnlyRows, brokerKeys)) {
     for (const c of candidates) c.keyConflict = c.lookupOnly;
   }
   candidates.sort((a, b) => compareNodeInfoDonors(

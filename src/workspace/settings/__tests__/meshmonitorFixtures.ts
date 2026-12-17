@@ -86,19 +86,30 @@ const bridgeConfig = {
   downlinkTopicRewrite: { from: 'msh/EU_868/GR/', to: 'msh/EU_868/' },
   uplinkTopicRewrite: { from: 'msh/EU_868/', to: 'msh/EU_868/GR/' },
 };
-const bridge = { id: BRIDGE, name: 'Athens MQTT bridge', type: 'mqtt_bridge', enabled: true, config: bridgeConfig, createdAt: 0, updatedAt: 0, radio: null };
+const bridgeSource = (config: Record<string, unknown>) =>
+  ({ id: BRIDGE, name: 'Athens MQTT bridge', type: 'mqtt_bridge', enabled: true, config, createdAt: 0, updatedAt: 0, radio: null });
 
-export const bridgeFixtures = (): Record<string, FixtureHandler> => ({
-  ...meshmonitorFixtures(),
-  'GET /api/sources': () => [...athensFixture.sources, bridge],
-  'GET /api/sources/:id': (url: URL) => (url.pathname.endsWith(`/${BRIDGE}`) ? bridge : undefined),
-  'GET /api/sources/:id/status': (url: URL) =>
-    url.pathname.includes(`/${BRIDGE}/`)
-      ? {
-          sourceId: BRIDGE, sourceName: bridge.name, sourceType: 'mqtt_bridge', connected: true,
-          downlinkDrops: { geo: 41 }, uplinkDrops: { geo: 2 },
-          lastGeoSweep: { timestamp: Date.now() - 60_000, scanned: 412, ignored: 9, purged: 3, lifted: 0, durationMs: 120 },
-        }
-      : athensFixture.statuses[url.pathname.split('/')[3]],
-  'PUT /api/sources/:id': () => bridge,
-});
+/**
+ * `config` replaces the bridge's stored config (default: the attached Athens
+ * bridge above); `status` is merged into its live status.
+ */
+export const bridgeFixtures = (
+  opts: { config?: Record<string, unknown>; status?: Record<string, unknown> } = {},
+): Record<string, FixtureHandler> => {
+  const bridge = bridgeSource(opts.config ?? bridgeConfig);
+  return {
+    ...meshmonitorFixtures(),
+    'GET /api/sources': () => [...athensFixture.sources, bridge],
+    'GET /api/sources/:id': (url: URL) => (url.pathname.endsWith(`/${BRIDGE}`) ? bridge : undefined),
+    'GET /api/sources/:id/status': (url: URL) =>
+      url.pathname.includes(`/${BRIDGE}/`)
+        ? {
+            sourceId: BRIDGE, sourceName: bridge.name, sourceType: 'mqtt_bridge', connected: true,
+            downlinkDrops: { geo: 41 }, uplinkDrops: { geo: 2 },
+            lastGeoSweep: { timestamp: Date.now() - 60_000, scanned: 412, ignored: 9, purged: 3, lifted: 0, durationMs: 120 },
+            ...opts.status,
+          }
+        : athensFixture.statuses[url.pathname.split('/')[3]],
+    'PUT /api/sources/:id': () => bridge,
+  };
+};

@@ -56,7 +56,7 @@ import type {
   MeshCoreMqttBrokerForwardTarget,
   MeshCoreMqttBrokerSourceConfig,
 } from '../services/meshcoreMqttBrokerConfig.js';
-import type { MqttBridgeSourceConfig } from '../mqttBridgeManager.js';
+import type { MqttBridgeSourceConfig, MqttBridgeUpstreamConfig } from '../mqttBridgeManager.js';
 import type { MqttBrokerSourceConfig } from '../mqttBrokerManager.js';
 import type { ReticulumSourceConfig } from '../reticulumConfig.js';
 import type { TcpPeerConfig } from '../reticulumProtocol.js';
@@ -554,6 +554,18 @@ const MESHCORE_MQTT_BROKER: Spec<MeshCoreMqttBrokerSourceConfig> = {
   autoConnect: open(),  localObserverKey: withheld, // #6532, as MESHCORE_MQTT
 };
 
+/**
+ * #6800 Phase 2B: an additional upstream of a lookup-only bridge. Same
+ * classes as `upstream`, but the whole list is an editor setting: a viewer
+ * never sees which extra brokers a source listens to.
+ */
+const MQTT_BRIDGE_EXTRA_UPSTREAM: Spec<MqttBridgeUpstreamConfig> = {
+  url: { edit: 'url' },
+  username: withheld,
+  password: secret({ endpoint: 'url' }),
+  clientId: withheld,
+};
+
 const MQTT_BRIDGE: Spec<MqttBridgeSourceConfig> = {
   // The parent broker's source id — already visible in the list.
   brokerSourceId: open(),
@@ -580,6 +592,13 @@ const MQTT_BRIDGE: Spec<MqttBridgeSourceConfig> = {
   // #6800: GET /api/sources reports `lookupOnly` outside `config` for viewers.
   lookupOnly: withheld,
   lookupRetentionDays: withheld,
+  // No viewer projection. An entry is matched to its stored one by endpoint,
+  // so a stored password never moves to another broker.
+  additionalUpstreams: {
+    fields: MQTT_BRIDGE_EXTRA_UPSTREAM as Record<string, FieldRule>,
+    edit: 'list',
+    identity: (entry) => (typeof entry.url === 'string' ? urlEntryIdentity(entry.url) : null),
+  },
 };
 
 const MQTT_BROKER: Spec<MqttBrokerSourceConfig> = {

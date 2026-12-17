@@ -24,7 +24,10 @@ import {
   LOOKUP_RETENTION_DEFAULT_DAYS,
   LOOKUP_RETENTION_MIN_DAYS,
   LOOKUP_RETENTION_MAX_DAYS,
+  MAX_ADDITIONAL_UPSTREAMS,
 } from '../../utils/lookupOnlySource';
+
+export { MAX_ADDITIONAL_UPSTREAMS };
 
 export type BridgeMode = 'bidirectional' | 'publish_only' | 'subscribe_only';
 export type BridgeForwardingMode = 'per_gateway' | 'single';
@@ -52,6 +55,22 @@ export interface BridgeGeoStrings {
 export interface BridgeRewriteStrings {
   from: string;
   to: string;
+}
+
+/**
+ * #6800 Phase 2B: one additional upstream broker row of a lookup-only bridge.
+ * `password` '' on edit means "keep the stored password" (server-side merge,
+ * matched by broker URL).
+ */
+export interface BridgeUpstreamStrings {
+  url: string;
+  username: string;
+  password: string;
+  clientId: string;
+}
+
+export function emptyUpstreamRow(): BridgeUpstreamStrings {
+  return { url: '', username: '', password: '', clientId: '' };
 }
 
 export interface BridgeConfigForm {
@@ -105,6 +124,12 @@ export interface BridgeConfigForm {
   lookupOnly?: boolean;
   /** #6800: retention in days, 1–30, as typed. Saved only while `lookupOnly`. */
   lookupRetentionDays?: string;
+  /**
+   * #6800 Phase 2B: extra brokers, at most {@link MAX_ADDITIONAL_UPSTREAMS}.
+   * Page-only: when omitted, the stored list is kept. Saved only while
+   * `lookupOnly`; rows with a blank URL are dropped.
+   */
+  additionalUpstreams?: BridgeUpstreamStrings[];
 }
 
 /** #5893: the shape the server accepts for `upstream.clientId`. */
@@ -385,6 +410,12 @@ export function buildBridgeConfig(
         };
       }
       cfg.lookupOnly = true;
+      if (form.additionalUpstreams !== undefined) {
+        const extras = buildAdditionalUpstreams(form.additionalUpstreams);
+        if (extras.error) return { error: extras.error };
+        if (extras.list.length > 0) cfg.additionalUpstreams = extras.list;
+        else delete cfg.additionalUpstreams;
+      }
       const raw = (form.lookupRetentionDays ?? '').trim();
       if (raw === '') {
         delete cfg.lookupRetentionDays;
@@ -403,10 +434,66 @@ export function buildBridgeConfig(
     } else {
       delete cfg.lookupOnly;
       delete cfg.lookupRetentionDays;
+      // A normal bridge keeps exactly one broker.
+      delete cfg.additionalUpstreams;
     }
   }
 
   return { config: cfg };
+}
+
+/**
+ * #6800 Phase 2B: the stored `additionalUpstreams` list from the form rows.
+ * Blank-URL rows are dropped; a blank password is left out so the server
+ * keeps the stored one for that broker.
+ */
+export function buildAdditionalUpstreams(
+  rows: BridgeUpstreamStrings[],
+): { list: Array<Record<string, string>>; error?: BridgeConfigError } {
+  const list: Array<Record<string, string>> = [];
+  for (const row of rows) {
+    const url = row.url.trim();
+    if (!url) continue;
+    const clientId = row.clientId.trim();
+    if (clientId && !BRIDGE_CLIENT_ID_PATTERN.test(clientId)) {
+      return {
+        list: [],
+        error: {
+          key: 'source.form.error_mqtt_bridge_client_id',
+          fallback: 'Client ID must be 8 hex digits, optionally starting with ! (for example !a1b2c3d4)',
+        },
+      };
+    }
+    const entry: Record<string, string> = { url };
+    if (row.username.trim()) entry.username = row.username.trim();
+    if (row.password) entry.password = row.password;
+    if (clientId) entry.clientId = clientId;
+    list.push(entry);
+  }
+  if (list.length > MAX_ADDITIONAL_UPSTREAMS) {
+    return {
+      list: [],
+      error: {
+        key: 'mqtt_bridge_config.additional_brokers_error_max',
+        fallback: `A lookup-only bridge can add at most ${MAX_ADDITIONAL_UPSTREAMS} brokers`,
+      },
+    };
+  }
+  return { list };
+}
+
+/** #6800 Phase 2B: form rows from a stored `additionalUpstreams` (passwords never hydrated). */
+export function upstreamRowsFromConfig(value: unknown): BridgeUpstreamStrings[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((u): u is Record<string, unknown> => !!u && typeof u === 'object' && typeof (u as { url?: unknown }).url === 'string')
+    .slice(0, MAX_ADDITIONAL_UPSTREAMS)
+    .map((u) => ({
+      url: String(u.url),
+      username: typeof u.username === 'string' ? u.username : '',
+      password: '',
+      clientId: typeof u.clientId === 'string' ? u.clientId : '',
+    }));
 }
 
 /** Hydrate a full bridge form (including page-only fields) from a config blob. */
@@ -468,6 +555,7 @@ export function formFromBridgeConfig(config: Record<string, any> | null | undefi
     clientId: typeof cfg.upstream?.clientId === 'string' ? cfg.upstream.clientId : '',
     lookupOnly: cfg.lookupOnly === true,
     lookupRetentionDays: String(resolveLookupRetentionDays(cfg)),
+    additionalUpstreams: upstreamRowsFromConfig(cfg.additionalUpstreams),
   };
 }
 
@@ -497,5 +585,6 @@ export function emptyBridgeForm(): BridgeConfigForm {
     clientId: '',
     lookupOnly: false,
     lookupRetentionDays: String(LOOKUP_RETENTION_DEFAULT_DAYS),
+    additionalUpstreams: [],
   };
 }

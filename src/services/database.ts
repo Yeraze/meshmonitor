@@ -84,6 +84,7 @@ import {
   MeshCoreHopSnrRepository,
   MeshCoreTraceRunsRepository,
   MeshCoreTelemetrySubscriptionsRepository,
+  LookupOnlyNodeKeysRepository,
   MeshCorePathfindingStateRepository,
   MeshCorePathLinksRepository,
   MeshCoreDmPathAttemptsRepository,
@@ -667,6 +668,7 @@ class DatabaseService {
   public meshcoreHopSnrRepo: MeshCoreHopSnrRepository | null = null;
   public meshcoreTraceRunsRepo: MeshCoreTraceRunsRepository | null = null;
   public meshcoreTelemetrySubscriptionsRepo: MeshCoreTelemetrySubscriptionsRepository | null = null;
+  public lookupOnlyNodeKeysRepo: LookupOnlyNodeKeysRepository | null = null;
   public meshcorePathfindingStateRepo: MeshCorePathfindingStateRepository | null = null;
   public meshcorePathLinksRepo: MeshCorePathLinksRepository | null = null;
   public meshcoreDmPathAttemptsRepo: MeshCoreDmPathAttemptsRepository | null = null;
@@ -801,6 +803,12 @@ class DatabaseService {
   get meshcoreTelemetrySubscriptions(): MeshCoreTelemetrySubscriptionsRepository {
     if (!this.meshcoreTelemetrySubscriptionsRepo) throw new Error('Database not initialized');
     return this.meshcoreTelemetrySubscriptionsRepo;
+  }
+
+  /** Per-broker public keys of lookup-only MQTT bridges (#6800 Phase 2B). */
+  get lookupOnlyNodeKeys(): LookupOnlyNodeKeysRepository {
+    if (!this.lookupOnlyNodeKeysRepo) throw new Error('Database not initialized');
+    return this.lookupOnlyNodeKeysRepo;
   }
 
   /** Miss counters of the removed Auto-Pathfinding feature (#6748). Dormant: only source deletion purges it. */
@@ -1400,6 +1408,7 @@ class DatabaseService {
       this.meshcoreHopSnrRepo = new MeshCoreHopSnrRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTraceRunsRepo = new MeshCoreTraceRunsRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTelemetrySubscriptionsRepo = new MeshCoreTelemetrySubscriptionsRepository(drizzleDb, this.drizzleDbType);
+      this.lookupOnlyNodeKeysRepo = new LookupOnlyNodeKeysRepository(drizzleDb, this.drizzleDbType);
       this.meshcorePathfindingStateRepo = new MeshCorePathfindingStateRepository(drizzleDb, this.drizzleDbType);
       this.meshcorePathLinksRepo = new MeshCorePathLinksRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreDmPathAttemptsRepo = new MeshCoreDmPathAttemptsRepository(drizzleDb, this.drizzleDbType);
@@ -4020,6 +4029,15 @@ class DatabaseService {
         }
       }
 
+      // #6800 Phase 2B: the lookup-only per-broker keys for this node.
+      if (this.lookupOnlyNodeKeysRepo) {
+        try {
+          await this.lookupOnlyNodeKeysRepo.deleteForNode(sourceId, nodeNum);
+        } catch (err) {
+          logger.error(`Failed to delete lookup-only keys for node ${nodeNum}@${sourceId}:`, err);
+        }
+      }
+
       // Delete the node itself (scoped to sourceId)
       if (this.nodesRepo) {
         nodeDeleted = await this.nodesRepo.deleteNodeRecord(nodeNum, sourceId);
@@ -4101,6 +4119,15 @@ class DatabaseService {
           }
         } catch (err) {
           logger.error('Failed to purge ATAK contacts during purge:', err);
+        }
+      }
+      // #6800 Phase 2B: lookup-only per-broker keys belong to the node rows.
+      if (this.lookupOnlyNodeKeysRepo) {
+        try {
+          if (sourceId) await this.lookupOnlyNodeKeysRepo.deleteBySourceId(sourceId);
+          else await this.lookupOnlyNodeKeysRepo.deleteAllSources();
+        } catch (err) {
+          logger.error('Failed to purge lookup-only node keys during purge:', err);
         }
       }
       // Clear MeshBeacon offers for the same reason as the ATAK contacts above

@@ -59,6 +59,7 @@ export * from './meshcoreTelemetrySubscriptions.js';
 export * from './meshcorePathfindingState.js';
 export * from './meshcorePathLinks.js';
 export * from './meshcorePathHashCollisions.js';
+export * from './lookupOnlyNodeKeys.js';
 export * from './meshcoreDmPathAttempts.js';
 // Node rename history (#5862)
 export * from './nodeNameHistory.js';

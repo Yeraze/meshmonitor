@@ -193,6 +193,10 @@ const FIXTURES: Record<Source['type'], Record<string, unknown>> = {
     uplinkRewriteFanOut: true,
     lookupOnly: false, // true needs a standalone bridge (#6800)
     lookupRetentionDays: 7,
+    // #6800 Phase 2B: honoured only on a lookup-only bridge, classified always.
+    additionalUpstreams: [
+      { url: url('mqtt', 'bridge-extra'), username: `${PRIV}-extra-user`, password: `${PW}-extra`, clientId: '!0000cafe' },
+    ],
     autoConnect: false,
     [UNCLASSIFIED]: `${SEC}-future-bridge`,
   },
@@ -615,8 +619,16 @@ describe('source config redaction', () => {
       expect(rows.mqtt_bridge.config).toEqual({
         ...without(FIXTURES.mqtt_bridge, UNCLASSIFIED),
         upstream: { url: editorUrl('mqtt', 'bridge'), username: `${PRIV}-bridge-user`, clientId: '!0000beef' },
+        additionalUpstreams: [
+          { url: editorUrl('mqtt', 'bridge-extra'), username: `${PRIV}-extra-user`, clientId: '!0000cafe' },
+        ],
       });
-      expect(rows.mqtt_bridge.maskedConfigFields!.sort()).toEqual(['upstream.password', 'upstream.url']);
+      expect(rows.mqtt_bridge.maskedConfigFields!.sort()).toEqual([
+        'additionalUpstreams.0.password',
+        'additionalUpstreams.0.url',
+        'upstream.password',
+        'upstream.url',
+      ]);
 
       expect(rows.mqtt_broker.config).toEqual({
         ...without(FIXTURES.mqtt_broker, UNCLASSIFIED, 'password', 'apiKey'),
@@ -670,7 +682,12 @@ describe('source config redaction', () => {
       expect(credentialFields('meshtastic_tcp')).toEqual([]);
       expect(credentialFields('meshcore')).toEqual(['observer.brokerUrl:url', 'observer.brokers.url:url']);
       expect(credentialFields('meshcore_mqtt')).toEqual(['brokerUrl:url', 'password:secret']);
-      expect(credentialFields('mqtt_bridge')).toEqual(['upstream.password:secret', 'upstream.url:url']);
+      expect(credentialFields('mqtt_bridge')).toEqual([
+        'additionalUpstreams.password:secret',
+        'additionalUpstreams.url:url',
+        'upstream.password:secret',
+        'upstream.url:url',
+      ]);
       expect(credentialFields('mqtt_broker')).toEqual(['auth.password:secret']);
       expect(credentialFields('meshcore_mqtt_broker')).toEqual([
         'auth.password:secret',

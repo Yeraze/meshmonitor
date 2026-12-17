@@ -13,6 +13,9 @@ const getNode = vi.fn();
 const upsertNode = vi.fn();
 const getAllNodes = vi.fn();
 const getAllSources = vi.fn();
+// #6800 Phase 2B: per-broker keys. Default: none recorded.
+const listKeys = vi.fn(async () => [] as Array<{ sourceId: string; nodeNum: number; broker: string; publicKey: string }>);
+const listKeysForNode = vi.fn(async () => [] as Array<{ sourceId: string; nodeNum: number; broker: string; publicKey: string }>);
 
 vi.mock('../../services/database.js', () => ({
   default: {
@@ -20,6 +23,10 @@ vi.mock('../../services/database.js', () => ({
       getNode: (...a: unknown[]) => getNode(...a),
       upsertNode: (...a: unknown[]) => upsertNode(...a),
       getAllNodes: (...a: unknown[]) => getAllNodes(...a),
+    },
+    lookupOnlyNodeKeys: {
+      listKeys: (...a: unknown[]) => (listKeys as (...x: unknown[]) => unknown)(...a),
+      listKeysForNode: (...a: unknown[]) => (listKeysForNode as (...x: unknown[]) => unknown)(...a),
     },
     sources: {
       getAllSources: (...a: unknown[]) => getAllSources(...a),
@@ -58,6 +65,8 @@ function wire(donor: unknown, target: unknown) {
 beforeEach(() => {
   syncLookupOnlySourceIds(SOURCES);
   getAllSources.mockResolvedValue(SOURCES);
+  listKeys.mockReset().mockResolvedValue([]);
+  listKeysForNode.mockReset().mockResolvedValue([]);
 });
 afterEach(() => resetLookupOnlySourceIdsForTest());
 
@@ -199,6 +208,61 @@ describe('lookupOnlyKeysDisagree (#6800 Phase 2)', () => {
     expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }, { publicKey: 'a' }])).toBe(false);
     expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }, { publicKey: null }, { publicKey: '' }, null])).toBe(false);
     expect(lookupOnlyKeysDisagree([])).toBe(false);
+  });
+
+  it('counts per-broker keys (#6800 Phase 2B)', () => {
+    expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }], ['a', 'b'])).toBe(true);
+    expect(lookupOnlyKeysDisagree([], ['a', 'b'])).toBe(true);
+    expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }], ['a', '', null])).toBe(false);
+  });
+});
+
+describe('two brokers of ONE lookup-only source disagree (#6800 Phase 2B)', () => {
+  const brokerRows = [
+    { sourceId: 'lookup', nodeNum: NUM, broker: 'mqtt://a.example:1883', publicKey: 'feedkey' },
+    { sourceId: 'lookup', nodeNum: NUM, broker: 'mqtts://b.example:8883', publicKey: 'otherkey' },
+  ];
+  const BLANK = { nodeNum: NUM, nodeId: '!383c3519', longName: null, shortName: null, publicKey: null, hasPKC: null, updatedAt: 1 };
+
+  it('copyNodeInfo skips the key with LOOKUP_ONLY_KEY_CONFLICT; other blanks copy', async () => {
+    wire(DONOR, BLANK);
+    listKeysForNode.mockResolvedValue(brokerRows);
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio');
+    expect(res.skippedFields).toEqual([{ field: 'publicKey', reason: 'LOOKUP_ONLY_KEY_CONFLICT' }]);
+    expect(res.copiedFields).toContain('longName');
+    expect(upsertNode.mock.calls[0][0].publicKey).toBeUndefined();
+    // Read across every lookup-only source, for this node only.
+    expect(listKeysForNode).toHaveBeenCalledWith(['lookup'], NUM);
+  });
+
+  it('copyNodeInfo copies the key when every broker agrees', async () => {
+    wire(DONOR, BLANK);
+    listKeysForNode.mockResolvedValue([brokerRows[0], { ...brokerRows[1], publicKey: 'feedkey' }]);
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio');
+    expect(res.copiedFields).toContain('publicKey');
+  });
+
+  it('findCopyCandidates flags the lookup-only candidate', async () => {
+    wire(DONOR, BLANK);
+    listKeysForNode.mockResolvedValue(brokerRows);
+    const candidates = await findCopyCandidates(NUM, 'radio');
+    expect(candidates.find((c) => c.sourceId === 'lookup')?.keyConflict).toBe(true);
+  });
+
+  it('analyzeEnrichment flags it, batch-loading keys once', async () => {
+    getAllNodes.mockResolvedValue([
+      { ...BLANK, sourceId: 'radio' },
+      { ...DONOR, sourceId: 'lookup' },
+    ]);
+    listKeys.mockResolvedValue(brokerRows);
+    const analysis = await analyzeEnrichment(undefined);
+    const t = analysis.nodes[0].targets[0];
+    expect(t.donorSourceId).toBe('lookup');
+    expect(t.keyConflict).toBe(true);
+    expect(t.fillableFields).not.toContain('publicKey');
+    expect(analysis.summary.keyConflictCount).toBe(1);
+    expect(listKeys).toHaveBeenCalledTimes(1);
+    expect(listKeys).toHaveBeenCalledWith(['lookup'], [NUM]);
   });
 });
 

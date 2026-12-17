@@ -196,6 +196,8 @@ export const BACKUP_TABLES: string[] = [
   'meshcore_path_links',
   // #6803: path-hash collision seen-state behind the collision triggers.
   'meshcore_path_hash_collisions',
+  // #6800: per-broker public keys of lookup-only MQTT bridges (not secrets).
+  'lookup_only_node_keys',
   // #6634: route + outcome of each MeshCore DM attempt (path suggester learning).
   'meshcore_dm_path_attempts',
   // #6210: daily rollup of nodes heard directly over RF (reception history).
