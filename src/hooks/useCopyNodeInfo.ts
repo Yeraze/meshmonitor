@@ -258,7 +258,7 @@ export function useCopyNodeInfo({
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.message || 'Copy failed');
+        throw new Error(body.error || body.message || 'Copy failed');
       }
 
       const result = await res.json();
