@@ -11794,5 +11794,11 @@
     "mco_image.compose.size": "",
     "meshcore.cliHistory.all_sources": "",
     "meshcore.observer.owner_key": "",
-    "workspace.settings.maintenance.reload_heading": ""
+    "workspace.settings.maintenance.reload_heading": "",
+    "nodes.copy_nodeinfo_key_conflict": "各代理服务器的公钥不一致，未复制公钥。仅查询 MQTT 来源为此节点保存了不同的公钥，因此均不可信。",
+    "nodes.copy_nodeinfo_key_conflict_short": "各代理服务器的公钥不一致，未复制公钥。",
+    "nodes.copy_nodeinfo_key_conflict_skipped": "未复制公钥：各仅查询来源的公钥不一致。",
+    "analysis.enrichment.donor_updated": "更新于 {{age}}",
+    "analysis.enrichment.key_conflict": "各代理服务器的公钥不一致，未复制公钥",
+    "analysis.enrichment.field_sources": "相同值来源：{{sources}}"
 }
