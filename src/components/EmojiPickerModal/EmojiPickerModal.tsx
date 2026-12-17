@@ -5,6 +5,7 @@ import './EmojiPickerModal.css';
 import { UiIcon } from '../icons';
 import { HOP_COUNT_EMOJIS, HOP_EMOJI_MAX, MQTT_SOURCE_EMOJI } from '../../utils/hopEmoji';
 import { isReactionEmoji } from '../../utils/meshcoreReactions';
+import { addTapbackRecent, visibleTapbackRecents } from '../../utils/tapbackRecents';
 
 /**
  * Tapback emoji type
@@ -97,10 +98,12 @@ export function EmojiPickerModal<T = MeshMessage>({
   const customTrimmed = customEmoji.trim();
   // #6855: a custom tapback must be one emoji on every protocol.
   const customOk = !!customTrimmed && (isEmojiAllowed ?? isReactionEmoji)(customTrimmed);
+  const recents = visibleTapbackRecents(emojis.map(e => e.emoji), isEmojiAllowed ?? isReactionEmoji);
 
   const handleCustomSubmit = () => {
     const trimmed = customEmoji.trim();
     if (customOk) {
+      addTapbackRecent(trimmed);
       onSelectEmoji(trimmed, message);
       onClose();
     }
@@ -129,6 +132,27 @@ export function EmojiPickerModal<T = MeshMessage>({
           <div className="emoji-picker-subtitle" style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
             {subtitle}
           </div>
+        )}
+        {recents.length > 0 && (
+          <>
+            <div className="emoji-picker-recent-label">{t('emoji_picker.recent', 'Recent')}</div>
+            <div className="emoji-picker-grid emoji-picker-recent" aria-label={t('emoji_picker.recent', 'Recent')}>
+              {recents.map(emoji => (
+                <button
+                  key={emoji}
+                  className="emoji-picker-item"
+                  onClick={() => {
+                    addTapbackRecent(emoji);
+                    onSelectEmoji(emoji, message);
+                    onClose();
+                  }}
+                  title={emoji}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </>
         )}
         <div className="emoji-picker-grid">
           {emojis.map(({ emoji, title }) => (
