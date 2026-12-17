@@ -13,6 +13,7 @@ import Sheet from '../patterns/Sheet';
 import type { TapbackEmoji } from '../../components/EmojiPickerModal';
 import { CUSTOM_EMOJI_MAX_LENGTH, tapbackSet } from './messageActions';
 import { isReactionEmoji } from '../../utils/meshcoreReactions';
+import { addTapbackRecent, visibleTapbackRecents } from '../../utils/tapbackRecents';
 import styles from './EmojiPickerSheet.module.css';
 
 export interface EmojiPickerSheetProps {
@@ -34,20 +35,36 @@ export default function EmojiPickerSheet({ sends, onPick, onClose, emojis, isAll
   const trimmed = custom.trim();
   // #6855: a custom tapback must be one emoji on every protocol.
   const customOk = !!trimmed && (isAllowed ?? isReactionEmoji)(trimmed);
+  const set = emojis ?? tapbackSet(tapbackEmojis);
+  // #6858: custom emojis sent before, for one-tap reuse.
+  const recents = visibleTapbackRecents(set.map((e) => e.emoji), isAllowed ?? isReactionEmoji);
 
   useEffect(() => {
     if (showCustom) inputRef.current?.focus();
   }, [showCustom]);
 
-  const pick = (emoji: string) => {
+  const pick = (emoji: string, remember = false) => {
+    if (remember) addTapbackRecent(emoji);
     onClose();
     onPick(emoji);
   };
 
   return (
     <Sheet open onClose={onClose} title={t('emoji_picker.title', 'React with an emoji')}>
+      {recents.length > 0 && (
+        <>
+          <div className={styles.recentLabel}>{t('emoji_picker.recent', 'Recent')}</div>
+          <div className={styles.grid} aria-label={t('emoji_picker.recent', 'Recent')}>
+            {recents.map((emoji) => (
+              <button key={emoji} type="button" className={styles.emoji} title={emoji} onClick={() => pick(emoji, true)}>
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className={styles.grid}>
-        {(emojis ?? tapbackSet(tapbackEmojis)).map(({ emoji, title }) => (
+        {set.map(({ emoji, title }) => (
           <button key={emoji} type="button" className={styles.emoji} title={title} onClick={() => pick(emoji)}>
             {emoji}
           </button>
@@ -66,7 +83,7 @@ export default function EmojiPickerSheet({ sends, onPick, onClose, emojis, isAll
           className={styles.customRow}
           onSubmit={(e) => {
             e.preventDefault();
-            if (customOk) pick(trimmed);
+            if (customOk) pick(trimmed, true);
           }}
         >
           <input

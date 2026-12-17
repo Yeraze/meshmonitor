@@ -11730,5 +11730,6 @@
   "meshcore.automation.flood_budget.stat_telemetry": "Telemetry requests",
   "meshcore.automation.flood_budget.stats_note_24h": "Last 24 hours.",
   "meshcore.automation.flood_budget.passive_tip_v2": "Passive traffic (adverts, messages) and MQTT observers give most of the same data without any floods.",
-  "notifications.notify_on_auto_trace_help_v2": "Also notify for traces you did not start: scheduled traces and automations."
+  "notifications.notify_on_auto_trace_help_v2": "Also notify for traces you did not start: scheduled traces and automations.",
+  "emoji_picker.recent": "Recent"
 }

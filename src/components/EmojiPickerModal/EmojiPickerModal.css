@@ -53,6 +53,17 @@
   }
 }
 
+.emoji-picker-recent-label {
+  padding: 0.75rem 1rem 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.emoji-picker-grid.emoji-picker-recent {
+  padding-bottom: 0;
+}
+
 .emoji-picker-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
