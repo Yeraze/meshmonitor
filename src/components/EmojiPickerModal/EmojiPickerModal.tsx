@@ -4,6 +4,7 @@ import type { MeshMessage } from '../../types/message';
 import './EmojiPickerModal.css';
 import { UiIcon } from '../icons';
 import { HOP_COUNT_EMOJIS, HOP_EMOJI_MAX, MQTT_SOURCE_EMOJI } from '../../utils/hopEmoji';
+import { isReactionEmoji } from '../../utils/meshcoreReactions';
 
 /**
  * Tapback emoji type
@@ -94,7 +95,8 @@ export function EmojiPickerModal<T = MeshMessage>({
   const baseEmojis = customEmojis && customEmojis.length > 0 ? customEmojis : DEFAULT_TAPBACK_EMOJIS;
   const emojis = isEmojiAllowed ? baseEmojis.filter(e => isEmojiAllowed(e.emoji)) : baseEmojis;
   const customTrimmed = customEmoji.trim();
-  const customOk = !!customTrimmed && (!isEmojiAllowed || isEmojiAllowed(customTrimmed));
+  // #6855: a custom tapback must be one emoji on every protocol.
+  const customOk = !!customTrimmed && (isEmojiAllowed ?? isReactionEmoji)(customTrimmed);
 
   const handleCustomSubmit = () => {
     const trimmed = customEmoji.trim();
@@ -161,7 +163,7 @@ export function EmojiPickerModal<T = MeshMessage>({
               onChange={e => setCustomEmoji(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={t('emoji_picker.custom_placeholder', 'Type or paste emoji...')}
-              maxLength={10}
+              maxLength={32}
             />
             <button
               onClick={handleCustomSubmit}

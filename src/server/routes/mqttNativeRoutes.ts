@@ -18,6 +18,7 @@ import { logger } from '../../utils/logger.js';
 import { optionalAuth, requireAuth, requirePermission } from '../auth/authMiddleware.js';
 import { messageLimiter } from '../middleware/rateLimiters.js';
 import { ok, fail } from '../utils/apiResponse.js';
+import { isReactionEmoji } from '../../utils/meshcoreReactions.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
 import { isMqttSourceType } from '../../db/repositories/sources.js';
 import { CHANNEL_DB_OFFSET, MAX_HOP_LIMIT } from '../constants/meshtastic.js';
@@ -267,6 +268,10 @@ router.post(
       }
       if (emoji !== undefined && emoji !== null && emoji !== 0 && emoji !== 1) {
         return fail(res, 400, 'INVALID_REQUEST', 'Invalid emoji flag');
+      }
+      // #6855: other clients render a tapback only when its text is one emoji.
+      if (emoji === 1 && (typeof text !== 'string' || !isReactionEmoji(text))) {
+        return fail(res, 400, 'INVALID_REQUEST', 'A tapback must be a single emoji');
       }
 
       let destinationNum: number | undefined;

@@ -136,6 +136,18 @@ describe('v1 POST /messages audit (#6499)', () => {
       expect(stubs.get(h.sourceA).sendTextMessage).not.toHaveBeenCalled();
     });
 
+    it.each(['vroom', '👍👍', '7'])('rejects tapback text %j that is not one emoji (#6855)', async (text) => {
+      const res = await send({ text, channel: 1, replyId: 42, emoji: 1 });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_INPUT');
+      expect(stubs.get(h.sourceA).sendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it('accepts a multi-part ZWJ emoji as one tapback (#6855)', async () => {
+      const res = await send({ text: '🧑‍🧑‍🧒‍🧒', channel: 1, replyId: 42, emoji: 1 });
+      expect(res.status).toBe(201);
+    });
+
     it('rejects a tapback too long for one packet instead of splitting it', async () => {
       const res = await send({ text: 'x'.repeat(400), channel: 1, replyId: 42, emoji: 1 });
       expect(res.status).toBe(400);

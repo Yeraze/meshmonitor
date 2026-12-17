@@ -36,6 +36,7 @@ import type { NodeViewAccess } from '../utils/nodeEnhancer.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { requireAnonymousSendAllowed } from '../utils/anonymousSendGate.js';
 import { isTxDisabledError } from '../errors/txDisabledError.js';
+import { isReactionEmoji } from '../../utils/meshcoreReactions.js';
 import { PortNum } from '../constants/meshtastic.js';
 import { parseMessageSearchQuery, searchReadableMessages } from '../utils/messageSearch.js';
 import messageExportRoutes from './messageExportRoutes.js';
@@ -1769,6 +1770,10 @@ router.post('/send', messageLimiter, optionalAuth(), requireAnonymousSendAllowed
     // Validate emoji flag if provided (should be 0 or 1)
     if (emoji !== undefined && (typeof emoji !== 'number' || (emoji !== 0 && emoji !== 1))) {
       return res.status(400).json({ error: 'Invalid emoji flag: must be 0 or 1' });
+    }
+    // #6855: other clients render a tapback only when its text is one emoji.
+    if (emoji === 1 && !isReactionEmoji(text)) {
+      return fail(res, 400, 'INVALID_INPUT', 'A tapback must be a single emoji');
     }
 
     // Convert destination nodeId to nodeNum if provided. Accepts an 8-hex

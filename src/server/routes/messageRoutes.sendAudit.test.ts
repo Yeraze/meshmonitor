@@ -53,7 +53,7 @@ describe('POST /api/messages/send audit (#3045)', () => {
     const agent = await h.loginAs(h.admin);
     const res = await agent
       .post('/api/messages/send')
-      .send({ text: 'secret words', channel: 1, sourceId: h.sourceA, replyId: 42, emoji: 1 });
+      .send({ text: '🔒', channel: 1, sourceId: h.sourceA, replyId: 42, emoji: 1 });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true });
     expect(rows()).toHaveLength(1);
@@ -61,8 +61,18 @@ describe('POST /api/messages/send audit (#3045)', () => {
     expect(JSON.parse(rows()[0][3] as string)).toMatchObject({
       sourceId: h.sourceA, kind: 'channel', channel: 1, destination: null, replyId: 42, tapback: true, via: 'api',
     });
-    expect(String(rows()[0][3])).not.toContain('secret words');
+    expect(String(rows()[0][3])).not.toContain('🔒');
     expect(String(rows()[0][3])).not.toMatch(/length|textBytes/i);
+  });
+
+  it('rejects a tapback whose text is not one emoji (#6855)', async () => {
+    const agent = await h.loginAs(h.admin);
+    const res = await agent
+      .post('/api/messages/send')
+      .send({ text: 'vroom', channel: 1, sourceId: h.sourceA, replyId: 42, emoji: 1 });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_INPUT');
+    expect(rows()).toHaveLength(0);
   });
 
   it('a DM send records the destination and kind dm', async () => {
