@@ -60,6 +60,18 @@ describe('EmojiPickerModal isEmojiAllowed', () => {
     expect(send.disabled).toBe(false);
   });
 
+  it('gates custom input on one emoji even without a validator (#6855)', async () => {
+    render(<EmojiPickerModal<Row> message={row} onSelectEmoji={vi.fn()} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByTitle('Custom emoji'));
+    const input = screen.getByRole('textbox');
+    const send = screen.getByTitle('Send') as HTMLButtonElement;
+    await userEvent.type(input, 'vroom');
+    expect(send.disabled).toBe(true);
+    await userEvent.clear(input);
+    await userEvent.type(input, '🧑‍🧑‍🧒‍🧒');
+    expect(send.disabled).toBe(false);
+  });
+
   it('passes the typed message through', async () => {
     const onSelect = vi.fn();
     render(<EmojiPickerModal<Row> message={row} onSelectEmoji={onSelect} onClose={vi.fn()} isEmojiAllowed={isReactionEmoji} />);

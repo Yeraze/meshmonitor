@@ -23,6 +23,7 @@ import { isAnyMeshCoreSourceType } from '../../../utils/nodeTypeCategory.js';
 import { resolveReadableMeshcoreScope } from '../../utils/messageSourceAccess.js';
 import { meshcoreMessageToV1, meshcoreNodeKey, parseMeshcoreNodeId, withMeshtasticProtocol } from '../../utils/protocolRows.js';
 import { fail } from '../../utils/apiResponse.js';
+import { isReactionEmoji } from '../../../utils/meshcoreReactions.js';
 import type { User } from '../../../types/auth.js';
 import { resolveTransmitTarget } from '../../utils/transmitTarget.js';
 import { canAccessMeshcoreChannel, auditMeshcoreEvent } from '../meshcoreRouteShared.js';
@@ -504,7 +505,8 @@ function auditV1Send(
  * - toNodeId: string (optional) - Node ID (e.g., "!a1b2c3d4") for direct message
  * - replyId: number (optional) - Request ID of message being replied to
  * - emoji: 0 | 1 (optional, Meshtastic only) - 1 sends the text as a tapback
- *   (emoji reaction) to `replyId` instead of an ordinary reply (#6636)
+ *   (emoji reaction) to `replyId` instead of an ordinary reply (#6636); text must then be
+ *   exactly one emoji, ZWJ sequences included (#6855)
  *
  * Notes:
  * - Either channel OR toNodeId must be provided, not both
@@ -612,6 +614,10 @@ router.post('/', messageLimiter, async (req: Request, res: Response) => {
     }
     if (emoji === 1 && replyId === undefined) {
       return fail(res, 400, 'INVALID_INPUT', 'emoji requires replyId');
+    }
+    // #6855: other clients render a tapback only when its text is one emoji.
+    if (emoji === 1 && (typeof text !== 'string' || !isReactionEmoji(text))) {
+      return fail(res, 400, 'INVALID_INPUT', 'A tapback must be a single emoji');
     }
 
     // Permission checks

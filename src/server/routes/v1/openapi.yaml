@@ -676,10 +676,10 @@ components:
           type: integer
           enum: [0, 1]
           description: |
-            Meshtastic only. `1` sends `text` (usually a single emoji) as a tapback
-            (emoji reaction) to the message named by `replyId`, which is then required.
-            A tapback must fit in one packet; it is never split. Rejected with HTTP 400
-            on MeshCore sources.
+            Meshtastic only. `1` sends `text` as a tapback (emoji reaction) to the
+            message named by `replyId`, which is then required. `text` must be exactly
+            one emoji (multi-part ZWJ sequences count as one); anything else gets HTTP
+            400. Rejected with HTTP 400 on MeshCore sources.
           example: 0
         scope:
           type: string

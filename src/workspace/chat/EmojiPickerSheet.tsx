@@ -12,6 +12,7 @@ import SendsLine from '../patterns/SendsLine';
 import Sheet from '../patterns/Sheet';
 import type { TapbackEmoji } from '../../components/EmojiPickerModal';
 import { CUSTOM_EMOJI_MAX_LENGTH, tapbackSet } from './messageActions';
+import { isReactionEmoji } from '../../utils/meshcoreReactions';
 import styles from './EmojiPickerSheet.module.css';
 
 export interface EmojiPickerSheetProps {
@@ -31,7 +32,8 @@ export default function EmojiPickerSheet({ sends, onPick, onClose, emojis, isAll
   const [custom, setCustom] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const trimmed = custom.trim();
-  const customOk = !!trimmed && (isAllowed ? isAllowed(trimmed) : true);
+  // #6855: a custom tapback must be one emoji on every protocol.
+  const customOk = !!trimmed && (isAllowed ?? isReactionEmoji)(trimmed);
 
   useEffect(() => {
     if (showCustom) inputRef.current?.focus();

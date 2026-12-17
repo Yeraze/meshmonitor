@@ -89,37 +89,39 @@ function LookupOnlyBridgeInner() {
         </header>
       )}
 
-      <main className={styles.page}>
-        <section className={styles.summary} aria-label={t('lookup_only_page.status_label', 'Bridge status')}>
-          <span className={styles.badge}>{t('source.lookup_only_badge', 'Lookup-only')}</span>
-          <p className={styles.intro}>
-            {t(
-              'lookup_only_page.intro',
-              'This bridge is a lookup-only reference feed. It has no radio, sends nothing, and has no map, node or message views: it only stores NodeInfo that fills in nodes your other sources hear.',
-            )}
-          </p>
-          {status && (
-            <ul className={styles.stats} data-testid="lookup-only-status">
-              <li>
-                <span className={styles.dot} data-on={status.connected === true || undefined} aria-hidden="true" />
-                {status.connected ? t('source.status_connected', 'Connected') : t('source.status_disconnected', 'Disconnected')}
-              </li>
-              {typeof status.nodeCount === 'number' && (
-                <li>{t('lookup_only_page.node_count', 'Reference nodes: {{count}}', { count: status.nodeCount })}</li>
+      <div className={styles.scroller}>
+        <main className={styles.page}>
+          <section className={styles.summary} aria-label={t('lookup_only_page.status_label', 'Bridge status')}>
+            <span className={styles.badge}>{t('source.lookup_only_badge', 'Lookup-only')}</span>
+            <p className={styles.intro}>
+              {t(
+                'lookup_only_page.intro',
+                'This bridge is a lookup-only reference feed. It has no radio, sends nothing, and has no map, node or message views: it only stores NodeInfo that fills in nodes your other sources hear.',
               )}
-              {typeof status.activeNodeCount === 'number' && (
-                <li title={t('lookup_only_page.active_title', 'Nodes send NodeInfo about every 3 hours, so this counts the last {{hours}} hours.', { hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS })}>
-                  {t('lookup_only_page.active_count', 'Updated in the last {{hours}} h: {{count}}', {
-                    count: status.activeNodeCount,
-                    hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS,
-                  })}
+            </p>
+            {status && (
+              <ul className={styles.stats} data-testid="lookup-only-status">
+                <li>
+                  <span className={styles.dot} data-on={status.connected === true || undefined} aria-hidden="true" />
+                  {status.connected ? t('source.status_connected', 'Connected') : t('source.status_disconnected', 'Disconnected')}
                 </li>
-              )}
-            </ul>
-          )}
-        </section>
-        <MqttBridgeConfigurationView sourceId={sourceId} />
-      </main>
+                {typeof status.nodeCount === 'number' && (
+                  <li>{t('lookup_only_page.node_count', 'Reference nodes: {{count}}', { count: status.nodeCount })}</li>
+                )}
+                {typeof status.activeNodeCount === 'number' && (
+                  <li title={t('lookup_only_page.active_title', 'Nodes send NodeInfo about every 3 hours, so this counts the last {{hours}} hours.', { hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS })}>
+                    {t('lookup_only_page.active_count', 'Updated in the last {{hours}} h: {{count}}', {
+                      count: status.activeNodeCount,
+                      hours: LOOKUP_ONLY_ACTIVE_WINDOW_HOURS,
+                    })}
+                  </li>
+                )}
+              </ul>
+            )}
+          </section>
+          <MqttBridgeConfigurationView sourceId={sourceId} />
+        </main>
+      </div>
       <SaveBar />
       <LoginModal isOpen={showLogin} onClose={() => setShowLogin(false)} />
     </div>
