@@ -37,7 +37,7 @@ export default function EmojiPickerSheet({ sends, onPick, onClose, emojis, isAll
   const customOk = !!trimmed && (isAllowed ?? isReactionEmoji)(trimmed);
   const set = emojis ?? tapbackSet(tapbackEmojis);
   // #6858: custom emojis sent before, for one-tap reuse.
-  const [recents] = useState(() => visibleTapbackRecents(set.map((e) => e.emoji), isAllowed ?? isReactionEmoji));
+  const recents = visibleTapbackRecents(set.map((e) => e.emoji), isAllowed ?? isReactionEmoji);
 
   useEffect(() => {
     if (showCustom) inputRef.current?.focus();
