@@ -16,7 +16,9 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../icons';
 import { nodeInfoFieldLabel } from '../../utils/nodeInfoFields';
 import { CopyNodeInfoModal } from '../CopyNodeInfoModal';
-import { ANALYSIS_KEY, useNodeInfoEnrichment } from './useNodeInfoEnrichment';
+import { formatRelativeTime } from '../../utils/datetime';
+import { ANALYSIS_KEY, fieldSourcesTitle, useNodeInfoEnrichment } from './useNodeInfoEnrichment';
+import styles from './NodeInfoEnrichmentReport.module.css';
 
 const NodeInfoEnrichmentReport: React.FC = () => {
   const { t } = useTranslation();
@@ -143,12 +145,26 @@ const NodeInfoEnrichmentReport: React.FC = () => {
                     <td>{row.targetSourceName}</td>
                     <td>
                       {row.fillableFields.map((f) => (
-                        <span key={f} className="reports-field-pill">
+                        <span key={f} className="reports-field-pill" title={fieldSourcesTitle(t, row, f)}>
                           {nodeInfoFieldLabel(f)}
                         </span>
                       ))}
                     </td>
-                    <td>{row.donorSourceName}</td>
+                    <td>
+                      <div>{row.donorSourceName}</div>
+                      {row.donorUpdatedAt > 0 && (
+                        <div className={styles.donorAge} data-testid="enrichment-donor-age">
+                          {t('analysis.enrichment.donor_updated', 'Updated {{age}}', {
+                            age: formatRelativeTime(row.donorUpdatedAt),
+                          })}
+                        </div>
+                      )}
+                      {row.keyConflict && (
+                        <div className={styles.keyConflict} role="note" data-testid="enrichment-key-conflict">
+                          {t('analysis.enrichment.key_conflict', 'Brokers disagree on the public key; key not copied')}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <button
                         type="button"

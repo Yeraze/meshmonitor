@@ -15,7 +15,8 @@
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { nodeInfoFieldLabel } from '../../utils/nodeInfoFields';
-import { useNodeInfoEnrichment, type EnrichmentRow } from '../../components/Analysis/useNodeInfoEnrichment';
+import { fieldSourcesTitle, useNodeInfoEnrichment, type EnrichmentRow } from '../../components/Analysis/useNodeInfoEnrichment';
+import { formatRelativeTime } from '../../utils/datetime';
 import CopyNodeInfoSheet from '../node-page/dialogs/CopyNodeInfoSheet';
 import SendsLine from '../patterns/SendsLine';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -49,9 +50,25 @@ export default function EnrichmentPage() {
   const fields = (row: EnrichmentRow) => (
     <span className={styles.pills}>
       {row.fillableFields.map((f) => (
-        <span key={f} className={styles.pill}>{nodeInfoFieldLabel(f)}</span>
+        <span key={f} className={styles.pill} title={fieldSourcesTitle(t, row, f)}>{nodeInfoFieldLabel(f)}</span>
       ))}
     </span>
+  );
+
+  // #6800 Phase 2: donor age and the lookup-only key-conflict note.
+  const provenance = (row: EnrichmentRow) => (
+    <>
+      {row.donorUpdatedAt > 0 && (
+        <span className={styles.donorAge}>
+          {t('analysis.enrichment.donor_updated', 'Updated {{age}}', { age: formatRelativeTime(row.donorUpdatedAt) })}
+        </span>
+      )}
+      {row.keyConflict && (
+        <span className={styles.keyConflict} role="note">
+          {t('analysis.enrichment.key_conflict', 'Brokers disagree on the public key; key not copied')}
+        </span>
+      )}
+    </>
   );
 
   return (
@@ -146,6 +163,7 @@ export default function EnrichmentPage() {
                       {t('analysis.enrichment.col_donor', 'Donor source')} {row.donorSourceName}
                     </span>
                     {fields(row)}
+                    {provenance(row)}
                   </button>
                   {fixButton(row)}
                 </li>
@@ -172,7 +190,10 @@ export default function EnrichmentPage() {
                       </td>
                       <td>{row.targetSourceName}</td>
                       <td>{fields(row)}</td>
-                      <td>{row.donorSourceName}</td>
+                      <td>
+                        <div>{row.donorSourceName}</div>
+                        {provenance(row)}
+                      </td>
                       <td>{fixButton(row)}</td>
                     </tr>
                   ))}

@@ -120,3 +120,17 @@
   color: var(--color-text);
   white-space: nowrap;
 }
+
+/* #6800 Phase 2: donor age, and lookup-only sources disagreeing on the public key. */
+.donorAge {
+  display: block;
+  font-size: 13px;
+  color: var(--color-text-subtle);
+}
+
+.keyConflict {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-warning);
+}

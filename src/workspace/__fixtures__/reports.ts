@@ -424,7 +424,12 @@ export function mqttPacketsReply(url: URL) {
 
 const names: Record<string, string> = { [SOURCE_IDS.g2]: 'Station G2', [SOURCE_IDS.mqtt]: 'Athens MQTT', [SOURCE_IDS.rak]: 'Rooftop RAK' };
 function target(targetSourceId: string, donorSourceId: string, fillableFields: string[]) {
-  return { targetSourceId, targetSourceName: names[targetSourceId], fillableFields, donorSourceId, donorSourceName: names[donorSourceId] };
+  return {
+    targetSourceId, targetSourceName: names[targetSourceId], fillableFields, donorSourceId, donorSourceName: names[donorSourceId],
+    donorUpdatedAt: NOW_MS - 3_600_000,
+    fieldSources: Object.fromEntries(fillableFields.map((f) => [f, [names[donorSourceId]]])),
+    keyConflict: false,
+  };
 }
 
 export const enrichmentAnalysis: EnrichmentAnalysis = {
@@ -434,13 +439,13 @@ export const enrichmentAnalysis: EnrichmentAnalysis = {
     { nodeNum: HYM, nodeId: '!a1b2c306', displayName: 'Hymettus Relay', targets: [target(SOURCE_IDS.rak, SOURCE_IDS.mqtt, ['longName', 'shortName'])] },
     { nodeNum: PIR, nodeId: '!a1b2c304', displayName: 'Piraeus Base', targets: [target(SOURCE_IDS.mqtt, SOURCE_IDS.rak, ['longName', 'role'])] },
   ],
-  summary: { nodeCount: 4, targetCount: 4, fieldCount: 9 },
+  summary: { nodeCount: 4, targetCount: 4, fieldCount: 9, keyConflictCount: 0 },
 };
 
 /** Marousi Mobile as Station G2 and Athens MQTT heard it: the copy preview's donors (6-07), the row's own donor second. */
 const marousi = { nodeNum: MAR, nodeId: '!a1b2c305', longName: 'Marousi Mobile', shortName: 'MAR2', hwModel: 43, role: 0,
   macaddr: null, publicKey: null, hasPKC: false, firmwareVersion: '2.7.15', updatedAt: NOW_MS - 360_000, lastHeard: Math.floor(NOW_MS / 1000) - 360 };
 export const enrichmentCopyCandidates = [
-  { sourceId: SOURCE_IDS.mqtt, sourceName: 'Athens MQTT', sourceType: 'mqtt_broker', node: { ...marousi, longName: 'Marousi', shortName: 'M' }, fieldsFilled: 5, totalFields: 8 },
-  { sourceId: SOURCE_IDS.g2, sourceName: 'Station G2', sourceType: 'meshtastic_tcp', node: marousi, fieldsFilled: 7, totalFields: 8 },
+  { sourceId: SOURCE_IDS.mqtt, sourceName: 'Athens MQTT', sourceType: 'mqtt_broker', node: { ...marousi, longName: 'Marousi', shortName: 'M' }, fieldsFilled: 5, totalFields: 8, lookupOnly: false, keyConflict: false },
+  { sourceId: SOURCE_IDS.g2, sourceName: 'Station G2', sourceType: 'meshtastic_tcp', node: marousi, fieldsFilled: 7, totalFields: 8, lookupOnly: false, keyConflict: false },
 ];
