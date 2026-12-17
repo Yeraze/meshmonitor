@@ -669,7 +669,7 @@ export function SolarRows() {
     staleTime: Infinity,
   });
   const refreshNow = async () => {
-    if (starting) return;
+    if (starting || !isAdmin) return;
     setStarting(true);
     try {
       await apiService.post('/api/solar/refresh', {});
@@ -777,7 +777,14 @@ export function SolarRows() {
                 <span className={pages.infoText}>
                   <span className={pages.infoHelp}>{t('settings.solar_refresh_now_description')}</span>
                 </span>
-                <button type="button" className={pages.button} disabled={starting} onClick={() => void refreshNow()}>
+                {/* POST /api/solar/refresh is admin-only: off for anyone else, with the other admin runs' reason (#6365). */}
+                <button
+                  type="button"
+                  className={pages.button}
+                  disabled={starting || !isAdmin}
+                  title={isAdmin ? undefined : t('automation.run_now_admin_only', 'Only an administrator can run this job. It works on every source.')}
+                  onClick={() => void refreshNow()}
+                >
                   {starting ? t('settings.solar_refresh_starting') : t('settings.solar_refresh_now')}
                 </button>
               </div>

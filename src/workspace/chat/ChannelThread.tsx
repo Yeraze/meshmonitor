@@ -284,6 +284,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
     list?.scrollTo?.({ top: list.scrollHeight, behavior: 'smooth' });
   };
   const menuActions = {
+    signedIn,
     muted,
     onMute: (until: number | null) => void muteChannel(channel, until),
     onUnmute: () => void unmuteChannel(channel),
