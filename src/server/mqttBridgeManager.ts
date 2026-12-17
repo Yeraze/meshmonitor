@@ -1196,7 +1196,9 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     nodeIp: string;
     userDisconnected?: boolean;
   }> {
-    const connected = this.client?.isConnected() ?? false;
+    // Same rule as getStatus(): a lookup-only bridge is up while any broker is.
+    const connected = (this.client?.isConnected() ?? false)
+      || this.additionalUpstreams.some((u) => u.client?.isConnected() ?? false);
     return {
       connected,
       nodeResponsive: connected,
