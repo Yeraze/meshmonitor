@@ -59,6 +59,8 @@ function OpenConfirm({ title, body, consequences, confirmLabel, cancelLabel, con
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // The sheet is portaled, but React bubbles its submit to a <form> around the caller (Change password): stop it here.
+    e.stopPropagation();
     if (submitOnEnter) confirm();
   };
 

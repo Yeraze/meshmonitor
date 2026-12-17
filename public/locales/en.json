@@ -11184,6 +11184,7 @@
   "workspace.rules.var.auto_clears": "Auto-clears after {{seconds}} s",
   "workspace.rules.var.read_by": "read by {{names}}",
   "workspace.rules.var.delete_title": "Delete variable “{{name}}”?",
+  "workspace.rules.var.delete_label": "Delete {{name}}",
   "workspace.rules.var.types": "Types",
   "workspace.rules.var.scopes": "Scopes",
   "workspace.rules.var.type_string": "Free text, such as a node name or the last message.",

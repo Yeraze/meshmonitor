@@ -12,7 +12,7 @@
  *
  * The page needs packetmonitor:read on this device; the routes check it too.
  */
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
@@ -296,6 +296,9 @@ function MonitorPage({ sourceId, source }: { sourceId: string; source: Dashboard
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  // One clear at a time: busy while the request runs, and a second press (before the busy render) does nothing (#6365).
+  const [clearing, setClearing] = useState(false);
+  const clearingRef = useRef(false);
   const selected = m.packets.find((p) => keyOf(p) === selectedKey) ?? null;
   const title = t('mqtt.packets.title', 'Packet Monitor');
   const capture = t(m.enabled ? 'workspace.packets.capture_on' : 'workspace.packets.capture_off');
@@ -335,10 +338,19 @@ function MonitorPage({ sourceId, source }: { sourceId: string; source: Dashboard
       body={t('mqtt.packets.clearConfirm')}
       confirmLabel={t('common.clear', 'Clear')}
       danger
+      busy={clearing}
       onCancel={() => setClearOpen(false)}
       onConfirm={async () => {
-        await m.clearLog();
-        setClearOpen(false);
+        if (clearingRef.current) return;
+        clearingRef.current = true;
+        setClearing(true);
+        try {
+          await m.clearLog();
+          setClearOpen(false);
+        } finally {
+          clearingRef.current = false;
+          setClearing(false);
+        }
       }}
     />
   );
