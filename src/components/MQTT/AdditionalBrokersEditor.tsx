@@ -22,6 +22,8 @@ interface AdditionalBrokersEditorProps {
   statuses?: AdditionalUpstreamStatus[];
   /** Hide the built-in title (a host that labels the block itself). */
   hideTitle?: boolean;
+  /** Class for the text inputs, so each surface matches its own fields. */
+  inputClassName?: string;
 }
 
 function statusKey(s: AdditionalUpstreamStatus): { key: string; fallback: string; tone: 'ok' | 'bad' } {
@@ -38,6 +40,7 @@ export function AdditionalBrokersEditor({
   disabled = false,
   statuses = [],
   hideTitle = false,
+  inputClassName = 'dashboard-form-input',
 }: AdditionalBrokersEditorProps) {
   const { t } = useTranslation();
   const update = (i: number, next: Partial<BridgeUpstreamStrings>) =>
@@ -84,7 +87,7 @@ export function AdditionalBrokersEditor({
             </div>
             <div className={styles.fields}>
               <input
-                className="dashboard-form-input"
+                className={inputClassName}
                 aria-label={t('mqtt_bridge_config.additional_brokers_url', 'Broker {{n}} URL', { n })}
                 placeholder="mqtts://mqtt.example.org:8883"
                 value={row.url}
@@ -92,7 +95,7 @@ export function AdditionalBrokersEditor({
                 onChange={(e) => update(i, { url: e.target.value })}
               />
               <input
-                className="dashboard-form-input"
+                className={inputClassName}
                 aria-label={t('mqtt_bridge_config.additional_brokers_username', 'Broker {{n}} username', { n })}
                 placeholder={t('source.form.mqtt_username', 'Username')}
                 value={row.username}
@@ -101,7 +104,7 @@ export function AdditionalBrokersEditor({
               />
               <PasswordField
                 noAutofill
-                className="dashboard-form-input"
+                className={inputClassName}
                 aria-label={t('mqtt_bridge_config.additional_brokers_password', 'Broker {{n}} password', { n })}
                 placeholder="••••••••"
                 value={row.password}
@@ -109,7 +112,7 @@ export function AdditionalBrokersEditor({
                 onChange={(e) => update(i, { password: e.target.value })}
               />
               <input
-                className="dashboard-form-input"
+                className={inputClassName}
                 aria-label={t('mqtt_bridge_config.additional_brokers_client_id', 'Broker {{n}} Client ID (optional)', { n })}
                 placeholder={t('mqtt_bridge_config.additional_brokers_client_id_placeholder', 'Client ID (optional, !xxxxxxxx)')}
                 value={row.clientId}

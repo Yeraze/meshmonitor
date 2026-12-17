@@ -42,6 +42,7 @@ import SettingGroup from '../kit/SettingGroup';
 import SettingRow from '../kit/SettingRow';
 import SettingSelect from '../kit/SettingSelect';
 import SettingText from '../kit/SettingText';
+import kitStyles from '../kit/kit.module.css';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingRow } from '../kit/useFieldRegistry';
 import { useClaimDock, useSettingsHeader } from '../settingsDock';
@@ -424,6 +425,7 @@ function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string 
         >
           <AdditionalBrokersEditor
             hideTitle
+            inputClassName={kitStyles.input}
             rows={f.additionalUpstreams ?? []}
             onChange={(rows) => b.patch('additionalUpstreams', rows)}
             disabled={!b.canWrite}
