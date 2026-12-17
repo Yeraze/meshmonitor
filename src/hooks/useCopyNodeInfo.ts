@@ -38,6 +38,11 @@ export interface CopyCandidate {
    * a key the target already holds (the server enforces this too).
    */
   lookupOnly?: boolean;
+  /**
+   * #6800 Phase 2: the lookup-only sources hold different keys for this node,
+   * so this lookup-only candidate's key is never copied (server-enforced).
+   */
+  keyConflict?: boolean;
 }
 
 /** The target's current NodeInfo values. */
@@ -149,7 +154,10 @@ export function useCopyNodeInfo({
   // already has. The key (and the hasPKC flag derived from it) is then not
   // selectable; every other field still is.
   const targetKey = field(effectiveCurrentNode, 'publicKey');
-  const keyBlocked = !!selectedCandidate?.lookupOnly && targetKey != null && targetKey !== '';
+  const keyProtected = !!selectedCandidate?.lookupOnly && targetKey != null && targetKey !== '';
+  // #6800 Phase 2: lookup-only sources disagree on the key, so none is copied.
+  const keyConflictBlocked = !!selectedCandidate?.lookupOnly && !!selectedCandidate.keyConflict;
+  const keyBlocked = keyProtected || keyConflictBlocked;
 
   const diffRows = DISPLAY_FIELDS.map(({ key, label }) => {
     const currentVal = field(effectiveCurrentNode, key);
@@ -165,8 +173,11 @@ export function useCopyNodeInfo({
     return { key, label, currentVal, incomingVal, isNew, hasIncoming, differs, blocked };
   });
   // Shown only when the blocked key would actually have changed something.
-  const keyWithheld = keyBlocked && diffRows.some(r => r.key === 'publicKey' && r.hasIncoming
+  const keyWouldChange = diffRows.some(r => r.key === 'publicKey' && r.hasIncoming
     && String(r.currentVal ?? '') !== String(r.incomingVal));
+  // The conflict note wins: it is the stronger reason and covers a blank target too.
+  const keyConflict = keyConflictBlocked && keyWouldChange;
+  const keyWithheld = keyProtected && !keyConflict && keyWouldChange;
 
   // Only rows with an incoming value are selectable — there is nothing to copy
   // from an empty donor field.
@@ -253,8 +264,11 @@ export function useCopyNodeInfo({
       const result = await res.json();
       const count = result.data?.copiedFields?.length ?? 0;
       let msg = t('nodes.copy_nodeinfo_success', { count });
-      const skipped: Array<{ field: string }> = result.data?.skippedFields ?? [];
-      if (skipped.some(f => f.field === 'publicKey')) {
+      const skipped: Array<{ field: string; reason?: string }> = result.data?.skippedFields ?? [];
+      const keySkip = skipped.find(f => f.field === 'publicKey');
+      if (keySkip?.reason === 'LOOKUP_ONLY_KEY_CONFLICT') {
+        msg += ' ' + t('nodes.copy_nodeinfo_key_conflict_skipped');
+      } else if (keySkip) {
         msg += ' ' + t('nodes.copy_nodeinfo_key_skipped');
       }
       if (result.data?.pushedToDevice) {
@@ -282,6 +296,7 @@ export function useCopyNodeInfo({
     diffRows,
     selectedCandidate,
     keyWithheld,
+    keyConflict,
     selectableKeys,
     selectedFields,
     toggleField,

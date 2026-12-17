@@ -32,7 +32,9 @@ vi.mock('../../utils/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const { copyNodeInfo, findCopyCandidates, LookupOnlyTargetError } = await import('./nodeInfoCopyService.js');
+const {
+  copyNodeInfo, findCopyCandidates, LookupOnlyTargetError, compareNodeInfoDonors, lookupOnlyKeysDisagree,
+} = await import('./nodeInfoCopyService.js');
 const { analyzeEnrichment } = await import('./nodeInfoEnrichmentService.js');
 const { syncLookupOnlySourceIds, resetLookupOnlySourceIdsForTest } = await import('../../db/lookupOnlySourceIds.js');
 
@@ -130,5 +132,217 @@ describe('analyzeEnrichment — lookup-only source (#6800)', () => {
     expect(targets.map((t) => t.targetSourceId)).toEqual(['radio']);
     expect(targets[0].donorSourceId).toBe('lookup');
     expect(targets[0].fillableFields).toContain('publicKey');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #6800 Phase 2: donor ranking, lookup-only key agreement, provenance.
+// ---------------------------------------------------------------------------
+
+const SOURCES_2 = [
+  { id: 'radio', name: 'Radio', type: 'meshtastic_tcp', config: {}, enabled: true },
+  { id: 'radio2', name: 'Radio 2', type: 'meshtastic_tcp', config: {}, enabled: true },
+  { id: 'lookup', name: 'CA feed', type: 'mqtt_bridge', config: { lookupOnly: true }, enabled: true },
+  { id: 'lookup2', name: 'US feed', type: 'mqtt_bridge', config: { lookupOnly: true }, enabled: true },
+];
+
+/** Serve rows by source id; a missing id means the source has no row. */
+function wireRows(rows: Record<string, unknown>) {
+  getNode.mockReset();
+  upsertNode.mockReset().mockResolvedValue(undefined);
+  getNode.mockImplementation(async (_n: number, src: string) => rows[src] ?? null);
+}
+
+const BLANK_TARGET = {
+  nodeNum: NUM, nodeId: '!383c3519', longName: null, shortName: null, hwModel: null, role: null,
+  macaddr: null, publicKey: null, hasPKC: null, firmwareVersion: null, updatedAt: 1,
+};
+
+describe('compareNodeInfoDonors (#6800 Phase 2)', () => {
+  const sort = (xs: Array<{ id: string; lookupOnly: boolean; fieldsFilled: number; updatedAt: unknown }>) =>
+    [...xs].sort(compareNodeInfoDonors).map((x) => x.id);
+
+  it('ranks any real source before any lookup-only source', () => {
+    expect(sort([
+      { id: 'lookupFull', lookupOnly: true, fieldsFilled: 8, updatedAt: 9_000 },
+      { id: 'realSparse', lookupOnly: false, fieldsFilled: 1, updatedAt: 1 },
+    ])).toEqual(['realSparse', 'lookupFull']);
+  });
+
+  it('ranks lookup-only sources freshness first, then filled fields', () => {
+    expect(sort([
+      { id: 'oldFull', lookupOnly: true, fieldsFilled: 8, updatedAt: 1_000 },
+      { id: 'newSparse', lookupOnly: true, fieldsFilled: 2, updatedAt: 2_000 },
+      { id: 'newFull', lookupOnly: true, fieldsFilled: 5, updatedAt: 2_000 },
+    ])).toEqual(['newFull', 'newSparse', 'oldFull']);
+  });
+
+  it('keeps real sources on most fields, then newer', () => {
+    expect(sort([
+      { id: 'newSparse', lookupOnly: false, fieldsFilled: 2, updatedAt: 2_000 },
+      { id: 'oldFull', lookupOnly: false, fieldsFilled: 8, updatedAt: 1_000 },
+      { id: 'newFull', lookupOnly: false, fieldsFilled: 8, updatedAt: 3_000 },
+    ])).toEqual(['newFull', 'oldFull', 'newSparse']);
+  });
+
+  it('coerces BIGINT-style updatedAt strings', () => {
+    expect(sort([
+      { id: 'a', lookupOnly: true, fieldsFilled: 1, updatedAt: '100' },
+      { id: 'b', lookupOnly: true, fieldsFilled: 1, updatedAt: '200' },
+    ])).toEqual(['b', 'a']);
+  });
+});
+
+describe('lookupOnlyKeysDisagree (#6800 Phase 2)', () => {
+  it('is true only for two or more distinct non-blank keys', () => {
+    expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }, { publicKey: 'b' }])).toBe(true);
+    expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }, { publicKey: 'a' }])).toBe(false);
+    expect(lookupOnlyKeysDisagree([{ publicKey: 'a' }, { publicKey: null }, { publicKey: '' }, null])).toBe(false);
+    expect(lookupOnlyKeysDisagree([])).toBe(false);
+  });
+});
+
+describe('copyNodeInfo — lookup-only key agreement (#6800 Phase 2)', () => {
+  beforeEach(() => {
+    syncLookupOnlySourceIds(SOURCES_2);
+    getAllSources.mockResolvedValue(SOURCES_2);
+  });
+
+  it('skips the key with LOOKUP_ONLY_KEY_CONFLICT when the feeds disagree; other blanks copy', async () => {
+    wireRows({ lookup: DONOR, lookup2: { ...DONOR, publicKey: 'otherkey' }, radio: BLANK_TARGET });
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio');
+    expect(res.skippedFields).toEqual([{ field: 'publicKey', reason: 'LOOKUP_ONLY_KEY_CONFLICT' }]);
+    expect(res.copiedFields).toEqual(expect.arrayContaining(['longName', 'shortName', 'hwModel']));
+    expect(res.copiedFields).not.toContain('publicKey');
+    expect(res.copiedFields).not.toContain('hasPKC');
+    const [written] = upsertNode.mock.calls[0];
+    expect(written.publicKey).toBeUndefined();
+    expect(written.hasPKC).toBeUndefined();
+  });
+
+  it('copies the key into a blank target when the feeds agree', async () => {
+    wireRows({ lookup: DONOR, lookup2: { ...DONOR, updatedAt: 1 }, radio: BLANK_TARGET });
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio');
+    expect(res.copiedFields).toContain('publicKey');
+    expect(res.skippedFields).toBeUndefined();
+    expect(upsertNode.mock.calls[0][0].publicKey).toBe('feedkey');
+  });
+
+  it('still blocks the key on conflict when picked by hand', async () => {
+    wireRows({ lookup: DONOR, lookup2: { ...DONOR, publicKey: 'otherkey' }, radio: BLANK_TARGET });
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio', false, ['publicKey', 'hasPKC']);
+    expect(res.copiedFields).toEqual([]);
+    expect(res.skippedFields).toEqual([{ field: 'publicKey', reason: 'LOOKUP_ONLY_KEY_CONFLICT' }]);
+    expect(upsertNode).not.toHaveBeenCalled();
+  });
+
+  it('ignores real sources in the agreement check', async () => {
+    wireRows({ lookup: DONOR, radio2: { ...DONOR, publicKey: 'radiokey' }, radio: BLANK_TARGET });
+    const res = await copyNodeInfo(NUM, 'lookup', 'radio');
+    expect(res.copiedFields).toContain('publicKey');
+  });
+
+  it('flags lookup-only candidates on conflict and ranks real sources first', async () => {
+    wireRows({
+      radio2: { ...DONOR, publicKey: null, macaddr: null, firmwareVersion: null, updatedAt: 1 },
+      lookup: { ...DONOR, updatedAt: 5 },
+      lookup2: { ...DONOR, publicKey: 'otherkey', updatedAt: 9 },
+      radio: BLANK_TARGET,
+    });
+    const candidates = await findCopyCandidates(NUM, 'radio');
+    expect(candidates.map((c) => c.sourceId)).toEqual(['radio2', 'lookup2', 'lookup']);
+    expect(candidates.map((c) => c.keyConflict)).toEqual([false, true, true]);
+  });
+
+  it('leaves keyConflict false when the feeds agree', async () => {
+    wireRows({ lookup: DONOR, lookup2: DONOR, radio: BLANK_TARGET });
+    const candidates = await findCopyCandidates(NUM, 'radio');
+    expect(candidates.every((c) => c.keyConflict === false)).toBe(true);
+  });
+});
+
+describe('analyzeEnrichment — ranking, key agreement, provenance (#6800 Phase 2)', () => {
+  beforeEach(() => {
+    syncLookupOnlySourceIds(SOURCES_2);
+    getAllSources.mockResolvedValue(SOURCES_2);
+  });
+
+  const target = { ...BLANK_TARGET, sourceId: 'radio' };
+
+  it('picks a real donor over a fuller lookup-only donor', async () => {
+    getAllNodes.mockResolvedValue([
+      target,
+      { ...BLANK_TARGET, longName: 'Radio2 Name', updatedAt: 1, sourceId: 'radio2' },
+      { ...DONOR, updatedAt: 99, sourceId: 'lookup' },
+    ]);
+    const analysis = await analyzeEnrichment(undefined);
+    const t = analysis.nodes[0].targets.find((x) => x.targetSourceId === 'radio')!;
+    expect(t.donorSourceId).toBe('radio2');
+    expect(t.fillableFields).toEqual(['longName']);
+  });
+
+  it('between two lookup-only donors, the fresher wins', async () => {
+    getAllNodes.mockResolvedValue([
+      target,
+      { ...DONOR, updatedAt: 10, sourceId: 'lookup' },
+      { ...DONOR, firmwareVersion: null, macaddr: null, updatedAt: 20, sourceId: 'lookup2' },
+    ]);
+    const analysis = await analyzeEnrichment(undefined);
+    const t = analysis.nodes[0].targets[0];
+    expect(t.donorSourceId).toBe('lookup2');
+    expect(t.donorUpdatedAt).toBe(20);
+    expect(t.keyConflict).toBe(false);
+  });
+
+  it('drops publicKey and sets keyConflict when the feeds disagree', async () => {
+    getAllNodes.mockResolvedValue([
+      target,
+      { ...DONOR, updatedAt: 20, sourceId: 'lookup' },
+      { ...DONOR, publicKey: 'otherkey', updatedAt: 10, sourceId: 'lookup2' },
+    ]);
+    const analysis = await analyzeEnrichment(undefined);
+    const t = analysis.nodes[0].targets[0];
+    expect(t.donorSourceId).toBe('lookup');
+    expect(t.keyConflict).toBe(true);
+    expect(t.fillableFields).not.toContain('publicKey');
+    expect(t.fillableFields).toContain('longName');
+    expect(analysis.summary.keyConflictCount).toBe(1);
+  });
+
+  it('checks agreement across every lookup-only source, even ones the caller cannot read', async () => {
+    getAllNodes.mockResolvedValue([
+      target,
+      { ...DONOR, updatedAt: 20, sourceId: 'lookup' },
+      { ...DONOR, publicKey: 'otherkey', updatedAt: 10, sourceId: 'lookup2' },
+    ]);
+    const analysis = await analyzeEnrichment(['radio', 'lookup']);
+    expect(analysis.nodes[0].targets[0].keyConflict).toBe(true);
+  });
+
+  it('skips a target whose only fillable field was the disputed key', async () => {
+    getAllNodes.mockResolvedValue([
+      { ...DONOR, publicKey: null, hasPKC: null, sourceId: 'radio' },
+      { ...DONOR, updatedAt: 20, sourceId: 'lookup' },
+      { ...DONOR, publicKey: 'otherkey', updatedAt: 10, sourceId: 'lookup2' },
+    ]);
+    const analysis = await analyzeEnrichment(undefined);
+    expect(analysis.nodes).toHaveLength(0);
+  });
+
+  it('lists in fieldSources only sources inside allowedSourceIds', async () => {
+    getAllNodes.mockResolvedValue([
+      target,
+      { ...BLANK_TARGET, longName: 'Real Name', updatedAt: 5, sourceId: 'radio2' },
+      { ...DONOR, updatedAt: 20, sourceId: 'lookup' },
+      { ...DONOR, updatedAt: 10, sourceId: 'lookup2' },
+    ]);
+    const all = (await analyzeEnrichment(undefined)).nodes[0].targets.find((x) => x.targetSourceId === 'radio')!;
+    expect(all.donorSourceId).toBe('radio2');
+    expect(all.fieldSources.longName).toEqual(['Radio 2', 'CA feed', 'US feed']);
+
+    const limited = (await analyzeEnrichment(['radio', 'radio2', 'lookup'])).nodes[0].targets
+      .find((x) => x.targetSourceId === 'radio')!;
+    expect(limited.fieldSources.longName).toEqual(['Radio 2', 'CA feed']);
+    expect(JSON.stringify(limited)).not.toContain('US feed');
   });
 });

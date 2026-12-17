@@ -12,6 +12,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import api, { ApiError } from '../../services/api';
 import { useToast } from '../ToastContainer';
 
@@ -21,6 +22,12 @@ export interface EnrichmentTarget {
   fillableFields: string[];
   donorSourceId: string;
   donorSourceName: string;
+  /** The donor row's `updatedAt`, in ms (#6800 Phase 2). */
+  donorUpdatedAt: number;
+  /** Per fillable field, the names of the readable sources holding the donor's value. */
+  fieldSources: Partial<Record<string, string[]>>;
+  /** Lookup-only sources disagree on the public key, so it is not copied. */
+  keyConflict: boolean;
 }
 
 export interface EnrichmentNode {
@@ -34,6 +41,8 @@ export interface EnrichmentSummary {
   nodeCount: number;
   targetCount: number;
   fieldCount: number;
+  /** Targets whose key was withheld because lookup-only sources disagree. */
+  keyConflictCount?: number;
 }
 
 export interface EnrichmentAnalysis {
@@ -61,6 +70,16 @@ export interface EnrichmentRow extends EnrichmentTarget {
   nodeId: string;
   displayName: string;
   rowKey: string;
+}
+
+/**
+ * Tooltip for a fillable-field pill (#6800 Phase 2): the readable sources that
+ * hold the donor's value. Undefined when the server sent none.
+ */
+export function fieldSourcesTitle(t: TFunction, row: EnrichmentTarget, field: string): string | undefined {
+  const names = row.fieldSources?.[field];
+  if (!names || names.length === 0) return undefined;
+  return t('analysis.enrichment.field_sources', 'Same value on: {{sources}}', { sources: names.join(', ') });
 }
 
 export function useNodeInfoEnrichment() {

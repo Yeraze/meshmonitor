@@ -51,7 +51,7 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
   const { t } = useTranslation();
   const {
     candidates, selectedSourceId, setSelectedSourceId, pushToNodeDb, setPushToNodeDb, loading, saving, error,
-    successMessage, diffRows, selectedCandidate, keyWithheld, selectableKeys, selectedFields, toggleField, allSelected, toggleAll, hasChanges, handleConfirm,
+    successMessage, diffRows, selectedCandidate, keyWithheld, keyConflict, selectableKeys, selectedFields, toggleField, allSelected, toggleAll, hasChanges, handleConfirm,
   } = useCopyNodeInfo({ isOpen, nodeNum, currentNode, targetSourceId, initialDonorSourceId, preselectFields, onCopied });
 
   return (
@@ -114,6 +114,11 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
               })}
             </p>
           )}
+          {keyConflict && (
+            <p className={styles.keyBlocked} role="note" data-testid="copy-nodeinfo-key-conflict">
+              {t('nodes.copy_nodeinfo_key_conflict')}
+            </p>
+          )}
           {keyWithheld && (
             <p className={styles.keyBlocked} role="note" data-testid="copy-nodeinfo-key-blocked">
               {t('nodes.copy_nodeinfo_key_blocked')}
@@ -160,7 +165,11 @@ export const CopyNodeInfoModal: React.FC<CopyNodeInfoModalProps> = ({
                           disabled={!row.hasIncoming || row.blocked}
                           onChange={() => toggleField(row.key as string)}
                           aria-label={row.label}
-                          title={row.blocked ? t('nodes.copy_nodeinfo_key_blocked_short') : undefined}
+                          title={row.blocked
+                            ? t(selectedCandidate?.keyConflict
+                              ? 'nodes.copy_nodeinfo_key_conflict_short'
+                              : 'nodes.copy_nodeinfo_key_blocked_short')
+                            : undefined}
                         />
                       </td>
                       <td className="field-name">{row.label}</td>

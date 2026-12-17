@@ -102,7 +102,7 @@ describe('analyzeEnrichment with an UNSET donor hwModel (#5193)', () => {
 
     const analysis = await analyzeEnrichment();
 
-    expect(analysis.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0 });
+    expect(analysis.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0, keyConflictCount: 0 });
   });
 
   it('still offers the copy when the donor holds a real hardware model', async () => {

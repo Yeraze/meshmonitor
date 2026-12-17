@@ -6,6 +6,8 @@ import {
   copyNodeInfo,
   isNodeInfoFieldBlank,
   countFilledNodeInfoFields,
+  compareNodeInfoDonors,
+  lookupOnlyKeysDisagree,
   ANALYZE_NODE_INFO_FIELDS,
   type NodeInfoField,
 } from './nodeInfoCopyService.js';
@@ -16,6 +18,18 @@ export interface EnrichmentTarget {
   fillableFields: NodeInfoField[]; // excludes hasPKC
   donorSourceId: string;
   donorSourceName: string;
+  /** The donor row's `updatedAt`, in ms (#6800 Phase 2 provenance). */
+  donorUpdatedAt: number;
+  /**
+   * For each fillable field, the names of the sources (within the caller's
+   * allowed set only) whose row holds the donor's value.
+   */
+  fieldSources: Partial<Record<NodeInfoField, string[]>>;
+  /**
+   * The donor is lookup-only and the lookup-only sources disagree on the
+   * public key, so `publicKey` was dropped from `fillableFields`.
+   */
+  keyConflict: boolean;
 }
 
 export interface EnrichmentNode {
@@ -27,7 +41,8 @@ export interface EnrichmentNode {
 
 export interface EnrichmentAnalysis {
   nodes: EnrichmentNode[];
-  summary: { nodeCount: number; targetCount: number; fieldCount: number };
+  /** `keyConflictCount`: targets whose key was withheld because lookup-only sources disagree. */
+  summary: { nodeCount: number; targetCount: number; fieldCount: number; keyConflictCount: number };
 }
 
 export interface EnrichmentApplyItem {
@@ -72,7 +87,9 @@ type NodeRow = DbNode & { sourceId: string };
 export async function analyzeEnrichment(
   allowedSourceIds?: readonly string[],
 ): Promise<EnrichmentAnalysis> {
-  const empty: EnrichmentAnalysis = { nodes: [], summary: { nodeCount: 0, targetCount: 0, fieldCount: 0 } };
+  const empty: EnrichmentAnalysis = {
+    nodes: [], summary: { nodeCount: 0, targetCount: 0, fieldCount: 0, keyConflictCount: 0 },
+  };
 
   const allSources = await databaseService.sources.getAllSources();
   const sourceNameById = new Map<string, string>(allSources.map(s => [s.id, s.name]));
@@ -92,7 +109,16 @@ export async function analyzeEnrichment(
   // Group rows by physical nodeNum (coerced to Number — BIGINT on PG/MySQL),
   // keeping only rows whose sourceId is in the allowed set (if restricted).
   const byNodeNum = new Map<number, NodeRow[]>();
+  // #6800 Phase 2: every lookup-only row per node, read BEFORE the allowed-set
+  // filter — key agreement is a safety gate over all lookup-only sources.
+  const lookupOnlyByNodeNum = new Map<number, NodeRow[]>();
   for (const row of allNodes) {
+    if (lookupOnlyIds.has(row.sourceId)) {
+      const n = Number(row.nodeNum);
+      const list = lookupOnlyByNodeNum.get(n);
+      if (list) list.push(row);
+      else lookupOnlyByNodeNum.set(n, [row]);
+    }
     if (allowedSet && !allowedSet.has(row.sourceId)) continue;
     const nodeNum = Number(row.nodeNum);
     const group = byNodeNum.get(nodeNum);
@@ -106,11 +132,13 @@ export async function analyzeEnrichment(
   const nodes: EnrichmentNode[] = [];
   let targetCount = 0;
   let fieldCount = 0;
+  let keyConflictCount = 0;
 
   for (const [nodeNum, rows] of byNodeNum) {
     if (rows.length < 2) continue;
 
     const targets: EnrichmentTarget[] = [];
+    const lookupKeysDisagree = lookupOnlyKeysDisagree(lookupOnlyByNodeNum.get(nodeNum) ?? []);
 
     for (const targetRow of rows) {
       const targetSourceId = targetRow.sourceId;
@@ -127,24 +155,43 @@ export async function analyzeEnrichment(
       });
       if (donorCandidates.length === 0) continue;
 
-      // Rank identically to findCopyCandidates: most fields filled first,
-      // tie-break by newer updatedAt.
-      donorCandidates.sort(
-        (a, b) => countFilledNodeInfoFields(b) - countFilledNodeInfoFields(a)
-          || Number(b.updatedAt) - Number(a.updatedAt),
-      );
+      // Rank with the same comparator as findCopyCandidates (#6800 Phase 2):
+      // real sources first, then lookup-only by freshness.
+      const rank = (r: NodeRow) => ({
+        lookupOnly: lookupOnlyIds.has(r.sourceId),
+        fieldsFilled: countFilledNodeInfoFields(r),
+        updatedAt: r.updatedAt,
+      });
+      donorCandidates.sort((a, b) => compareNodeInfoDonors(rank(a), rank(b)));
       const donor = donorCandidates[0];
       const donorSourceId = donor.sourceId;
 
-      const fillableFields = blanks.filter(f => !isNodeInfoFieldBlank(donor[f as keyof DbNode], f));
+      let fillableFields = blanks.filter(f => !isNodeInfoFieldBlank(donor[f as keyof DbNode], f));
+      // Same rule copyNodeInfo enforces: a disputed lookup-only key is never copied.
+      const keyConflict = lookupOnlyIds.has(donorSourceId) && lookupKeysDisagree
+        && fillableFields.includes('publicKey');
+      if (keyConflict) fillableFields = fillableFields.filter(f => f !== 'publicKey');
       if (fillableFields.length === 0) continue;
 
+      // Provenance: which visible sources hold the donor's value for each field.
+      const fieldSources: Partial<Record<NodeInfoField, string[]>> = {};
+      for (const f of fillableFields) {
+        const value = String(donor[f as keyof DbNode]);
+        fieldSources[f] = rows
+          .filter(r => !isNodeInfoFieldBlank(r[f as keyof DbNode], f) && String(r[f as keyof DbNode]) === value)
+          .map(r => sourceNameById.get(r.sourceId) ?? r.sourceId);
+      }
+
+      if (keyConflict) keyConflictCount += 1;
       targets.push({
         targetSourceId,
         targetSourceName: sourceNameById.get(targetSourceId) ?? targetSourceId,
         fillableFields,
         donorSourceId,
         donorSourceName: sourceNameById.get(donorSourceId) ?? donorSourceId,
+        donorUpdatedAt: Number(donor.updatedAt) || 0,
+        fieldSources,
+        keyConflict,
       });
     }
 
@@ -167,7 +214,7 @@ export async function analyzeEnrichment(
     fieldCount += targets.reduce((sum, t) => sum + t.fillableFields.length, 0);
   }
 
-  return { nodes, summary: { nodeCount: nodes.length, targetCount, fieldCount } };
+  return { nodes, summary: { nodeCount: nodes.length, targetCount, fieldCount, keyConflictCount } };
 }
 
 /**
