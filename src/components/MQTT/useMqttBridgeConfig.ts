@@ -67,6 +67,8 @@ export interface GeoFilterSourceStatus {
   uplinkDisconnectedDrops?: number;
   /** #5893: another bridge shares this parent broker + upstream in per_gateway mode. */
   sharedUpstreamWarning?: string | null;
+  /** #6800 Phase 2B: per-broker state of a lookup-only bridge's extra brokers. */
+  additionalUpstreams?: AdditionalUpstreamStatus[];
   lastGeoSweep?: {
     timestamp: number;
     scanned: number;
@@ -75,6 +77,14 @@ export interface GeoFilterSourceStatus {
     lifted: number;
     durationMs: number;
   } | null;
+}
+
+/** #6800 Phase 2B: one extra broker's connection state, by config position. */
+export interface AdditionalUpstreamStatus {
+  index: number;
+  connected: boolean;
+  authStopped: boolean;
+  evictionStopped: boolean;
 }
 
 export interface SourceSummary {
@@ -127,6 +137,7 @@ export function useMqttBridgeConfig(sourceId: string) {
   const uplinkBridgeRelayDrops = geoStatus?.uplinkBridgeRelayDrops ?? 0;
   const uplinkDisconnectedDrops = geoStatus?.uplinkDisconnectedDrops ?? 0;
   const sharedUpstreamWarning = geoStatus?.sharedUpstreamWarning ?? null;
+  const additionalUpstreamStatus = geoStatus?.additionalUpstreams ?? [];
 
   const [form, setForm] = useState<BridgeConfigForm>(emptyBridgeForm());
   // The form as last loaded or saved: what "unsaved changes" is measured
@@ -338,6 +349,7 @@ export function useMqttBridgeConfig(sourceId: string) {
     uplinkBridgeRelayDrops,
     uplinkDisconnectedDrops,
     sharedUpstreamWarning,
+    additionalUpstreamStatus,
     form,
     savedForm,
     brokers,

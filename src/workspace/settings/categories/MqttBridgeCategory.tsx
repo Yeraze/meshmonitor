@@ -26,6 +26,7 @@ import { UiIcon } from '../../../components/icons';
 import { MqttRootFieldError } from '../../../components/MQTT/MqttRootFieldError';
 import { MqttRootFinder } from '../../../components/MQTT/MqttRootFinder';
 import { TopicRewriteList } from '../../../components/MQTT/TopicRewriteList';
+import { AdditionalBrokersEditor } from '../../../components/MQTT/AdditionalBrokersEditor';
 import { applyRootToSubscriptions, defaultBridgeRegionRoot } from '../../../components/MQTT/mqttRootDefaults';
 import { BROKER_DISCOVERY_LINKS, matchBridgePreset } from '../../../components/MQTT/brokerPresets';
 import { BRIDGE_FORWARDING_MODES, BRIDGE_MODES, type BridgeConfigForm, type UplinkTopicMode } from '../../../components/MQTT/mqttBridgeConfig';
@@ -41,6 +42,7 @@ import SettingGroup from '../kit/SettingGroup';
 import SettingRow from '../kit/SettingRow';
 import SettingSelect from '../kit/SettingSelect';
 import SettingText from '../kit/SettingText';
+import kitStyles from '../kit/kit.module.css';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingRow } from '../kit/useFieldRegistry';
 import { useClaimDock, useSettingsHeader } from '../settingsDock';
@@ -413,6 +415,22 @@ function SubscribeRows({ b, sourceId }: { b: MqttBridgeConfig; sourceId: string 
           })}
         >
           <SettingText value={f.lookupRetentionDays ?? ''} onChange={(v) => b.patch('lookupRetentionDays', v)} />
+        </SettingRow>
+      )}
+      {f.lookupOnly === true && (
+        // #6800 Phase 2B: more brokers for the same lookup-only source.
+        <SettingRow stacked
+          id="mqtt-bridge.additionalUpstreams"
+          label={t('mqtt_bridge_config.additional_brokers', 'Additional brokers')}
+        >
+          <AdditionalBrokersEditor
+            hideTitle
+            inputClassName={kitStyles.input}
+            rows={f.additionalUpstreams ?? []}
+            onChange={(rows) => b.patch('additionalUpstreams', rows)}
+            disabled={!b.canWrite}
+            statuses={b.additionalUpstreamStatus}
+          />
         </SettingRow>
       )}
       <SettingRow stacked id="mqtt-bridge.subscriptions" label={t('source.form.mqtt_subscriptions', 'Upstream topics (one per line)')}>

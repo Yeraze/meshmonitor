@@ -153,6 +153,9 @@ import {
   meshcorePathHashCollisionsSqlite, meshcorePathHashCollisionsPostgres, meshcorePathHashCollisionsMysql,
 } from './schema/meshcorePathHashCollisions.js';
 import {
+  lookupOnlyNodeKeysSqlite, lookupOnlyNodeKeysPostgres, lookupOnlyNodeKeysMysql,
+} from './schema/lookupOnlyNodeKeys.js';
+import {
   meshcoreDmPathAttemptsSqlite, meshcoreDmPathAttemptsPostgres, meshcoreDmPathAttemptsMysql,
 } from './schema/meshcoreDmPathAttempts.js';
 import {
@@ -430,6 +433,8 @@ export interface ActiveSchema {
   meshcorePathLinks: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6803 same shape as every other table entry here
   meshcorePathHashCollisions: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6800 same shape as every other table entry here
+  lookupOnlyNodeKeys: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6634 same per-backend union as every sibling table in this interface
   meshcoreDmPathAttempts: any;
   // Node rename history (#5862)
@@ -652,6 +657,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcorePathfindingState: meshcorePathfindingStateSqlite,
     meshcorePathLinks: meshcorePathLinksSqlite,
     meshcorePathHashCollisions: meshcorePathHashCollisionsSqlite,
+    lookupOnlyNodeKeys: lookupOnlyNodeKeysSqlite,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
@@ -765,6 +771,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcorePathfindingState: meshcorePathfindingStatePostgres,
     meshcorePathLinks: meshcorePathLinksPostgres,
     meshcorePathHashCollisions: meshcorePathHashCollisionsPostgres,
+    lookupOnlyNodeKeys: lookupOnlyNodeKeysPostgres,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
@@ -878,6 +885,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcorePathfindingState: meshcorePathfindingStateMysql,
     meshcorePathLinks: meshcorePathLinksMysql,
     meshcorePathHashCollisions: meshcorePathHashCollisionsMysql,
+    lookupOnlyNodeKeys: lookupOnlyNodeKeysMysql,
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,

@@ -210,6 +210,17 @@ export interface MqttIngestionInput {
    * cross-source link.
    */
   lookupOnly?: boolean;
+  /**
+   * #6800 Phase 2B: id of the upstream broker this copy arrived from
+   * (`lookupOnlyBrokerId`). A lookup-only NodeInfo with a key records it
+   * under this broker in `lookup_only_node_keys`.
+   */
+  lookupOnlyBroker?: string;
+  /**
+   * #6800 Phase 2B: another broker already delivered this packet inside the
+   * dedupe window. Nothing is stored except this broker's NodeInfo key.
+   */
+  lookupOnlyDuplicate?: boolean;
 }
 
 /**
@@ -226,8 +237,9 @@ export interface MqttIngestionResult {
   /**
    * `own-echo`: our own MQTT-native publish coming back on the same source (#4305).
    * `lookup-only`: a port a lookup-only source does not store (#6800).
+   * `duplicate`: a lookup-only copy another broker already delivered (#6800 Phase 2B).
    */
-  reason?: 'no-packet' | 'no-decoded' | 'encrypted' | 'unsupported-portnum' | 'ignored' | 'geo-ignored' | 'distance' | 'decode-error' | 'own-echo' | 'lookup-only';
+  reason?: 'no-packet' | 'no-decoded' | 'encrypted' | 'unsupported-portnum' | 'ignored' | 'geo-ignored' | 'distance' | 'decode-error' | 'own-echo' | 'lookup-only' | 'duplicate';
   portnum?: number;
 }
 
@@ -577,6 +589,10 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
   if (input.lookupOnly && !LOOKUP_ONLY_PORTNUMS.has(portnum)) {
     return { ingested: false, reason: 'lookup-only', portnum };
   }
+  // #6800 Phase 2B: a duplicate copy only matters for its broker's NodeInfo key.
+  if (input.lookupOnly && input.lookupOnlyDuplicate && portnum !== PortNum.NODEINFO_APP) {
+    return { ingested: false, reason: 'duplicate', portnum };
+  }
 
   const fromNum = typeof packet.from === 'number' ? packet.from >>> 0 : null;
   const toNum = typeof packet.to === 'number' ? packet.to >>> 0 : null;
@@ -679,6 +695,16 @@ async function ingestServiceEnvelopeInner(input: MqttIngestionInput): Promise<Mq
         updatedAt: nowMs,
       };
       if (input.lookupOnly) {
+        // #6800 Phase 2B: remember which key this broker reported, duplicate
+        // copy or not, so key agreement sees brokers that disagree.
+        const brokerKey = node.publicKey;
+        const broker = input.lookupOnlyBroker;
+        if (broker && brokerKey) {
+          void Promise.resolve()
+            .then(() => databaseService.lookupOnlyNodeKeys.upsertKey(sourceId, fromNum, broker, brokerKey))
+            .catch(err => logger.error('MQTT lookup-only broker key upsert failed:', err));
+        }
+        if (input.lookupOnlyDuplicate) return { ingested: false, reason: 'duplicate', portnum };
         // #6800: reference data only. The repository write skips the new-node
         // alert in upsertNodeAsync, and no event reaches the live UI,
         // automations or notifications.

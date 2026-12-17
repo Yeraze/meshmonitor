@@ -38,6 +38,7 @@ import { MQTT_BRIDGE_SETTINGS_HASH } from '../../utils/tabHashRedirect';
 import styles from './MqttBridgeConfigurationView.module.css';
 import { MqttDocsLinks } from './MqttDocsLinks';
 import { TopicRewriteList } from './TopicRewriteList';
+import { AdditionalBrokersEditor } from './AdditionalBrokersEditor';
 import {
   BRIDGE_MODES,
   BRIDGE_FORWARDING_MODES,
@@ -86,6 +87,7 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
     uplinkBridgeRelayDrops,
     uplinkDisconnectedDrops,
     sharedUpstreamWarning,
+    additionalUpstreamStatus,
     form,
     brokers,
     customChannel,
@@ -312,6 +314,15 @@ export const MqttBridgeConfigurationView: React.FC<MqttBridgeConfigurationViewPr
               })}
             </span>
           </label>
+        )}
+        {form.lookupOnly === true && (
+          // #6800 Phase 2B: more brokers for the same lookup-only source.
+          <AdditionalBrokersEditor
+            rows={form.additionalUpstreams ?? []}
+            onChange={(rows) => patch('additionalUpstreams', rows)}
+            disabled={!canWrite}
+            statuses={additionalUpstreamStatus}
+          />
         )}
       </CollapsibleSection>
 

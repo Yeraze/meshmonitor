@@ -16,6 +16,12 @@ export const LOOKUP_RETENTION_MIN_DAYS = 1;
 export const LOOKUP_RETENTION_MAX_DAYS = 30;
 
 /**
+ * #6800 Phase 2B: brokers a lookup-only bridge may add to its main upstream
+ * (4 in all). The source routes reject more; the settings forms stop at it.
+ */
+export const MAX_ADDITIONAL_UPSTREAMS = 3;
+
+/**
  * The "active nodes" window for a lookup-only source's status, in hours
  * (#6842). Its `lastHeard` moves only on NodeInfo or a map report, and nodes
  * send NodeInfo about every 3 h, so the usual 2 h window would undercount.

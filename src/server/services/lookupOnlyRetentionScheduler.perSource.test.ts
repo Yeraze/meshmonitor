@@ -10,6 +10,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { NodesRepository } from '../../db/repositories/nodes.js';
 import { SettingsRepository } from '../../db/repositories/settings.js';
 import { SourcesRepository } from '../../db/repositories/sources.js';
+import { LookupOnlyNodeKeysRepository } from '../../db/repositories/lookupOnlyNodeKeys.js';
 import { ALL_SOURCES } from '../../db/repositories/base.js';
 import { resetLookupOnlySourceIdsForTest, isLookupOnlySourceId } from '../../db/lookupOnlySourceIds.js';
 import { createTestDb, type TestDb } from '../test-helpers/testDb.js';
@@ -34,6 +35,7 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
     const sources = new SourcesRepository(t.db as any, 'sqlite');
     const nodes = new NodesRepository(t.db as any, 'sqlite');
     const settings = new SettingsRepository(t.db as any, 'sqlite');
+    const keys = new LookupOnlyNodeKeysRepository(t.db as any, 'sqlite');
     await sources.createSource({
       id: LOOKUP,
       name: 'Country feed',
@@ -68,9 +70,10 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
         deleted.push([nodeNum, id]);
         return nodes.deleteNodeRecord(nodeNum, id);
       },
+      pruneNodeKeys: (id, cutoff) => keys.deleteOlderThan(id, cutoff),
       now: () => now,
     }, { yieldFn: async () => undefined, ...opts });
-    return { nodes, settings, scheduler, deleted, advance: (ms: number) => { now += ms; } };
+    return { nodes, settings, keys, scheduler, deleted, advance: (ms: number) => { now += ms; } };
   }
 
   it('deletes only the lookup-only source rows older than the default 7 days', async () => {
@@ -84,6 +87,16 @@ describe('LookupOnlyRetentionScheduler — per-source isolation', () => {
     expect(await nodes.getNode(100, NORMAL)).not.toBeNull();
     expect(await settings.getSettingForSource(LOOKUP, LAST_RUN_AT_KEY)).toBe(String(NOW));
     expect(await settings.getSettingForSource(NORMAL, LAST_RUN_AT_KEY)).toBeNull();
+  });
+
+  it('prunes per-broker key rows older than the window, on that source only (#6800 Phase 2B)', async () => {
+    const { keys, scheduler } = await setup();
+    await keys.upsertKey(LOOKUP, 100, 'mqtt://a:1883', 'OLDKEY', NOW - 10 * DAY);
+    await keys.upsertKey(LOOKUP, 200, 'mqtt://a:1883', 'NEWKEY', NOW - 1 * DAY);
+    await keys.upsertKey(NORMAL, 100, 'mqtt://a:1883', 'OTHER', NOW - 10 * DAY);
+    await scheduler.tick();
+    expect((await keys.listKeys([LOOKUP])).map((r) => r.publicKey)).toEqual(['NEWKEY']);
+    expect(await keys.listKeys([NORMAL])).toHaveLength(1);
   });
 
   it('honours a shorter per-source retention', async () => {

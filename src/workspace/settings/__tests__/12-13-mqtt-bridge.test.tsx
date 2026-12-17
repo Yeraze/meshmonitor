@@ -138,3 +138,37 @@ describe('12-24-mqtt-bridge', () => {
     expect(within(sheet).getByRole('switch', { name: 'Block specific topics' })).toBeChecked();
   });
 });
+
+describe('additional brokers on a lookup-only bridge (#6800 Phase 2B)', () => {
+  const lookupConfig = {
+    upstream: { url: 'mqtts://mqtt.athensmesh.gr:8883', username: 'athens' },
+    subscriptions: ['msh/EU_868/GR/#'],
+    lookupOnly: true,
+    additionalUpstreams: [{ url: 'mqtts://extra.example:8883', username: 'extra', password: 'extra-secret' }],
+  };
+
+  it('is not offered on a normal bridge', async () => {
+    renderSettings(route, { fixtures: bridgeFixtures() });
+    await screen.findByDisplayValue('mqtts://mqtt.athensmesh.gr:8883', {}, T);
+    expect(screen.queryByTestId('additional-brokers')).toBeNull();
+  });
+
+  it('lists the stored brokers with their live state, never the password, and stops at 3', async () => {
+    renderSettings(route, {
+      fixtures: bridgeFixtures({
+        config: lookupConfig,
+        status: { additionalUpstreams: [{ index: 0, connected: true, authStopped: false, evictionStopped: false }] },
+      }),
+    });
+    expect(await screen.findByDisplayValue('mqtts://extra.example:8883', {}, T)).toBeInTheDocument();
+    const editor = screen.getByTestId('additional-brokers');
+    expect(within(editor).queryByDisplayValue('extra-secret')).toBeNull();
+    expect(await within(editor).findByText('Connected', {}, T)).toBeInTheDocument();
+    const add = within(editor).getByRole('button', { name: 'Add broker' });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(within(editor).getAllByLabelText(/^Broker \d URL$/)).toHaveLength(3);
+    expect(add).toBeDisabled();
+  });
+});
+

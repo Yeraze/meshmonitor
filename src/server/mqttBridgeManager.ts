@@ -56,6 +56,11 @@ import { mqttGeoSweepService, type GeoSweepStats } from './services/mqttGeoSweep
 import { deriveRootTopicFromSubscriptions } from './services/mqttNative/mqttNativePacket.js';
 import type { MqttNativeReadiness } from './services/mqttNative/mqttNativeSendService.js';
 import { stripTrailingSlashes } from './utils/stripTrailingSlashes.js';
+import {
+  LookupOnlyDedupe,
+  lookupOnlyBrokerId,
+  MAX_ADDITIONAL_UPSTREAMS,
+} from './lookupOnlyMultiBroker.js';
 
 /**
  * Direction the bridge is permitted to operate in against the upstream
@@ -205,6 +210,54 @@ export interface MqttBridgeSourceConfig {
    * (1–30, default 7). Enforced by `lookupOnlyRetentionScheduler`.
    */
   lookupRetentionDays?: number;
+  /**
+   * #6800 Phase 2B: extra upstream brokers for a lookup-only bridge, at most
+   * {@link MAX_ADDITIONAL_UPSTREAMS}. Ignored unless `lookupOnly === true`.
+   * Each gets its own subscribe-only client on the same `subscriptions`, and
+   * every client ingests under this source. Passwords are stored and redacted
+   * exactly like `upstream.password`.
+   */
+  additionalUpstreams?: MqttBridgeUpstreamConfig[];
+}
+
+/** One upstream broker login (#6800 Phase 2B: shape of an additional upstream). */
+export interface MqttBridgeUpstreamConfig {
+  url: string;
+  username?: string;
+  password?: string;
+  /** Used verbatim on CONNECT when set; otherwise a random `mm-bridge-…` id. */
+  clientId?: string;
+}
+
+/**
+ * #6800 Phase 2B: the additional upstreams a bridge config actually uses:
+ * none unless lookup-only, entries without a URL dropped, at most
+ * {@link MAX_ADDITIONAL_UPSTREAMS}.
+ */
+export function resolveAdditionalUpstreams(config: Pick<MqttBridgeSourceConfig, 'lookupOnly' | 'additionalUpstreams'>): MqttBridgeUpstreamConfig[] {
+  if (config.lookupOnly !== true || !Array.isArray(config.additionalUpstreams)) return [];
+  return config.additionalUpstreams
+    .filter((u): u is MqttBridgeUpstreamConfig =>
+      !!u && typeof u === 'object' && typeof u.url === 'string' && u.url.trim() !== '')
+    .slice(0, MAX_ADDITIONAL_UPSTREAMS);
+}
+
+/** Per-broker connection state of a lookup-only bridge's additional upstreams. */
+export interface AdditionalUpstreamStatus {
+  /** Position in `config.additionalUpstreams`. No URL: the status is public. */
+  index: number;
+  connected: boolean;
+  authStopped: boolean;
+  evictionStopped: boolean;
+}
+
+interface AdditionalUpstreamState {
+  index: number;
+  config: MqttBridgeUpstreamConfig;
+  brokerId: string;
+  client: MqttBrokerClient | null;
+  authStopped: boolean;
+  evictionStopped: boolean;
 }
 
 /**
@@ -349,6 +402,11 @@ export function uplinkRewriteTopics(topic: string, value: unknown, fanOut: boole
 
 export interface MqttBridgeStatus extends SourceStatus {
   upstreamConnected: boolean;
+  /**
+   * #6800 Phase 2B: one entry per additional upstream of a lookup-only
+   * bridge, in config order. Empty otherwise.
+   */
+  additionalUpstreams: AdditionalUpstreamStatus[];
   parentBrokerAttached: boolean;
   downlinkIn: number;
   downlinkIngested: number;
@@ -525,6 +583,12 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
    * builds a new manager and a restart starts a fresh count.
    */
   private subscriberEvictionStopped = false;
+  /** #6800 Phase 2B: broker id of the primary upstream (lookup-only key provenance). */
+  private readonly primaryBrokerId: string;
+  /** #6800 Phase 2B: the extra brokers of a lookup-only bridge. Empty otherwise. */
+  private additionalUpstreams: AdditionalUpstreamState[] = [];
+  /** #6800 Phase 2B: drops copies of a packet another broker already delivered. */
+  private readonly lookupDedupe = new LookupOnlyDedupe();
 
   constructor(sourceId: string, sourceName: string, config: MqttBridgeSourceConfig) {
     super();
@@ -534,6 +598,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     this.downlinkFilter = new MqttPacketFilter(config.downlinkFilters);
     this.uplinkFilter = new MqttPacketFilter(config.uplinkFilters);
     this.distanceDeleteScheduler = new DistanceDeleteScheduler(sourceId);
+    this.primaryBrokerId = lookupOnlyBrokerId(config.upstream?.url ?? '');
   }
 
   /** Start this source's per-source auto-delete-by-distance scheduler (#3901). */
@@ -605,6 +670,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     this.subscriberEvictionStopped = false;
     this.warnIfSharedUpstream();
     await this.connectSubscriber();
+    await this.connectAdditionalUpstreams();
     if (mode === 'publish_only') {
       logger.info(
         `MQTT bridge ${this.sourceId} started in publish_only mode — skipping upstream subscribe`,
@@ -624,24 +690,15 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
   private async connectSubscriber(): Promise<void> {
     const mode = this.getMode();
     const subscriberClientId = this.subscriberClientId;
-    const client = new MqttBrokerClient({
-      url: this.config.upstream.url,
-      username: this.config.upstream.username,
-      password: this.config.upstream.password,
+    const client = this.createUpstreamClient(
+      this.config.upstream,
       // Explicit clientId in per_gateway mode (broker's gateway nodeId);
       // fall back to the legacy `mm-bridge-…` prefix in single mode or
       // when no parent broker is attached (standalone bridge).
-      clientId: subscriberClientId,
-      clientIdPrefix: subscriberClientId ? undefined : `mm-bridge-${this.sourceId}`,
-      // A rejected login does not fix itself; without this a wrong password
-      // costs the broker a CONNECT every ~60 s for ever.
-      maxAuthFailures: BRIDGE_MAX_AUTH_FAILURES,
-      // #5893: nor does a Client ID or login another client also holds.
-      maxEvictions: BRIDGE_MAX_EVICTIONS,
-      evictionWindowMs: BRIDGE_EVICTION_WINDOW_MS,
-    });
+      subscriberClientId,
+      `mm-bridge-${this.sourceId}`,
+    );
     this.client = client;
-    if (this.reconnectCoordinator) client.setCoordinator(this.reconnectCoordinator);
     // Attach BEFORE the auth / eviction listeners below so a stop alerts first.
     this.brokerLink?.dispose();
     this.brokerLink = attachBrokerLinkNotifier(client, {
@@ -665,7 +722,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
       );
       this.emit('permission-denied', info);
     });
-    client.on('message', (msg) => this.handleDownlink(msg.topic, msg.payload, msg.retained));
+    client.on('message', (msg) => this.handleDownlink(msg.topic, msg.payload, msg.retained, this.primaryBrokerId));
     client.on('auth-stopped', () => this.onSubscriberAuthStopped(client));
     client.on('eviction-stopped', () => this.onSubscriberEvictionStopped(client));
     // #5893: a new connected episode; the next disconnected drop logs again.
@@ -679,6 +736,110 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     if (mode !== 'publish_only' && this.config.subscriptions.length > 0) {
       await client.subscribe(this.config.subscriptions);
     }
+  }
+
+  /**
+   * Build one upstream client with the bridge's shared limits and reconnect
+   * coordinator. Used for the subscriber and (#6800 Phase 2B) for each
+   * additional upstream of a lookup-only bridge, so every connection gets the
+   * same auth-stop, eviction-stop and backoff behaviour.
+   */
+  private createUpstreamClient(
+    upstream: MqttBridgeUpstreamConfig,
+    clientId: string | undefined,
+    clientIdPrefix: string,
+  ): MqttBrokerClient {
+    const client = new MqttBrokerClient({
+      url: upstream.url,
+      username: upstream.username,
+      password: upstream.password,
+      clientId,
+      clientIdPrefix: clientId ? undefined : clientIdPrefix,
+      // A rejected login does not fix itself; without this a wrong password
+      // costs the broker a CONNECT every ~60 s for ever.
+      maxAuthFailures: BRIDGE_MAX_AUTH_FAILURES,
+      // #5893: nor does a Client ID or login another client also holds.
+      maxEvictions: BRIDGE_MAX_EVICTIONS,
+      evictionWindowMs: BRIDGE_EVICTION_WINDOW_MS,
+    });
+    if (this.reconnectCoordinator) client.setCoordinator(this.reconnectCoordinator);
+    return client;
+  }
+
+  /**
+   * #6800 Phase 2B: connect every additional upstream of a lookup-only bridge.
+   * Each is subscribe-only and ingests under this source, tagged with its own
+   * broker id. Nothing here ever publishes.
+   */
+  private async connectAdditionalUpstreams(): Promise<void> {
+    const extras = resolveAdditionalUpstreams(this.config);
+    this.additionalUpstreams = extras.map((cfg, index) => ({
+      index,
+      config: cfg,
+      brokerId: lookupOnlyBrokerId(cfg.url),
+      client: null,
+      authStopped: false,
+      evictionStopped: false,
+    }));
+    await Promise.all(this.additionalUpstreams.map((state) => this.connectAdditionalUpstream(state)));
+  }
+
+  private async connectAdditionalUpstream(state: AdditionalUpstreamState): Promise<void> {
+    const configured = normalizeBridgeClientId(state.config.clientId);
+    const client = this.createUpstreamClient(
+      state.config,
+      configured ?? undefined,
+      `mm-bridge-${this.sourceId}-u${state.index + 1}`,
+    );
+    state.client = client;
+    // An EventEmitter with no 'error' listener throws; the status reports
+    // connection state per broker, never the broker's own error text.
+    client.on('error', (err) => {
+      logger.debug(`MQTT bridge ${this.sourceId} additional upstream #${state.index + 1}: ${err.message}`);
+    });
+    client.on('message', (msg) => this.handleDownlink(msg.topic, msg.payload, msg.retained, state.brokerId));
+    client.on('auth-stopped', () => this.onAdditionalUpstreamStopped(state, client, 'auth'));
+    client.on('eviction-stopped', () => this.onAdditionalUpstreamStopped(state, client, 'eviction'));
+    await client.connect();
+    if (state.client !== client || state.authStopped || state.evictionStopped) return;
+    if (this.config.subscriptions.length > 0) {
+      try {
+        await client.subscribe(this.config.subscriptions);
+      } catch (err) {
+        logger.warn(
+          `MQTT bridge ${this.sourceId}: subscribe failed on additional upstream #${state.index + 1}: ${(err as Error).message}`,
+        );
+      }
+    }
+  }
+
+  /** Same handling as a subscriber stop: record it and close the socket. */
+  private onAdditionalUpstreamStopped(
+    state: AdditionalUpstreamState,
+    client: MqttBrokerClient,
+    why: 'auth' | 'eviction',
+  ): void {
+    if (state.client !== client) return;
+    if (why === 'auth') state.authStopped = true;
+    else state.evictionStopped = true;
+    logger.warn(
+      `MQTT bridge ${this.sourceId}: additional upstream #${state.index + 1} stopped reconnecting ` +
+        `(${why === 'auth' ? 'rejected logins' : 'repeated evictions'}) until the source is saved or reconnected`,
+    );
+    void client.disconnect().catch((err) => {
+      logger.debug(`MQTT bridge ${this.sourceId}: error closing additional upstream:`, err);
+    });
+  }
+
+  /** Close every additional upstream client. */
+  private async disconnectAdditionalUpstreams(): Promise<void> {
+    const states = this.additionalUpstreams;
+    this.additionalUpstreams = [];
+    await Promise.all(states.map(async (state) => {
+      const client = state.client;
+      state.client = null;
+      if (client) await client.disconnect().catch(() => {});
+    }));
   }
 
   /**
@@ -866,6 +1027,19 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
         );
       }
     }
+    // #6800 Phase 2B: additional upstreams that stopped get a fresh client.
+    for (const state of this.additionalUpstreams) {
+      if (!state.authStopped && !state.evictionStopped) continue;
+      const old = state.client;
+      state.authStopped = false;
+      state.evictionStopped = false;
+      if (old) {
+        old.removeAllListeners();
+        old.on('error', () => {});
+        await old.disconnect().catch(() => {});
+      }
+      await this.connectAdditionalUpstream(state);
+    }
     return { subscriber, gateways };
   }
 
@@ -877,6 +1051,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     return (
       this.subscriberAuthStopped ||
       this.subscriberEvictionStopped ||
+      this.additionalUpstreams.some((s) => s.authStopped || s.evictionStopped) ||
       (this.publisherPool?.getAuthStoppedGateways().length ?? 0) > 0 ||
       (this.publisherPool?.getEvictionStoppedGateways().length ?? 0) > 0
     );
@@ -899,6 +1074,9 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     // Silent: stopping or saving is never an outage.
     this.brokerLink?.dispose();
     this.brokerLink = null;
+    // #6800 Phase 2B: every additional upstream closes with the subscriber.
+    await this.disconnectAdditionalUpstreams();
+    this.lookupDedupe.clear();
     if (this.client) {
       await this.client.disconnect();
       this.client = null;
@@ -933,12 +1111,21 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
         ? BRIDGE_EVICTION_STOPPED_MESSAGE
         : null;
     const evictionStoppedGateways = this.publisherPool?.getEvictionStoppedGateways() ?? [];
+    const additionalUpstreams: AdditionalUpstreamStatus[] = this.additionalUpstreams.map((s) => ({
+      index: s.index,
+      connected: s.client?.isConnected() ?? false,
+      authStopped: s.authStopped,
+      evictionStopped: s.evictionStopped,
+    }));
+    const primaryConnected = this.client?.isConnected() ?? false;
     return {
       sourceId: this.sourceId,
       sourceName: this.sourceName,
       sourceType: this.sourceType,
-      connected: this.client?.isConnected() ?? false,
-      upstreamConnected: this.client?.isConnected() ?? false,
+      // A lookup-only bridge keeps taking data while any of its brokers is up.
+      connected: primaryConnected || additionalUpstreams.some((u) => u.connected),
+      upstreamConnected: primaryConnected,
+      additionalUpstreams,
       parentBrokerAttached: this.parentBroker !== null,
       downlinkIn: this.downlinkIn,
       downlinkIngested: this.downlinkIngested,
@@ -1009,7 +1196,9 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     nodeIp: string;
     userDisconnected?: boolean;
   }> {
-    const connected = this.client?.isConnected() ?? false;
+    // Same rule as getStatus(): a lookup-only bridge is up while any broker is.
+    const connected = (this.client?.isConnected() ?? false)
+      || this.additionalUpstreams.some((u) => u.client?.isConnected() ?? false);
     return {
       connected,
       nodeResponsive: connected,
@@ -1220,7 +1409,7 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
     this.parentListener = null;
   }
 
-  private handleDownlink(topic: string, payload: Buffer, retained: boolean): void {
+  private handleDownlink(topic: string, payload: Buffer, retained: boolean, broker?: string): void {
     this.downlinkIn++;
 
     // Single decode pass — broad-topic subscriptions also see non-Meshtastic
@@ -1276,6 +1465,11 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
       if (!inside) republishAllowed = false;
     }
 
+    const lookupOnly = this.config.lookupOnly === true;
+    // #6800 Phase 2B: with several brokers the same packet arrives more than
+    // once. A repeat inside the window stores nothing but its broker's key.
+    const lookupOnlyDuplicate = lookupOnly && this.lookupDedupe.checkAndRecord(fromNum, packetId);
+
     ingestServiceEnvelope({
       sourceId: this.sourceId,
       envelope,
@@ -1286,7 +1480,8 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
       // not apply. Belt-and-braces on top of the (non-airtight) echo
       // suppression above (`matchesEcho`).
       localGatewayNodeNum: this.brokerGatewayNum,
-      lookupOnly: this.config.lookupOnly === true,
+      lookupOnly,
+      ...(lookupOnly ? { lookupOnlyBroker: broker, lookupOnlyDuplicate } : {}),
     })
       .then((result) => {
         if (result.ingested) this.downlinkIngested++;

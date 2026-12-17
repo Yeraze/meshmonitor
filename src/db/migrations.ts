@@ -286,6 +286,7 @@ import { migration as addNotifyOnReplyMigration, runMigration264Postgres, runMig
 import { migration as meshcorePathLinksMigration, runMigration265Postgres, runMigration265Mysql } from '../server/migrations/265_create_meshcore_path_links.js';
 import { migration as meshcorePathHashCollisionsMigration, runMigration266Postgres, runMigration266Mysql } from '../server/migrations/266_create_meshcore_path_hash_collisions.js';
 import { migration as widenNewsCacheFeedDataMigration, runMigration267Postgres, runMigration267Mysql } from '../server/migrations/267_widen_news_cache_feed_data.js';
+import { migration as lookupOnlyNodeKeysMigration, runMigration268Postgres, runMigration268Mysql } from '../server/migrations/268_create_lookup_only_node_keys.js';
 
 // =====================================================================
 // Registry
@@ -4269,4 +4270,18 @@ registry.register({
   sqlite: (db) => widenNewsCacheFeedDataMigration.up(db),
   postgres: (client) => runMigration267Postgres(client),
   mysql: (pool) => runMigration267Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 268: per-broker public keys of lookup-only MQTT bridges (#6800
+// Phase 2B), read by NodeInfo key agreement.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 268,
+  name: 'create_lookup_only_node_keys',
+  settingsKey: 'migration_268_create_lookup_only_node_keys',
+  sqlite: (db) => lookupOnlyNodeKeysMigration.up(db),
+  postgres: (client) => runMigration268Postgres(client),
+  mysql: (pool) => runMigration268Mysql(pool),
 });
