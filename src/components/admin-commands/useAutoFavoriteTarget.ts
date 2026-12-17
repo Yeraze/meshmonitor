@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiService from '../../services/api';
 import { useToast } from '../ToastContainer';
@@ -35,6 +35,27 @@ export interface AutoFavoriteConfig {
   }>;
 }
 
+/** The fields Save sends: the ones a page edits. */
+export const EDITABLE_FIELDS = [
+  'enabled',
+  'useNeighborInfo',
+  'useTraceroutes',
+  'intervalHours',
+  'maxNeighborAgeHours',
+  'maxNewPerCycle',
+  'maxRefavoritePerCycle',
+  'eligibleRoles',
+] as const satisfies ReadonlyArray<keyof AutoFavoriteConfig>;
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const sa = [...a].sort();
+    const sb = [...b].sort();
+    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+  }
+  return a === b;
+}
+
 /**
  * The per-target auto-favorite config and its three calls (#2608), moved out
  * of AutoFavoriteManagementSection so the Workspace's Node management page
@@ -47,6 +68,8 @@ export function useAutoFavoriteTarget(selectedNodeNum: number | null, sourceId: 
   const { showToast } = useToast();
 
   const [config, setConfig] = useState<AutoFavoriteConfig | null>(null);
+  // The config as the server last returned it: what Run now runs, and what Discard goes back to.
+  const [savedConfig, setSavedConfig] = useState<AutoFavoriteConfig | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
@@ -54,6 +77,7 @@ export function useAutoFavoriteTarget(selectedNodeNum: number | null, sourceId: 
   const loadConfig = useCallback(async () => {
     if (selectedNodeNum === null || !sourceId) {
       setConfig(null);
+      setSavedConfig(null);
       return;
     }
     setIsLoading(true);
@@ -62,10 +86,12 @@ export function useAutoFavoriteTarget(selectedNodeNum: number | null, sourceId: 
         `/api/admin/auto-favorite-targets/${selectedNodeNum}?sourceId=${encodeURIComponent(sourceId)}`
       );
       setConfig(data);
+      setSavedConfig(data);
     } catch (err) {
       const error = err as { message?: string } | null;
       showToast(error?.message || t('auto_favorite.load_failed', 'Failed to load auto-favorite config'), 'error');
       setConfig(null);
+      setSavedConfig(null);
     } finally {
       setIsLoading(false);
     }
@@ -142,6 +168,13 @@ export function useAutoFavoriteTarget(selectedNodeNum: number | null, sourceId: 
     }
   }, [selectedNodeNum, sourceId, showToast, t, loadConfig]);
 
-  return { config, isLoading, isSaving, isRunning, update, toggleRole, handleSave, handleRunNow };
+  // The editable fields that differ from the saved config (Save sends exactly these keys).
+  const changedFields = useMemo<Array<(typeof EDITABLE_FIELDS)[number]>>(
+    () => (config && savedConfig ? EDITABLE_FIELDS.filter((k) => !sameValue(config[k], savedConfig[k])) : []),
+    [config, savedConfig],
+  );
+  const discard = useCallback(() => setConfig(savedConfig), [savedConfig]);
+
+  return { config, isLoading, isSaving, isRunning, update, toggleRole, handleSave, handleRunNow, changedFields, dirty: changedFields.length > 0, discard };
 }
 

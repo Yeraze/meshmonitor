@@ -12,7 +12,7 @@
  * - Import / Export: today's two dialogs are Channels › Share and import.
  */
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { NumberInputScope } from '../../../components/common/NumberInputScope';
@@ -29,6 +29,7 @@ import SettingRow from '../kit/SettingRow';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingRow } from '../kit/useFieldRegistry';
 import { useSharedDeviceConfig } from '../sharedDeviceConfig';
+import { usePendingEdit } from '../settingsDock';
 import type { CategoryProps } from '../categories';
 import { ActionRow, MaintenancePage } from './maintenanceShared';
 import pages from './SettingsPages.module.css';
@@ -51,6 +52,18 @@ export function BackupBody({ sourceId, readOnly }: { sourceId: string; readOnly:
   const { authStatus } = useAuth();
   const isAdmin = authStatus?.user?.isAdmin === true;
   const b = useBackupManagement({ protocol: 'meshtastic', sourceId });
+  const { pathname } = useLocation();
+  // The schedule saves from today's save bar, which the leave guard does not read: report it (#6365).
+  const scheduleLabels = {
+    autoBackupEnabled: t('backup_management.enable_auto'),
+    maxBackups: label(t('backup_management.max_backups')),
+    backupTime: label(t('backup_management.backup_time')),
+  };
+  usePendingEdit(
+    b.hasChanges && !readOnly
+      ? { scope: pathname, title: t('backup_management.title'), changes: b.changedFields.map((k) => scheduleLabels[k]), discard: b.resetChanges }
+      : null,
+  );
   const [toDelete, setToDelete] = useState<string | null>(null);
   const [legacyAck, setLegacyAck] = useState(false);
   const { loadBackups } = b;
