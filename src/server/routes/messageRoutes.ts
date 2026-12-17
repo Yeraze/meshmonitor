@@ -31,6 +31,7 @@ import {
 import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
 import { transformDbMessageToMeshMessage } from '../utils/transformDbMessage.js';
+import { canonicalMessageTime } from '../utils/messageTime.js';
 import { filterNodesByChannelPermission, loadNodeViewAccess } from '../utils/nodeEnhancer.js';
 import type { NodeViewAccess } from '../utils/nodeEnhancer.js';
 import { ok, fail } from '../utils/apiResponse.js';
@@ -189,7 +190,9 @@ router.get('/search', async (req: Request, res: Response) => {
       success: true,
       count: results.length,
       total,
-      data: results
+      // Show the time the message pages show, not the stored `timestamp`, which
+      // can hold a radio's wrong clock. The v1 API keeps returning stored rows.
+      data: results.map((r) => (r.source === 'standard' ? { ...r, timestamp: canonicalMessageTime(r) } : r)),
     });
   } catch (error) {
     logger.error('Error searching messages:', error);

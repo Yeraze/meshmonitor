@@ -17,7 +17,7 @@ describe('plausibleRxTime', () => {
 
 describe('canonicalMessageTime', () => {
   it('prefers a positive rxTime over timestamp', () => {
-    expect(canonicalMessageTime({ rxTime: 1_700_000_000_000, timestamp: 1 })).toBe(1_700_000_000_000);
+    expect(canonicalMessageTime({ rxTime: 1_700_000_000_000, timestamp: 1_700_000_002_000 })).toBe(1_700_000_000_000);
   });
 
   it('falls back to timestamp when rxTime is 0 (MQTT unset gateway time)', () => {
@@ -44,7 +44,38 @@ describe('canonicalMessageTime', () => {
   });
 
   it('accepts a plausible rxTime just above the floor', () => {
-    expect(canonicalMessageTime({ rxTime: 1_577_836_800_001, timestamp: 1 })).toBe(1_577_836_800_001);
+    expect(canonicalMessageTime({ rxTime: 1_577_836_800_001, timestamp: 1_577_836_802_000 })).toBe(1_577_836_800_001);
+  });
+
+  describe('device clock running ahead', () => {
+    // A real case: the radio's clock was 27 h 57 min ahead, so a message heard
+    // on Dec 16, 8:31 PM CST was shown as Dec 18, 12:28 AM.
+    const storedAt = Date.UTC(2026, 11, 17, 2, 31);
+    const deviceTime = Date.UTC(2026, 11, 18, 6, 28);
+
+    it('shows a received message at the time we stored it', () => {
+      expect(canonicalMessageTime({ rxTime: deviceTime, timestamp: storedAt, createdAt: storedAt })).toBe(storedAt);
+    });
+
+    it('shows a sent message at the time we stored it, after its ack overwrote timestamp', () => {
+      expect(canonicalMessageTime({ rxTime: deviceTime, timestamp: deviceTime, createdAt: storedAt })).toBe(storedAt);
+    });
+
+    it('caps at timestamp on a row without createdAt', () => {
+      expect(canonicalMessageTime({ rxTime: deviceTime, timestamp: storedAt })).toBe(storedAt);
+      expect(canonicalMessageTime({ rxTime: deviceTime, timestamp: storedAt, createdAt: null })).toBe(storedAt);
+      expect(canonicalMessageTime({ rxTime: deviceTime, timestamp: storedAt, createdAt: 0 })).toBe(storedAt);
+    });
+
+    it('shows a sent message at the time we stored it when its ack had no real time', () => {
+      // The ack stored the radio's seconds since boot in both columns (#4206's value).
+      expect(canonicalMessageTime({ rxTime: 114_571_000, timestamp: 114_571_000, createdAt: storedAt })).toBe(storedAt);
+    });
+
+    it('keeps an earlier device time: the message reached us late', () => {
+      const heardAt = storedAt - 10 * 60_000;
+      expect(canonicalMessageTime({ rxTime: heardAt, timestamp: storedAt, createdAt: storedAt })).toBe(heardAt);
+    });
   });
 });
 

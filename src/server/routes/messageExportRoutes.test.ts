@@ -161,6 +161,15 @@ describe('GET /api/messages/export', () => {
       expect(row.local_time).toBe('2026-10-03 10:00:01');
     });
 
+    it('never exports a time later than when the message was stored', async () => {
+      // A sent message whose ack came from a radio with its clock 28 h ahead.
+      const ahead = T0 + 28 * 60 * 60_000;
+      await seed(harness.sourceA, 0, 'clock ahead', { rxTime: ahead, timestamp: ahead, createdAt: T0 });
+      const agent = await harness.loginAs(harness.admin);
+      const [row] = records((await agent.get('/export')).text);
+      expect(row.timestamp_utc).toBe(new Date(T0).toISOString());
+    });
+
     it('merges sources oldest-first and labels MeshCore rows', async () => {
       await seed(harness.sourceA, 0, 'first');
       await seedMc('second');

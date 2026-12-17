@@ -921,14 +921,19 @@ export class MessagesRepository extends BaseRepository {
 
   /**
    * Canonical time of a message row, in ms: the device receive time when it is
-   * plausible, else the server timestamp. Mirrors `canonicalMessageTime`
-   * (`server/utils/messageTime.ts`) so a filter on this expression agrees with
-   * the time the UI shows. A raw `COALESCE(rxTime, timestamp)` would sort an
-   * MQTT row with `rxTime = 0` into 1970.
+   * plausible, but never later than when we stored the row, else the server
+   * timestamp, or `createdAt` if the timestamp is below the floor too. Mirrors
+   * `canonicalMessageTime` (`server/utils/messageTime.ts`) so a filter on this
+   * expression agrees with the time the UI shows. A raw
+   * `COALESCE(rxTime, timestamp)` would sort an MQTT row with `rxTime = 0` into
+   * 1970.
    */
   private canonicalTimeExpr(): SQL {
     const { messages: table } = this.tables;
-    return sql`CASE WHEN ${table.rxTime} > ${sql.raw(String(MIN_PLAUSIBLE_RXTIME_MS))} THEN ${table.rxTime} ELSE ${table.timestamp} END`;
+    const storedAt = sql`CASE WHEN ${table.createdAt} > 0 THEN ${table.createdAt} ELSE ${table.timestamp} END`;
+    const capped = sql`CASE WHEN ${table.rxTime} > ${storedAt} THEN ${storedAt} ELSE ${table.rxTime} END`;
+    const floor = sql.raw(String(MIN_PLAUSIBLE_RXTIME_MS));
+    return sql`CASE WHEN ${table.rxTime} > ${floor} THEN ${capped} WHEN ${table.timestamp} > ${floor} THEN ${table.timestamp} ELSE ${storedAt} END`;
   }
 
   /**

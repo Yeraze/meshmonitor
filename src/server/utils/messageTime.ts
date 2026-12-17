@@ -29,14 +29,30 @@ export function plausibleRxTime(rxTime: number | null | undefined): number | nul
  * anything below the floor as missing makes such rows fall back to the
  * server time.
  *
+ * A device clock can also run ahead, so the result is never later than when we
+ * stored the row: `createdAt`, or `timestamp` on a row without one.
+ * `createdAt` comes first because the ack for a message we send overwrites
+ * `timestamp` with the device's time.
+ *
+ * Before the ack path had this floor, an ack from a device with no real time
+ * stored its seconds since boot in `timestamp`, so a `timestamp` below the
+ * floor also falls back to `createdAt`.
+ *
+ * `canonicalTimeExpr` in `db/repositories/messages.ts` is the SQL copy of
+ * this rule. Change both together.
+ *
  * Mirrors the same guard applied at the unified-view canonical computation in
  * `routes/unifiedRoutes.ts` and at MQTT ingestion in `mqttIngestion.ts`.
  */
 export function canonicalMessageTime(msg: {
+  createdAt?: number | null;
   rxTime?: number | null;
   timestamp: number;
 }): number {
-  return plausibleRxTime(msg.rxTime) ?? msg.timestamp;
+  const storedAt = typeof msg.createdAt === 'number' && msg.createdAt > 0 ? msg.createdAt : msg.timestamp;
+  const rxTime = plausibleRxTime(msg.rxTime);
+  if (rxTime === null) return plausibleRxTime(msg.timestamp) ?? storedAt;
+  return Math.min(rxTime, storedAt);
 }
 
 /**

@@ -173,7 +173,11 @@ async function buildMeshtasticStream(
   }
 
   const toItem = (m: DbMessage): ExportItem => {
-    const time = canonicalMessageTime({ rxTime: m.rxTime ?? null, timestamp: Number(m.timestamp) });
+    const time = canonicalMessageTime({
+      createdAt: Number(m.createdAt),
+      rxTime: m.rxTime ?? null,
+      timestamp: Number(m.timestamp),
+    });
     const ch = Number(m.channel);
     const isDm = ch === -1;
     return {

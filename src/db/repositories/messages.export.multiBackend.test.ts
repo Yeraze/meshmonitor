@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { MessagesRepository } from './messages.js';
 import { MeshCoreRepository } from './meshcore.js';
+import { canonicalMessageTime } from '../../server/utils/messageTime.js';
 import {
   createSqliteBackend,
   createPostgresBackend,
@@ -324,6 +325,29 @@ function runExportTests(getBackend: () => TestBackend) {
     expect(seen[0]).toBe('real-rx');
     expect(seen[1]).toBe('zero-rx');
     expect(seen.slice(2).sort()).toEqual(['tie0', 'tie1', 'tie2']);
+  });
+
+  it('Meshtastic: the canonical-time query gives the same time as canonicalMessageTime', async () => {
+    const b = getBackend();
+    if (!b.available) return;
+    const repo = new MessagesRepository(b.drizzleDb, b.dbType);
+    const ahead = T0 + 28 * 60 * 60_000;
+    const rows = [
+      { text: 'good clock', rxTime: T0 - 2000, timestamp: T0, createdAt: T0, expected: T0 - 2000 },
+      { text: 'clock ahead, received', rxTime: ahead, timestamp: T0, createdAt: T0, expected: T0 },
+      { text: 'clock ahead, sent and acked', rxTime: ahead, timestamp: ahead, createdAt: T0, expected: T0 },
+      { text: 'clock ahead, no createdAt', rxTime: ahead, timestamp: T0, createdAt: 0, expected: T0 },
+      { text: 'no real time, sent and acked', rxTime: 114_571_000, timestamp: 114_571_000, createdAt: T0, expected: T0 },
+      { text: 'no rxTime', rxTime: null, timestamp: T0, createdAt: T0, expected: T0 },
+      { text: 'zero rxTime', rxTime: 0, timestamp: T0, createdAt: T0, expected: T0 },
+      { text: 'seconds since boot', rxTime: 114_571_000, timestamp: T0, createdAt: T0, expected: T0 },
+    ];
+    for (const { expected, ...row } of rows) {
+      expect(canonicalMessageTime(row), row.text).toBe(expected);
+      await addMsg(repo, row);
+      const at = await repo.getMessagesForExport({ sourceId: SRC, channels: 'all', startMs: expected, endMs: expected });
+      expect(at.map((r) => r.text), row.text).toContain(row.text);
+    }
   });
 
   it('Meshtastic: scoped search is case-insensitive, escaped and source-bound', async () => {

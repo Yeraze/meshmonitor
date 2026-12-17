@@ -105,6 +105,24 @@ describe('GET /api/messages/search', () => {
     expect(secs.body.total).toBe(0);
   });
 
+  it('shows the same time as the message pages, not the stored timestamp', async () => {
+    // A radio with its clock 28 h ahead: a received message and a sent one whose
+    // ack overwrote the stored timestamp with that radio's time.
+    const ahead = T0 + 28 * 60 * 60_000;
+    const row = (id: string, text: string, timestamp: number, rxTime: number) =>
+      harness.db.messages.insertMessage({
+        id: `${harness.sourceA}_${PEER.nodeNum}_${id}`, fromNodeNum: PEER.nodeNum, toNodeNum: 0xffffffff,
+        fromNodeId: PEER.nodeId, toNodeId: '!ffffffff', text, channel: 0, portnum: 1,
+        timestamp, rxTime, createdAt: T0,
+      } as never, harness.sourceA);
+    await row('8001', 'clock ahead, received', T0, ahead);
+    await row('8002', 'clock ahead, sent', ahead, ahead);
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.get('/search?q=clock%20ahead');
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((m: { timestamp: number }) => m.timestamp)).toEqual([T0, T0]);
+  });
+
   it('scopes to sourceId in the query, so totals and pages are right', async () => {
     for (let i = 0; i < 3; i++) await seed(harness.sourceA, 0, `alpha ${i}`);
     for (let i = 0; i < 4; i++) await seed(harness.sourceB, 0, `alpha b${i}`);
