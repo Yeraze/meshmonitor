@@ -89,8 +89,12 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { view, actions, homoglyph, deviceConfig, pollData, pollFailed, mqttNativeEnabled, mqttNativeIdentity, mqttNativeBlocker } = useChatRuntime(-1);
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
-  const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft } = useMessaging();
+  const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft, keepComposeDraftFor } = useMessaging();
   const draftStore = useComposeDraftStore();
+  // The draft as this DM started opening. The composer shows before the DM is selected, so a different
+  // draft at the first selection was typed while it opened, and that selection keeps it (#6365).
+  const [openingDraft] = useState(() => draftStore.get());
+  const firstSelection = useRef(true);
   const location = useLocation();
   // A pre-filled draft handed over in the location state (Security's "Send a DM", Task 8.5); the user still presses Send.
   const handedDraft = (location.state as { draft?: unknown } | null)?.draft;
@@ -143,10 +147,12 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
       openDmWithDraft(nodeId, draftStore.get() || handedDraft);
       void navigate(`/source/${encodeURIComponent(sourceId ?? '')}/dm/${encodeURIComponent(nodeId)}`, { replace: true, state: null });
     } else {
+      if (firstSelection.current && draftStore.get() !== openingDraft) keepComposeDraftFor({ dm: nodeId });
       setSelectedDMNode(nodeId);
     }
+    firstSelection.current = false;
     setReplyingTo(null);
-  }, [anchorsReady, nodeId, setSelectedChannel, setSelectedDMNode, setReplyingTo, handedDraft, openDmWithDraft, navigate, sourceId, draftStore]);
+  }, [anchorsReady, nodeId, setSelectedChannel, setSelectedDMNode, setReplyingTo, handedDraft, openDmWithDraft, navigate, sourceId, draftStore, openingDraft, keepComposeDraftFor]);
 
   // MessagesTab's getDMMessages: text DMs to or from the node.
   const rows = useMemo(

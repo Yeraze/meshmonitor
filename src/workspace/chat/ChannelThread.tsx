@@ -34,6 +34,7 @@ import { useMessaging, useUnreadDividerAnchors } from '../../contexts/MessagingC
 import { useNotificationMuteSettings, useSettings } from '../../contexts/SettingsContext';
 import { useSource } from '../../contexts/SourceContext';
 import { useUI } from '../../contexts/UIContext';
+import { useComposeDraftStore } from '../../contexts/composeDraftStore';
 import type { DashboardSource } from '../../hooks/useDashboardData';
 import { useProviderFirstUnread, type ShellMapPreferences } from '../shell/shellUnread';
 import { useChannels, useNodes } from '../../hooks/useServerData';
@@ -109,7 +110,12 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const { channels } = useChannels();
   const { nodes } = useNodes();
   const { currentNodeId } = useData();
-  const { setSelectedChannel, replyingTo, setReplyingTo, markMessagesAsRead, setUnreadCounts, unreadCounts } = useMessaging();
+  const { setSelectedChannel, replyingTo, setReplyingTo, markMessagesAsRead, setUnreadCounts, unreadCounts, keepComposeDraftFor } = useMessaging();
+  const draftStore = useComposeDraftStore();
+  // The draft as the thread started opening. The composer shows before the channel is selected, so a
+  // different draft at the first selection was typed while it opened, and that selection keeps it (#6365).
+  const [openingDraft] = useState(() => draftStore.get());
+  const firstSelection = useRef(true);
   const { channel: pinnedFirstUnread } = useUnreadDividerAnchors();
   const { showMqttMessages, setShowMqttMessages } = useUI();
   const { timeFormat, dateFormat, distanceUnit } = useSettings();
@@ -164,10 +170,12 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       setSelectedChannel(-1);
       return;
     }
+    if (firstSelection.current && draftStore.get() !== openingDraft) keepComposeDraftFor({ channel });
+    firstSelection.current = false;
     setSelectedChannel(channel);
     setReplyingTo(null);
     setUnreadCounts((prev) => ({ ...prev, [channel]: 0 }));
-  }, [anchorsReady, selectable, channel, setSelectedChannel, setReplyingTo, setUnreadCounts]);
+  }, [anchorsReady, selectable, channel, setSelectedChannel, setReplyingTo, setUnreadCounts, draftStore, openingDraft, keepComposeDraftFor]);
 
   const nodeName = useCallback(
     (nodeId: string) => {

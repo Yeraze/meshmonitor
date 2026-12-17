@@ -28,6 +28,12 @@ interface MessagingContextType {
   /** Select a DM node and pre-fill the compose draft atomically (survives the #4183 draft-scoping clear). */
   openDmWithDraft: (nodeId: string, message: string) => void;
   /**
+   * The next selection of this conversation keeps the compose draft (#6365): call it just before
+   * selecting a conversation whose composer was typed into while it opened, so the #4183
+   * draft-scoping effect does not read the selection as a switch and wipe the text.
+   */
+  keepComposeDraftFor: (target: { dm: string } | { channel: number }) => void;
+  /**
    * Select a DM node for composing and ask the DM view to focus its compose box
    * once it renders (#4325). Used by the node list's "Send Direct Message"
    * button: without the focus request the button lands you on the conversation
@@ -121,6 +127,10 @@ export const MessagingProvider: React.FC<MessagingProviderProps> = ({ children, 
     setSelectedDMNode(nodeId);
     setNewMessage(message);
   }, [setNewMessage]);
+
+  const keepComposeDraftFor = useCallback((target: { dm: string } | { channel: number }) => {
+    composeConvKeyRef.current = 'dm' in target ? `dm:${target.dm}` : `ch:${target.channel}`;
+  }, []);
 
   // "Send Direct Message" from the node list (#4325). Selecting the node was
   // already enough to open the conversation, but the compose box was left
@@ -221,6 +231,7 @@ export const MessagingProvider: React.FC<MessagingProviderProps> = ({ children, 
     setSelectedChannel,
     setNewMessage,
     openDmWithDraft,
+    keepComposeDraftFor,
     openDmForCompose,
     pendingComposeFocus,
     clearComposeFocus,
@@ -244,6 +255,7 @@ export const MessagingProvider: React.FC<MessagingProviderProps> = ({ children, 
     selectedChannel, setSelectedChannel,
     setNewMessage,
     openDmWithDraft,
+    keepComposeDraftFor,
     openDmForCompose, pendingComposeFocus, clearComposeFocus,
     replyingTo, setReplyingTo,
     pendingMessages, setPendingMessages,
