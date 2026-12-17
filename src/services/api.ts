@@ -527,10 +527,15 @@ class ApiService {
 
     const response = await fetch(`${this.baseUrl}${endpoint}`, options);
 
+    type ErrorBody = { error?: string; code?: string; retryAfterSeconds?: number };
+    // A response body can be read only once: the CSRF check below keeps what
+    // it read so the error path reuses it instead of reading it again.
+    let errorBody: ErrorBody | undefined;
+
     // Handle CSRF token errors with retry
     if (response.status === 403 && retryCount < 1) {
-      const error = await response.json().catch(() => ({ error: '' }));
-      if (error.error && error.error.toLowerCase().includes('csrf')) {
+      errorBody = await response.json().catch(() => ({ error: 'Request failed' })) as ErrorBody;
+      if (typeof errorBody.error === 'string' && errorBody.error.toLowerCase().includes('csrf')) {
         logger.warn('CSRF token invalid, refreshing and retrying...');
         await this.refreshCsrfToken();
         return this.request<T>(method, endpoint, body, retryCount + 1);
@@ -538,11 +543,7 @@ class ApiService {
     }
 
     if (!response.ok) {
-      const body = await response.json().catch(() => ({ error: 'Request failed' })) as {
-        error?: string;
-        code?: string;
-        retryAfterSeconds?: number;
-      };
+      const body = errorBody ?? await response.json().catch(() => ({ error: 'Request failed' })) as ErrorBody;
       const message = body.error || `Request failed with status ${response.status}`;
       const retryAfterHeader = response.headers.get('Retry-After');
       const retryAfterSeconds = body.retryAfterSeconds
@@ -1046,7 +1047,9 @@ class ApiService {
     await this.ensureBaseUrl();
     // Use admin endpoint if nodeNum is provided (for remote nodes), otherwise use standard endpoint
     const endpoint = nodeNum !== undefined ? '/api/admin/import-config' : '/api/channels/import-config';
-    const body = nodeNum !== undefined ? { url, nodeNum } : { url, ...(sourceId ? { sourceId } : {}) };
+    // The remote import is sent through the given source's radio, so it needs
+    // the source as much as the local one does (else the server uses the primary).
+    const body = { url, ...(nodeNum !== undefined ? { nodeNum } : {}), ...(sourceId ? { sourceId } : {}) };
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
       method: 'POST',
       headers: this.getHeadersWithCsrf(),
@@ -1708,9 +1711,11 @@ class ApiService {
     return body.data;
   }
 
-  async purgeNeighborInfo(nodeId: string) {
+  async purgeNeighborInfo(nodeId: string, sourceId?: string | null) {
     await this.ensureBaseUrl();
-    const response = await fetch(`${this.baseUrl}/api/nodes/${nodeId}/neighbors`, {
+    // The route requires a source (requireSourceId): the rows are per-source.
+    const qs = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : '';
+    const response = await fetch(`${this.baseUrl}/api/nodes/${nodeId}/neighbors${qs}`, {
       method: 'DELETE',
       headers: this.getHeadersWithCsrf(),
       credentials: 'include',

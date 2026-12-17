@@ -52,7 +52,8 @@ export interface MeshtasticMessageActions {
   resend(msg: MeshMessage): Promise<void>;
   /** `channel` is the message's channel; omitted, the message is dropped from every channel list. */
   deleteMessage(id: string, channel?: number): Promise<void>;
-  purgeChannelMessages(channel: number): Promise<void>;
+  /** Resolves false when the purge failed (the error toast has been shown). */
+  purgeChannelMessages(channel: number): Promise<boolean>;
   /** `text` is prepended with the bell; a `nodeId` sends it as a DM. */
   sendBell(target: { channel?: number; nodeId?: string; text?: string }): Promise<void>;
   sendPosition(channel: number): Promise<void>;
@@ -332,7 +333,7 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
     }
   };
 
-  const purgeChannelMessages = async (channelId: number) => {
+  const purgeChannelMessages = async (channelId: number): Promise<boolean> => {
     const channel = channels.find(c => c.id === channelId);
     const channelName = channel?.name || `Channel ${channelId}`;
 
@@ -354,15 +355,17 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
           [channelId]: [],
         }));
         void refetchPoll();
-      } else {
-        const errorData = await response.json();
-        showToast(t('toast.failed_purge_messages', { error: errorData.message || t('errors.unknown') }), 'error');
+        return true;
       }
+      const errorData = await response.json();
+      showToast(t('toast.failed_purge_messages', { error: errorData.message || t('errors.unknown') }), 'error');
+      return false;
     } catch (err) {
       showToast(
         t('toast.failed_purge_messages', { error: err instanceof Error ? err.message : t('errors.network') }),
         'error'
       );
+      return false;
     }
   };
 

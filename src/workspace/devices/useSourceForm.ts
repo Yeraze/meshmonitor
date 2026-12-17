@@ -242,7 +242,7 @@ type Setters = { [K in keyof SourceFormValues as `set${Capitalize<K>}`]: Dispatc
  * what Save would show; `cfg` and `body` are what it would send.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6365 moved verbatim: today's untyped config blob
-function buildSourceBody(v: SourceFormValues, editingSourceId: string | null, sources: DashboardSource[], t: TFunction, connectionOnly = false): { error: string } | { body: { name: string; type: SourceType; config: Record<string, any>; enabled: true } } {
+function buildSourceBody(v: SourceFormValues, editingSourceId: string | null, sources: DashboardSource[], t: TFunction, connectionOnly = false): { error: string } | { body: { name: string; type: SourceType; config: Record<string, any>; enabled?: true } } {
   if (!connectionOnly && !v.formName.trim()) return { error: t('source.form.error_name_required') };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6365 moved verbatim
@@ -463,7 +463,10 @@ function buildSourceBody(v: SourceFormValues, editingSourceId: string | null, so
     }
   }
 
-  return { body: { name: v.formName.trim(), type: v.formType, config: cfg, enabled: true } };
+  // A new source starts enabled. An edit leaves `enabled` out so the server
+  // keeps the stored value: sending `true` re-enabled (and connected) a
+  // source the user had disabled.
+  return { body: { name: v.formName.trim(), type: v.formType, config: cfg, ...(editingSourceId ? {} : { enabled: true as const }) } };
 }
 
 /** What today's Edit fills from a saved source (DashboardPage `onEditSource`, moved verbatim). */

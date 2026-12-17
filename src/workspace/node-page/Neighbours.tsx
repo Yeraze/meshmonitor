@@ -56,7 +56,7 @@ export default function Neighbours({ sourceId, node }: { sourceId: string; node:
     setBusy(true);
     try {
       // MessagesTab's handlePurgeNeighbors: the same request, then drop the rows here.
-      await api.purgeNeighborInfo(nodeIdOf(node));
+      await api.purgeNeighborInfo(nodeIdOf(node), sourceId);
       queryClient.setQueryData<EnrichedNeighborInfo[]>(queryKey, (prev) => prev?.filter((n) => n.nodeNum !== node.nodeNum));
       showToast(t('messages.neighbor_info_purged', 'Neighbor info purged successfully'), 'success');
       setConfirming(false);

@@ -96,13 +96,13 @@ describe('6-07-nodeinfo-enrichment', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  // Today's ApiService reads a 403's body for its CSRF check first, so the toast carries its generic message.
-  it('a 403 from apply shows today’s error and sends nothing more', async () => {
+  // ApiService reads a 403's body once (for its CSRF check) and keeps it, so the toast carries the server's reason.
+  it('a 403 from apply shows the server’s error and sends nothing more', async () => {
     const apply = vi.fn(() => reply(403, { success: false, error: 'Insufficient permission', code: 'FORBIDDEN' }));
     renderReports(ROUTE, { fixtures: { 'POST /api/nodes/enrichment/apply': apply } });
     await screen.findByText('Marousi Mobile');
     fireEvent.click(screen.getByRole('button', { name: 'Fix All' }));
-    expect(await screen.findByText('Request failed')).toBeInTheDocument();
+    expect(await screen.findByText('Insufficient permission')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fix All' })).not.toBeDisabled());
     expect(apply).toHaveBeenCalledTimes(1);
   });

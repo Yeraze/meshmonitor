@@ -69,4 +69,33 @@ describe('ChangePasswordModal', () => {
     expect(screen.queryByRole('dialog', { name: 'change_password.confirm_title' })).toBeNull();
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('shows the server\'s reason when the change is refused (wrong current password)', async () => {
+    const { ApiError } = await vi.importActual<typeof import('../services/api')>('../services/api');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    post.mockRejectedValue(new ApiError('Current password is incorrect', 400, { body: { error: 'Current password is incorrect' } }));
+    render(<ChangePasswordModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('change_password.current_password'), { target: { value: 'wrong-password' } });
+    fireEvent.change(screen.getByLabelText('change_password.new_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.change(screen.getByLabelText('change_password.confirm_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'change_password.title' }));
+    const confirm = screen.getByRole('dialog', { name: 'change_password.confirm_title' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'change_password.title' }));
+
+    expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
+  });
+
+  it('falls back to the generic failure when the server gives no reason', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    post.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<ChangePasswordModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('change_password.current_password'), { target: { value: 'old-password-1' } });
+    fireEvent.change(screen.getByLabelText('change_password.new_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.change(screen.getByLabelText('change_password.confirm_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'change_password.title' }));
+    const confirm = screen.getByRole('dialog', { name: 'change_password.confirm_title' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'change_password.title' }));
+
+    expect(await screen.findByText('change_password.failed')).toBeInTheDocument();
+  });
 });

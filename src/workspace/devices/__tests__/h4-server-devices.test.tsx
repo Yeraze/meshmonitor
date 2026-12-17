@@ -159,9 +159,10 @@ describe('h4 server devices', () => {
     await waitFor(() => expect(log.writes.some((w) => w.method === 'PUT' && w.path === '/api/sources/src-oldbridge')).toBe(true));
     const put = log.writes.find((w) => w.method === 'PUT' && w.path === '/api/sources/src-oldbridge')!;
     expect(JSON.stringify(put.body)).not.toContain('password');
-    // `enabled: true` is today's DashboardPage body, kept on purpose (Rule X): saving an edit
-    // re-enables a disabled device, exactly as today's Edit Source does.
-    expect(put.body).toMatchObject({ name: 'Old bridge', type: 'mqtt_bridge', enabled: true });
+    // An edit leaves `enabled` out, so the server keeps the stored value: saving an edit
+    // must not re-enable (and connect) a disabled device. Both layouts share this form.
+    expect(put.body).toMatchObject({ name: 'Old bridge', type: 'mqtt_bridge' });
+    expect(put.body).not.toHaveProperty('enabled');
   });
 
   it('Add device in the head opens the flow (?add=1), and closing it leaves the list', async () => {

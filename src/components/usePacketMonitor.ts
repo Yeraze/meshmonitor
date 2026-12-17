@@ -318,11 +318,12 @@ export function usePacketMonitor() {
   }, [canView, sourceId]);
 
   // Export packets to JSONL (server-side)
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
       // Use backend export endpoint with current filters
-      // Note: hideOwnPackets is a client-side filter and not passed to backend
-      void exportPackets(sourceId ? { ...queryFilters, sourceId } : queryFilters);
+      // Note: hideOwnPackets is a client-side filter and not passed to backend.
+      // Awaited, so a failed download reaches the catch below.
+      await exportPackets(sourceId ? { ...queryFilters, sourceId } : queryFilters);
     } catch (error) {
       console.error('Failed to export packets:', error);
       alert(t('packet_monitor.export_failed'));

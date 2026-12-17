@@ -71,7 +71,10 @@ export function useChangePassword(forced: boolean, onClose: () => void) {
       }, 2000);
     } catch (err) {
       logger.error('Password change error:', err);
-      setError((err as { response?: { data?: { error?: string } } }).response?.data?.error || t('change_password.failed'));
+      // ApiService throws an ApiError carrying the server's body: show its
+      // reason (e.g. a wrong current password), else the generic failure.
+      const reason = (err as { body?: { error?: unknown } } | null)?.body?.error;
+      setError(typeof reason === 'string' && reason ? reason : t('change_password.failed'));
     } finally {
       setLoading(false);
     }
