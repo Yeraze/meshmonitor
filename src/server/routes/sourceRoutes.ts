@@ -26,6 +26,7 @@ import { MAX_RAISE_TARGET, RAISEABLE_PORTNUMS } from '../mqttHopLimitPolicy.js';
 import { MAX_TOPIC_REWRITE_RULES } from '../constants/mqttBridge.js';
 import { stripTrailingSlashes } from '../utils/stripTrailingSlashes.js';
 import { MqttBridgeManager, normalizeBridgeClientId, type MqttBridgeSourceConfig } from '../mqttBridgeManager.js';
+import { lookupOnlyBrokerId, MAX_ADDITIONAL_UPSTREAMS } from '../lookupOnlyMultiBroker.js';
 import waypointRoutes from './waypoints.js';
 import observerRoutes from './sourceObserverRoutes.js';
 import meshcoreBrokerRoutes from './meshcoreBrokerRoutes.js';
@@ -607,6 +608,72 @@ function validateMqttBridgeLookupOnly(config: Record<string, unknown>): string |
 }
 
 /**
+ * Validate and normalise `additionalUpstreams` on an mqtt_bridge config
+ * (#6800 Phase 2B): a list of at most {@link MAX_ADDITIONAL_UPSTREAMS} broker
+ * logins, each with an mqtt(s)/ws(s) URL, optional string username/password,
+ * and an optional Client ID in the `upstream.clientId` format. No two brokers
+ * (the primary included) may be the same endpoint: the per-broker key table
+ * and the stored-password merge both key on it. Only a lookup-only bridge
+ * uses the list; on any other bridge it is checked and ignored. Mutates
+ * `config.additionalUpstreams` (fresh objects, never the caller's).
+ */
+export function validateMqttBridgeAdditionalUpstreams(
+  config: Record<string, unknown>,
+): { code: string; message: string } | null {
+  const raw = config?.additionalUpstreams;
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    return { code: 'INVALID_PARAMETER', message: 'mqtt_bridge additionalUpstreams must be a list' };
+  }
+  if (raw.length > MAX_ADDITIONAL_UPSTREAMS) {
+    return {
+      code: 'TOO_MANY_UPSTREAMS',
+      message: `A lookup-only bridge can add at most ${MAX_ADDITIONAL_UPSTREAMS} brokers to its main upstream`,
+    };
+  }
+  const primaryUrl = (config.upstream as { url?: unknown } | undefined)?.url;
+  const seen = new Set<string>();
+  if (typeof primaryUrl === 'string' && primaryUrl.trim() !== '') seen.add(lookupOnlyBrokerId(primaryUrl));
+  const out: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i];
+    const field = `additionalUpstreams[${i}]`;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { code: 'INVALID_PARAMETER', message: `mqtt_bridge ${field} must be an object` };
+    }
+    const e = entry as Record<string, unknown>;
+    const url = typeof e.url === 'string' ? e.url.trim() : e.url;
+    const urlErr = validateBrokerUrlValue(url, `${field}.url`);
+    if (urlErr) return { code: urlErr.code, message: urlErr.error };
+    for (const key of ['username', 'password'] as const) {
+      if (e[key] !== undefined && e[key] !== null && typeof e[key] !== 'string') {
+        return { code: 'INVALID_PARAMETER', message: `mqtt_bridge ${field}.${key} must be a string` };
+      }
+    }
+    const brokerId = lookupOnlyBrokerId(url as string);
+    if (seen.has(brokerId)) {
+      return { code: 'DUPLICATE_UPSTREAM', message: `mqtt_bridge ${field}.url names a broker this bridge already uses` };
+    }
+    seen.add(brokerId);
+    const next: Record<string, unknown> = { url };
+    if (typeof e.username === 'string' && e.username !== '') next.username = e.username;
+    if (typeof e.password === 'string' && e.password !== '') next.password = e.password;
+    const clientId = normalizeBridgeClientId(e.clientId);
+    if (clientId === null) {
+      return {
+        code: 'INVALID_CLIENT_ID',
+        message: `mqtt_bridge ${field}.clientId must be 8 hex digits, optionally starting with ! (for example !a1b2c3d4)`,
+      };
+    }
+    if (clientId !== undefined) next.clientId = clientId;
+    out.push(next);
+  }
+  if (out.length === 0) delete config.additionalUpstreams;
+  else config.additionalUpstreams = out;
+  return null;
+}
+
+/**
  * Validate the fields an mqtt_broker cannot start without: `listener.port`,
  * `auth.username` / `auth.password`, and the synthetic `gateway` identity.
  * The dashboard form always sends them; an API caller that left one out got
@@ -1143,6 +1210,10 @@ router.post('/', requirePermission('sources', 'write'), async (req: Request, res
       if (lookupErr) {
         return fail(res, 400, 'INVALID_LOOKUP_ONLY_CONFIG', lookupErr);
       }
+      const upstreamsErr = validateMqttBridgeAdditionalUpstreams(config ?? {});
+      if (upstreamsErr) {
+        return fail(res, 400, upstreamsErr.code, upstreamsErr.message);
+      }
     }
     if (!config || typeof config !== 'object') {
       return res.status(400).json({ error: 'config is required and must be an object' });
@@ -1516,6 +1587,10 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
         const lookupErr = validateMqttBridgeLookupOnly(config ?? {});
         if (lookupErr) {
           return fail(res, 400, 'INVALID_LOOKUP_ONLY_CONFIG', lookupErr);
+        }
+        const upstreamsErr = validateMqttBridgeAdditionalUpstreams(config);
+        if (upstreamsErr) {
+          return fail(res, 400, upstreamsErr.code, upstreamsErr.message);
         }
       }
 
@@ -2074,6 +2149,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       await databaseService.meshcoreHopSnr.deleteBySourceId(req.params.id);
     } catch (hopSnrError) {
       logger.warn(`Failed to purge MeshCore hop SNR history for deleted source ${req.params.id}:`, hopSnrError);
+    }
+
+    // #6800 Phase 2B: a lookup-only source's per-broker node keys.
+    try {
+      await databaseService.lookupOnlyNodeKeys.deleteBySourceId(req.params.id);
+    } catch (keysError) {
+      logger.warn(`Failed to purge lookup-only node keys for deleted source ${req.params.id}:`, keysError);
     }
 
     // #6276: the source's MeshCore trace attempt log.

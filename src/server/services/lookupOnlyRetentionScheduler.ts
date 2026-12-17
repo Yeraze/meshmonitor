@@ -44,6 +44,8 @@ export interface LookupOnlyRetentionDeps {
   setLastRunAt(sourceId: string, value: string): Promise<void>;
   findStaleNodeNums(sourceId: string, cutoffMs: number, limit: number): Promise<number[]>;
   deleteNode(nodeNum: number, sourceId: string): Promise<unknown>;
+  /** #6800 Phase 2B: drop per-broker key rows not seen since the cutoff. */
+  pruneNodeKeys(sourceId: string, cutoffMs: number): Promise<number>;
   now(): number;
 }
 
@@ -66,6 +68,7 @@ function defaultDeps(): LookupOnlyRetentionDeps {
     findStaleNodeNums: (sourceId, cutoffMs, limit) =>
       databaseService.nodes.getNodeNumsUpdatedBefore(sourceId, cutoffMs, limit),
     deleteNode: (nodeNum, sourceId) => databaseService.deleteNodeAsync(nodeNum, sourceId),
+    pruneNodeKeys: (sourceId, cutoffMs) => databaseService.lookupOnlyNodeKeys.deleteOlderThan(sourceId, cutoffMs),
     now: () => Date.now(),
   };
 }
@@ -142,6 +145,13 @@ export class LookupOnlyRetentionScheduler {
    */
   async sweepSource(sourceId: string, days: number, now: number): Promise<number> {
     const cutoffMs = now - days * DAY_MS;
+    // Per-broker key rows (#6800 Phase 2B) age out on the same window. One
+    // statement; a failure here must not stop the node sweep.
+    try {
+      await this.deps.pruneNodeKeys(sourceId, cutoffMs);
+    } catch (err) {
+      logger.warn(`Lookup-only retention: failed to prune broker keys for ${sourceId}:`, err);
+    }
     const started = this.deps.now();
     let deleted = 0;
     let backlog = false;

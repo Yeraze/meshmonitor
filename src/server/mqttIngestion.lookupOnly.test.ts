@@ -30,6 +30,7 @@ vi.mock('../services/database.js', () => ({
     },
     settings: { getSettingForSource: vi.fn(async () => null) },
     telemetry: { insertTelemetry: vi.fn(async () => undefined) },
+    lookupOnlyNodeKeys: { upsertKey: vi.fn(async () => undefined) },
   },
 }));
 
@@ -151,5 +152,56 @@ describe('MQTT ingest — lookup-only sources (#6800)', () => {
     expect(databaseService.upsertNodeAsync).toHaveBeenCalledTimes(1);
     expect(dataEventEmitter.emitNodeBatchUpdate).toHaveBeenCalledTimes(1);
     expect(mqttPacketLogService.logEnvelope).toHaveBeenCalledTimes(1);
+  });
+
+  describe('per-broker keys and duplicates (#6800 Phase 2B)', () => {
+    const KEY = new Uint8Array(32).fill(7);
+    const KEY_B64 = Buffer.from(KEY).toString('base64');
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+
+    it('records the key under the broker the NodeInfo came from', async () => {
+      payload.value = { longName: 'Far', shortName: 'FAR', publicKey: KEY };
+      const result = await ingestServiceEnvelope({
+        sourceId: 'lookup', envelope: envelope(PortNum.NODEINFO_APP), lookupOnly: true,
+        lookupOnlyBroker: 'mqtt://a.example:1883',
+      });
+      await flush();
+      expect(result.ingested).toBe(true);
+      expect(databaseService.lookupOnlyNodeKeys.upsertKey).toHaveBeenCalledWith('lookup', NODE, 'mqtt://a.example:1883', KEY_B64);
+    });
+
+    it('records nothing for a keyless NodeInfo', async () => {
+      payload.value = { longName: 'Far', shortName: 'FAR' };
+      await ingestServiceEnvelope({
+        sourceId: 'lookup', envelope: envelope(PortNum.NODEINFO_APP), lookupOnly: true,
+        lookupOnlyBroker: 'mqtt://a.example:1883',
+      });
+      await flush();
+      expect(databaseService.lookupOnlyNodeKeys.upsertKey).not.toHaveBeenCalled();
+    });
+
+    it('a duplicate NodeInfo stores nothing but still records its broker key', async () => {
+      payload.value = { longName: 'Far', shortName: 'FAR', publicKey: KEY };
+      const result = await ingestServiceEnvelope({
+        sourceId: 'lookup', envelope: envelope(PortNum.NODEINFO_APP), lookupOnly: true,
+        lookupOnlyBroker: 'mqtts://b.example:8883', lookupOnlyDuplicate: true,
+      });
+      await flush();
+      expect(result).toEqual({ ingested: false, reason: 'duplicate', portnum: PortNum.NODEINFO_APP });
+      expect(databaseService.nodes.upsertNode).not.toHaveBeenCalled();
+      expect(databaseService.lookupOnlyNodeKeys.upsertKey).toHaveBeenCalledWith('lookup', NODE, 'mqtts://b.example:8883', KEY_B64);
+    });
+
+    it('a duplicate map report stores nothing', async () => {
+      payload.value = { longName: 'Mapped', shortName: 'MAP' };
+      const env = envelope(PortNum.MAP_REPORT_APP);
+      env.gatewayId = '!' + NODE.toString(16).padStart(8, '0');
+      const result = await ingestServiceEnvelope({
+        sourceId: 'lookup', envelope: env, lookupOnly: true, lookupOnlyDuplicate: true,
+      });
+      await flush();
+      expect(result).toEqual({ ingested: false, reason: 'duplicate', portnum: PortNum.MAP_REPORT_APP });
+      expect(databaseService.nodes.upsertNode).not.toHaveBeenCalled();
+    });
   });
 });

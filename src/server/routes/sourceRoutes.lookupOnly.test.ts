@@ -124,3 +124,105 @@ describe('sourceRoutes — lookup-only MQTT bridges (#6800)', () => {
     await harness.db.sources.deleteSource('plain-status');
   });
 });
+
+describe('sourceRoutes — lookup-only additional brokers (#6800 Phase 2B)', () => {
+  let harness: RouteTestHarness;
+  const extra = (n: number) => ({ url: `mqtt://extra${n}.example.invalid:1883`, username: `user${n}`, password: `secret-pw-${n}` });
+  const stored = {
+    upstream: { url: 'mqtt://example.invalid:1883', password: 'primary-pw' },
+    subscriptions: ['msh/CA/#'],
+    lookupOnly: true,
+    additionalUpstreams: [extra(1), extra(2)],
+  };
+
+  beforeEach(async () => {
+    harness = await createRouteTestApp({ mount: (app) => app.use('/', sourceRoutes) });
+    await harness.db.sources.createSource({ id: 'multi-1', name: 'Multi feed', type: 'mqtt_bridge', enabled: false, config: stored });
+  });
+  afterEach(async () => {
+    await harness.db.sources.deleteSource('multi-1').catch(() => undefined);
+    await harness.cleanup();
+  });
+
+  it('rejects more than 3 additional brokers on create and on update', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const created = await agent.post('/').send(bridge({ lookupOnly: true, additionalUpstreams: [extra(1), extra(2), extra(3), extra(4)] }));
+    expect(created.status).toBe(400);
+    expect(created.body.code).toBe('TOO_MANY_UPSTREAMS');
+
+    const updated = await agent.put('/multi-1').send({ config: { ...stored, additionalUpstreams: [extra(1), extra(2), extra(3), extra(4)] } });
+    expect(updated.status).toBe(400);
+    expect(updated.body.code).toBe('TOO_MANY_UPSTREAMS');
+    expect((await harness.db.sources.getSource('multi-1'))?.config.additionalUpstreams).toHaveLength(2);
+  });
+
+  it('accepts 3 and rejects a broker listed twice', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const ok = await agent.put('/multi-1').send({ config: { ...stored, additionalUpstreams: [extra(1), extra(2), extra(3)] } });
+    expect(ok.status).toBe(200);
+    const dup = await agent.put('/multi-1').send({
+      config: { ...stored, additionalUpstreams: [extra(1), { url: 'mqtt://EXTRA1.example.invalid:1883' }] },
+    });
+    expect(dup.status).toBe(400);
+    expect(dup.body.code).toBe('DUPLICATE_UPSTREAM');
+    const primaryDup = await agent.put('/multi-1').send({
+      config: { ...stored, additionalUpstreams: [{ url: 'example.invalid' }] },
+    });
+    expect(primaryDup.body.code).toBe('DUPLICATE_UPSTREAM');
+  });
+
+  it('admin save without the passwords keeps the stored ones', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.put('/multi-1').send({
+      config: {
+        ...stored,
+        additionalUpstreams: [
+          { url: extra(1).url, username: 'user1' },
+          { url: extra(2).url, username: 'user2', password: '' },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+    const saved = (await harness.db.sources.getSource('multi-1'))?.config.additionalUpstreams as Array<Record<string, unknown>>;
+    expect(saved.map((u) => u.password)).toEqual(['secret-pw-1', 'secret-pw-2']);
+  });
+
+  it('a stored password never follows an entry to another broker', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    await agent.put('/multi-1').send({
+      config: { ...stored, additionalUpstreams: [{ url: 'mqtt://elsewhere.example.invalid:1883', username: 'user1' }, extra(2)] },
+    });
+    const saved = (await harness.db.sources.getSource('multi-1'))?.config.additionalUpstreams as Array<Record<string, unknown>>;
+    expect(saved[0].password).toBeUndefined();
+  });
+
+  it('an editor never receives the passwords, and saving the masked config keeps them', async () => {
+    await harness.grant(harness.limited.id, 'sources', 'read');
+    await harness.grant(harness.limited.id, 'sources', 'write');
+    const agent = await harness.loginAs(harness.limited);
+    const list = await agent.get('/');
+    const row = (list.body as Array<{ id: string; config: Record<string, any>; maskedConfigFields?: string[] }>)
+      .find((r) => r.id === 'multi-1')!;
+    expect(JSON.stringify(row)).not.toContain('secret-pw');
+    expect(row.config.additionalUpstreams).toEqual([
+      { url: extra(1).url, username: 'user1' },
+      { url: extra(2).url, username: 'user2' },
+    ]);
+    expect(row.maskedConfigFields).toEqual(expect.arrayContaining(['additionalUpstreams.0.password', 'additionalUpstreams.1.password']));
+
+    const res = await agent.put('/multi-1').send({ config: row.config });
+    expect(res.status).toBe(200);
+    const saved = (await harness.db.sources.getSource('multi-1'))?.config.additionalUpstreams as Array<Record<string, unknown>>;
+    expect(saved.map((u) => u.password)).toEqual(['secret-pw-1', 'secret-pw-2']);
+  });
+
+  it('a viewer and an anonymous caller never see the extra brokers', async () => {
+    await harness.grant(harness.limited.id, 'sources', 'read');
+    for (const agent of [await harness.loginAs(harness.limited), await harness.loginAs(null)]) {
+      const list = await agent.get('/');
+      const row = (list.body as Array<{ id: string; config?: Record<string, unknown> }>).find((r) => r.id === 'multi-1');
+      expect(JSON.stringify(row ?? {})).not.toContain('extra1');
+    }
+  });
+});
+

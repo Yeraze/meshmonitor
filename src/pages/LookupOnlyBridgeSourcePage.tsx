@@ -57,9 +57,18 @@ function LookupOnlyBridgeInner() {
   }
 
   const status = statuses.get(sourceId) as
-    | ({ connected?: boolean; nodeCount?: number; activeNodeCount?: number } & Record<string, unknown>)
+    | ({
+        connected?: boolean;
+        upstreamConnected?: boolean;
+        nodeCount?: number;
+        activeNodeCount?: number;
+        /** #6800 Phase 2B: per-broker state of the extra brokers. */
+        additionalUpstreams?: Array<{ connected?: boolean }>;
+      } & Record<string, unknown>)
     | null
     | undefined;
+  const extraBrokers = Array.isArray(status?.additionalUpstreams) ? status.additionalUpstreams : [];
+  const brokersUp = (status?.upstreamConnected ? 1 : 0) + extraBrokers.filter((u) => u?.connected === true).length;
 
   return (
     <div className="dashboard-page">
@@ -105,6 +114,14 @@ function LookupOnlyBridgeInner() {
                   <span className={styles.dot} data-on={status.connected === true || undefined} aria-hidden="true" />
                   {status.connected ? t('source.status_connected', 'Connected') : t('source.status_disconnected', 'Disconnected')}
                 </li>
+                {extraBrokers.length > 0 && (
+                  <li data-testid="lookup-only-brokers">
+                    {t('lookup_only_page.brokers_connected', 'Brokers connected: {{up}} of {{total}}', {
+                      up: brokersUp,
+                      total: extraBrokers.length + 1,
+                    })}
+                  </li>
+                )}
                 {typeof status.nodeCount === 'number' && (
                   <li>{t('lookup_only_page.node_count', 'Reference nodes: {{count}}', { count: status.nodeCount })}</li>
                 )}

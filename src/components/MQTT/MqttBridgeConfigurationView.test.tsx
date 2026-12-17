@@ -612,3 +612,44 @@ describe('Lookup-only toggle (#6841, #6843)', () => {
     expect(label.className).toMatch(/checkboxRow/);
   });
 });
+
+describe('MQTT bridge setup: additional brokers on a lookup-only bridge (#6800 Phase 2B)', () => {
+  const LOOKUP_CONFIG = {
+    upstream: { url: 'mqtt://upstream.example:1883' },
+    subscriptions: ['msh/CA/#'],
+    lookupOnly: true,
+    additionalUpstreams: [{ url: 'mqtts://extra.example:8883', username: 'extra-user', password: 'extra-secret' }],
+  };
+
+  it('is hidden while Lookup-only is off', async () => {
+    await renderSection();
+    expect(screen.queryByTestId('additional-brokers')).toBeNull();
+  });
+
+  it('shows the stored brokers without their passwords, and stops at 3', async () => {
+    installFetch({ config: LOOKUP_CONFIG });
+    await renderSection();
+    expect(screen.getByTestId('additional-brokers')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('mqtts://extra.example:8883')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('extra-secret')).toBeNull();
+    const add = screen.getByRole('button', { name: 'Add broker' });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(screen.getAllByLabelText(/^Broker \d URL$/)).toHaveLength(3);
+    expect(add).toBeDisabled();
+  });
+
+  it('saves the list with untouched passwords left out (the server keeps them)', async () => {
+    installFetch({ config: LOOKUP_CONFIG });
+    await renderSection();
+    fireEvent.click(screen.getByRole('button', { name: 'Add broker' }));
+    fireEvent.change(screen.getByLabelText('Broker 2 URL'), { target: { value: 'mqtt://third.example' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const config = (puts()[0].body as { config: Record<string, unknown> }).config;
+    expect(config.additionalUpstreams).toEqual([
+      { url: 'mqtts://extra.example:8883', username: 'extra-user' },
+      { url: 'mqtt://third.example' },
+    ]);
+  });
+});

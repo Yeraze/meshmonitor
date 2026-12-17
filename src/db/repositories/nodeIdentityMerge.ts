@@ -243,6 +243,12 @@ export const SINGLETON_TARGETS: readonly SingletonTarget[] = [
  */
 export const NOT_REKEYED: readonly { table: string; reason: string }[] = [
   {
+    table: 'lookup_only_node_keys',
+    reason:
+      'Lookup-only MQTT reference keys, one per broker (#6800). The next NodeInfo from a broker ' +
+      'records the key under the new number; old rows age out with the source retention.',
+  },
+  {
     table: 'estimated_positions',
     reason:
       'Global by design — one row per physical node number pooled across every source (#3271). ' +

@@ -409,6 +409,7 @@ describe('mqttBridgeConfig', () => {
         // #6800: lookup-only needs a standalone bridge, so off here.
         lookupOnly: false,
         lookupRetentionDays: '7',
+        additionalUpstreams: [],
       };
       const { config } = buildBridgeConfig(form, { editing: false });
       const round = formFromBridgeConfig(config);
@@ -443,5 +444,47 @@ describe('mqttBridgeConfig', () => {
       const kept = buildBridgeConfig({ url: base.url }, { editing: true, base: stored }).config!;
       expect(kept).toMatchObject({ lookupOnly: true, lookupRetentionDays: 5 });
     });
+  });
+});
+
+describe('additional upstreams (#6800 Phase 2B)', async () => {
+  const m = await import('./mqttBridgeConfig');
+  const base = {
+    upstream: { url: 'mqtt://a.example' },
+    subscriptions: ['msh/CA/#'],
+    lookupOnly: true,
+    additionalUpstreams: [{ url: 'mqtt://b.example', username: 'ub', password: 'stored' }],
+  };
+  const row = (url: string, extra: Partial<import('./mqttBridgeConfig').BridgeUpstreamStrings> = {}) =>
+    ({ ...m.emptyUpstreamRow(), url, ...extra });
+
+  it('hydrates rows without passwords', () => {
+    expect(m.formFromBridgeConfig(base).additionalUpstreams).toEqual([
+      { url: 'mqtt://b.example', username: 'ub', password: '', clientId: '' },
+    ]);
+  });
+
+  it('builds the list: blank URLs dropped, blank password left out, typed one kept', () => {
+    const form = { ...m.formFromBridgeConfig(base) };
+    form.additionalUpstreams = [row('mqtt://b.example', { username: 'ub' }), row(' '), row('mqtt://c.example', { password: 'new', clientId: '!0000cafe' })];
+    expect(m.buildBridgeConfig(form, { editing: true, base }).config?.additionalUpstreams).toEqual([
+      { url: 'mqtt://b.example', username: 'ub' },
+      { url: 'mqtt://c.example', password: 'new', clientId: '!0000cafe' },
+    ]);
+  });
+
+  it('refuses more than 3 brokers and a bad Client ID', () => {
+    const form = { ...m.formFromBridgeConfig(base) };
+    form.additionalUpstreams = [row('mqtt://1'), row('mqtt://2'), row('mqtt://3'), row('mqtt://4')];
+    expect(m.buildBridgeConfig(form, { editing: true, base }).error?.key).toBe('mqtt_bridge_config.additional_brokers_error_max');
+    form.additionalUpstreams = [row('mqtt://1', { clientId: 'nope' })];
+    expect(m.buildBridgeConfig(form, { editing: true, base }).error?.key).toBe('source.form.error_mqtt_bridge_client_id');
+  });
+
+  it('drops the list when Lookup-only is turned off, and keeps it when the caller does not manage it', () => {
+    const off = { ...m.formFromBridgeConfig(base), lookupOnly: false };
+    expect(m.buildBridgeConfig(off, { editing: true, base }).config).not.toHaveProperty('additionalUpstreams');
+    const modal = { url: 'mqtt://a.example', subscriptions: 'msh/CA/#' };
+    expect(m.buildBridgeConfig(modal, { editing: true, base }).config?.additionalUpstreams).toEqual(base.additionalUpstreams);
   });
 });

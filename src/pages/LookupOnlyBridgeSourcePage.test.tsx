@@ -69,6 +69,20 @@ describe('LookupOnlyBridgeSourcePage (#6843)', () => {
     expect(screen.queryByText(/Device Configuration/i)).not.toBeInTheDocument();
   });
 
+  it('counts connected brokers when the bridge has more than one (#6800 Phase 2B)', () => {
+    statuses.set('lookup-1', {
+      sourceId: 'lookup-1', connected: true, upstreamConnected: true, nodeCount: 1,
+      additionalUpstreams: [{ index: 0, connected: true }, { index: 1, connected: false }],
+    });
+    renderAt('/source/lookup-1/settings');
+    expect(screen.getByTestId('lookup-only-brokers')).toHaveTextContent('Brokers connected: 2 of 3');
+  });
+
+  it('shows no broker count for a single-broker bridge', () => {
+    renderAt('/source/lookup-1/settings');
+    expect(screen.queryByTestId('lookup-only-brokers')).toBeNull();
+  });
+
   it.each(['', 'map', 'messages', 'nodes', 'configuration'])('redirects /%s to the bridge settings', async (tab) => {
     renderAt(`/source/lookup-1/${tab}`);
     expect(await screen.findByTestId('bridge-settings')).toBeInTheDocument();

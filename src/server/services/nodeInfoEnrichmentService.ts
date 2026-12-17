@@ -129,6 +129,23 @@ export async function analyzeEnrichment(
     }
   }
 
+  // #6800 Phase 2B: per-broker keys of the lookup-only sources, read once for
+  // every node that has both a lookup-only row and another row to enrich.
+  const brokerKeysByNodeNum = new Map<number, string[]>();
+  if (lookupOnlyIds.size > 0) {
+    const candidates = [...byNodeNum.entries()]
+      .filter(([n, rows]) => rows.length >= 2 && lookupOnlyByNodeNum.has(n))
+      .map(([n]) => n);
+    if (candidates.length > 0) {
+      const keyRows = await databaseService.lookupOnlyNodeKeys.listKeys([...lookupOnlyIds], candidates);
+      for (const k of keyRows) {
+        const list = brokerKeysByNodeNum.get(k.nodeNum);
+        if (list) list.push(k.publicKey);
+        else brokerKeysByNodeNum.set(k.nodeNum, [k.publicKey]);
+      }
+    }
+  }
+
   const nodes: EnrichmentNode[] = [];
   let targetCount = 0;
   let fieldCount = 0;
@@ -138,7 +155,10 @@ export async function analyzeEnrichment(
     if (rows.length < 2) continue;
 
     const targets: EnrichmentTarget[] = [];
-    const lookupKeysDisagree = lookupOnlyKeysDisagree(lookupOnlyByNodeNum.get(nodeNum) ?? []);
+    const lookupKeysDisagree = lookupOnlyKeysDisagree(
+      lookupOnlyByNodeNum.get(nodeNum) ?? [],
+      brokerKeysByNodeNum.get(nodeNum) ?? [],
+    );
 
     for (const targetRow of rows) {
       const targetSourceId = targetRow.sourceId;
