@@ -29,6 +29,7 @@ const mockMarkMessageAsRead = vi.fn();
 const mockRecordEvent = vi.fn();
 const mockGetMessageByRequestId = vi.fn();
 const mockUpdateMessageDeliveryState = vi.fn();
+const mockUpdateMessageTimestamps = vi.fn();
 const mockUpsertNodeAsync = vi.fn();
 
 vi.mock('../services/database.js', () => ({
@@ -73,7 +74,7 @@ vi.mock('../services/database.js', () => ({
     messages: {
       insertMessage: mockInsertMessage,
       getMessages: vi.fn().mockResolvedValue([]),
-      updateMessageTimestamps: vi.fn().mockResolvedValue(true),
+      updateMessageTimestamps: mockUpdateMessageTimestamps,
       updateMessageDeliveryState: mockUpdateMessageDeliveryState,
     },
     messageEvents: {
@@ -259,6 +260,7 @@ describe('MeshtasticManager - delivery-diagnostics event recording (#4816 Phase 
     });
     mockGetChannelById.mockReturnValue({ id: 0, name: 'Primary', role: 1 });
     mockUpdateMessageDeliveryState.mockResolvedValue(true);
+    mockUpdateMessageTimestamps.mockResolvedValue(true);
     mockGetMessageByRequestId.mockResolvedValue(null);
     mockUpsertNodeAsync.mockResolvedValue(undefined);
     mockCreateTextMessage.mockReturnValue({ data: new Uint8Array([1, 2, 3]), messageId: 999 });
@@ -354,6 +356,32 @@ describe('MeshtasticManager - delivery-diagnostics event recording (#4816 Phase 
           provenance: 'reported',
         }),
       );
+    });
+
+    it('stores the own-radio ack time, but never a time in the future', async () => {
+      mockGetMessageByRequestId.mockResolvedValue({ id: 'msg-1', toNodeId: toNodeId(PEER), toNodeNum: PEER, channel: -1 });
+      const nowSec = Math.floor(Date.now() / 1000);
+      const ack = (rxTime: number) => ({ from: LOCAL, to: PEER, rxTime, decoded: { requestId: REQ_ID } });
+
+      await (manager as any).processRoutingErrorMessage(ack(nowSec - 5), { errorReason: 0 });
+      expect(mockUpdateMessageTimestamps).toHaveBeenLastCalledWith(REQ_ID, (nowSec - 5) * 1000);
+
+      await (manager as any).processRoutingErrorMessage(ack(nowSec + 28 * 3600), { errorReason: 0 });
+      const stored = mockUpdateMessageTimestamps.mock.lastCall?.[1];
+      expect(stored).toBeGreaterThanOrEqual(nowSec * 1000);
+      expect(stored).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('keeps the stored time when the own-radio ack has no real time', async () => {
+      mockGetMessageByRequestId.mockResolvedValue({ id: 'msg-1', toNodeId: toNodeId(PEER), toNodeNum: PEER, channel: -1 });
+      for (const rxTime of [0, 114_571]) {
+        await (manager as any).processRoutingErrorMessage(
+          { from: LOCAL, to: PEER, rxTime, decoded: { requestId: REQ_ID } },
+          { errorReason: 0 },
+        );
+      }
+      expect(mockUpdateMessageDeliveryState).toHaveBeenCalledWith(REQ_ID, 'delivered');
+      expect(mockUpdateMessageTimestamps).not.toHaveBeenCalled();
     });
 
     it('records "confirmed" on the destination DM ack, persisting who ACKed and its signal (#4851)', async () => {

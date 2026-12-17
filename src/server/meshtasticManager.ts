@@ -10669,10 +10669,13 @@ class MeshtasticManager implements ISourceManager {
             if (updated) {
               logger.debug(`💾 Marked message ${requestId} as delivered (transmitted)`);
               // Update message timestamps to node time so outgoing messages sort correctly
-              // relative to incoming messages (which use node rxTime)
+              // relative to incoming messages (which use node rxTime). A node with no real
+              // time reports 0 or its seconds since boot, so skip anything below the floor.
+              // The ack has just arrived, so cap it at now in case the node's clock runs ahead.
               const ackRxTime = Number(meshPacket.rxTime);
-              if (ackRxTime > 0) {
-                await databaseService.messages.updateMessageTimestamps(requestId, ackRxTime * 1000);
+              const ackTimeMs = plausibleRxTime(ackRxTime * 1000);
+              if (ackTimeMs !== null) {
+                await databaseService.messages.updateMessageTimestamps(requestId, Math.min(ackTimeMs, Date.now()));
                 logger.debug(`🕐 Updated message ${requestId} timestamps to node time: ${ackRxTime}`);
               }
               // Emit WebSocket event for real-time delivery status update
