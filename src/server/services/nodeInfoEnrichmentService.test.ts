@@ -78,7 +78,7 @@ describe('analyzeEnrichment', () => {
     expect(target.targetSourceId).toBe('src-B');
     expect(target.donorSourceId).toBe('src-A');
     expect(target.fillableFields.sort()).toEqual(['hwModel', 'longName'].sort());
-    expect(result.summary).toEqual({ nodeCount: 1, targetCount: 1, fieldCount: 2 });
+    expect(result.summary).toEqual({ nodeCount: 1, targetCount: 1, fieldCount: 2, keyConflictCount: 0 });
   });
 
   it('best donor ranking: more filled fields wins', async () => {
@@ -133,7 +133,7 @@ describe('analyzeEnrichment', () => {
     const result = await analyzeEnrichment();
 
     expect(result.nodes).toHaveLength(0);
-    expect(result.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0 });
+    expect(result.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0, keyConflictCount: 0 });
   });
 
   it('excludes nodes present in only a single source', async () => {
@@ -157,7 +157,7 @@ describe('analyzeEnrichment', () => {
     expect(restricted.nodes).toHaveLength(0);
 
     const empty = await analyzeEnrichment([]);
-    expect(empty).toEqual({ nodes: [], summary: { nodeCount: 0, targetCount: 0, fieldCount: 0 } });
+    expect(empty).toEqual({ nodes: [], summary: { nodeCount: 0, targetCount: 0, fieldCount: 0, keyConflictCount: 0 } });
   });
 
   it('groups rows by Number(nodeNum) even when repo returns bigint-like values', async () => {

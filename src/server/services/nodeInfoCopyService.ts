@@ -26,10 +26,68 @@ export interface CopyCandidate {
    * key never replaces one the target already holds.
    */
   lookupOnly: boolean;
+  /**
+   * #6800 Phase 2: true on a lookup-only candidate when the lookup-only
+   * sources hold different public keys for this node. Its key is then never
+   * copied.
+   */
+  keyConflict: boolean;
 }
 
-/** Why a field the caller asked for (or could fill) was not copied. */
-export type NodeInfoSkipReason = 'LOOKUP_ONLY_KEY_PROTECTED';
+/**
+ * Why a field the caller asked for (or could fill) was not copied.
+ * - `LOOKUP_ONLY_KEY_PROTECTED`: a lookup-only key never replaces an existing one.
+ * - `LOOKUP_ONLY_KEY_CONFLICT`: the lookup-only sources disagree on the key.
+ */
+export type NodeInfoSkipReason = 'LOOKUP_ONLY_KEY_PROTECTED' | 'LOOKUP_ONLY_KEY_CONFLICT';
+
+/** What {@link compareNodeInfoDonors} ranks a donor on. */
+export interface DonorRankInput {
+  lookupOnly: boolean;
+  fieldsFilled: number;
+  /** ms; BIGINT on PG/MySQL, so it is coerced with Number(). */
+  updatedAt: unknown;
+}
+
+/**
+ * The one donor ranking (#6800 Phase 2), shared by `findCopyCandidates` and
+ * `analyzeEnrichment`. Sort ascending with it: the best donor comes first.
+ *  - Any real source before any lookup-only source.
+ *  - Real sources: most filled fields, then newer `updatedAt`.
+ *  - Lookup-only sources: newer `updatedAt` first (a wide feed's freshest
+ *    NodeInfo beats an older, fuller one), then most filled fields.
+ */
+export function compareNodeInfoDonors(a: DonorRankInput, b: DonorRankInput): number {
+  if (a.lookupOnly !== b.lookupOnly) return a.lookupOnly ? 1 : -1;
+  const byFields = b.fieldsFilled - a.fieldsFilled;
+  const byAge = (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+  return a.lookupOnly ? (byAge || byFields) : (byFields || byAge);
+}
+
+/**
+ * Key agreement (#6800 Phase 2): pass the rows EVERY lookup-only source holds
+ * for one node. True when they carry more than one distinct non-blank public
+ * key; a lookup-only key is then not trusted anywhere. Real sources do not
+ * take part, and callers must not narrow the rows to a viewer's sources: this
+ * is a safety gate, not a view.
+ */
+export function lookupOnlyKeysDisagree(
+  lookupOnlyRows: ReadonlyArray<{ publicKey?: string | null } | null | undefined>,
+): boolean {
+  const keys = new Set<string>();
+  for (const row of lookupOnlyRows) {
+    if (row && !isNodeInfoFieldBlank(row.publicKey, 'publicKey')) keys.add(String(row.publicKey));
+  }
+  return keys.size > 1;
+}
+
+/** Load every lookup-only source's row for `nodeNum` and apply {@link lookupOnlyKeysDisagree}. */
+export async function loadLookupOnlyKeysDisagree(nodeNum: number): Promise<boolean> {
+  const sources = (await databaseService.sources.getAllSources()).filter(s => isLookupOnlySource(s));
+  if (sources.length < 2) return false;
+  const rows = await Promise.all(sources.map(s => databaseService.nodes.getNode(nodeNum, s.id)));
+  return lookupOnlyKeysDisagree(rows);
+}
 
 export interface CopyNodeInfoResult {
   copiedFields: string[];
@@ -117,12 +175,17 @@ export async function findCopyCandidates(
 ): Promise<CopyCandidate[]> {
   const allSources = await databaseService.sources.getAllSources();
   const candidates: CopyCandidate[] = [];
+  // Every lookup-only row for the key-agreement check, named or not.
+  const lookupOnlyRows: DbNode[] = [];
 
   for (const source of allSources) {
-    if (source.id === targetSourceId) continue;
+    const lookupOnly = isLookupOnlySource(source);
+    if (source.id === targetSourceId && !lookupOnly) continue;
 
     const node = await databaseService.nodes.getNode(nodeNum, source.id);
     if (!node) continue;
+    if (lookupOnly) lookupOnlyRows.push(node);
+    if (source.id === targetSourceId) continue;
     if (!node.longName && !node.shortName) continue;
 
     candidates.push({
@@ -138,11 +201,18 @@ export async function findCopyCandidates(
       },
       fieldsFilled: countFilledFields(node),
       totalFields: NODE_INFO_FIELDS.length,
-      lookupOnly: isLookupOnlySource(source),
+      lookupOnly,
+      keyConflict: false,
     });
   }
 
-  candidates.sort((a, b) => b.fieldsFilled - a.fieldsFilled || b.node.updatedAt - a.node.updatedAt);
+  if (lookupOnlyKeysDisagree(lookupOnlyRows)) {
+    for (const c of candidates) c.keyConflict = c.lookupOnly;
+  }
+  candidates.sort((a, b) => compareNodeInfoDonors(
+    { lookupOnly: a.lookupOnly, fieldsFilled: a.fieldsFilled, updatedAt: a.node.updatedAt },
+    { lookupOnly: b.lookupOnly, fieldsFilled: b.fieldsFilled, updatedAt: b.node.updatedAt },
+  ));
   return candidates;
 }
 
@@ -227,6 +297,9 @@ export async function copyNodeInfo(
   // even when the caller picked the field by hand. A blank key may be filled.
   const keyProtected = donorIsLookupOnly
     && !isNodeInfoFieldBlank(targetNode.publicKey, 'publicKey');
+  // #6800 Phase 2: when the lookup-only sources disagree on the key, none of
+  // their keys is trusted — not even into a blank target, not even by hand.
+  const keyConflict = donorIsLookupOnly && await loadLookupOnlyKeysDisagree(nodeNum);
 
   // An explicit selection means the user has seen both values and chosen to
   // take the donor's, so a populated target is no longer a reason to skip.
@@ -243,6 +316,13 @@ export async function copyNodeInfo(
     // empty `copiedFields` rather than a write the repository would discard,
     // which is what the caller's UI should report.
     if (isNodeInfoFieldBlank(donorVal, field)) continue;
+
+    if (keyConflict && KEY_FIELDS.has(field)) {
+      if (field === 'publicKey' && donorVal !== targetNode.publicKey) {
+        skippedFields.push({ field, reason: 'LOOKUP_ONLY_KEY_CONFLICT' });
+      }
+      continue;
+    }
 
     if (keyProtected && KEY_FIELDS.has(field)) {
       // Say so only when the keys differ: an identical key changes nothing.

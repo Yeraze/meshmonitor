@@ -128,7 +128,7 @@ describe('NodeInfo enrichment routes — permission isolation (real nodesRoutes 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.nodes).toEqual([]);
-      expect(res.body.data.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0 });
+      expect(res.body.data.summary).toEqual({ nodeCount: 0, targetCount: 0, fieldCount: 0, keyConflictCount: 0 });
     });
 
     it('limited caller with nodes:read on sourceA only never sees the sourceB target (filtered out)', async () => {

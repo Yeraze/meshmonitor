@@ -1,0 +1,11 @@
+/* #6800 Phase 2: donor provenance under the Donor column. */
+.donorAge {
+  font-size: 0.85em;
+  color: var(--color-text-muted);
+}
+
+.keyConflict {
+  margin-top: 2px;
+  font-size: 0.85em;
+  color: var(--color-warning);
+}

@@ -17,11 +17,12 @@ vi.mock('react-i18next', async () => {
 
 vi.mock('../../services/api', () => ({
   __esModule: true,
-  default: { get: vi.fn(), post: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), getBaseUrl: vi.fn().mockResolvedValue('') },
 }));
 
+const csrfFetch = vi.hoisted(() => vi.fn());
 vi.mock('../../hooks/useCsrfFetch', () => ({
-  useCsrfFetch: () => vi.fn(),
+  useCsrfFetch: () => csrfFetch,
 }));
 
 vi.mock('../../contexts/SourceContext', () => ({
@@ -114,5 +115,55 @@ describe('CopyNodeInfoModal selection (#6772)', () => {
     rerender();
     expect(screen.getByRole('checkbox', { name: 'Short Name' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Long Name' })).toBeChecked();
+  });
+});
+
+describe('CopyNodeInfoModal — lookup-only key conflict (#6800 Phase 2)', () => {
+  const lookupCandidate = {
+    sourceId: 'lookup-src', sourceName: 'CA feed', sourceType: 'mqtt_bridge',
+    node: { ...donorNode, publicKey: 'feedkeyfeedkeyfeedkey', hasPKC: true },
+    fieldsFilled: 7, totalFields: 8, lookupOnly: true, keyConflict: true,
+  };
+
+  beforeEach(() => {
+    csrfFetch.mockReset();
+    vi.mocked(api.get).mockResolvedValue({ data: { candidates: [lookupCandidate], target: null } });
+  });
+
+  it('warns and makes the public key unselectable', async () => {
+    renderModal();
+    expect(await screen.findByTestId('copy-nodeinfo-key-conflict')).toBeInTheDocument();
+    expect(screen.queryByTestId('copy-nodeinfo-key-blocked')).not.toBeInTheDocument();
+    const key = screen.getByRole('checkbox', { name: 'Public Key' });
+    expect(key).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Hardware Model' })).toBeChecked());
+    expect(key).not.toBeChecked();
+  });
+
+  it('shows no conflict warning when the feeds agree', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { candidates: [{ ...lookupCandidate, keyConflict: false }], target: null },
+    });
+    renderModal();
+    const key = await screen.findByRole('checkbox', { name: 'Public Key' });
+    expect(key).not.toBeDisabled();
+    expect(screen.queryByTestId('copy-nodeinfo-key-conflict')).not.toBeInTheDocument();
+  });
+
+  it('names the conflict in the result message', async () => {
+    csrfFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          copiedFields: ['hwModel'], pushedToDevice: false,
+          skippedFields: [{ field: 'publicKey', reason: 'LOOKUP_ONLY_KEY_CONFLICT' }],
+        },
+      }),
+    });
+    renderModal();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Hardware Model' })).toBeChecked());
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText(/nodes\.copy_nodeinfo_key_conflict_skipped/)).toBeInTheDocument();
   });
 });

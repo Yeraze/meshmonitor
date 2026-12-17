@@ -349,4 +349,27 @@ describe('NodeInfoEnrichmentReport', () => {
     // invalidation causes a refetch of the analysis query
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
   });
+
+  it('shows donor age, the key-conflict warning and field provenance (#6800 Phase 2)', async () => {
+    const analysis = oneNodeAnalysis();
+    Object.assign(analysis.data.nodes[0].targets[0], {
+      donorUpdatedAt: Date.now() - 3 * 3_600_000,
+      fieldSources: { longName: ['Primary TCP', 'CA feed'] },
+      keyConflict: true,
+    });
+    vi.mocked(api.get).mockResolvedValue(analysis);
+    renderReport();
+
+    expect(await screen.findByTestId('enrichment-donor-age')).toHaveTextContent('Updated 3 hours ago');
+    expect(screen.getByTestId('enrichment-key-conflict'))
+      .toHaveTextContent('Brokers disagree on the public key; key not copied');
+    expect(screen.getByText('Long Name')).toHaveAttribute('title', 'Same value on: Primary TCP, CA feed');
+  });
+
+  it('shows no conflict warning without keyConflict', async () => {
+    vi.mocked(api.get).mockResolvedValue(oneNodeAnalysis());
+    renderReport();
+    await screen.findByText('Base Station');
+    expect(screen.queryByTestId('enrichment-key-conflict')).not.toBeInTheDocument();
+  });
 });
