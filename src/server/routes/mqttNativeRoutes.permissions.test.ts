@@ -223,6 +223,18 @@ describe('POST /api/sources/:id/mqtt/native/send', () => {
     expect(managers[harness.sourceA].published).toHaveLength(0);
   });
 
+  it('rejects a tapback whose text is not one emoji (#6855)', async () => {
+    await enableAsAdmin(harness.sourceA);
+    const admin = await harness.loginAs(harness.admin);
+    const before = managers[harness.sourceA].published.length;
+    const res = await admin
+      .post(`/api/sources/${harness.sourceA}/mqtt/native/send`)
+      .send({ ...body(), text: 'vroom', replyId: 42, emoji: 1 });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_REQUEST');
+    expect(managers[harness.sourceA].published).toHaveLength(before);
+  });
+
   it('refuses a read-only source', async () => {
     await enableAsAdmin(harness.sourceA);
     managers[harness.sourceA].setReadiness({ ok: false, code: 'READ_ONLY', reason: 'subscribe-only' });

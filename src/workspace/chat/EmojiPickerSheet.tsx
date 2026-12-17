@@ -1,7 +1,7 @@
 /**
  * React with an emoji (boards 18-05, 18-06): today's EmojiPickerModal set
  * (the saved set from Appearance, else the defaults) and its custom input
- * (up to 10 characters) in a Sheet, with the Sends line. Picking one sends
+ * (one emoji, checked by isReactionEmoji) in a Sheet, with the Sends line. Picking one sends
  * 1 tapback, then closes. Mounted only while open, so the input starts closed.
  */
 import { useEffect, useRef, useState } from 'react';
