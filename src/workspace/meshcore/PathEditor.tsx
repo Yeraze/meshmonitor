@@ -33,6 +33,19 @@ export default function PathEditor({ outPath, contacts, onSave, reason, onSaved 
   const isPhone = useIsPhone();
   const [hops, setHops] = useState<PathHop[]>(() => parsePathHops(outPath));
   const [width, setWidth] = useState<1 | 2 | 3>(() => pathHashBytesOf(parsePathHops(outPath)));
+  // The stored path the hops started from. When it changes (a reset, a discovery, a save elsewhere), an
+  // untouched editor follows it; one with unsaved hops keeps them (#6365).
+  const [base, setBase] = useState(outPath ?? '');
+  if ((outPath ?? '') !== base) {
+    const baseHops = parsePathHops(base);
+    const untouched = joinPathHops(hops) === joinPathHops(baseHops) && width === pathHashBytesOf(baseHops);
+    setBase(outPath ?? '');
+    if (untouched) {
+      const next = parsePathHops(outPath);
+      setHops(next);
+      setWidth(pathHashBytesOf(next));
+    }
+  }
   const [custom, setCustom] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

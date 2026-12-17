@@ -250,6 +250,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
       <div className={styles.stack}>
         {notInRadio}
         {pathCard}
+        <AskCard a={a} contacts={contacts} selfKey={status?.localNode?.publicKey} outPath={contact.outPath} resultsOnly />
         <RepeaterFacts publicKey={pk} sourceId={sourceId} nodeRow={nodeRow} canAsk={can('remote_admin')} />
       </div>
     );
@@ -577,7 +578,7 @@ function PathCard({ contact, contacts, a, isPhone, ago, discoverReason, resetRea
           </button>
         </>
       ) : (
-        <PathEditor key={contact.outPath ?? ''} outPath={contact.outPath} contacts={contacts} reason={editReason} onSave={onSave} />
+        <PathEditor outPath={contact.outPath} contacts={contacts} reason={editReason} onSave={onSave} />
       )}
       <div className={styles.pair}>
         <div className={styles.action}>
@@ -618,18 +619,32 @@ function PathCard({ contact, contacts, a, isPhone, ago, discoverReason, resetRea
 }
 
 /** Ping and Trace path (boards 8-05, 8-20) with their last results. */
-function AskCard({ a, contacts, selfKey, outPath, pingReason, traceReason }: {
+function AskCard({ a, contacts, selfKey, outPath, pingReason, traceReason, resultsOnly = false }: {
   a: ContactActions;
   contacts: MeshCoreContact[];
   selfKey?: string | null;
   outPath?: string | null;
   pingReason?: string;
   traceReason?: string;
+  /** A repeater asks from the header menus only: the card shows just what came back, and only once something has (#6365). */
+  resultsOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { timeFormat } = useSettings();
   const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12' });
   const ping = a.ping?.result;
+  if (resultsOnly) {
+    if (!ping && !a.trace && !a.traceError && !a.shareNote) return null;
+    return (
+      <section className={styles.card} aria-label={t('workspace.node_menu.ask')}>
+        {ping && a.ping && <PingResult ping={ping} at={clock(a.ping.at)} />}
+        {a.trace && <p role="status">{t('workspace.meshcore.trace_done', { time: clock(a.trace.at) })}</p>}
+        {a.traceError && <p className={styles.error} role="alert">{a.traceError}</p>}
+        {a.trace && <TraceChain a={a} contacts={contacts} selfKey={selfKey} outPath={outPath} />}
+        {a.shareNote && <p className={a.shareNote.ok ? styles.ok : styles.error} role={a.shareNote.ok ? 'status' : 'alert'}>{a.shareNote.text}</p>}
+      </section>
+    );
+  }
   return (
     <section className={styles.card} aria-label={t('workspace.node_menu.ask')}>
       <div className={styles.askRow}>
@@ -638,16 +653,7 @@ function AskCard({ a, contacts, selfKey, outPath, pingReason, traceReason }: {
           {a.pinging ? t('meshcore.contact_details.ping_zero_hop_running', 'Pinging…') : t('workspace.meshcore.ping')}
         </button>
         <div className={styles.askText}>
-          {ping && a.ping && (ping.ok ? (
-            <p role="status">
-              {t('workspace.meshcore.rtt', { ms: ping.rttMs, time: clock(a.ping.at) })}
-              {' · '}
-              {t('meshcore.contact_details.ping_zero_hop_snr_in', 'SNR here')} {ping.snrFromTarget.toFixed(1)} dB
-              {ping.snrToTarget !== null && <> · {t('meshcore.contact_details.ping_zero_hop_snr_out', 'SNR at node')} {ping.snrToTarget.toFixed(1)} dB</>}
-            </p>
-          ) : (
-            <p className={styles.error} role="alert">{ping.error}</p>
-          ))}
+          {ping && a.ping && <PingResult ping={ping} at={clock(a.ping.at)} />}
           {pingReason ? <p className={styles.reason}>{pingReason}</p> : <SendsLine>{t('workspace.meshcore.sends_ping')}</SendsLine>}
         </div>
       </div>
@@ -669,6 +675,21 @@ function AskCard({ a, contacts, selfKey, outPath, pingReason, traceReason }: {
       </div>
       {a.trace && <TraceChain a={a} contacts={contacts} selfKey={selfKey} outPath={outPath} />}
     </section>
+  );
+}
+
+/** A ping's answer: its round trip and SNR both ways, or why it failed. */
+function PingResult({ ping, at }: { ping: NonNullable<ContactActions['ping']>['result']; at: string }) {
+  const { t } = useTranslation();
+  return ping.ok ? (
+    <p role="status">
+      {t('workspace.meshcore.rtt', { ms: ping.rttMs, time: at })}
+      {' · '}
+      {t('meshcore.contact_details.ping_zero_hop_snr_in', 'SNR here')} {ping.snrFromTarget.toFixed(1)} dB
+      {ping.snrToTarget !== null && <> · {t('meshcore.contact_details.ping_zero_hop_snr_out', 'SNR at node')} {ping.snrToTarget.toFixed(1)} dB</>}
+    </p>
+  ) : (
+    <p className={styles.error} role="alert">{ping.error}</p>
   );
 }
 
