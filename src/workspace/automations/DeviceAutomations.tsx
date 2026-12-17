@@ -231,6 +231,13 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
     );
   };
 
+  // One confirm for the list and the front page, so the switch works on both.
+  const floodConfirm = (
+    <FloodFeatureConfirmDialog isOpen={confirmOn !== null} featureName={confirmOn?.title ?? ''}
+      onConfirm={() => { if (confirmOn) setEdits((x) => ({ ...x, [confirmOn.id]: true })); setConfirmOn(null); }}
+      onCancel={() => setConfirmOn(null)} />
+  );
+
   const dock = (
     <McDock
       sourceId={sourceId}
@@ -306,6 +313,7 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
         <Sheet open={tokens} onClose={() => setTokens(false)} title={t('automation.tokens.title', 'Available message tokens')}>
           <TokenReference />
         </Sheet>
+        {floodConfirm}
         {dock}
       </div>
     );
@@ -350,9 +358,7 @@ function Door({ sourceId, source, list, table, results, setSaved }: { sourceId: 
           {shown.length === 0 && !moreRow && <li className={`${own.row} ${styles.muted}`}>{t('workspace.automations.none_here')}</li>}
         </ul>
       )}
-      <FloodFeatureConfirmDialog isOpen={confirmOn !== null} featureName={confirmOn?.title ?? ''}
-        onConfirm={() => { if (confirmOn) setEdits((x) => ({ ...x, [confirmOn.id]: true })); setConfirmOn(null); }}
-        onCancel={() => setConfirmOn(null)} />
+      {floodConfirm}
     </section>
   );
   const rulesSection: ReactNode = (

@@ -479,7 +479,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         });
       },
       validate: (v) => {
-        if (b(v, 'autoAnnounceUseSchedule') && !isValidCron(String(v.autoAnnounceSchedule ?? ''), { seconds: false })) return t('automation.auto_announce.cannot_save_invalid_cron');
+        if (b(v, 'autoAnnounceUseSchedule') && !isValidCron(String(v.autoAnnounceSchedule ?? ''), { seconds: false, alias: true, allowBlankDay: true })) return t('automation.auto_announce.cannot_save_invalid_cron');
         if (list(v, 'autoAnnounceChannelIndexes').length === 0) return t('automation.auto_announce.no_channels_selected', 'Please select at least one broadcast channel');
         return null;
       },
