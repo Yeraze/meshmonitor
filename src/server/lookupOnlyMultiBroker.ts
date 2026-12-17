@@ -46,7 +46,9 @@ export function lookupOnlyBrokerId(url: string): string {
     return `${scheme}://${u.hostname.toLowerCase()}${port ? `:${port}` : ''}`;
   } catch {
     // Unparseable: keep it usable as an id, but never with credentials.
-    return redactBrokerUrl(normalized).replace(/[?#].*$/, '').toLowerCase();
+    const redacted = redactBrokerUrl(normalized);
+    const cut = redacted.search(/[?#]/);
+    return (cut === -1 ? redacted : redacted.slice(0, cut)).toLowerCase();
   }
 }
 
