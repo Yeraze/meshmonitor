@@ -757,8 +757,12 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   // Auto-heap-management
   'autoHeapManagementEnabled',
   'autoHeapManagementThresholdBytes',
-  // Auto-key-management
+  // Auto-key-management (every key resolved per source since #6365)
   'autoKeyManagementEnabled',
+  'autoKeyManagementIntervalMinutes',
+  'autoKeyManagementMaxExchanges',
+  'autoKeyManagementAutoPurge',
+  'autoKeyManagementImmediatePurge',
   // Auto-ping
   'autoPingEnabled',
   'autoPingIntervalSeconds',

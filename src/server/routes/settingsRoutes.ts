@@ -36,6 +36,7 @@ import { ok, fail } from '../utils/apiResponse.js';
 import { assertSafeUrl, SsrfBlockedError } from '../utils/ssrfGuard.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { getPrimaryMeshtasticManager } from '../sourceManagerTypes.js';
+import { KEY_REPAIR_SETTING_KEYS } from '../applyManagerSettings.js';
 import { DEFAULT_MESHTASTIC_SOURCE_SETTING, applyDefaultMeshtasticSource } from '../utils/defaultMeshtasticSource.js';
 import {
   clampNeighborSampleCount,
@@ -192,15 +193,13 @@ function normalizeIgnoredNodeIds(rawValue: string): string {
 export interface SettingsCallbacks {
   refreshTileHostnameCache?: () => void | Promise<void>;
   setTracerouteInterval?: (interval: number) => void;
-  setRemoteAdminScannerInterval?: (interval: number, sourceId?: string | null) => void;
+  // Auto Key Management / Remote Admin Scanner (#6365): re-apply the stored
+  // values to that source's own manager, or to every Meshtastic source for
+  // null. Key repair resolves source row, else global; the scanner reads only
+  // the source row. Both only re-arm timers; nothing is sent.
+  applyRemoteAdminScannerInterval?: (sourceId: string | null) => void | Promise<void>;
   setLocalStatsInterval?: (interval: number, sourceId?: string | null) => void;
-  setKeyRepairSettings?: (settings: {
-    enabled: boolean;
-    intervalMinutes: number;
-    maxExchanges: number;
-    autoPurge: boolean;
-    immediatePurge: boolean;
-  }) => void;
+  applyKeyRepairSettings?: (sourceId: string | null) => void | Promise<void>;
   // Per-source (#4412 Phase 2): the service resolves threshold/interval/cooldown
   // per source on each tick, so a save only needs to invalidate that source's
   // next-run timestamp. A null/omitted sourceId invalidates every source.
@@ -249,6 +248,41 @@ let callbacks: SettingsCallbacks = {};
 
 export function setSettingsCallbacks(cb: SettingsCallbacks): void {
   callbacks = cb;
+}
+
+/**
+ * Re-apply Auto Key Management and the Remote Admin Scanner after a save that
+ * touched them (#6365): `sourceId` for a per-source save, null for a global
+ * one (key repair only; the scanner has no global value). Runs after the write, so the callbacks read the values just saved.
+ * Only re-arms timers (never sends), and a failure is logged rather than
+ * failing a save that has already been stored.
+ */
+async function reapplyAutomationSchedulers(
+  saved: Record<string, string>,
+  sourceId: string | null
+): Promise<void> {
+  const scope = sourceId ?? 'all sources';
+  if (KEY_REPAIR_SETTING_KEYS.some((key) => key in saved)) {
+    try {
+      await callbacks.applyKeyRepairSettings?.(sourceId);
+      logger.debug(`✅ Auto key repair settings applied (${scope})`);
+    } catch (err) {
+      logger.warn(`Failed to apply auto key repair settings (${scope}):`, err);
+    }
+  }
+  // The scanner reads only a source's own row, so a global save re-arms
+  // nothing: it must not start probes on a source that never enabled them.
+  if (sourceId !== null && 'remoteAdminScannerIntervalMinutes' in saved) {
+    // An out-of-range value is stored but re-arms nothing, as before.
+    const interval = parseInt(saved.remoteAdminScannerIntervalMinutes, 10);
+    if (!isNaN(interval) && interval >= 0 && interval <= 60) {
+      try {
+        await callbacks.applyRemoteAdminScannerInterval?.(sourceId);
+      } catch (err) {
+        logger.warn(`Failed to apply remote admin scanner interval (${scope}):`, err);
+      }
+    }
+  }
 }
 
 // #4412 Phase 2: the three inactiveNodeNotificationService config keys.
@@ -1436,6 +1470,11 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
         }
       }
 
+      // Auto Key Management and the Remote Admin Scanner are per-source
+      // (#6365): this branch used to return without telling the source's
+      // manager, so it kept running on the global values.
+      await reapplyAutomationSchedulers(filteredSettings, sourceId);
+
       // Auto-delete-by-distance is per-source (#3901): restart this source's
       // own scheduler so a settings change takes effect without waiting for the
       // source to reconnect. The scheduler reads enabled/interval itself.
@@ -1597,13 +1636,6 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
       }
     }
 
-    if ('remoteAdminScannerIntervalMinutes' in filteredSettings) {
-      const interval = parseInt(filteredSettings.remoteAdminScannerIntervalMinutes);
-      if (!isNaN(interval) && interval >= 0 && interval <= 60) {
-        callbacks.setRemoteAdminScannerInterval?.(interval, sourceId);
-      }
-    }
-
     if ('localStatsIntervalMinutes' in filteredSettings) {
       const interval = parseInt(filteredSettings.localStatsIntervalMinutes);
       if (!isNaN(interval) && interval >= 0 && interval <= 60) {
@@ -1633,46 +1665,8 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
       callbacks.setAutomationAirtimeCutoffNeighborSelection?.(airtimeNeighborSelection(filteredSettings), sourceId);
     }
 
-    const keyRepairSettings = [
-      'autoKeyManagementEnabled',
-      'autoKeyManagementIntervalMinutes',
-      'autoKeyManagementMaxExchanges',
-      'autoKeyManagementAutoPurge',
-      'autoKeyManagementImmediatePurge',
-    ];
-    const keyRepairSettingsChanged = keyRepairSettings.some((key) => key in filteredSettings);
-    if (keyRepairSettingsChanged) {
-      const dbEnabled = await databaseService.settings.getSetting('autoKeyManagementEnabled');
-      const dbInterval = await databaseService.settings.getSetting('autoKeyManagementIntervalMinutes');
-      const dbMaxExchanges = await databaseService.settings.getSetting('autoKeyManagementMaxExchanges');
-      const dbAutoPurge = await databaseService.settings.getSetting('autoKeyManagementAutoPurge');
-      const dbImmediatePurge = await databaseService.settings.getSetting('autoKeyManagementImmediatePurge');
-      callbacks.setKeyRepairSettings?.({
-        enabled:
-          filteredSettings.autoKeyManagementEnabled === 'true' ||
-          (filteredSettings.autoKeyManagementEnabled === undefined &&
-            dbEnabled === 'true'),
-        intervalMinutes: parseInt(
-          filteredSettings.autoKeyManagementIntervalMinutes ||
-            dbInterval ||
-            '5'
-        ),
-        maxExchanges: parseInt(
-          filteredSettings.autoKeyManagementMaxExchanges ||
-            dbMaxExchanges ||
-            '3'
-        ),
-        autoPurge:
-          filteredSettings.autoKeyManagementAutoPurge === 'true' ||
-          (filteredSettings.autoKeyManagementAutoPurge === undefined &&
-            dbAutoPurge === 'true'),
-        immediatePurge:
-          filteredSettings.autoKeyManagementImmediatePurge === 'true' ||
-          (filteredSettings.autoKeyManagementImmediatePurge === undefined &&
-            dbImmediatePurge === 'true'),
-      });
-      logger.debug('✅ Auto key repair settings updated');
-    }
+    // Global values reach every source that has no override of its own.
+    await reapplyAutomationSchedulers(filteredSettings, null);
 
     if (INACTIVE_NODE_KEYS.some((key) => key in filteredSettings)) {
       // These keys are per-source now; a global write still has to invalidate

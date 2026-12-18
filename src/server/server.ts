@@ -12,7 +12,7 @@ import { fallbackManager } from './meshtasticManager.js';
 import { MeshtasticManager } from './meshtasticManager.js';
 import { sourceManagerRegistry } from './sourceManagerRegistry.js';
 import { getPrimaryMeshtasticManager } from './sourceManagerTypes.js';
-import { resolveOwnMeshtasticManager } from './utils/resolveSourceManager.js';
+import { reapplyKeyRepairSettings, reapplyRemoteAdminScannerInterval } from './applyManagerSettings.js';
 import { createRequire } from 'module';
 import { logger } from '../utils/logger.js';
 import { setDiscardInvalidPositions, parseDiscardInvalidPositions } from '../utils/positionIngestConfig.js';
@@ -826,19 +826,19 @@ setSettingsCallbacks({
   refreshTileHostnameCache,
   setTracerouteInterval: (interval) =>
     (getPrimaryMeshtasticManager(sourceManagerRegistry) ?? fallbackManager).setTracerouteInterval(interval),
-  setRemoteAdminScannerInterval: (interval, sourceId) => {
-    // Own radio only: the scanner transmits admin probes, so a non-Meshtastic
-    // source must never re-arm the primary's scanner (#5375).
-    resolveOwnMeshtasticManager(sourceId)?.setRemoteAdminScannerInterval(interval);
-  },
+  // Own radio only: the scanner transmits admin probes, so a non-Meshtastic
+  // source must never re-arm the primary's scanner (#5375). Each manager
+  // reads only its own row, never the global one (#6365).
+  applyRemoteAdminScannerInterval: (sourceId) =>
+    reapplyRemoteAdminScannerInterval(sourceManagerRegistry, databaseService, sourceId),
   setLocalStatsInterval: (interval, sourceId) => {
     const mgr = sourceId
       ? sourceManagerRegistry.getManager(sourceId)
       : (getPrimaryMeshtasticManager(sourceManagerRegistry) ?? fallbackManager);
     if (mgr && isMeshtasticManager(mgr)) mgr.setLocalStatsInterval(interval);
   },
-  setKeyRepairSettings: (settings) =>
-    (getPrimaryMeshtasticManager(sourceManagerRegistry) ?? fallbackManager).setKeyRepairSettings(settings),
+  applyKeyRepairSettings: (sourceId) =>
+    reapplyKeyRepairSettings(sourceManagerRegistry, databaseService, sourceId),
   rescheduleInactiveNodeService: (sourceId) =>
     inactiveNodeNotificationService.reschedule(sourceId),
   stopInactiveNodeService: () => inactiveNodeNotificationService.stop(),
