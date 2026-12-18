@@ -5,9 +5,12 @@
  * endpoint is gated by the `waypoints` permission scoped to the path's
  * `:id` (source id). Mutating endpoints additionally enforce the
  * `lockedTo` invariant via `waypointService.update` / `deleteLocal`.
- * The endpoints that send over the mesh (POST, PATCH, DELETE) also take
- * `meshtasticDeviceLimiter`, the per-client cap on device operations (#6365),
- * but only when the request will send: virtual-only edits skip it.
+ * A POST, PATCH or DELETE that will send over the mesh also takes
+ * `meshtasticDeviceLimiter`, the per-client cap on device operations (#6365).
+ * The limiter runs inside the handler, after the permission check and once
+ * the handler knows the write will send, so a refused request or a write
+ * that sends nothing (a virtual waypoint, a source that cannot broadcast)
+ * leaves the budget alone. See {@link takeDeviceBudget}.
  */
 import { Router, Request, Response, NextFunction } from 'express';
 import databaseService from '../../services/database.js';
@@ -29,35 +32,6 @@ import { HOP_LIMIT_OVERRIDE_MAX, parseHopLimitOverride } from '../../utils/hopLi
 // `mergeParams` lets us read `:id` from the parent (sourceRoutes) router.
 const router = Router({ mergeParams: true });
 
-/**
- * Apply `meshtasticDeviceLimiter` only when the request will send over the
- * mesh. A virtual waypoint is local-only, so creating, editing or deleting one
- * sends nothing and must not use up the device cap. A PATCH body's `virtual`
- * wins over the stored flag, since that is what the handler acts on.
- */
-async function limitIfSending(req: Request, res: Response, next: NextFunction) {
-  try {
-    const body = req.body ?? {};
-    let isVirtual: boolean;
-    if (req.method === 'POST') {
-      isVirtual = Boolean(body.virtual);
-    } else if (req.method === 'PATCH' && body.virtual !== undefined) {
-      isVirtual = Boolean(body.virtual);
-    } else {
-      const sourceId = getSourceId(req);
-      const waypointId = Number(req.params.waypointId);
-      const existing = sourceId && Number.isFinite(waypointId)
-        ? await databaseService.waypoints.getAsync(sourceId, waypointId)
-        : null;
-      // Unknown row: let the handler answer (404/400); it sends nothing.
-      isVirtual = existing ? Boolean(existing.isVirtual) : true;
-    }
-    if (isVirtual) return next();
-    return meshtasticDeviceLimiter(req, res, next);
-  } catch (error) {
-    return next(error);
-  }
-}
 
 function getSourceId(req: Request): string | null {
   const id = req.params?.id;
@@ -253,6 +227,52 @@ async function broadcastAndStamp(
   }
 }
 
+/**
+ * Run `meshtasticDeviceLimiter` for a write that will send (#6365). Resolves
+ * true when the request may go on, false when the limiter has answered (429).
+ * Call it only after the permission check and the "will this send?" decision,
+ * and before anything is written, so a refused request changes nothing.
+ */
+function takeDeviceBudget(req: Request, res: Response): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const next: NextFunction = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(true);
+    };
+    Promise.resolve(meshtasticDeviceLimiter(req, res, next)).then(
+      () => {
+        if (settled) return;
+        settled = true;
+        // The limiter returned without calling next: it has answered 429.
+        if (!res.headersSent) {
+          res.status(429).json({ error: 'Too many device operations, please slow down', retryAfter: '1 minute' });
+        }
+        resolve(false);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      },
+    );
+  });
+}
+
+/** True when the source's manager can send a waypoint (or its removal). */
+function canBroadcast(manager: unknown, method: 'broadcastWaypoint' | 'broadcastWaypointDelete'): boolean {
+  return !!manager && typeof (manager as Record<string, unknown>)[method] === 'function';
+}
+
+/** The `lockedTo` refusal `waypointService` gives, checked early so it costs no budget. */
+function lockedMessage(existing: Waypoint, waypointId: number, callerNodeNum: number): string | null {
+  return existing.lockedTo && existing.lockedTo !== callerNodeNum
+    ? `waypoint ${waypointId} is locked to ${existing.lockedTo}`
+    : null;
+}
+
 // GET /api/sources/:id/waypoints?includeExpired=&bbox=minLat,minLon,maxLat,maxLon
 router.get(
   '/',
@@ -281,7 +301,6 @@ router.get(
 router.post(
   '/',
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
-  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
@@ -343,6 +362,10 @@ router.post(
       const manager = sourceManagerRegistry.getManager(sourceId);
       const ownerNodeNum = manager?.getLocalNodeInfo()?.nodeNum ?? 0;
 
+      // A virtual-only entry, or a source that cannot broadcast, sends nothing.
+      const willSend = !virtual && canBroadcast(manager, 'broadcastWaypoint');
+      if (willSend && !(await takeDeviceBudget(req, res))) return;
+
       const persisted = await waypointService.createLocal(
         sourceId,
         ownerNodeNum,
@@ -363,10 +386,9 @@ router.post(
       );
 
       // Broadcast unless this is a virtual-only entry.
-      const sent =
-        !virtual && manager && typeof (manager as any).broadcastWaypoint === 'function'
-          ? await broadcastAndStamp(manager as unknown as WaypointSender, sourceId, persisted, 'new')
-          : persisted;
+      const sent = willSend
+        ? await broadcastAndStamp(manager as unknown as WaypointSender, sourceId, persisted, 'new')
+        : persisted;
 
       res.status(201).json({ success: true, data: sent });
     } catch (error) {
@@ -380,7 +402,6 @@ router.post(
 router.patch(
   '/:waypointId',
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
-  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
@@ -444,6 +465,15 @@ router.patch(
       if ('error' in geofence) return fail(res, 400, 'INVALID_GEOFENCE', geofence.error);
       if (Object.keys(geofence).length > 0) fields.geofence = geofence;
 
+      const existing = await databaseService.waypoints.getAsync(sourceId, waypointId);
+      if (!existing) return res.status(404).json({ error: `waypoint ${waypointId} not found in source ${sourceId}` });
+      const locked = lockedMessage(existing, waypointId, callerNodeNum);
+      if (locked) return res.status(403).json({ error: locked, code: 'LOCKED' });
+      // The edit sends unless the waypoint stays (or becomes) virtual.
+      const staysVirtual = fields.isVirtual ?? existing.isVirtual;
+      const willSend = !staysVirtual && canBroadcast(manager, 'broadcastWaypoint');
+      if (willSend && !(await takeDeviceBudget(req, res))) return;
+
       let persisted;
       try {
         persisted = await waypointService.update(sourceId, waypointId, callerNodeNum, fields);
@@ -457,8 +487,9 @@ router.patch(
         throw err;
       }
 
+      // Only send what the budget was taken for.
       const sent =
-        !persisted.isVirtual && manager && typeof (manager as any).broadcastWaypoint === 'function'
+        willSend && !persisted.isVirtual
           ? await broadcastAndStamp(manager as unknown as WaypointSender, sourceId, persisted, 'updated')
           : persisted;
 
@@ -474,7 +505,6 @@ router.patch(
 router.delete(
   '/:waypointId',
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
-  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
@@ -491,6 +521,12 @@ router.delete(
 
       const existing = await databaseService.waypoints.getAsync(sourceId, waypointId);
       if (!existing) return res.status(404).json({ error: 'Waypoint not found' });
+      const locked = lockedMessage(existing, waypointId, callerNodeNum);
+      if (locked) return res.status(403).json({ error: locked, code: 'LOCKED' });
+
+      // Removing a virtual waypoint sends no tombstone, so it costs no budget.
+      const willSend = !existing.isVirtual && canBroadcast(manager, 'broadcastWaypointDelete');
+      if (willSend && !(await takeDeviceBudget(req, res))) return;
 
       let removed = false;
       try {
@@ -502,7 +538,7 @@ router.delete(
         throw err;
       }
 
-      if (removed && !existing.isVirtual && manager && typeof (manager as any).broadcastWaypointDelete === 'function') {
+      if (removed && willSend) {
         try {
           // The tombstone has to go out on the same channel the waypoint lives
           // on, otherwise listeners on that channel never see the delete.

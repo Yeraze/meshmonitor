@@ -26,8 +26,9 @@
  *
  * Non-DB mocks stay: sourceManagerRegistry and waypointService are kept so
  * routes do not attempt real TCP connections or file I/O.
- * databaseService.waypoints.getAsync is spied on per-test for DELETE scenarios
- * since no waypoint rows are seeded in the in-memory test DB.
+ * databaseService.waypoints.getAsync is spied on (stubStoredWaypoint, or
+ * per-test for DELETE scenarios) since no waypoint rows are seeded in the
+ * in-memory test DB.
  *
  * See src/server/test-helpers/routeTestApp.ts for the design rationale.
  */
@@ -104,6 +105,18 @@ describe('Waypoint routes', () => {
     vi.restoreAllMocks();
     await harness.cleanup();
   });
+
+  /**
+   * PATCH reads the stored row before it edits it (to tell whether the edit
+   * will send, which decides whether it takes the device limiter). No rows
+   * are seeded here, so stand one in: broadcast, unlocked, slot 0.
+   */
+  function stubStoredWaypoint() {
+    vi.spyOn(databaseService.waypoints, 'getAsync').mockImplementation(
+      async (sourceId: string, waypointId: number) =>
+        ({ sourceId, waypointId, isVirtual: false, lockedTo: null, channel: 0 }) as any,
+    );
+  }
 
   // ── GET /api/sources/:id/waypoints ──────────────────────────────────────────
 
@@ -250,6 +263,8 @@ describe('Waypoint routes', () => {
   // ── Broadcast channel selection (#4341) ─────────────────────────────────────
 
   describe('broadcast channel (#4341)', () => {
+    beforeEach(stubStoredWaypoint);
+
     /** Register a fake connected manager and hand back its broadcast spies. */
     function mockManager() {
       const broadcastWaypoint = vi.fn().mockResolvedValue(1234);
@@ -533,6 +548,8 @@ describe('Waypoint routes', () => {
   // ── PATCH /api/sources/:id/waypoints/:waypointId ────────────────────────────
 
   describe('PATCH /api/sources/:id/waypoints/:waypointId', () => {
+    beforeEach(stubStoredWaypoint);
+
     it('returns 403 when waypoint is locked to another node', async () => {
       mockWaypointService.update.mockRejectedValue(new Error('waypoint 1 is locked to 999'));
 
@@ -574,6 +591,8 @@ describe('Waypoint routes', () => {
   });
 
   describe('geofence fields (#5922)', () => {
+    beforeEach(stubStoredWaypoint);
+
     const row = {
       latitude: 30, longitude: -90, name: '', description: '', iconCodepoint: null,
       expireAt: null, lockedTo: null, isVirtual: false, channel: 0,
