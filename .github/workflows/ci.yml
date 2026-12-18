@@ -60,7 +60,8 @@ jobs:
       # available for ad-hoc local reports.
       - name: Type-check tests (non-blocking)
         run: npm run typecheck:tests
-        # NON-BLOCKING: ~283 pre-existing test-type errors (mock/signature drift).
+        # NON-BLOCKING: ~994 pre-existing test-type errors (mock/signature drift), counted
+        # 2026-12 after tsconfig.json switched to the Vitest jest-dom types (was ~7,950).
         # Flip to blocking (remove continue-on-error) once `npm run typecheck:tests` is clean (0 errors).
         # Tracking: remediation epic #3962 Task 1.2.
         continue-on-error: true
