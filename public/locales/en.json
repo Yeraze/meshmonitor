@@ -6235,6 +6235,7 @@
   "automation.distance_delete.threshold": "Distance Threshold",
   "automation.distance_delete.interval": "Check Interval",
   "automation.distance_delete.interval_hours": "{{count}} hours",
+  "automation.distance_delete.first_run_hint": "Saving does not start a run. The next run is one interval after the last one, or one interval after you save if none ran in the last interval.",
   "automation.distance_delete.run_now": "Run Now",
   "automation.distance_delete.running": "Running...",
   "automation.distance_delete.run_result": "Deleted {{count}} node(s)",
