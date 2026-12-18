@@ -6243,12 +6243,15 @@ class DatabaseService {
   async markAllDMMessagesAsReadAsync(localNodeId: string, userId: number | null, sourceId?: string): Promise<number> {
     // For PostgreSQL/MySQL, use async repo
     if (this.drizzleDbType === 'postgres' || this.drizzleDbType === 'mysql') {
-      if (this.notificationsRepo) {
-        this.notificationsRepo.markAllDMMessagesAsRead(localNodeId, userId, sourceId).catch((error) => {
-          logger.debug(`[DatabaseService] Mark all DM messages as read failed: ${error}`);
-        });
+      if (!this.notificationsRepo) return 0;
+      // Awaited so the route answers after the rows are written: a fire-and-forget
+      // write let the client's unread refetch race it, and reported 0 marked.
+      try {
+        return await this.notificationsRepo.markAllDMMessagesAsRead(localNodeId, userId, sourceId);
+      } catch (error) {
+        logger.debug(`[DatabaseService] Mark all DM messages as read failed: ${error}`);
+        return 0;
       }
-      return 0; // Return 0 since we don't wait for the async result
     }
     // INSERT OR REPLACE — see markChannelMessagesAsRead for rationale.
     let query = `
@@ -6275,18 +6278,19 @@ class DatabaseService {
     logger.info(`[DatabaseService] markChannelMessagesAsRead called: channel=${channelId}, userId=${userId}, sourceId=${sourceId ?? 'all'}, dbType=${this.drizzleDbType}`);
     // For PostgreSQL/MySQL, use async repo
     if (this.drizzleDbType === 'postgres' || this.drizzleDbType === 'mysql') {
-      if (this.notificationsRepo) {
-        this.notificationsRepo.markChannelMessagesAsRead(channelId, userId, beforeTimestamp, sourceId)
-          .then((count) => {
-            logger.info(`[DatabaseService] Marked ${count} channel ${channelId} messages as read for user ${userId}`);
-          })
-          .catch((error) => {
-            logger.error(`[DatabaseService] Mark channel messages as read failed: ${error}`);
-          });
-      } else {
+      if (!this.notificationsRepo) {
         logger.warn(`[DatabaseService] notificationsRepo is null, cannot mark messages as read`);
+        return 0;
       }
-      return 0; // Return 0 since we don't wait for the async result
+      // Awaited: see markAllDMMessagesAsReadAsync.
+      try {
+        const count = await this.notificationsRepo.markChannelMessagesAsRead(channelId, userId, beforeTimestamp, sourceId);
+        logger.info(`[DatabaseService] Marked ${count} channel ${channelId} messages as read for user ${userId}`);
+        return count;
+      } catch (error) {
+        logger.error(`[DatabaseService] Mark channel messages as read failed: ${error}`);
+        return 0;
+      }
     }
     // SQLite read_messages PK is message_id only — using INSERT OR IGNORE
     // strands rows owned by an earlier user/anonymous session because the
@@ -6324,18 +6328,19 @@ class DatabaseService {
     logger.info(`[DatabaseService] markDMMessagesAsRead called: local=${localNodeId}, remote=${remoteNodeId}, userId=${userId}, sourceId=${sourceId ?? 'all'}`);
     // For PostgreSQL/MySQL, use async repo
     if (this.drizzleDbType === 'postgres' || this.drizzleDbType === 'mysql') {
-      if (this.notificationsRepo) {
-        this.notificationsRepo.markDMMessagesAsRead(localNodeId, remoteNodeId, userId, beforeTimestamp, sourceId)
-          .then((count) => {
-            logger.info(`[DatabaseService] Marked ${count} DM messages as read for user ${userId}`);
-          })
-          .catch((error) => {
-            logger.error(`[DatabaseService] Mark DM messages as read failed: ${error}`);
-          });
-      } else {
+      if (!this.notificationsRepo) {
         logger.warn(`[DatabaseService] notificationsRepo is null, cannot mark DM messages as read`);
+        return 0;
       }
-      return 0; // Return 0 since we don't wait for the async result
+      // Awaited: see markAllDMMessagesAsReadAsync.
+      try {
+        const count = await this.notificationsRepo.markDMMessagesAsRead(localNodeId, remoteNodeId, userId, beforeTimestamp, sourceId);
+        logger.info(`[DatabaseService] Marked ${count} DM messages as read for user ${userId}`);
+        return count;
+      } catch (error) {
+        logger.error(`[DatabaseService] Mark DM messages as read failed: ${error}`);
+        return 0;
+      }
     }
     // INSERT OR REPLACE — see markChannelMessagesAsRead for rationale.
     let query = `
