@@ -402,11 +402,14 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
       // otherwise display the legacy global value while behaving as the hardcoded
       // default. Exclude them from the global back-fill; they end up present only
       // when the per-source row exists. Same for the later standalone per-source
-      // keys in SETTINGS_TAB_PER_SOURCE_KEYS (#5376).
+      // keys in SETTINGS_TAB_PER_SOURCE_KEYS (#5376). Same for the Remote Admin
+      // Scanner interval: the scanner reads only the source's own row (#6365),
+      // so a global value would show it on for a source that is not scanning.
       const cleaned: Record<string, string> = {};
       for (const [k, v] of Object.entries(globalSettings)) {
         if (k.startsWith('source:')) continue;
         if ((SETTINGS_TAB_PER_SOURCE_KEYS as readonly string[]).includes(k)) continue;
+        if (k === 'remoteAdminScannerIntervalMinutes') continue;
         cleaned[k] = v;
       }
       const sourceSettings = await databaseService.settings.getSourceSettings(sourceId);

@@ -116,6 +116,29 @@ describe('POST /api/messages/mark-read sourceId scoping', () => {
     expect(after[harness.sourceA]).toEqual({ directMessages: 1 });
   });
 
+  // Two sources can share one local node (a radio over TCP plus its MQTT
+  // feed). allDMs on one must not mark the other's copies read.
+  it('allDMs on source B leaves source A unread when both share a local node', async () => {
+    localBySource[harness.sourceB] = LOCAL_A;
+    await seedNode(harness.sourceB, LOCAL_A);
+    await seedNode(harness.sourceB, PEER_A);
+    nodesBySource[harness.sourceB] = [
+      { nodeNum: PEER_A.nodeNum, user: { id: PEER_A.nodeId }, channel: 0 },
+    ];
+    await seedDm(harness.sourceB, PEER_A, LOCAL_A, 2002);
+
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.post('/mark-read').send({ allDMs: true, sourceId: harness.sourceB });
+    expect(res.status).toBe(200);
+    expect(res.body.marked).toBe(1);
+
+    const after = await unread();
+    expect(after[harness.sourceA]).toEqual({ directMessages: 1 });
+    // The harness keeps message rows between tests; drop this one so later
+    // tests that reuse the shared local node count only their own.
+    await harness.db.messages.deleteMessage(`${harness.sourceB}_${PEER_A.nodeNum}_2002`);
+  });
+
   it('a single DM conversation on source B leaves source A unread', async () => {
     const agent = await harness.loginAs(harness.admin);
     const res = await agent
