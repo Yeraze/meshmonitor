@@ -193,6 +193,16 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      // The saved limits are now what the server holds: a later failed save
+      // restores them, and a poll still follows them.
+      if ('mqtt_packet_log_max_count' in patch) {
+        const saved = Number(patch.mqtt_packet_log_max_count);
+        if (Number.isFinite(saved)) serverMaxCountRef.current = saved;
+      }
+      if ('mqtt_packet_log_max_age_hours' in patch) {
+        const saved = Number(patch.mqtt_packet_log_max_age_hours);
+        if (Number.isFinite(saved)) serverMaxAgeHoursRef.current = saved;
+      }
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');

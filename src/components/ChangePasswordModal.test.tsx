@@ -98,4 +98,23 @@ describe('ChangePasswordModal', () => {
 
     expect(await screen.findByText('change_password.failed')).toBeInTheDocument();
   });
+
+  it.each([
+    ['a non-JSON error body (ApiService substitutes "Request failed")', 400, 'Request failed'],
+    ['a server error (5xx)', 500, 'Internal error: db locked at /data/x.db'],
+  ])('shows the translated failure, not the server text, for %s', async (_label, status, reason) => {
+    const { ApiError } = await vi.importActual<typeof import('../services/api')>('../services/api');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    post.mockRejectedValue(new ApiError(reason, status, { body: { error: reason } }));
+    render(<ChangePasswordModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('change_password.current_password'), { target: { value: 'old-password-1' } });
+    fireEvent.change(screen.getByLabelText('change_password.new_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.change(screen.getByLabelText('change_password.confirm_password'), { target: { value: 'brand-new-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'change_password.title' }));
+    const confirm = screen.getByRole('dialog', { name: 'change_password.confirm_title' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'change_password.title' }));
+
+    expect(await screen.findByText('change_password.failed')).toBeInTheDocument();
+    expect(screen.queryByText(reason)).toBeNull();
+  });
 });

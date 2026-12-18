@@ -102,7 +102,7 @@ describe('6-07-nodeinfo-enrichment', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Also push to device NodeDB' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fix All' }));
     expect(
-      await screen.findByText('4 NodeInfo request(s) are queued to go out to the radio, spread out rather than all at once.'),
+      await screen.findByText('4 NodeInfo request(s) are going out now, 30 s apart.'),
     ).toBeInTheDocument();
   });
 

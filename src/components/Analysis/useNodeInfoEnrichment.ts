@@ -97,7 +97,7 @@ export function pushResultMessage(t: TFunction, result: ApplyResult): string | n
   if (sentNow > 0) {
     parts.push(t(
       'analysis.enrichment.push_paced_now',
-      '{{count}} NodeInfo request(s) are queued to go out to the radio, spread out rather than all at once.',
+      '{{count}} NodeInfo request(s) are going out now, 30 s apart.',
       { count: sentNow },
     ));
   }

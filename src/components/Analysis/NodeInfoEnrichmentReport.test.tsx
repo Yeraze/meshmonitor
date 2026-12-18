@@ -290,7 +290,7 @@ describe('NodeInfoEnrichmentReport', () => {
     await user.click(screen.getByRole('checkbox', { name: /Also push to device NodeDB/i }));
     await user.click(screen.getByRole('button', { name: /Fix All/i }));
 
-    const toast = await screen.findByText(/25 NodeInfo request\(s\) are queued to go out to the radio, spread out/i);
+    const toast = await screen.findByText(/25 NodeInfo request\(s\) are going out now, 30 s apart/i);
     expect(toast).toHaveTextContent(/35 more are waiting in the Auto-Enrichment queue/i);
     expect(toast).not.toHaveTextContent(/dropped/i);
   });
@@ -343,7 +343,7 @@ describe('NodeInfoEnrichmentReport', () => {
     await user.click(screen.getByRole('button', { name: /Fix All/i }));
 
     const toast = await screen.findByText(/35 more were not sent, because Auto-Enrichment push is off/i);
-    expect(toast).toHaveTextContent(/25 NodeInfo request\(s\) are queued to go out/i);
+    expect(toast).toHaveTextContent(/25 NodeInfo request\(s\) are going out now/i);
     expect(toast).toHaveTextContent(/Turn on Auto-Enrichment with push/i);
     expect(toast).not.toHaveTextContent(/waiting in the Auto-Enrichment queue/i);
   });

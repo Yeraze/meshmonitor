@@ -80,6 +80,11 @@ function buildRouter(): express.Router {
   r.get('/csv-empty', optionalAuth(), (_req, res) =>
     res.type('text/csv').set('Content-Disposition', 'attachment; filename=x.csv').send('')
   );
+  // A streamed empty body that declares JSON (res.type('json') then end()).
+  r.get('/json-empty-end', optionalAuth(), (_req, res) => {
+    res.type('json');
+    res.end();
+  });
   r.get('/png-empty', optionalAuth(), (_req, res) => res.type('image/png').send(Buffer.alloc(0)));
   r.get('/no-content', optionalAuth(), (_req, res) => res.status(204).end());
   r.get('/empty-untyped', optionalAuth(), (_req, res) => res.send(''));
@@ -228,6 +233,12 @@ describe('publicInstanceRedaction middleware', () => {
       expect(res.body.code, path).toBe('PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE');
       expect(res.headers['content-disposition'], path).toBeUndefined();
     }
+  });
+
+  it('blocks a streamed empty body that declares JSON', async () => {
+    const res = await request(harness.app).get('/api/json-empty-end');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE');
   });
 
   it('still lets an empty export through for a signed-in viewer', async () => {

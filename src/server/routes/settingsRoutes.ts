@@ -253,7 +253,8 @@ export function setSettingsCallbacks(cb: SettingsCallbacks): void {
 /**
  * Re-apply Auto Key Management and the Remote Admin Scanner after a save that
  * touched them (#6365): `sourceId` for a per-source save, null for a global
- * one (key repair only; the scanner has no global value). Runs after the write, so the callbacks read the values just saved.
+ * one (key repair only; the scanner has no global value). Runs after the
+ * write, so the callbacks read the values just saved.
  * Only re-arms timers (never sends), and a failure is logged rather than
  * failing a save that has already been stored.
  */

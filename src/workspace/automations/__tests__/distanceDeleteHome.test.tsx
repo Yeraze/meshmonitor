@@ -21,7 +21,7 @@ describe('Auto Delete by Distance home point', () => {
       fireEvent.change(input, { target: { value: '' } });
       fireEvent.blur(input);
     }
-    expect(await screen.findByText('Saving purges nothing now; the next purge is one interval after the last one (or after this save if none has run). Sends nothing on the mesh')).toBeInTheDocument();
+    expect(await screen.findByText('Saving purges nothing now; the next purge is one interval after the last one (or one interval after this save if none has run or one is overdue). Sends nothing on the mesh')).toBeInTheDocument();
     const save = await screen.findByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
