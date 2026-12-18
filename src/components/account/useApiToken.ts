@@ -86,9 +86,15 @@ export function useApiToken() {
     }
   };
 
-  const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
-    showToast(t('api_token.copied'), 'success');
+  /** Says "copied" only once the clipboard took the text; a refusal (or no clipboard) says so. */
+  const copy = async (text: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(t('api_token.copied'), 'success');
+    } catch (error) {
+      logger.error('Failed to copy API token:', error);
+      showToast(t('workspace.tools.copy_failed'), 'error');
+    }
   };
 
   return {

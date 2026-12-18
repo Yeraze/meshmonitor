@@ -102,11 +102,16 @@ export function useMfa() {
     }
   };
 
-  const copyBackupCodes = () => {
-    if (setupData) {
-      void navigator.clipboard.writeText(setupData.backupCodes.join('\n'));
+  /** Marks the codes copied only once the clipboard took them; a refusal (or no clipboard) says so. */
+  const copyBackupCodes = async (): Promise<void> => {
+    if (!setupData) return;
+    try {
+      await navigator.clipboard.writeText(setupData.backupCodes.join('\n'));
       showToast(t('mfa.backup_codes_copied'), 'success');
       setBackupCodesCopied(true);
+    } catch (error) {
+      logger.error('Failed to copy backup codes:', error);
+      showToast(t('workspace.tools.copy_failed'), 'error');
     }
   };
 
