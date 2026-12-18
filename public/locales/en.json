@@ -3530,7 +3530,7 @@
   "automation.auto_announce.settings_saved_schedule": "Settings saved! Schedule changes applied immediately.",
   "automation.auto_announce.last_announcement": "Last Announcement",
   "automation.auto_announce.announce_on_start": "Announce on Start",
-  "automation.auto_announce.announce_on_start_description": "Automatically send an announcement when the container starts (includes 1-hour spam protection to avoid network flooding)",
+  "automation.auto_announce.announce_on_start_description": "Send an announcement 30 seconds after MeshMonitor connects to the node. Skipped if one went out in the last hour, to avoid flooding the mesh. Saving settings does not send one.",
   "automation.auto_announce.scheduled_sends": "Use Cron Schedule",
   "automation.auto_announce.scheduled_sends_description": "Use a cron expression to schedule announcements instead of a fixed interval",
   "automation.auto_announce.interval": "Announcement Interval (hours)",
