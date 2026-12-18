@@ -15,6 +15,7 @@
  */
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { HopLimitOverrideSelect } from '../../components/HopLimitOverrideSelect';
 import { NumberInput } from '../../components/common/NumberInput';
 import { NumberInputScope } from '../../components/common/NumberInputScope';
@@ -33,8 +34,8 @@ import GeofencePage, { GeofenceRow } from './GeofencePage';
 import styles from './WaypointSheet.module.css';
 
 /** A channel's name as the editor's picker shows it. */
-const channelName = (channels: WaypointChannelOption[], id: number) =>
-  channels.find((c) => c.id === id)?.name || `Channel ${id}`;
+const channelName = (t: TFunction, channels: WaypointChannelOption[], id: number) =>
+  channels.find((c) => c.id === id)?.name || t('workspace.waypoint.channel_fallback', { id });
 
 export interface WaypointSheetProps {
   open: boolean;
@@ -81,7 +82,7 @@ export default function WaypointSheet(p: WaypointSheetProps) {
     : null;
   const sends = form.virtual
     ? t('workspace.node_dialogs.override_sends')
-    : t('workspace.waypoint.sends', { channel: channelName(form.channelOptions, form.channel) }) +
+    : t('workspace.waypoint.sends', { channel: channelName(t, form.channelOptions, form.channel) }) +
       (form.hopLimit !== '' ? t('workspace.waypoint.sends_hops', { hops: form.hopLimit }) : '') +
       (form.rebroadcast.trim() ? t('workspace.waypoint.sends_repeat', { minutes: form.rebroadcast.trim() }) : '');
   const geofence = isPhone && step === 'geofence';
@@ -177,7 +178,7 @@ export default function WaypointSheet(p: WaypointSheetProps) {
                   disabled={form.virtual || form.deviceChannels.length === 0} aria-label={t('workspace.waypoint.channel_aria')}>
                   {form.channelOptions.map((ch) => (
                     <option key={ch.id} value={ch.id}>
-                      {channelName(form.channelOptions, ch.id)}
+                      {channelName(t, form.channelOptions, ch.id)}
                       {ch.id === 0 ? ` (${t('channels.primary')})` : ''}
                     </option>
                   ))}
@@ -234,10 +235,10 @@ export function DeleteWaypointSheet({ waypoint, sourceName, channels, onClose, o
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   if (!waypoint) return null;
-  const label = waypoint.name || `Waypoint ${waypoint.waypointId}`;
+  const label = waypoint.name || t('workspace.waypoint.unnamed', { id: waypoint.waypointId });
   const sends = waypoint.isVirtual
     ? t('workspace.node_dialogs.override_sends')
-    : t('workspace.waypoint.delete_sends', { channel: channelName(channels, waypoint.channel ?? 0) }) +
+    : t('workspace.waypoint.delete_sends', { channel: channelName(t, channels, waypoint.channel ?? 0) }) +
       (waypoint.hopLimit != null ? t('workspace.waypoint.sends_hops', { hops: waypoint.hopLimit }) : '');
   return (
     <ConfirmSheet

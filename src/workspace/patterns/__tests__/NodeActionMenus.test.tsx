@@ -136,17 +136,17 @@ describe('gates: an item without permission stays listed, disabled, with its rea
   const readOnly = { permissions: { bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false } } } } };
 
   it.each([
-    ['Ask the node', 'Traceroute', 'Needs traceroute:write'],
-    ['Ask the node', 'Request Neighbors', 'Needs traceroute:write'],
-    ['Ask the node', 'Exchange Node Info', 'Needs messages:write'],
-    ['Ask the node', 'Scan for Admin', 'Needs settings:write'],
-    ['Organise', 'Add to favorites', 'Needs nodes:write'],
-    ['Organise', 'Ignore Node', 'Needs nodes:write'],
-    ['Organise', 'Hide from Map', 'Needs nodes:write'],
-    ['Data', 'Override Position', 'Needs nodes:write'],
-    ['Data', 'Copy NodeInfo', 'Needs nodes:write'],
-    ['Data', 'Merge history…', 'Admins only, with nodes:write'],
-    ['Data', 'Purge Data', 'Needs messages:write'],
+    ['Ask the node', 'Traceroute', 'Needs write access to Traceroute'],
+    ['Ask the node', 'Request Neighbors', 'Needs write access to Traceroute'],
+    ['Ask the node', 'Exchange Node Info', 'Needs write access to Node Details & DM'],
+    ['Ask the node', 'Scan for Admin', 'Needs write access to Settings'],
+    ['Organise', 'Add to favorites', 'Needs write access to Nodes & map'],
+    ['Organise', 'Ignore Node', 'Needs write access to Nodes & map'],
+    ['Organise', 'Hide from Map', 'Needs write access to Nodes & map'],
+    ['Data', 'Override Position', 'Needs write access to Nodes & map'],
+    ['Data', 'Copy NodeInfo', 'Needs write access to Nodes & map'],
+    ['Data', 'Merge history…', 'Admins only, with write access to Nodes & map'],
+    ['Data', 'Purge Data', 'Needs write access to Node Details & DM'],
   ] as const)('%s › %s: %s', async (menuName, label, reason) => {
     const menu = await openMenu(menuName, readOnly);
     const button = menu.getByRole('button', { name: new RegExp(`^${label}`) });
@@ -159,7 +159,7 @@ describe('gates: an item without permission stays listed, disabled, with its rea
     const menu = await openMenu('Data', {
       permissions: { bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: false }, nodes: { read: false, write: true } } } },
     });
-    expect(menu.getByRole('button', { name: /^Copy NodeInfo/ })).toHaveAttribute('title', 'Needs nodes:read');
+    expect(menu.getByRole('button', { name: /^Copy NodeInfo/ })).toHaveAttribute('title', 'Needs read access to Nodes & map');
   });
 
   it('Merge history is off with no detected renumbering, even for an admin', async () => {

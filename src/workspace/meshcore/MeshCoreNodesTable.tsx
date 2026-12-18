@@ -61,6 +61,7 @@ import { isSweeping, runSweep, useSweep } from './settings/sweepStore';
 import { shortMark } from './meshcoreLabels';
 import { useMeshCoreRuntime } from './runtime';
 import styles from './MeshCoreNodesTable.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 /** Today's filter sections for MeshCore (MeshCoreNodesView). */
 const FEATURES: Partial<Record<NodeFilterFeature, boolean>> = {
@@ -270,7 +271,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const star = (r: MeshCoreNodeRow) => {
     const label = r.isFavorite ? t('meshcore.favorite.remove', 'Remove from favorites') : t('meshcore.favorite.add', 'Add to favorites');
     return (
-      <button type="button" className={styles.star} aria-pressed={r.isFavorite} aria-label={label} title={canFavourite ? label : t('workspace.node_menu.needs', { permission: 'nodes:write' })}
+      <button type="button" className={styles.star} aria-pressed={r.isFavorite} aria-label={label} title={canFavourite ? label : needsPermission(t, 'nodes')}
         disabled={!canFavourite || favBusy === r.publicKey} onClick={() => void toggleFavourite(r)}>
         <UiIcon name={r.isFavorite ? 'favorite' : 'favoriteOff'} size={16} />
       </button>

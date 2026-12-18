@@ -56,6 +56,7 @@ import { useNodeColumns, type CellContext } from './nodeColumns';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import styles from './NodesTable.module.css';
 import PublicInstanceNotice from '../../components/PublicInstanceNotice';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 export interface NodesRouteProps {
   sourceId: string;
@@ -197,7 +198,7 @@ function Nodes({ sourceId, deviceName }: { sourceId: string; deviceName: string 
       onClick={() => setImportOpen(true)}
       disabled={!canImport}
       aria-label={importLabel}
-      title={canImport ? importLabel : t('workspace.node_menu.needs', { permission: 'nodes:write' })}
+      title={canImport ? importLabel : needsPermission(t, 'nodes')}
     >
       <UiIcon name="plus" size={20} />
     </button>

@@ -28,9 +28,10 @@ import { useObserverStatus } from '../../../components/MeshCore/hooks/useObserve
 import { MAX_OBSERVER_BROKERS, OBSERVER_BLOCK_FIELDS, OBSERVER_BROKER_FIELDS, OBSERVER_BROKER_PRESETS } from '../../../components/MeshCore/observerConfig';
 import { describeObserverError, isPlausibleHexKey } from '../../../components/MeshCore/observerErrors';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useSettings } from '../../../contexts/SettingsContext';
 import { useSourceStatuses } from '../../../hooks/useDashboardData';
 import type { ObserverBrokerStatus } from '../../../services/api';
-import { formatRelativeTime } from '../../../utils/datetime';
+import { formatDateTime, formatRelativeTime } from '../../../utils/datetime';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
 import SendsLine from '../../patterns/SendsLine';
 import type { CategoryProps } from '../../settings/categories';
@@ -60,6 +61,7 @@ type Confirm = { kind: 'removeBroker'; id: string; name: string } | { kind: 'cle
 
 export default function ObserverCategory({ sourceId }: CategoryProps) {
   const { t } = useTranslation();
+  const { timeFormat, dateFormat } = useSettings();
   const d = useMcDevice();
   const { hasPermission } = useAuth();
   const canRead = hasPermission('configuration', 'read', { sourceId });
@@ -133,9 +135,9 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
               {live.dropped}
               {live.dropped > 0 && ` · ${t('meshcore.observer.dropped_help', 'Packets heard while the broker socket was down.')}`}
             </Fact>
-            <Fact label={t('meshcore.observer.last_publish', 'Last publish')}>{live.lastPublishAt ? formatRelativeTime(live.lastPublishAt) : t('common.never', 'Never')}</Fact>
+            <Fact label={t('meshcore.observer.last_publish', 'Last publish')}>{live.lastPublishAt ? formatRelativeTime(live.lastPublishAt, timeFormat, dateFormat) : t('common.never', 'Never')}</Fact>
             {live.authMode !== 'password' && (
-              <Fact label={t('meshcore.observer.token_expires', 'Auth token expires')}>{live.tokenExpiresAt ? new Date(live.tokenExpiresAt * 1000).toLocaleString() : '—'}</Fact>
+              <Fact label={t('meshcore.observer.token_expires', 'Auth token expires')}>{live.tokenExpiresAt ? formatDateTime(new Date(live.tokenExpiresAt * 1000), timeFormat, dateFormat) : '—'}</Fact>
             )}
             {live.lastError && <Warn tone="danger">{`${t('meshcore.observer.last_error', 'Last error')}: ${live.lastError}`}</Warn>}
           </>
@@ -214,7 +216,7 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             {live && (
               <Fact label={t('meshcore.observer.status_heading', 'Publisher status')}>
                 {live.connected ? t('meshcore.observer.status_connected', 'Connected to broker') : t('meshcore.observer.status_disconnected', 'Not connected to broker')}
-                {` · ${t('meshcore.observer.published_count', 'Packets published')} ${live.publishes} · ${t('meshcore.observer.last_publish', 'Last publish')} ${live.lastPublishAt ? formatRelativeTime(live.lastPublishAt) : t('common.never', 'Never')}`}
+                {` · ${t('meshcore.observer.published_count', 'Packets published')} ${live.publishes} · ${t('meshcore.observer.last_publish', 'Last publish')} ${live.lastPublishAt ? formatRelativeTime(live.lastPublishAt, timeFormat, dateFormat) : t('common.never', 'Never')}`}
                 {live.lastError && ` · ${t('meshcore.observer.last_error', 'Last error')}: ${live.lastError}`}
               </Fact>
             )}
@@ -253,7 +255,7 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
               help={
                 <>
                   {t('meshcore.observer.public_key_help', "This is the node's public key — safe to share. It is also the broker username and part of the topic path.")}{' '}
-                  {`${status.origin === 'manual' ? t('meshcore.observer.origin_manual', 'Entered manually') : t('meshcore.observer.origin_device', 'Read from device')} · ${t('meshcore.observer.key_updated', 'Stored')} ${status.updatedAt ? formatRelativeTime(status.updatedAt) : ''}`}
+                  {`${status.origin === 'manual' ? t('meshcore.observer.origin_manual', 'Entered manually') : t('meshcore.observer.origin_device', 'Read from device')} · ${t('meshcore.observer.key_updated', 'Stored')} ${status.updatedAt ? formatRelativeTime(status.updatedAt, timeFormat, dateFormat) : ''}`}
                   {status.keyRotated && <Warn>{t('meshcore.observer.key_rotated')}</Warn>}
                 </>
               }

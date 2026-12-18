@@ -63,6 +63,7 @@ import { useSearchFocus } from './useSearchFocus';
 import styles from './ChannelThread.module.css';
 import dmStyles from './DmConversation.module.css';
 import { PortNum } from '../../server/constants/meshtastic.js';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 export interface DmConversationRouteProps {
   sourceId: string;
@@ -202,7 +203,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
   const sendReason = mqttNativeBlocker ?? gate.sendReason;
   const actionContext = useMemo<MessageActionContext>(() => {
-    const writeReason = canWrite ? undefined : t('workspace.node_menu.needs', { permission: 'messages:write' });
+    const writeReason = canWrite ? undefined : needsPermission(t, 'messages');
     return {
       canSend: !mqttReadOnly,
       writeReason,

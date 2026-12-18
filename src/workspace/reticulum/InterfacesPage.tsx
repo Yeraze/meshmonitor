@@ -29,6 +29,7 @@ import ToolHead from '../meshcore/ToolHead';
 import PhoneToolsHead from './PhoneToolsHead';
 import { useRnsRuntime } from './runtime';
 import styles from './Reticulum.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const RX = 'reticulum_iface_rx_rate';
 const TX = 'reticulum_iface_tx_rate';
@@ -228,7 +229,7 @@ function RateHistory({ interfaces, sourceId }: { interfaces: ReticulumInterfaceR
                   className={styles.button}
                   aria-pressed={on}
                   disabled={!canFavorite || busy}
-                  title={canFavorite ? undefined : t('workspace.node_menu.needs', { permission: 'settings:write' })}
+                  title={canFavorite ? undefined : needsPermission(t, 'settings')}
                   onClick={() => void addToDashboard(type)}
                 >
                   <UiIcon name={on ? 'favorite' : 'favoriteOff'} size={16} /> {t('workspace.reticulum.add_to_dashboard')}

@@ -59,6 +59,7 @@ import { renderChart, renderWidget, type ChartEnv, type WidgetEnv } from './boar
 import { DEFAULT_TILES, healthValues, type HealthNode, type HealthTileId } from './healthTiles';
 import { boardItems, chartKey, useUserBoard, type BoardItem } from './useUserBoard';
 import styles from './Dashboard.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const WIDGET_TITLE: Record<CustomWidget['type'], string> = {
   nodeStatus: 'dashboard.widget.node_status.title',
@@ -272,7 +273,7 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
       className={isPhone ? styles.textButton : styles.button}
       onClick={startEdit}
       disabled={!canEditBoard}
-      title={canEdit ? undefined : t('workspace.node_menu.needs', { permission: 'dashboard:write' })}
+      title={canEdit ? undefined : needsPermission(t, 'dashboard')}
     >
       {!isPhone && <UiIcon name="edit" size={18} />}
       {editLabel}

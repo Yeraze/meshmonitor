@@ -18,11 +18,13 @@ import { NumberInputScope } from '../../../components/common/NumberInputScope';
 import { useNumberInputScope } from '../../../components/common/numberInputScopeContext';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useSettings } from '../../../contexts/SettingsContext';
 import apiService from '../../../services/api';
 import { UiIcon } from '../../../components/icons';
 import { useToast } from '../../../components/ToastContainer';
 import { isTxDisabledBody } from '../../../utils/txDisabled';
 import { getUtf8ByteLength } from '../../../utils/text';
+import { formatDateTime } from '../../../utils/datetime';
 import type { AutoFloodStatsView } from '../../../components/MeshCore/MeshCoreAutoFloodBudget';
 import { FORWARDED_MARKER, FORWARDING_MAX_PER_WINDOW, FORWARDING_MAX_TEXT_CHARS } from '../../../types/forwarding';
 import { LEGACY_MESHCORE_ADVERT_MODE } from '../../../types/meshcoreAdvert';
@@ -496,6 +498,7 @@ function useRunFailure() {
 
 function AnnounceExtra({ b, values, saved, dirty, canWrite }: ExtraProps) {
   const { t } = useTranslation();
+  const { timeFormat, dateFormat } = useSettings();
   const { showToast } = useToast();
   const { sourceId, receiveOnly } = useMeshCoreRuntime();
   const fail = useRunFailure();
@@ -551,7 +554,7 @@ function AnnounceExtra({ b, values, saved, dirty, canWrite }: ExtraProps) {
     <section className={`${styles.card} ${styles.cardBody}`} aria-label={t('meshcore.automation.announce.send_now', 'Send Now')}>
       <p className={styles.kvLabel}>{t('automation.auto_announce.sample_preview', 'Live Preview')}</p>
       <p className={styles.quote}>{preview || '—'}</p>
-      <p className={styles.muted}>{t('automation.auto_announce.last_announcement', 'Last Announcement')}: {lastRunAt ? new Date(lastRunAt).toLocaleString() : t('common.never', 'Never')}</p>
+      <p className={styles.muted}>{t('automation.auto_announce.last_announcement', 'Last Announcement')}: {lastRunAt ? formatDateTime(new Date(lastRunAt), timeFormat, dateFormat) : t('common.never', 'Never')}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.button} disabled={!canWrite || sending || channels === 0 || receiveOnly}
           title={receiveOnly ? t('meshcore.receive_only.control_tooltip', 'Receive-only mode is on for this MeshCore source. Turn it off in MeshCore Settings to use this.') : undefined}
@@ -582,6 +585,7 @@ function AnnounceExtra({ b, values, saved, dirty, canWrite }: ExtraProps) {
 
 function TimersExtra({ saved, dirty, canWrite }: ExtraProps) {
   const { t } = useTranslation();
+  const { timeFormat, dateFormat } = useSettings();
   const { showToast } = useToast();
   const { sourceId, receiveOnly } = useMeshCoreRuntime();
   const fail = useRunFailure();
@@ -608,7 +612,7 @@ function TimersExtra({ saved, dirty, canWrite }: ExtraProps) {
         <div key={String(tr.id)} className={styles.actions}>
           <span className={styles.headText}>
             {String(tr.name || t('meshcore.automation.timers.untitled', 'New trigger'))}
-            {typeof tr.lastRun === 'number' && <span className={styles.muted}> · {t('meshcore.automation.timers.last_run', 'Last run')}: {new Date(tr.lastRun).toLocaleString()}</span>}
+            {typeof tr.lastRun === 'number' && <span className={styles.muted}> · {t('meshcore.automation.timers.last_run', 'Last run')}: {formatDateTime(new Date(tr.lastRun), timeFormat, dateFormat)}</span>}
           </span>
           <button type="button" className={styles.button} disabled={!canWrite || dirty || receiveOnly || running !== null}
             title={dirty ? t('meshcore.automation.timers.save_before_run', 'Save your changes before running this trigger.') : undefined}
@@ -749,6 +753,7 @@ interface NodeRow {
 /** Time Sync / Remote Telemetry: today's per-node rows (interval Save, Disable), each one request when pressed. */
 function NodeRows({ saved, canWrite, reload, kind }: ExtraProps & { kind: 'time-sync' | 'telemetry' }) {
   const { t } = useTranslation();
+  const { timeFormat, dateFormat } = useSettings();
   const { showToast } = useToast();
   const { sourceId } = useMeshCoreRuntime();
   const [edited, setEdited] = useState<Record<string, number>>({});
@@ -786,7 +791,7 @@ function NodeRows({ saved, canWrite, reload, kind }: ExtraProps & { kind: 'time-
           const last = sync ? nd.lastSyncAt : nd.lastSuccessAt;
           return (
             <SettingRow key={nd.publicKey} id={`${kind}.${nd.publicKey}`} label={nd.name || `${nd.publicKey.substring(0, 12)}…`}
-              help={`${t(sync ? `${k}.last_sync` : `${k}.last_success`)}: ${last ? new Date(last).toLocaleString() : t('common.never', 'Never')} · ${t(`${k}.interval`)}`}>
+              help={`${t(sync ? `${k}.last_sync` : `${k}.last_success`)}: ${last ? formatDateTime(new Date(last), timeFormat, dateFormat) : t('common.never', 'Never')} · ${t(`${k}.interval`)}`}>
               <SettingNumber value={current} min={min} max={max} readOnly={!canWrite || busy === nd.publicKey}
                 onChange={(v) => setEdited((e) => ({ ...e, [nd.publicKey]: v }))} />
               <button type="button" className={styles.button} disabled={!canWrite || !dirty || busy === nd.publicKey}

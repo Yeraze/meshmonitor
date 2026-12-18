@@ -34,6 +34,7 @@ import { useMeshCoreViewAccess } from '../../components/MeshCore/meshCoreViewAcc
 import { formatTime, payloadLabel } from '../../components/MeshCore/meshcorePacketRows';
 import type { MeshCorePacketRow } from '../../hooks/useMeshCorePackets';
 import { meshcoreClockOffsetMs } from '../../utils/meshcoreMessageTime';
+import { formatTime as formatClock } from '../../utils/datetime';
 import { meshcoreRoleLabel, meshcoreRoleLabelKey } from '../../components/MeshCore/meshcoreRole';
 import StateView from '../patterns/StateView';
 import ReadOnlyNote from '../chat/ReadOnlyNote';
@@ -254,7 +255,7 @@ function Feed({ sourceId, source, tab }: { sourceId: string; source: DashboardSo
       <strong>{m.channelName || t('meshcore.ingest.channel_unnamed', { id: m.channelIdx, defaultValue: 'Channel {{id}}' })}</strong>
       <span>{m.fromName ? `${m.fromName}: ` : ''}{m.text}</span>
       <span className={styles.muted}>
-        {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+        {m.createdAt ? formatClock(new Date(m.createdAt), timeFormat) : '—'}
         {m.createdAt != null && <MeshCoreClockOffset offsetMs={meshcoreClockOffsetMs(m.createdAt, m.senderTimestamp)} />}
       </span>
     </div>

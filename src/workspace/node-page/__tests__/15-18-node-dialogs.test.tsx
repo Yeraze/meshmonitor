@@ -73,6 +73,6 @@ describe('15-18-node-dialogs', () => {
     await screen.findByRole('heading', { level: 1, name: 'Kifisia Rooftop' }, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
     const actions = within(await screen.findByRole('dialog', { name: /Node actions/ }));
-    expect(actions.getByRole('button', { name: /^Purge Data/ })).toHaveAttribute('title', 'Needs messages:write');
+    expect(actions.getByRole('button', { name: /^Purge Data/ })).toHaveAttribute('title', 'Needs write access to Node Details & DM');
   });
 });

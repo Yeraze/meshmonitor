@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiService from '../../services/api';
 import { UiIcon } from '../../components/icons';
 import {
-  VARIABLE_NAME_ERROR, VARIABLE_TYPES, isVariableName, variableConfig, type Automation, type Variable,
+  VARIABLE_TYPES, isVariableName, variableConfig, type Automation, type Variable,
 } from '../../components/automations/automationsPageLogic';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import Sheet from '../patterns/Sheet';
@@ -59,7 +59,7 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
     if (busy) return;
     setError(null);
     if (!isVariableName(name)) {
-      setError(VARIABLE_NAME_ERROR);
+      setError(t('workspace.rules.var.name_error', { example: '{{ var.name.field }}' }));
       return;
     }
     setBusy(true);
@@ -123,7 +123,7 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
       <div className={own.formGrid}>
         <label className={styles.field}>
           <span>{t('workspace.rules.var.name')}</span>
-          <input className={`${styles.input} ${styles.mono}`} value={name} placeholder="e.g. lowBatteryThreshold" disabled={!canWrite} onChange={(e) => setName(e.target.value)} />
+          <input className={`${styles.input} ${styles.mono}`} value={name} placeholder={t('workspace.rules.var.name_placeholder')} disabled={!canWrite} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className={styles.field}>
           <span>{t('workspace.rules.var.type')}</span>
@@ -144,7 +144,7 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
         {type === 'flag' && (
           <label className={styles.field}>
             <span>{t('workspace.rules.var.flag_clear')}</span>
-            <input className={`${styles.input} ${styles.mono}`} inputMode="numeric" value={flagDuration} placeholder="e.g. 86400" disabled={!canWrite} onChange={(e) => setFlagDuration(e.target.value)} />
+            <input className={`${styles.input} ${styles.mono}`} inputMode="numeric" value={flagDuration} placeholder={t('workspace.rules.var.flag_placeholder')} disabled={!canWrite} onChange={(e) => setFlagDuration(e.target.value)} />
             <span className={styles.muted}>{t('workspace.rules.var.flag_note')}</span>
           </label>
         )}

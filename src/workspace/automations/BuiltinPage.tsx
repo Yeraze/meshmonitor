@@ -34,6 +34,7 @@ import { autoAckSampleMessage, autoWelcomeSampleMessage } from '../../utils/auto
 import { matchTracerouteNodes, type TracerouteMatchFilter } from '../../utils/tracerouteNodeMatch';
 import { formatPickReason } from '../../utils/traceroutePickReason';
 import { scriptTestEnvironment } from '../../utils/scriptTestEnvironment';
+import { kmToMiles } from '../../utils/distance';
 import { COMMAND_EXAMPLES, PATTERN_GROUPS } from '../../components/auto-responder/PatternExamples';
 import { ROLE_NAMES, DeviceRole } from '../../constants';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
@@ -618,7 +619,7 @@ function ScriptTest({ triggerType, scriptPath, scriptArgs, trigger, geofenceName
     try {
       setResult(await apiService.post('/api/scripts/test', body));
     } catch (err) {
-      setResult({ success: false, error: err instanceof Error ? err.message : 'Failed to execute test' });
+      setResult({ success: false, error: err instanceof Error ? err.message : undefined });
     } finally {
       setBusy(false);
     }
@@ -1262,6 +1263,11 @@ function ScanLog({ nodes }: ExtraProps) {
 
 function DistanceParts({ sourceId, p, nodes, localNodeNum }: ExtraProps) {
   const { t } = useTranslation();
+  const { distanceUnit } = useSettings();
+  // Classic's log rounds the threshold in the user's unit (AutoDeleteByDistanceSection).
+  const thresholdText = (km: number) => distanceUnit === 'mi'
+    ? t('workspace.automations.distance_mi', { value: Math.round(kmToMiles(km)) })
+    : t('workspace.automations.distance_km', { value: Math.round(km) });
   const { showToast } = useToast();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1315,7 +1321,7 @@ function DistanceParts({ sourceId, p, nodes, localNodeNum }: ExtraProps) {
             {log.slice(0, 20).map((e, i) => (
               <li key={e.id ?? i} className={styles.listRow}>
                 <span className={styles.rowTitle}>{when(e.timestamp, '—')}</span>
-                <span className={styles.rowSub}>{t('automation.distance_delete.nodes_deleted')}: {e.nodesDeleted} · {t('automation.distance_delete.threshold_used')}: {e.thresholdKm} km</span>
+                <span className={styles.rowSub}>{t('automation.distance_delete.nodes_deleted')}: {e.nodesDeleted} · {t('automation.distance_delete.threshold_used')}: {thresholdText(e.thresholdKm)}</span>
               </li>
             ))}
           </ul>

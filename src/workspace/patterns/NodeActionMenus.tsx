@@ -48,6 +48,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import SendsLine from './SendsLine';
 import Sheet from './Sheet';
 import styles from './NodeActionMenus.module.css';
+import { needsPermission, permissionName } from './permissionNeeds';
 
 export type NodeProtocol = 'meshtastic' | 'meshcore' | 'reticulum' | 'mqtt';
 export type NodeMenusVariant = 'menus' | 'tiles' | 'sheet' | 'buttons';
@@ -157,7 +158,7 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
   const scope = { sourceId };
   const can = (resource: ResourceType, action: 'read' | 'write' = 'write') => hasPermission(resource, action, scope);
   const needs = (resource: ResourceType, action: 'read' | 'write' = 'write') =>
-    can(resource, action) ? undefined : t('workspace.node_menu.needs', { permission: `${resource}:${action}` });
+    can(resource, action) ? undefined : needsPermission(t, resource, action);
   const isAdmin = authStatus?.user?.isAdmin === true;
   const nodeId = node.user?.id ?? '';
   const name = node.user?.longName || node.user?.shortName || nodeId;
@@ -320,10 +321,10 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
   const groups: Groups = { ...(protocol !== 'mqtt' && { ask }), organise, data };
   // Board 15-01: today's gates in words, under Data in the desktop menu.
   const gates: Array<[string, string]> = [
-    ['traceroute:write', [t('messages.traceroute_button'), t('messages.request_neighbor_info')].join(', ')],
-    ['messages:write', [t('messages.exchange_node_info'), t('messages.exchange_position'), t('messages.request_telemetry'), t('messages.purge_data')].join(', ')],
-    ['settings:write', t('messages.scan_for_admin')],
-    ['nodes:write', t('workspace.node_menu.gates_nodes', {
+    [permissionName(t, 'traceroute'), [t('messages.traceroute_button'), t('messages.request_neighbor_info')].join(', ')],
+    [permissionName(t, 'messages'), [t('messages.exchange_node_info'), t('messages.exchange_position'), t('messages.request_telemetry'), t('messages.purge_data')].join(', ')],
+    [permissionName(t, 'settings'), t('messages.scan_for_admin')],
+    [permissionName(t, 'nodes'), t('workspace.node_menu.gates_nodes', {
       organise: t('workspace.node_menu.organise'), override: t('messages.override_position'), copy: t('nodes.copy_nodeinfo_title'),
     })],
     [t('workspace.node_menu.gates_admins'), t('nodes.identity_change_merge_button')],
@@ -334,7 +335,7 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
       <p className={styles.hint}>{t('workspace.node_menu.gates_intro')}</p>
       <ul className={styles.gatesList}>
         {gates.map(([perm, what]) => (
-          <li key={perm}><code>{perm}</code> · {what}</li>
+          <li key={perm}><strong>{perm}</strong> · {what}</li>
         ))}
       </ul>
     </section>

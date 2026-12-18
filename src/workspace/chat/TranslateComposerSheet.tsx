@@ -28,7 +28,7 @@ export default function TranslateComposerSheet({ initialText, defaultTargetLangu
   const tr = useOutgoingTranslation({ isOpen: true, initialText, defaultTargetLanguage, defaultSourceLanguage });
   const counter = (chars: number, bytes: number) => (
     <span className={styles.counter} data-level={bytes > tr.maxBytes ? 'over' : bytes > tr.maxBytes * 0.9 ? 'warn' : undefined}>
-      {chars} chars • {bytes} / {tr.maxBytes} bytes
+      {t('workspace.chat.translate_counter', { count: chars, bytes, max: tr.maxBytes })}
     </span>
   );
   const translated = tr.translatedText.trim();
