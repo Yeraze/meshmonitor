@@ -51,7 +51,8 @@ These rules apply whenever the master switch is on. You cannot turn them off.
 | Bearings | Rounded to 10 degrees. |
 | Altitudes | Rounded to 100 m. |
 | Raw packet payloads | Dropped. |
-| CSV, NDJSON, and file exports | Blocked. The server answers `403` with code `PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE`. |
+| Node notes (the notes you keep on a node) | Dropped. |
+| CSV, NDJSON, and file exports | Blocked. The server answers `403` with code `PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE`, also when the export has no rows. |
 
 ## What each toggle changes
 
@@ -61,6 +62,10 @@ text is also hidden.
 
 **Hide public keys.** MeshCore keys keep their first 12 hex characters. Meshtastic keys are
 removed, along with key-fragment details from key-security checks.
+
+With **Hide long names** or **Hide public keys** on, the node's shareable contact link
+(`GET /api/nodes/{nodeNum}/contact-url`) is refused with `403 PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE`,
+because the link carries the long name and the key in encoded form.
 
 **Round times down to the hour.** Last-heard times, message times, and similar fields drop
 to the start of the hour.

@@ -179,7 +179,6 @@ describe('applyEnrichment', () => {
 
     const result = await applyEnrichment(
       [{ nodeNum: 100, targetSourceId: 'src-B', donorSourceId: 'src-A' }],
-      { pushToNodeDb: false },
     );
 
     expect(h.copyNodeInfoMock).toHaveBeenCalledWith(100, 'src-A', 'src-B', false);
@@ -188,15 +187,16 @@ describe('applyEnrichment', () => {
     expect(result.applied[0].error).toBeUndefined();
   });
 
-  it('passes pushToNodeDb=true through as the 4th arg', async () => {
-    h.copyNodeInfoMock.mockResolvedValue({ copiedFields: ['hwModel'], pushedToDevice: true });
+  it('never pushes inline: every copy is database-only (#6365, pushes are paced by the caller)', async () => {
+    h.copyNodeInfoMock.mockResolvedValue({ copiedFields: ['hwModel'], pushedToDevice: false });
 
-    await applyEnrichment(
-      [{ nodeNum: 100, targetSourceId: 'src-B', donorSourceId: 'src-A' }],
-      { pushToNodeDb: true },
-    );
+    await applyEnrichment([
+      { nodeNum: 100, targetSourceId: 'src-B', donorSourceId: 'src-A' },
+      { nodeNum: 200, targetSourceId: 'src-C', donorSourceId: 'src-A' },
+    ]);
 
-    expect(h.copyNodeInfoMock).toHaveBeenCalledWith(100, 'src-A', 'src-B', true);
+    expect(h.copyNodeInfoMock).toHaveBeenCalledTimes(2);
+    for (const call of h.copyNodeInfoMock.mock.calls) expect(call[3]).toBe(false);
   });
 
   it('isolates per-item errors: one throwing item does not abort the batch', async () => {
@@ -209,7 +209,6 @@ describe('applyEnrichment', () => {
         { nodeNum: 100, targetSourceId: 'src-B', donorSourceId: 'src-A' },
         { nodeNum: 200, targetSourceId: 'src-C', donorSourceId: 'src-A' },
       ],
-      { pushToNodeDb: false },
     );
 
     expect(result.applied).toHaveLength(2);
@@ -229,7 +228,6 @@ describe('applyEnrichment', () => {
         { nodeNum: 100, targetSourceId: 'src-B', donorSourceId: 'src-A' },
         { nodeNum: 200, targetSourceId: 'src-C', donorSourceId: 'src-A' },
       ],
-      { pushToNodeDb: false },
     );
 
     expect(result.totalFieldsCopied).toBe(3);

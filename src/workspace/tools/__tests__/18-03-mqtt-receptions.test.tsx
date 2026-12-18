@@ -84,6 +84,18 @@ describe('18-03-mqtt-receptions', () => {
     await waitFor(() => expect(fetched().some((u) => u.startsWith(`DELETE /api/sources/${S.mqtt}/mqtt/packets`))).toBe(true));
   });
 
+  it('a failed Clear keeps the sheet open with the error', async () => {
+    renderReceptions({
+      fixtures: { [`DELETE /api/sources/:id/mqtt/packets`]: () => new Response(JSON.stringify({ error: 'nope' }), { status: 500 }) },
+    });
+    await row('Marousi Mobile');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Clear' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Clear' }));
+    expect(await within(sheet).findByText('Failed to clear packet logs')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Clear' })).toBeInTheDocument();
+  });
+
   it('a gateway chip asks for that gateway\'s receptions only', async () => {
     renderReceptions();
     await row('Marousi Mobile');

@@ -242,12 +242,16 @@ export async function analyzeEnrichment(
  * (the route), not here — this service is permission-agnostic and
  * unit-testable in isolation.
  *
+ * Database only: this never transmits. Pushing the filled nodes to a radio is
+ * the caller's separate, paced step through the auto-enrichment scheduler
+ * (`sendPacedPushes` for a manual Fix All, a run's push phase otherwise) —
+ * pushing inline here sent one request per item back to back (#6365).
+ *
  * Each item is applied in its own try/catch so one bad item never aborts
  * the rest of the batch (partial success).
  */
 export async function applyEnrichment(
   items: readonly EnrichmentApplyItem[],
-  options: { pushToNodeDb: boolean },
 ): Promise<EnrichmentApplyResult> {
   const applied: EnrichmentApplyItemResult[] = [];
 
@@ -262,7 +266,7 @@ export async function applyEnrichment(
         Number(item.nodeNum),
         item.donorSourceId,
         item.targetSourceId,
-        options.pushToNodeDb,
+        false,
       );
       applied.push({ ...item, copiedFields, pushedToDevice });
     } catch (error) {

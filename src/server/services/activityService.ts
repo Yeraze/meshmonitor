@@ -31,7 +31,10 @@ export async function getSourceActivity(
   opts: { before?: number; beforeId?: string; limit: number },
 ): Promise<ActivityResult> {
   const source = await databaseService.sources.getSource(sourceId);
-  if (!source) return { status: 'not_found' };
+  // Only a viewer who could read any source (an admin) learns that one is
+  // missing; anyone else gets the answer an unreadable source gives, so the
+  // status cannot be used to probe which source ids exist.
+  if (!source) return user?.isAdmin ? { status: 'not_found' } : { status: 'forbidden' };
   const manager = sourceManagerRegistry.getManager(sourceId);
 
   if (isAnyMeshCoreSourceType(source.type)) {

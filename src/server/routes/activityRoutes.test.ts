@@ -108,11 +108,32 @@ describe('GET /api/sources/:id/activity', () => {
     expect(res.body).toMatchObject({ success: false, code: 'FORBIDDEN' });
   });
 
-  it('unknown source → 404 SOURCE_NOT_FOUND', async () => {
+  it('unknown source → 404 SOURCE_NOT_FOUND for an admin', async () => {
     const agent = await harness.loginAs(harness.admin);
     const res = await agent.get(url('no-such-source'));
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('SOURCE_NOT_FOUND');
+  });
+
+  // A viewer who may not read a source must not learn whether it exists: a
+  // missing source answers exactly like an existing one they cannot read.
+  it('unknown source → the same 403 as an unreadable one for a signed-in non-admin', async () => {
+    await harness.grant(harness.limited.id, 'messages', 'read', harness.sourceB);
+    const agent = await harness.loginAs(harness.limited);
+    const missing = await agent.get(url('no-such-source'));
+    const existing = await agent.get(url(harness.sourceA));
+    expect(existing.status).toBe(403);
+    expect(missing.status).toBe(existing.status);
+    expect(missing.body).toEqual(existing.body);
+  });
+
+  it('unknown source → the same 403 as an unreadable one for an anonymous viewer', async () => {
+    const agent = await harness.loginAs(null);
+    const missing = await agent.get(url('no-such-source'));
+    const existing = await agent.get(url(harness.sourceA));
+    expect(existing.status).toBe(403);
+    expect(missing.status).toBe(existing.status);
+    expect(missing.body).toEqual(existing.body);
   });
 
   it('pages with nextBefore', async () => {

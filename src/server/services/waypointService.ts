@@ -580,6 +580,21 @@ class WaypointService {
     return { waypointId, sent: true, packetId };
   }
 
+  /**
+   * Record that a create or edit just sent this waypoint (#6365). Stamps
+   * `lastBroadcastAt` the same way {@link rebroadcastTick} does, so the
+   * scheduler waits a full interval before sending it again instead of picking
+   * the never-stamped row on its next tick. Call it only after a send that
+   * went out (non-zero packet id). Returns the stamped row, or `null` when the
+   * waypoint is gone.
+   */
+  async recordSent(sourceId: string, waypointId: number, nowSec = Math.floor(Date.now() / 1000)): Promise<Waypoint | null> {
+    await databaseService.waypoints.markRebroadcastedAsync(sourceId, waypointId, nowSec);
+    const refreshed = await databaseService.waypoints.getAsync(sourceId, waypointId);
+    if (refreshed) dataEventEmitter.emitWaypointUpserted(refreshed, sourceId);
+    return refreshed;
+  }
+
   /** Delete a waypoint locally with the same lockedTo enforcement as update. */
   async deleteLocal(sourceId: string, waypointId: number, callerNodeNum: number): Promise<boolean> {
     const existing = await databaseService.waypoints.getAsync(sourceId, waypointId);

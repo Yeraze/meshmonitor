@@ -577,7 +577,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
       },
       isOn: (v) => b(v, 'enabled'),
       summary: (v) => t('workspace.meshcore.auto.distance_summary', { km: n(v, 'thresholdKm'), hours: n(v, 'intervalHours') }),
-      saveEffect: (v) => (b(v, 'enabled') ? t('workspace.meshcore.auto.save_distance') : saveNothing()),
+      saveEffect: (v) => (b(v, 'enabled') ? t('workspace.meshcore.auto.save_distance_next') : saveNothing()),
       sends: () => null,
       fields: () => [
         { kind: 'toggle', key: 'enabled', label: t('meshcore.automation.delete_distance.title', 'Auto Delete by Distance') },

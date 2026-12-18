@@ -488,7 +488,10 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
         autoPositionChannelId={autoPositionChannelId}
         distanceUnit={distanceUnit}
         canPurge={canWrite && channel !== -1}
-        onPurge={() => actions.purgeChannelMessages(channel)}
+        onPurge={async () => {
+          // The hook has toasted the reason; failing here keeps the confirm open.
+          if (!(await actions.purgeChannelMessages(channel))) throw new Error(t('errors.generic'));
+        }}
         actions={isPhone ? menuActions : undefined}
       />
       {messageActions.sheets}

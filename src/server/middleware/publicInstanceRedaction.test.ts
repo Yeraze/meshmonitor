@@ -71,6 +71,23 @@ function buildRouter(): express.Router {
     res.send(JSON.stringify({ type: 'FeatureCollection', features: [], longName: SENTINEL }));
   });
   r.get('/missing', optionalAuth(), (_req, res) => res.sendStatus(404));
+  // An export with no rows: headers declared, nothing written (packet export shape).
+  r.get('/ndjson-empty', optionalAuth(), (_req, res) => {
+    res.setHeader('Content-Type', 'application/x-ndjson');
+    res.setHeader('Content-Disposition', 'attachment; filename="x.jsonl"');
+    res.end();
+  });
+  r.get('/csv-empty', optionalAuth(), (_req, res) =>
+    res.type('text/csv').set('Content-Disposition', 'attachment; filename=x.csv').send('')
+  );
+  // A streamed empty body that declares JSON (res.type('json') then end()).
+  r.get('/json-empty-end', optionalAuth(), (_req, res) => {
+    res.type('json');
+    res.end();
+  });
+  r.get('/png-empty', optionalAuth(), (_req, res) => res.type('image/png').send(Buffer.alloc(0)));
+  r.get('/no-content', optionalAuth(), (_req, res) => res.status(204).end());
+  r.get('/empty-untyped', optionalAuth(), (_req, res) => res.send(''));
   return r;
 }
 
@@ -207,6 +224,34 @@ describe('publicInstanceRedaction middleware', () => {
     const plain = await request(harness.app).get('/api/geo');
     expect(plain.status).toBe(200);
     expect(plain.text).not.toContain(SENTINEL);
+  });
+
+  it('blocks an empty export the same as one with rows', async () => {
+    for (const path of ['/api/ndjson-empty', '/api/csv-empty']) {
+      const res = await request(harness.app).get(path);
+      expect(res.status, path).toBe(403);
+      expect(res.body.code, path).toBe('PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE');
+      expect(res.headers['content-disposition'], path).toBeUndefined();
+    }
+  });
+
+  it('blocks a streamed empty body that declares JSON', async () => {
+    const res = await request(harness.app).get('/api/json-empty-end');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE');
+  });
+
+  it('still lets an empty export through for a signed-in viewer', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    const res = await agent.get('/api/ndjson-empty');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toContain('x.jsonl');
+  });
+
+  it('passes empty bodies that declare no blocked type', async () => {
+    expect((await request(harness.app).get('/api/png-empty')).status).toBe(200);
+    expect((await request(harness.app).get('/api/no-content')).status).toBe(204);
+    expect((await request(harness.app).get('/api/empty-untyped')).status).toBe(200);
   });
 
   it('keeps sendStatus(404) as 404', async () => {

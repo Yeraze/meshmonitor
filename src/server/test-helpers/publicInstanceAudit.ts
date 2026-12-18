@@ -200,8 +200,11 @@ function keyDefs(): SentinelDef[] {
   return defs;
 }
 
+/** A node's operator notes (#3921): always removed, like a raw payload. */
+export const MT_NODE_NOTES = 'sntl note MT node q7x';
+
 function rawDefs(): SentinelDef[] {
-  const defs: SentinelDef[] = [];
+  const defs: SentinelDef[] = [{ cls: 'rawPayload', store: 'MT', label: 'raw:MT:nodeNotes', re: new RegExp(esc(MT_NODE_NOTES)) }];
   for (const [store, buf] of Object.entries(RAW)) {
     const csv = Array.from(buf.subarray(0, 6)).join(',\\s*');
     defs.push({ cls: 'rawPayload', store, label: `raw:${store}:hex`, re: new RegExp(esc(buf.toString('hex')), 'i') });
@@ -419,6 +422,8 @@ export async function seedMeshtastic(db: Db): Promise<void> {
     keyMismatchDetected: true,
     keySecurityIssueDetails: `Key mismatch: node broadcast key ${MT_KEY_B64.slice(0, 8)}...`,
     hasPKC: true,
+    // #3921: the operator's free-text notes on a node.
+    notes: MT_NODE_NOTES,
     latitude: COORDS['MT-node'].lat, longitude: COORDS['MT-node'].lon, altitude: GEOM.altMT,
     snr: 6.5, rssi: -80,
   });

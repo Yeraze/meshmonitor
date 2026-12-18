@@ -794,6 +794,16 @@ describe('ApiService BASE_URL Support', () => {
       }));
     });
 
+    it('importConfig sends the source with a remote node import', async () => {
+      mockFetch.mockResolvedValue(createMockResponse({ success: true, imported: { channels: 0, channelDetails: [], loraConfig: false } }));
+
+      await apiService.importConfig('https://meshtastic.org/e/#x', 0x1234, 'src-b');
+
+      expect(mockFetch).toHaveBeenCalledWith('/api/admin/import-config', expect.objectContaining({ method: 'POST' }));
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(body).toEqual({ url: 'https://meshtastic.org/e/#x', nodeNum: 0x1234, sourceId: 'src-b' });
+    });
+
     it('setNetworkConfig should POST network config', async () => {
       mockFetch.mockResolvedValue(createMockResponse({ success: true }));
 
@@ -809,6 +819,17 @@ describe('ApiService BASE_URL Support', () => {
     beforeEach(() => {
       (apiService as any).configFetched = true;
       (apiService as any).baseUrl = '';
+    });
+
+    it('purgeNeighborInfo scopes the delete to the given source', async () => {
+      mockFetch.mockResolvedValue(createMockResponse({ success: true, deletedCount: 2 }));
+
+      await apiService.purgeNeighborInfo('!a1b2c3d4', 'src a');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        '/api/nodes/!a1b2c3d4/neighbors?sourceId=src%20a',
+        expect.objectContaining({ method: 'DELETE' })
+      );
     });
 
     it('getDirectNeighborStats should call neighbor stats endpoint', async () => {
@@ -1082,6 +1103,30 @@ describe('ApiService BASE_URL Support', () => {
 
       expect(err).toBeInstanceOf(ApiError);
       expect((err as any).retryAfterSeconds).toBe(42);
+    });
+
+    it('keeps the server error and code on a non-CSRF 403 (body read once)', async () => {
+      const { ApiError } = await import('./api');
+      // A real Response body can be read only once: a second json() rejects.
+      let reads = 0;
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        headers: { get: () => null },
+        json: async () => {
+          reads += 1;
+          if (reads > 1) throw new TypeError('Body has already been consumed.');
+          return { error: 'Insufficient permissions', code: 'FORBIDDEN', retryAfterSeconds: 5 };
+        },
+      });
+
+      const err = await apiService.post('/api/x').catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as any).status).toBe(403);
+      expect((err as Error).message).toBe('Insufficient permissions');
+      expect((err as any).code).toBe('FORBIDDEN');
+      expect((err as any).retryAfterSeconds).toBe(5);
     });
 
     it('preserves CSRF code on 403 after a failed retry (#2783)', async () => {

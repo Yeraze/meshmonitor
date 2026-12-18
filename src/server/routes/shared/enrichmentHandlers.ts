@@ -21,6 +21,7 @@ import {
   applyEnrichment,
   type EnrichmentApplyItem,
 } from '../../services/nodeInfoEnrichmentService.js';
+import { autoEnrichmentScheduler, type PacedPushResult } from '../../services/autoEnrichmentScheduler.js';
 
 /** Shape of one raw (unvalidated) item from the request body. */
 interface RawApplyItem {
@@ -81,6 +82,14 @@ export async function handleEnrichmentAnalysis(req: Request, res: Response): Pro
  *    semantics to a set).
  *  - `applyEnrichment` itself is fill-blanks-only (via `copyNodeInfo` with no
  *    `fields` arg) — never overwrites a non-blank target field.
+ *  - With `pushToNodeDb`, the targets that got fields are pushed to their
+ *    radio paced like a scheduled auto-enrichment run (#6365): up to the
+ *    per-run cap now, spaced, in the background; the rest join the scheduler's
+ *    pending queue when Auto-Enrichment will drain it, else they are not sent.
+ *    The response adds `pushesSentNow` / `pushesQueued` / `pushesDropped` /
+ *    `pushesNotSent` (and `pushError` if scheduling failed — the copy still
+ *    succeeded) next to `applied` and `totalFieldsCopied`; per-item
+ *    `pushedToDevice` stays false because nothing is sent inline.
  */
 export async function handleEnrichmentApply(req: Request, res: Response): Promise<Response> {
   try {
@@ -135,8 +144,37 @@ export async function handleEnrichmentApply(req: Request, res: Response): Promis
     }
 
     const pushToNodeDb = body.pushToNodeDb === true;
-    const result = await applyEnrichment(items, { pushToNodeDb });
-    return ok(res, result);
+    const result = await applyEnrichment(items);
+
+    let pushes: PacedPushResult = { sentNow: 0, queued: 0, dropped: 0, notSent: 0 };
+    let pushError: string | undefined;
+    if (pushToNodeDb) {
+      // Only what was actually filled, and only on its own target source.
+      const filled = result.applied
+        .filter(a => !a.error && a.copiedFields.length > 0)
+        .map(a => ({ nodeNum: Number(a.nodeNum), targetSourceId: a.targetSourceId }));
+      if (filled.length > 0) {
+        try {
+          pushes = await autoEnrichmentScheduler.sendPacedPushes(filled);
+        } catch (error) {
+          // The fields are already copied: report the push failure in the
+          // result rather than turn the whole apply into a 500. Nothing was
+          // sent — sendPacedPushes starts sending only after the queue write.
+          logger.error('Error scheduling NodeInfo enrichment pushes:', error);
+          pushes = { sentNow: 0, queued: 0, dropped: 0, notSent: filled.length };
+          pushError = 'PUSH_SCHEDULING_FAILED';
+        }
+      }
+    }
+
+    return ok(res, {
+      ...result,
+      pushesSentNow: pushes.sentNow,
+      pushesQueued: pushes.queued,
+      pushesDropped: pushes.dropped,
+      pushesNotSent: pushes.notSent,
+      ...(pushError ? { pushError } : {}),
+    });
   } catch (error) {
     logger.error('Error applying NodeInfo enrichment:', error);
     return fail(res, 500, 'ENRICHMENT_APPLY_FAILED', 'Failed to apply enrichment');

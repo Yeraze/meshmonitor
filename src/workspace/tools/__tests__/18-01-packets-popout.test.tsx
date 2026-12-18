@@ -110,6 +110,16 @@ describe('18-01-packets-popout', () => {
     await waitFor(() => expect(fetched().some((u) => u.includes('/api/packets/export'))).toBe(true));
   });
 
+  it('a failed export says so instead of failing silently', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderWindow({ fixtures: { 'GET /api/packets/export': () => new Response('', { status: 500 }) } });
+    await row('Hearing you direct from Marousi');
+    fireEvent.click(screen.getByRole('button', { name: 'Export packets to JSONL' }));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to export packets'));
+    vi.restoreAllMocks();
+  });
+
   it('a viewer with packet monitor read on the device sees its packets', async () => {
     const read = { read: true, write: false };
     renderWindow({

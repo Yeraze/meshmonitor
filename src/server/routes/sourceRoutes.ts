@@ -9,6 +9,7 @@ import { MeshCoreMqttManager, type MeshCoreMqttSourceConfig } from '../meshcoreM
 import { logger } from '../../utils/logger.js';
 import { sourceManagerRegistry, type ISourceManager } from '../sourceManagerRegistry.js';
 import { MeshtasticManager } from '../meshtasticManager.js';
+import { applyManagerSettings } from '../applyManagerSettings.js';
 import { meshcoreConfigFromSource, ensureMeshCoreManagerStarted } from '../meshcoreConfig.js';
 import { MeshCoreManager } from '../meshcoreManager.js';
 import { reticulumConfigFromSource, ensureReticulumManagerStarted, preserveReticulumManagedConfig } from '../reticulumConfig.js';
@@ -88,6 +89,21 @@ function localObserverKeyError(config: unknown): string | null {
   return null;
 }
 const router = Router();
+
+/**
+ * Apply the source's scheduler settings (Auto Key Management, traceroute and
+ * LocalStats intervals) to a Meshtastic manager started at runtime, as
+ * bootstrapSources does at startup (#6365). Without it a source created,
+ * enabled or connected here ran on class defaults until the next restart.
+ * Sends nothing, and a failure is logged rather than blocking the start.
+ */
+async function applySchedulerSettings(manager: MeshtasticManager, sourceId: string): Promise<void> {
+  try {
+    await applyManagerSettings(manager, sourceId, databaseService);
+  } catch (err) {
+    logger.warn(`Could not apply scheduler settings for source ${sourceId}:`, err);
+  }
+}
 
 
 // Validate virtualNode config nested inside a source config blob.
@@ -1324,6 +1340,7 @@ router.post('/', requirePermission('sources', 'write'), async (req: Request, res
           passiveMode: cfgForStart.passiveMode === true,
           passiveResyncStaleMs: typeof cfgForStart.passiveResyncStaleMs === 'number' ? cfgForStart.passiveResyncStaleMs : null,
         });
+        await applySchedulerSettings(manager, source.id);
         await sourceManagerRegistry.addManager(manager);
       } catch (err) {
         logger.warn(`Could not start manager for new source ${source.id}:`, err);
@@ -1679,6 +1696,7 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
             passiveMode: cfg.passiveMode === true,
             passiveResyncStaleMs: typeof cfg.passiveResyncStaleMs === 'number' ? cfg.passiveResyncStaleMs : null,
           });
+          await applySchedulerSettings(manager, source.id);
           await sourceManagerRegistry.addManager(manager);
         } catch (err) {
           logger.warn(`Could not start manager for source ${source.id}:`, err);
@@ -1771,6 +1789,7 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
             passiveMode: cfg.passiveMode === true,
             passiveResyncStaleMs: typeof cfg.passiveResyncStaleMs === 'number' ? cfg.passiveResyncStaleMs : null,
           });
+          await applySchedulerSettings(manager, source.id);
           await sourceManagerRegistry.addManager(manager);
         } catch (err) {
           logger.warn(`Could not start manager for source ${source.id}:`, err);
@@ -1838,6 +1857,7 @@ router.put('/:id', requirePermission('sources', 'write'), async (req: Request, r
             passiveMode: newCfg.passiveMode === true,
             passiveResyncStaleMs: typeof newCfg.passiveResyncStaleMs === 'number' ? newCfg.passiveResyncStaleMs : null,
           });
+          await applySchedulerSettings(manager, source.id);
           await sourceManagerRegistry.addManager(manager);
         } catch (err) {
           logger.warn(`Could not restart manager for source ${source.id}:`, err);
@@ -2922,6 +2942,7 @@ router.post('/:id/connect', requirePermission('sources', 'write'), async (req: R
       passiveMode: cfg.passiveMode === true,
       passiveResyncStaleMs: typeof cfg.passiveResyncStaleMs === 'number' ? cfg.passiveResyncStaleMs : null,
     });
+    await applySchedulerSettings(manager, source.id);
     await sourceManagerRegistry.addManager(manager);
     res.json({ success: true });
   } catch (err) {

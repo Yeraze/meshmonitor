@@ -509,6 +509,91 @@ describe('MqttPacketMonitorView', () => {
       .toEqual({ mqtt_packet_log_max_count: '2000' });
   });
 
+  it('a poll does not overwrite a retention limit the admin is editing, and follows the server otherwise', async () => {
+    let serverMax = 5000;
+    csrfFetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('/gateways')) return jsonResponse(gatewaysEnvelope([]));
+      return jsonResponse(packetsEnvelope([basePacket()], { maxCount: serverMax }));
+    });
+    localStorage.setItem('mqttPacketMonitor.showFilters', 'true');
+
+    render(<MqttPacketMonitorView baseUrl={baseUrl} sourceId={sourceId} />);
+    await screen.findByText('hello world');
+    const maxCount = screen.getByLabelText('Max count') as HTMLInputElement;
+    await waitFor(() => expect(maxCount.value).toBe('5000'));
+
+    // Not being edited: another admin's change shows on the next poll.
+    serverMax = 6000;
+    const polled = () => csrfFetchMock.mock.calls.filter(([url]) => String(url).includes('/mqtt/packets?')).length;
+    let before = polled();
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    await waitFor(() => expect(polled()).toBeGreaterThan(before));
+    await waitFor(() => expect(maxCount.value).toBe('6000'));
+
+    // Edited, not yet saved: the poll leaves the edit alone.
+    fireEvent.focus(maxCount);
+    fireEvent.change(maxCount, { target: { value: '2000' } });
+    before = polled();
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    await waitFor(() => expect(polled()).toBeGreaterThan(before));
+    await act(async () => { await Promise.resolve(); });
+    expect(maxCount.value).toBe('2000');
+
+    // The blur saves the edit, not the polled value.
+    csrfFetchMock.mockImplementationOnce(async () => jsonResponse({ success: true }));
+    fireEvent.blur(maxCount);
+    await waitFor(() => {
+      const posts = csrfFetchMock.mock.calls.filter(([, o]) => (o as RequestInit | undefined)?.method === 'POST');
+      expect(posts).toHaveLength(1);
+      expect(JSON.parse((posts[0][1] as RequestInit).body as string)).toEqual({ mqtt_packet_log_max_count: '2000' });
+    });
+  });
+
+  it('a retention limit that fails to save shows the stored value again', async () => {
+    installFetchRouter({ packets: [basePacket()] });
+    localStorage.setItem('mqttPacketMonitor.showFilters', 'true');
+
+    render(<MqttPacketMonitorView baseUrl={baseUrl} sourceId={sourceId} />);
+    await screen.findByText('hello world');
+    const maxAge = screen.getByLabelText('Max age (h)') as HTMLInputElement;
+    await waitFor(() => expect(maxAge.value).toBe('24'));
+
+    csrfFetchMock.mockImplementationOnce(async () => jsonResponse({ error: 'Forbidden' }, 403));
+    fireEvent.focus(maxAge);
+    fireEvent.change(maxAge, { target: { value: '48' } });
+    fireEvent.blur(maxAge);
+    await waitFor(() => expect(maxAge.value).toBe('24'));
+  });
+
+  it('keeps the gateway filter per source; a new source starts with none', async () => {
+    installFetchRouter({ packets: [basePacket()], gateways: [baseGateway()] });
+    // An older build's single shared key is not read.
+    localStorage.setItem('mqttPacketMonitor.selectedGateways', JSON.stringify(['!11111111']));
+    localStorage.setItem('mqttPacketMonitor.selectedGateways:source-other', JSON.stringify(['!22222222']));
+
+    const { rerender } = render(<MqttPacketMonitorView baseUrl={baseUrl} sourceId={sourceId} />);
+    await screen.findByText('hello world');
+    const firstUrl = new URL(csrfFetchMock.mock.calls.find(([u]) => String(u).includes('/mqtt/packets?'))![0] as string, 'http://localhost');
+    expect(firstUrl.searchParams.get('gateways')).toBeNull();
+
+    fireEvent.click(screen.getByTitle('Filters'));
+    fireEvent.click(screen.getByRole('button', { name: /Gateways/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /!aabbccdd/ }));
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(`mqttPacketMonitor.selectedGateways:${sourceId}`) ?? '[]')).toEqual(['!aabbccdd']),
+    );
+    expect(JSON.parse(localStorage.getItem('mqttPacketMonitor.selectedGateways:source-other')!)).toEqual(['!22222222']);
+
+    // Switching source reads that source's own selection.
+    csrfFetchMock.mockClear();
+    rerender(<MqttPacketMonitorView baseUrl={baseUrl} sourceId="source-other" />);
+    await waitFor(() => {
+      const urls = csrfFetchMock.mock.calls.map(([u]) => new URL(u as string, 'http://localhost'));
+      expect(urls.some((u) => u.pathname.includes('/source-other/') && u.searchParams.get('gateways') === '!22222222')).toBe(true);
+    });
+    expect(JSON.parse(localStorage.getItem(`mqttPacketMonitor.selectedGateways:${sourceId}`)!)).toEqual(['!aabbccdd']);
+  });
+
   it('hides the retention limits from a non-admin settings writer (#6647 follow-up)', async () => {
     isAdminImpl = false;
     try {

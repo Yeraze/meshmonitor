@@ -1291,14 +1291,16 @@ describe('settingsRoutes', () => {
     // inactiveNodeThresholdHours is EXCLUDED from that claim as of #4412 Phase 2:
     // the service now resolves its config per source, so a scoped save legitimately
     // fires rescheduleInactiveNodeService(sourceId) — scoped, not global.
+    // Auto Key Management is likewise per-source since #6365: a scoped save
+    // re-applies it for that source only (never the global null fan-out).
     it('per-source write fires no global-only side-effect callback', async () => {
       const restartCotFeedSpy = vi.fn();
       const rescheduleInactiveNodeSpy = vi.fn();
-      const setKeyRepairSpy = vi.fn();
+      const applyKeyRepairSpy = vi.fn();
       setSettingsCallbacks({
         restartCotFeed: restartCotFeedSpy,
         rescheduleInactiveNodeService: rescheduleInactiveNodeSpy,
-        setKeyRepairSettings: setKeyRepairSpy,
+        applyKeyRepairSettings: applyKeyRepairSpy,
       });
 
       const app = createApp(adminUser);
@@ -1312,7 +1314,8 @@ describe('settingsRoutes', () => {
         .expect(200);
 
       expect(restartCotFeedSpy).not.toHaveBeenCalled();
-      expect(setKeyRepairSpy).not.toHaveBeenCalled();
+      expect(applyKeyRepairSpy).toHaveBeenCalledTimes(1);
+      expect(applyKeyRepairSpy).toHaveBeenCalledWith('mqtt-broker-1');
       expect(rescheduleInactiveNodeSpy).toHaveBeenCalledTimes(1);
       expect(rescheduleInactiveNodeSpy).toHaveBeenCalledWith('mqtt-broker-1');
 

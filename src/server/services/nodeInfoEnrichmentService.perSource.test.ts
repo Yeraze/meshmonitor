@@ -68,7 +68,6 @@ describe('nodeInfoEnrichmentService — per-source isolation', () => {
 
     const result = await applyEnrichment(
       [{ nodeNum: NODE, targetSourceId: SRC_B, donorSourceId: SRC_A }],
-      { pushToNodeDb: false },
     );
 
     expect(result.applied).toHaveLength(1);
@@ -101,7 +100,6 @@ describe('nodeInfoEnrichmentService — per-source isolation', () => {
 
     const result = await applyEnrichment(
       [{ nodeNum: NODE, targetSourceId: SRC_B, donorSourceId: SRC_A }],
-      { pushToNodeDb: false },
     );
 
     expect(result.applied[0].copiedFields).not.toContain('longName');

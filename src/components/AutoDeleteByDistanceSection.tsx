@@ -138,10 +138,12 @@ const AutoDeleteByDistanceSection: React.FC<AutoDeleteByDistanceSectionProps> = 
         autoDeleteByDistanceAction: localAction,
       };
 
+      // A blank coordinate is sent as '' so a cleared home point is cleared
+      // on the server too (#6365); with no home the purge does not run.
       const lat = parseFloat(localHomeLat);
       const lon = parseFloat(localHomeLon);
-      if (!isNaN(lat)) settings.autoDeleteByDistanceLat = String(lat);
-      if (!isNaN(lon)) settings.autoDeleteByDistanceLon = String(lon);
+      settings.autoDeleteByDistanceLat = !isNaN(lat) ? String(lat) : '';
+      settings.autoDeleteByDistanceLon = !isNaN(lon) ? String(lon) : '';
 
       const response = await csrfFetch(`${baseUrl}/api/settings${sourceQuery}`, {
         method: 'POST',

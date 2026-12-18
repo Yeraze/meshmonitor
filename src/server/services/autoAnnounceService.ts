@@ -40,6 +40,39 @@ import {
 /** Skip-if-still-queued key for this source's announcements (#6330). */
 const ANNOUNCE_BACKLOG_KEY = 'announce';
 
+/**
+ * Why the scheduler is being (re)armed (#6365). `startup` is the source
+ * connecting (process start or a reconnect); `settingsSaved` is a save of the
+ * announce settings. Only `startup` may send an Announce on Start
+ * announcement, so a save never puts anything on the mesh by itself.
+ */
+export type AnnounceStartReason = 'startup' | 'settingsSaved';
+
+/**
+ * Delay to the first interval announcement after a save (#6365). A save must
+ * never make the next announcement earlier than it would have been without
+ * the save:
+ * - nothing armed (the feature was off, or a cron schedule was): one full
+ *   interval from the save;
+ * - an interval tick armed: the later of that armed time and the persisted
+ *   last announcement + the (new) interval. The last-announcement term is
+ *   capped at one interval from now, so a timestamp in the future cannot push
+ *   the schedule out further than a fresh start would.
+ */
+export function announceFirstTickAfterSaveMs(
+  armedNextTickAt: number | null,
+  lastAnnouncementAt: number | null,
+  intervalMs: number,
+  now: number,
+): number {
+  if (armedNextTickAt === null) return intervalMs;
+  let nextAt = armedNextTickAt;
+  if (lastAnnouncementAt !== null) {
+    nextAt = Math.max(nextAt, Math.min(lastAnnouncementAt + intervalMs, now + intervalMs));
+  }
+  return Math.max(0, nextAt - now);
+}
+
 export class AutoAnnounceService {
   private announceScheduler: CronOrIntervalScheduler | null = null;
 
@@ -50,8 +83,18 @@ export class AutoAnnounceService {
     return this.announceScheduler !== null;
   }
 
-  async startAnnounceScheduler(): Promise<void> {
+  /**
+   * (Re)arm the scheduler from this source's settings. On `startup` an
+   * interval schedule runs one interval from now and Announce on Start may
+   * send 30 s later (1 h guard). On `settingsSaved` nothing is sent by the
+   * restart itself and an armed interval tick is never moved earlier (see
+   * {@link announceFirstTickAfterSaveMs}) (#6365). Cron schedules fire on
+   * their own ticks either way.
+   */
+  async startAnnounceScheduler(reason: AnnounceStartReason = 'startup'): Promise<void> {
     const sourceId = this.mgr.sourceId;
+    // The interval tick armed now, if any: a save must not move it earlier.
+    const armedNextTickAt = this.announceScheduler?.nextTickAt ?? null;
 
     // Clear any existing scheduler
     this.announceScheduler?.stop();
@@ -83,10 +126,22 @@ export class AutoAnnounceService {
         6,
       );
       const intervalMs = intervalHours * 60 * 60 * 1000;
-      logger.debug(`📢 Starting announce scheduler with ${intervalHours} hour interval`);
       mode = { kind: 'interval', intervalMs };
+      if (reason === 'settingsSaved') {
+        const lastStr = await databaseService.settings.getSettingForSource(sourceId, 'lastAnnouncementTime');
+        const lastNum = Number(lastStr);
+        const lastAt = lastStr && Number.isFinite(lastNum) && lastNum > 0 ? lastNum : null;
+        mode.firstTickDelayMs = announceFirstTickAfterSaveMs(armedNextTickAt, lastAt, intervalMs, Date.now());
+      }
+      logger.debug(
+        `📢 Starting announce scheduler with ${intervalHours} hour interval` +
+        (mode.firstTickDelayMs === undefined ? '' : `, next in ${Math.round(mode.firstTickDelayMs / 60_000)} min (${reason})`),
+      );
     }
 
+    // Another start (a connect and a save racing) may have armed one while
+    // this call was reading settings; replace it rather than orphan it.
+    this.stop();
     this.announceScheduler = new CronOrIntervalScheduler({
       label: `Meshtastic:${sourceId}`,
       mode,
@@ -114,6 +169,10 @@ export class AutoAnnounceService {
     }
 
     logger.debug('📢 Announce scheduler started');
+
+    // A settings save never sends (#6365): Announce on Start belongs to the
+    // source connecting, not to a restart of the schedule.
+    if (reason !== 'startup') return;
 
     // Check if announce-on-start is enabled (per-source; applies to both cron and interval modes)
     const announceOnStart = await databaseService.settings.getSettingForSource(sourceId, 'autoAnnounceOnStart');
@@ -166,7 +225,7 @@ export class AutoAnnounceService {
     logger.debug(`📢 Announce interval updated to ${hours} hours`);
 
     if (this.mgr.isDeviceConnected()) {
-      this.startAnnounceScheduler().catch(err => logger.error('Error starting announce scheduler:', err));
+      this.startAnnounceScheduler('settingsSaved').catch(err => logger.error('Error starting announce scheduler:', err));
     }
   }
 
@@ -174,7 +233,7 @@ export class AutoAnnounceService {
     logger.debug('📢 Restarting announce scheduler due to settings change');
 
     if (this.mgr.isDeviceConnected()) {
-      this.startAnnounceScheduler().catch(err => logger.error('Error restarting announce scheduler:', err));
+      this.startAnnounceScheduler('settingsSaved').catch(err => logger.error('Error restarting announce scheduler:', err));
     }
   }
 
