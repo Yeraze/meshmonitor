@@ -6,7 +6,8 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import React from 'react';
+import { render, renderHook, act } from '@testing-library/react';
 import type { MeshMessage } from '../types/message';
 
 const mockUseSource = vi.fn();
@@ -333,6 +334,55 @@ describe('useMeshtasticMessageActions', () => {
         await sending;
       });
       expect(restoreCall()).toBeUndefined();
+    });
+
+    it('restores when the user left the conversation and came back before the refusal', async () => {
+      inDm();
+      let answer: (r: unknown) => void = () => {};
+      const opts = makeOptions({ authFetch: vi.fn().mockReturnValue(new Promise((r) => { answer = r; })) });
+      const { result, rerender } = renderHook(() => useMeshtasticMessageActions(opts));
+      let sending: Promise<void> = Promise.resolve();
+      act(() => { sending = result.current.sendDirectMessage('!0000beef', 'hello there'); });
+      inDm('!0000cafe');
+      rerender();
+      inDm('!0000beef');
+      rerender();
+      await act(async () => {
+        answer({ ok: false, status: 500, headers: new Headers(), json: async () => ({}) });
+        await sending;
+      });
+      expect(restoreCall()?.('')).toBe('hello there');
+    });
+
+    // The conversation key is taken from what was committed, not from a render React threw away.
+    it('a render of another conversation that never commits does not move the restore target', async () => {
+      inDm();
+      let answer: (r: unknown) => void = () => {};
+      const opts = makeOptions({ authFetch: vi.fn().mockReturnValue(new Promise((r) => { answer = r; })) });
+      const base = mockUseMessaging();
+      let node = '!0000beef';
+      mockUseMessaging.mockImplementation(() => ({ ...base, selectedDMNode: node }));
+      const committed: { current: ReturnType<typeof useMeshtasticMessageActions> | null } = { current: null };
+      const never = new Promise<never>(() => {});
+      let show: (n: string) => void = () => {};
+      function Probe() {
+        const [shown, setShown] = React.useState('!0000beef');
+        show = setShown;
+        node = shown;
+        const actions = useMeshtasticMessageActions(opts);
+        React.useLayoutEffect(() => { committed.current = actions; });
+        if (shown !== '!0000beef') throw never; // suspends: this render is discarded
+        return null;
+      }
+      render(React.createElement(React.Suspense, { fallback: null }, React.createElement(Probe)));
+      let sending: Promise<void> = Promise.resolve();
+      act(() => { sending = committed.current!.sendDirectMessage('!0000beef', 'hello there'); });
+      act(() => { React.startTransition(() => show('!0000cafe')); });
+      await act(async () => {
+        answer({ ok: false, status: 500, headers: new Headers(), json: async () => ({}) });
+        await sending;
+      });
+      expect(restoreCall()?.('')).toBe('hello there');
     });
 
     it("a refused DM shows the server's reason", async () => {

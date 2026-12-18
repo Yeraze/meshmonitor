@@ -959,6 +959,7 @@ function App() {
     channelMessagesContainerRef,
     dmMessagesContainerRef,
     applyPollMessages,
+    markChannelReadOnSelect,
   } = useMessagingView();
 
   // Per-request spinners for the node requests (#6365 Task 2.2: the state
@@ -2782,6 +2783,7 @@ function App() {
             unreadCounts={unreadCounts}
             setUnreadCounts={setUnreadCounts}
             markMessagesAsRead={markMessagesAsRead}
+            markChannelReadOnSelect={markChannelReadOnSelect}
             channelInfoModal={channelInfoModal}
             setChannelInfoModal={setChannelInfoModal}
             showPsk={showPsk}

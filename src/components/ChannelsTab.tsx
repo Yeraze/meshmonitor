@@ -158,6 +158,11 @@ export interface ChannelsTabProps {
     dmNodeId?: string,
     markAllDMs?: boolean
   ) => Promise<void>;
+  /**
+   * A click on a channel marks it read through this (useMessagingView): it posts only when the
+   * selection effect won't, so one click is one mark-read POST (#6365).
+   */
+  markChannelReadOnSelect: (channelId: number) => void;
 
   // Modal state
   channelInfoModal: number | null;
@@ -228,6 +233,7 @@ export default function ChannelsTab({
   unreadCounts,
   setUnreadCounts,
   markMessagesAsRead,
+  markChannelReadOnSelect,
   channelInfoModal,
   setChannelInfoModal,
   showPsk,
@@ -693,7 +699,7 @@ export default function ChannelsTab({
                   setSelectedChannel(channelId);
                   selectedChannelRef.current = channelId;
                   setReplyingTo(null);
-                  void markMessagesAsRead(undefined, channelId);
+                  markChannelReadOnSelect(channelId);
                   setUnreadCounts(prev => {
                     const updated = { ...prev, [channelId]: 0 };
                     logger.debug('📝 Setting unread counts:', updated);
@@ -919,7 +925,7 @@ export default function ChannelsTab({
                       setSelectedChannel(channelId);
                       selectedChannelRef.current = channelId;
                       setReplyingTo(null);
-                      void markMessagesAsRead(undefined, channelId);
+                      markChannelReadOnSelect(channelId);
                       setUnreadCounts(prev => {
                         const updated = { ...prev, [channelId]: 0 };
                         logger.debug('📝 Setting unread counts:', updated);
