@@ -20,7 +20,8 @@
  */
 import express from 'express';
 import { requireAnonymousSendAllowed } from '../utils/anonymousSendGate.js';
-import { loadMqttConsentHiddenSet, dropRowsNamingHiddenNodes } from '../utils/mqttConsentVisibility.js';
+import { loadMqttConsentHiddenSet, dropRowsNamingHiddenNodes, isAnonymousViewer } from '../utils/mqttConsentVisibility.js';
+import { getPublicInstanceConfig } from '../services/publicInstanceConfig.js';
 import databaseService from '../../services/database.js';
 import { ALL_SOURCES } from '../../db/repositories/index.js';
 import { fallbackManager } from '../meshtasticManager.js';
@@ -507,6 +508,18 @@ router.get('/nodes/enrichment/analysis', optionalAuth(), handleEnrichmentAnalysi
 router.post('/nodes/enrichment/apply', optionalAuth(), handleEnrichmentApply);
 
 /**
+ * The SharedContact URL packs the long name and public key into base64 the
+ * public-instance redactor cannot see into, so an anonymous viewer gets no URL
+ * while either of those fields is hidden (#5156). A config read failure
+ * throws, which the route answers with 500: closed, never the URL.
+ */
+function contactUrlHiddenFromViewer(user: Parameters<typeof isAnonymousViewer>[0]): boolean {
+  if (!isAnonymousViewer(user)) return false;
+  const cfg = getPublicInstanceConfig();
+  return cfg.enabled && (cfg.hideLongNames || cfg.hidePublicKeys);
+}
+
+/**
  * Generate a Meshtastic SharedContact URL for a source-scoped node.
  * Unmessagable nodes remain shareable: the capability flag is preserved in
  * the encoded User rather than treated as a contact-format restriction.
@@ -519,6 +532,9 @@ router.get(
   }),
   async (req, res) => {
     try {
+      if (contactUrlHiddenFromViewer(req.user)) {
+        return fail(res, 403, 'PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE', 'Not available on this public instance.');
+      }
       const nodeNum = Number(req.params.nodeNum);
       const sourceId = req.query.sourceId as string;
 

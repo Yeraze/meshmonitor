@@ -250,6 +250,34 @@ describe('public instance mode: signed-in vs anonymous on real routes', () => {
     });
   });
 
+  // #3921: a node's notes are the operator's private annotation, removed for
+  // anonymous viewers whenever the mode is on, whatever the toggles say.
+  describe('node notes with "Hide message text" off', () => {
+    const NOTES = 'operator notes sentinel: Bob, back garden';
+    beforeEach(async () => {
+      await databaseService.nodes.setNodeNotes(NODE_NUM, NOTES, harness.sourceA);
+      __setPublicInstanceConfigForTest({ ...ALL_ON, hideMessageText: false });
+    });
+
+    for (const path of ['/api/nodes', '/api/poll']) {
+      it(`${path}: anonymous gets no notes, signed-in gets them`, async () => {
+        const anon = await (await anonymous()).get(path).query({ sourceId: harness.sourceA });
+        expect(anon.status).toBe(200);
+        expect('notes' in nodeFrom(anon.body)).toBe(false);
+        expect(JSON.stringify(anon.body)).not.toContain(NOTES);
+        const signed = await (await signedIn()).get(path).query({ sourceId: harness.sourceA });
+        expect(signed.status).toBe(200);
+        expect(nodeFrom(signed.body).notes).toBe(NOTES);
+      });
+    }
+
+    it('every toggle off: anonymous still gets no notes', async () => {
+      __setPublicInstanceConfigForTest({ enabled: true, hideLongNames: false, hidePublicKeys: false, roundTimestamps: false, hideMessageText: false });
+      const anon = await (await anonymous()).get('/api/nodes');
+      expect(JSON.stringify(anon.body)).not.toContain(NOTES);
+    });
+  });
+
   describe('mode off', () => {
     beforeEach(() => {
       __setPublicInstanceConfigForTest({ ...ALL_ON, enabled: false });

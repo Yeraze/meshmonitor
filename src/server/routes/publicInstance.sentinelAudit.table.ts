@@ -18,7 +18,6 @@ export const SKIP: Record<string, string> = {};
 export const EXPECT_ERROR: Record<string, string> = {
   'GET /api/device/backup': 'the ?sourceId= variant for a MeshCore fake has no device to export',
   'GET /api/elevation/tiles/:z/:x/:y': 'fetches terrain tiles from an upstream server; outbound fetch is blocked',
-  'GET /api/nodes/:nodeNum/contact-url': 'needs the Meshtastic protobuf definitions, which are not loaded in tests',
 };
 
 /** Concrete URLs (path and query) for routes whose params the defaults cannot fill. */
