@@ -266,7 +266,7 @@ On Docker, run `docker compose logs -f meshmonitor`. On bare metal, logs go to w
 
 ### Times in logs or schedules are wrong
 
-The server uses `TZ` (such as `TZ=Europe/London`) for logs, schedules and scripts, and UTC without it. The browser shows times in your own time zone. If new data has future dates, check your node's clock. See [Custom Timezone](/getting-started#custom-timezone).
+The server uses `TZ` (such as `TZ=Europe/London`) for logs, schedules and scripts, and UTC without it. The browser shows times in your own time zone. Message pages, search and CSV export never show a message later than the moment MeshMonitor stored it, and a stored time before 2020 falls back to that moment. A radio with a wrong clock therefore no longer puts messages in the future or in 1970. Other data, such as telemetry, still shows the time the radio reports, so check your node's clock if it has future dates. See [Custom Timezone](/getting-started#custom-timezone).
 
 ## Getting help
 

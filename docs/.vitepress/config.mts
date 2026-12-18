@@ -53,6 +53,7 @@ const featuresSidebar = [
       { text: 'Global Settings', link: '/features/global-settings' },
       { text: 'Configuration Search', link: '/features/configuration-search' },
       { text: 'Multi-Source', link: '/features/multi-source' },
+      { text: 'Workspace Layout', link: '/features/workspace-layout' },
       { text: 'Privacy Disclosures', link: '/features/privacy-disclosures' },
       { text: 'Public-Instance Mode', link: '/features/public-instance-mode' }
     ]

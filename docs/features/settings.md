@@ -34,7 +34,7 @@ See [Multi-Source → Connection Types](/features/multi-source) for the supporte
 
 **Description**: The default time window for the Nodes list and the map. Nodes not heard within it are hidden. The Nodes list header shows the active window (for example `Nodes (122) · Setting (last 24h)`, or `Setting (all)` at `0`). The map's **Map age filter** can narrow this window but never widen it.
 
-**Quick age filter**: the window picker in the Nodes list header lets you view a different window (last 24h, 3d, 7d, 30d, or all) without changing this setting. It overrides the setting for the Nodes list and its map, wider or narrower, and only for you: the choice is kept in your browser and never saved to the server. Pick **Setting** to go back. On MeshCore sources it replaces both the companion and the repeater/room server windows. Background jobs, the Messages tab, and the Dashboard map keep using this setting.
+**Quick age filter**: the window picker in the Nodes list header lets you view a different window (last 24h, 3d, 7d, 30d, or all) without changing this setting. It overrides the setting for the Nodes list and its map, wider or narrower, and only for you: the choice is kept in your browser and never saved to the server. Pick **Setting** to go back. On MeshCore sources it replaces both the companion and the repeater/room server windows. Background jobs and the Dashboard map keep using this setting. The Messages tab uses its own [Node Details window](#node-details-window).
 
 *Formerly labeled "Maximum Age of Active Nodes".*
 
@@ -45,6 +45,14 @@ See [Multi-Source → Connection Types](/features/multi-source) for the supporte
 **Effect**: Nodes that haven't been heard from in longer than this period will not appear in the Node List. This helps keep the list focused on currently active nodes in your mesh network. Setting the value to `0` disables the cap entirely so every node stays visible, useful for post-mortem review of a mesh you don't intend to prune.
 
 **Side Effects**: Setting this too low may cause frequently-active nodes to disappear from the list temporarily. Setting it too high (or `0`) may clutter the list with offline nodes.
+
+### Node Details window
+
+**Description**: The time window for the node list on the Messages tab (Node Details and direct messages). Nodes not heard within it are hidden. It is separate from the Node list & map window, so you can keep the map short and still reach older nodes to message them.
+
+**Range**: 0-720 hours (`0` = show all)
+
+**Default**: Follows the Node list & map window until you set it.
 
 ### Nodes list header
 
@@ -846,7 +854,7 @@ Admin-only setting that controls where users land at the root URL (`/`).
 
 **Description**: How long the server keeps telemetry for favorited charts. Set per source; a source without its own value uses the global one.
 
-**Range**: 7-3650 days (was 7-90 before #6829)
+**Range**: 7-3650 days
 
 **Default**: 7 days
 

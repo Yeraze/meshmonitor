@@ -4,7 +4,7 @@ Pick the area you want to work on. The sidebar lists every page.
 
 | Area | Start with |
 |------|-----------|
-| Set up and connect | [Settings](/features/settings), [Global Settings](/features/global-settings), [Multi-Source](/features/multi-source) |
+| Set up and connect | [Settings](/features/settings), [Global Settings](/features/global-settings), [Multi-Source](/features/multi-source), [Workspace Layout](/features/workspace-layout) |
 | Your nodes | [Device Configuration](/features/device), [Traffic Management](/features/traffic-management) |
 | Messages and channels | [Message Search](/features/message-search), [Channel Database](/features/channel-database) |
 | Maps | [Interactive Maps](/features/maps), [Map Analysis](/features/map-analysis), [Waypoints](/features/waypoints) |
