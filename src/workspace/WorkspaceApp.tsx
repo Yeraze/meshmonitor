@@ -14,6 +14,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import './styles/fonts.css';
 import './styles/tokens.css';
+import './styles/search.css';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { CsrfProvider } from '../contexts/CsrfContext';
 import { SettingsProvider } from '../contexts/SettingsContext';
@@ -28,6 +29,7 @@ import YouHome from './you/YouHome';
 import SignInPage from './auth/SignInPage';
 import LayoutPage from './you/LayoutPage';
 import { workspaceRedirect } from './routes';
+import { useLayoutMarker } from './useLayoutMarker';
 import { OverviewRehost } from './rehost/pages';
 import { ServerRoutes } from './server/ServerRoutes';
 import { PreferencesRoutes } from './you/preferences/PreferencesRoutes';
@@ -155,6 +157,8 @@ function SignInGate() {
 }
 
 export default function WorkspaceApp() {
+  // Scopes Workspace-wide rules a module class cannot reach (styles/search.css).
+  useLayoutMarker();
   return (
     <CsrfProvider>
       <AuthProvider>

@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { SERVER_SETTINGS } from '../../__fixtures__/server';
 import { grants, renderServer } from './serverHarness';
+import pages from '../../settings/categories/SettingsPages.module.css';
 
 const PATH = '/server/security';
 const settingsWrites = (log: { writes: Array<{ path: string; body?: unknown }> }) => log.writes.filter((w) => w.path === '/api/settings').map((w) => w.body);
@@ -41,7 +42,10 @@ describe('public-instance switches on Security & privacy', () => {
   it('warns, as Classic does, when public mode is on while the CoT/TAK feed is on', async () => {
     renderServer(PATH, { settings: { ...SERVER_SETTINGS, publicInstanceModeEnabled: '1', cotFeedEnabled: 'true' } });
     await screen.findByRole('switch', { name: 'Public-instance mode' }, { timeout: 10_000 });
-    expect(screen.getByText(/The CoT\/TAK feed is on\. It is not redacted/)).toBeInTheDocument();
+    const warning = screen.getByText(/The CoT\/TAK feed is on\. It is not redacted/);
+    expect(warning).toBeInTheDocument();
+    // Inset like its sibling warnings, not flush against the card edge.
+    expect(warning.closest(`.${pages.groupNote}`)).not.toBeNull();
   });
 
   it('no CoT warning while public mode is off', async () => {
