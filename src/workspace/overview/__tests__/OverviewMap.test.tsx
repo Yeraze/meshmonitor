@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { renderWorkspace, type RenderWorkspaceOptions } from '../../test/renderWorkspace';
@@ -16,12 +16,15 @@ import { athensFixture, SOURCE_IDS } from '../../__fixtures__/athens';
 import { SettingsProvider } from '../../../contexts/SettingsContext';
 import { ToastProvider } from '../../../components/ToastContainer';
 import { useAnalysisSurface, type AnalysisSurface } from '../../../components/MapAnalysis/analysisSurface';
+import { useMapAnalysisCtx } from '../../../components/MapAnalysis/MapAnalysisContext';
+import { DEFAULT_CONFIG } from '../../../hooks/useMapAnalysisConfig';
 import OverviewMap from '../OverviewMap';
 
-const seen: { surface: AnalysisSurface | null } = { surface: null };
+const seen: { surface: AnalysisSurface | null; sources: string[] | null } = { surface: null, sources: null };
 vi.mock('../../../components/MapAnalysis/MapAnalysisCanvas', () => ({
   default: function Canvas() {
     seen.surface = useAnalysisSurface();
+    seen.sources = useMapAnalysisCtx().config.sources;
     return <div data-testid="analysis-canvas" />;
   },
 }));
@@ -32,6 +35,7 @@ vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
 
 beforeEach(() => {
   seen.surface = null;
+  seen.sources = null;
   // SettingsContext caches the landing page in localStorage.
   localStorage.clear();
 });
@@ -136,6 +140,31 @@ describe('OverviewMap', () => {
     renderMap('/overview/map', { permissions: { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } } as never });
     await map();
     expect(await screen.findByRole('button', { name: 'All sources (1)' })).toBeInTheDocument();
+  });
+
+  it('a saved source filter counts and queries only the sources the viewer can read, and keeps the rest saved', async () => {
+    const saved = { ...DEFAULT_CONFIG, sources: [SOURCE_IDS.g2, SOURCE_IDS.heltec] };
+    localStorage.setItem('mapAnalysis.config.v1', JSON.stringify(saved));
+    renderMap('/overview/map', { permissions: { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } } as never });
+    await map();
+    expect(await screen.findByRole('button', { name: '1 source' })).toBeInTheDocument();
+    await waitFor(() => expect(seen.sources).toEqual([SOURCE_IDS.g2]));
+    // Another user of this browser may read the other one: the saved filter is left as it was.
+    expect(JSON.parse(localStorage.getItem('mapAnalysis.config.v1')!).sources).toEqual([SOURCE_IDS.g2, SOURCE_IDS.heltec]);
+    // Clear clears what this viewer sees, and still keeps the other one saved.
+    fireEvent.click(screen.getByRole('button', { name: '1 source' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(await screen.findByRole('button', { name: 'All sources (1)' })).toBeInTheDocument();
+    await waitFor(() => expect(seen.sources).toEqual([]));
+    expect(JSON.parse(localStorage.getItem('mapAnalysis.config.v1')!).sources).toEqual([SOURCE_IDS.heltec]);
+  });
+
+  it('a saved filter of only unreadable sources reads as all sources', async () => {
+    localStorage.setItem('mapAnalysis.config.v1', JSON.stringify({ ...DEFAULT_CONFIG, sources: [SOURCE_IDS.heltec] }));
+    renderMap('/overview/map', { permissions: { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } } as never });
+    await map();
+    expect(await screen.findByRole('button', { name: 'All sources (1)' })).toBeInTheDocument();
+    await waitFor(() => expect(seen.sources).toEqual([]));
   });
 
   it('an admin\'s chip counts every source', async () => {

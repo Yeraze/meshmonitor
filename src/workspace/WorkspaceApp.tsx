@@ -95,7 +95,7 @@ function WorkspaceRoutes() {
           {/* Overview › Telemetry and Packets (Task 4.7), with no Classic page mounted (Ruling AD). */}
           <Route path="overview/telemetry" element={<OverviewTelemetry />} />
           <Route path="overview/packets" element={<OverviewPackets />} />
-          {/* Map Analysis is merged into the all-devices map (Task 4.2, s5n1): the same element, the Analysis group open. */}
+          {/* Map Analysis is merged into the all-devices map (Task 4.2, s5n1): the same element; Layers opens on the Analysis group. */}
           <Route path="overview/analysis" element={<OverviewIndex />} />
           {/* Reports (Task 4.4): the list, Mesh Issues, Coverage; the other reports re-hosted until 4.5. */}
           <Route path="overview/reports/:report?" element={<ReportsRoute />} />

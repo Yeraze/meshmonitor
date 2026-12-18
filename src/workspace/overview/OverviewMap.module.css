@@ -20,6 +20,8 @@
   flex: 1;
   min-width: 0;
   display: flex;
+  /* Its width, not the window's, decides whether the legend fits beside the drawer (below). */
+  container: overview-map / inline-size;
 }
 
 /* The phone (5-08 … 5-13): the map, then the inspect hint or today's inspector, then the bar. */
@@ -196,6 +198,18 @@
 /* The drawer is 400 px wide; the inspector keeps today's 340 px. */
 .drawerSlot {
   width: 400px;
+}
+
+/*
+ * A narrow map (#6365; a 1024 px window leaves the map about 680 px): today's
+ * legend (bottom left, up to 240 px) and the open drawer or inspector (400 /
+ * 340 px, right) would cover most of it. Below 1000 px of map the legend steps
+ * aside while either is open, and is back as soon as it closes.
+ */
+@container overview-map (max-width: 999px) {
+  .map:has(> .slot) :global(.map-analysis-legend) {
+    display: none;
+  }
 }
 
 .besideTools {

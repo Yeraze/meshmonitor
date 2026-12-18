@@ -6,7 +6,8 @@
  * each with today's lookback, and the traceroute filters while Traceroutes is
  * on. Base map, Nodes, Links and Overlays hold the rest of Map Analysis's
  * View and Layers menus beside today's all-devices toggles. `/analysis` and
- * `/overview/analysis` open on this drawer.
+ * `/overview/analysis` open the map with the drawer closed, as every map URL
+ * (#6365 follow-up); Layers opens it on the Analysis group.
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -24,15 +25,17 @@ const ON = { enabled: true, lookbackHours: 24 };
 describe('5-02-layers-analysis', () => {
   it('5-02-layers-analysis shows the board', async () => {
     const { container } = renderOverview('/overview/analysis', { layers: { traceroutes: ON, neighbors: ON } });
-    const drawer = within(await screen.findByTestId('layers-drawer', {}, { timeout: 5000 }));
+    const drawer = within(await openLayers());
     fireEvent.click(drawer.getByRole('button', { name: /^Traceroute filters/ }));
     await drawer.findByText('Min occurrences');
     expectBoard('5-02-layers-analysis', container);
   });
 
-  it.each(['/analysis', '/overview/analysis'])('%s opens with the Layers drawer and its Analysis group first', async (route) => {
+  it.each(['/analysis', '/overview/analysis'])('%s opens with the Layers drawer closed; Layers opens it on the Analysis group', async (route) => {
     renderOverview(route);
-    const drawer = await screen.findByTestId('layers-drawer', {}, { timeout: 5000 });
+    await screen.findByRole('button', { name: /^Layers/ }, { timeout: 5000 });
+    expect(screen.queryByTestId('layers-drawer')).toBeNull();
+    const drawer = await openLayers();
     expect(within(drawer).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Analysis');
   });
 
