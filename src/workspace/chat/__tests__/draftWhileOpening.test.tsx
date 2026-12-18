@@ -69,4 +69,20 @@ describe('text typed while a conversation opens', () => {
     fireEvent.click(other!);
     await waitFor(() => expect(composer().value).toBe(''));
   }, 30_000);
+
+  it('a draft left from the last conversation is not carried into one still opening', async () => {
+    renderChat(`/source/${SOURCE_IDS.g2}/dm/!a1b2c302`);
+    await waitFor(() => expect(screen.getByTestId('dm-header')).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.change(composer(), { target: { value: 'meant for the DM' } });
+    const release = holdFirst('/api/messages/first-unread');
+    const channel = screen.getAllByRole('link').find((a) => /\/channel\/0$/.test(a.getAttribute('href') ?? ''));
+    expect(channel).toBeTruthy();
+    fireEvent.click(channel!);
+    await waitFor(() => expect(composer()).toBeEnabled());
+    fireEvent.change(composer(), { target: { value: `${composer().value} and more` } });
+    await release();
+    await screen.findByText('Glyfada Beach checking in');
+    expect(composer().value).not.toContain('meant for the DM');
+  }, 30_000);
 });

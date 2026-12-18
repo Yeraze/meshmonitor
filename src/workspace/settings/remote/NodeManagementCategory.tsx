@@ -13,6 +13,7 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { UiIcon } from '../../../components/icons';
 import { NumberInputScope } from '../../../components/common/NumberInputScope';
 import { useNumberInputScope } from '../../../components/common/numberInputScopeContext';
@@ -168,6 +169,7 @@ function AutoFavorites({ sourceId }: { sourceId: string }) {
   const readOnly = useReadOnly();
   const isPhone = useIsPhone();
   const fav = useAutoFavoriteTarget(remote.node.nodeNum, sourceId);
+  const { pathname } = useLocation();
   // #5649: mesh timers; a blank or below-minimum value is never saved.
   const numbers = useNumberInputScope();
   const [asking, setAsking] = useState(false);
@@ -187,7 +189,7 @@ function AutoFavorites({ sourceId }: { sourceId: string }) {
   const unsaved = fav.dirty && !readOnly;
   usePendingEdit(
     unsaved
-      ? { scope: `node-management/auto-favorites/${remote.node.nodeNum}`, title: t('auto_favorite.nav'), changes: fav.changedFields.map((k) => labels[k]), discard: fav.discard }
+      ? { scope: pathname, title: t('auto_favorite.nav'), changes: fav.changedFields.map((k) => labels[k]), discard: fav.discard }
       : null,
   );
   return (

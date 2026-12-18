@@ -91,8 +91,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const { currentNodeId } = useData();
   const { setSelectedDMNode, setSelectedChannel, replyingTo, setReplyingTo, openDmWithDraft, keepComposeDraftFor } = useMessaging();
   const draftStore = useComposeDraftStore();
-  // The draft as this DM started opening. The composer shows before the DM is selected, so a different
-  // draft at the first selection was typed while it opened, and that selection keeps it (#6365).
+  // The draft as this DM started opening. The composer shows before the DM is selected, so a draft
+  // at the first selection was typed while it opened, and that selection keeps it (#6365). A draft that was
+  // already there belongs to the last conversation, so it is never carried over.
   const [openingDraft] = useState(() => draftStore.get());
   const firstSelection = useRef(true);
   const location = useLocation();
@@ -147,7 +148,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
       openDmWithDraft(nodeId, draftStore.get() || handedDraft);
       void navigate(`/source/${encodeURIComponent(sourceId ?? '')}/dm/${encodeURIComponent(nodeId)}`, { replace: true, state: null });
     } else {
-      if (firstSelection.current && draftStore.get() !== openingDraft) keepComposeDraftFor({ dm: nodeId });
+      if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ dm: nodeId });
       setSelectedDMNode(nodeId);
     }
     firstSelection.current = false;

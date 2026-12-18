@@ -113,7 +113,8 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const { setSelectedChannel, replyingTo, setReplyingTo, markMessagesAsRead, setUnreadCounts, unreadCounts, keepComposeDraftFor } = useMessaging();
   const draftStore = useComposeDraftStore();
   // The draft as the thread started opening. The composer shows before the channel is selected, so a
-  // different draft at the first selection was typed while it opened, and that selection keeps it (#6365).
+  // draft at the first selection was typed while it opened, and that selection keeps it (#6365). A draft that
+  // was already there belongs to the last conversation, so it is never carried over.
   const [openingDraft] = useState(() => draftStore.get());
   const firstSelection = useRef(true);
   const { channel: pinnedFirstUnread } = useUnreadDividerAnchors();
@@ -170,7 +171,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       setSelectedChannel(-1);
       return;
     }
-    if (firstSelection.current && draftStore.get() !== openingDraft) keepComposeDraftFor({ channel });
+    if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ channel });
     firstSelection.current = false;
     setSelectedChannel(channel);
     setReplyingTo(null);
