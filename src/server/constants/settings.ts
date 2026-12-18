@@ -1383,6 +1383,24 @@ export const ADMIN_ONLY_SETTINGS_KEYS = new Set<string>([
 ]);
 
 /**
+ * Per-source keys that `GET /api/settings?sourceId=X` never back-fills from
+ * the global row. The server reads each of them from the source's own row
+ * only, with no global fallback, so a back-filled global value would show a
+ * setting the source does not use. They come back only when the source has
+ * its own row.
+ *
+ * - The Settings tab per-source keys (#4412 Phase 3 D5, #5376).
+ * - The remote admin scanner keys (#6365): applyManagerSettings reads them
+ *   per source, so a back-filled interval showed the scanner on while it was
+ *   off, and saving the section wrote it back and started probes.
+ */
+export const NO_GLOBAL_BACKFILL_SETTINGS_KEYS = new Set<string>([
+  ...SETTINGS_TAB_PER_SOURCE_KEYS,
+  'remoteAdminScannerIntervalMinutes',
+  'remoteAdminScannerExpirationHours',
+]);
+
+/**
  * Per-source keys that `GET /api/settings?sourceId=X` merges for a caller
  * WITHOUT `settings:read` on X (#6647). Such a caller gets the global map with
  * only these source rows on top. They are the display preferences the map,

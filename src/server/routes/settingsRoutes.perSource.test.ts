@@ -215,35 +215,48 @@ describe('POST /api/settings — per-source permission scoping (#4412 WP2 §6.3)
     });
   });
 
-  // #6365 follow-up: the Remote Admin Scanner reads only a source's own
-  // interval row, so back-filling the global one showed the scanner as on
-  // for a source that is not scanning.
-  describe('GET /api/settings — Remote Admin Scanner interval is not back-filled', () => {
+  // The remote admin scanner reads only the source's own row
+  // (applyManagerSettings → getSettingForSource, no global fallback). A
+  // back-filled global interval showed the scanner on while it was off, and
+  // saving the section then wrote that value to the source and started probes.
+  describe('GET /api/settings — remote admin scanner keys are not back-filled (#6365)', () => {
     afterEach(async () => {
       await harness.db.settings.deleteSetting('remoteAdminScannerIntervalMinutes').catch(() => {});
       await harness.db.settings.deleteSetting('remoteAdminScannerExpirationHours').catch(() => {});
     });
 
-    it('a source with no interval row of its own omits the key', async () => {
-      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '30');
-      await harness.db.settings.setSetting('remoteAdminScannerExpirationHours', '72');
+    it('a source with no scanner rows omits both keys instead of inheriting the global values', async () => {
+      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '5');
+      await harness.db.settings.setSetting('remoteAdminScannerExpirationHours', '24');
       const agent = await harness.loginAs(harness.admin);
 
       const res = await agent.get(`/api/settings?sourceId=${harness.sourceA}`);
+
       expect(res.status).toBe(200);
       expect(Object.prototype.hasOwnProperty.call(res.body, 'remoteAdminScannerIntervalMinutes')).toBe(false);
-      // Expiration is still read globally, so it is still back-filled.
-      expect(res.body.remoteAdminScannerExpirationHours).toBe('72');
+      expect(Object.prototype.hasOwnProperty.call(res.body, 'remoteAdminScannerExpirationHours')).toBe(false);
     });
 
-    it("the source's own interval row is returned", async () => {
-      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '30');
+    it("a source's own scanner rows are returned", async () => {
+      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '5');
       await harness.db.settings.setSourceSetting(harness.sourceA, 'remoteAdminScannerIntervalMinutes', '15');
+      await harness.db.settings.setSourceSetting(harness.sourceA, 'remoteAdminScannerExpirationHours', '48');
       const agent = await harness.loginAs(harness.admin);
 
       const res = await agent.get(`/api/settings?sourceId=${harness.sourceA}`);
+
       expect(res.status).toBe(200);
       expect(res.body.remoteAdminScannerIntervalMinutes).toBe('15');
+      expect(res.body.remoteAdminScannerExpirationHours).toBe('48');
+    });
+
+    it('the unscoped GET still returns the global scanner values', async () => {
+      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '5');
+      const agent = await harness.loginAs(harness.admin);
+
+      const res = await agent.get('/api/settings');
+      expect(res.status).toBe(200);
+      expect(res.body.remoteAdminScannerIntervalMinutes).toBe('5');
     });
   });
 });
