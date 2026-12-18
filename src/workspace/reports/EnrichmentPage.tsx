@@ -193,8 +193,19 @@ export default function EnrichmentPage() {
                   {rows.map((row) => (
                     <tr key={row.rowKey} onClick={() => u.setPreviewRow(row)} title={t('analysis.enrichment.row_preview', 'Click to preview the copy')}>
                       <td>
-                        <div className={styles.name}>{row.displayName}</div>
-                        <div className={styles.meta}>{row.nodeId}</div>
+                        {/* The row's click is the mouse's shortcut; this button is how the keyboard opens the preview. */}
+                        <button
+                          type="button"
+                          className={styles.preview}
+                          aria-label={t('workspace.reports.enrichment_preview_row', { name: row.displayName })}
+                          onClick={(e) => {
+                            e.stopPropagation(); // the row's own click would open it again
+                            u.setPreviewRow(row);
+                          }}
+                        >
+                          <span className={styles.name}>{row.displayName}</span>
+                          <span className={styles.meta}>{row.nodeId}</span>
+                        </button>
                       </td>
                       <td>{row.targetSourceName}</td>
                       <td>{fields(row)}</td>

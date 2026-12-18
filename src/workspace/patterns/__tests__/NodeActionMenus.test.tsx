@@ -6,7 +6,7 @@
  * Meshtastic items are driven through the DM screen, which mounts the
  * providers the node hook needs; the other protocols render on their own.
  */
-import type { ReactNode } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWorkspace } from '../../test/renderWorkspace';
@@ -356,5 +356,80 @@ describe('focus after a menu item opens a sheet', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('header menu keyboard', () => {
+  const item = (id: string, label: string, reason?: string) => ({ id, icon: 'favorite' as const, label, reason, run: vi.fn() });
+  const groups = { organise: [item('a', 'Alpha'), item('off', 'Off item', 'No permission'), item('b', 'Bravo'), item('c', 'Charlie')] };
+  function openOrganise() {
+    renderWorkspace(<NodeActionMenus protocol="reticulum" sourceId={SOURCE_IDS.rns} node={kifisia} variant="menus" groups={groups} />);
+    const trigger = screen.getByRole('button', { name: 'Organise' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    return { trigger, group: screen.getByRole('group', { name: 'Organise' }) };
+  }
+  const enabledButtons = (group: HTMLElement) => within(group).getAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled);
+
+  it('moves focus into the menu when it opens, and names it from the trigger', async () => {
+    const { trigger, group } = openOrganise();
+    await waitFor(() => expect(group.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).toBe(enabledButtons(group)[0]);
+    const pop = group.parentElement as HTMLElement;
+    expect(trigger).toHaveAttribute('aria-controls', pop.id);
+    expect(pop.id).not.toBe('');
+  });
+
+  it('ArrowDown / ArrowUp / Home / End move between items, wrapping', async () => {
+    const { group } = openOrganise();
+    const items = enabledButtons(group);
+    expect(items.map((b) => b.textContent)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it('Escape closes the menu and returns focus to its trigger', async () => {
+    const { trigger, group } = openOrganise();
+    await waitFor(() => expect(group.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Organise' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Shift+Tab from the first item closes the menu onto its trigger', async () => {
+    const { trigger, group } = openOrganise();
+    await waitFor(() => expect(group.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(screen.queryByRole('group', { name: 'Organise' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('header menu placement on scroll', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('does not re-render while the page scrolls with the trigger in place', async () => {
+    const renders = vi.fn();
+    renderWorkspace(
+      <Profiler id="menus" onRender={renders}>
+        <NodeActionMenus protocol="reticulum" sourceId={SOURCE_IDS.rns} node={kifisia} variant="menus" />
+      </Profiler>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Organise' }));
+    await screen.findByRole('group', { name: 'Organise' });
+    await new Promise((r) => setTimeout(r, 20));
+    const before = renders.mock.calls.length;
+    for (let i = 0; i < 5; i++) fireEvent.scroll(window);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(renders.mock.calls.length).toBe(before);
   });
 });

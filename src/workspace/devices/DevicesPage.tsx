@@ -101,8 +101,11 @@ function DevicesBody() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [params] = useSearchParams();
-  // First run's Add device says where it came from; closing the flow goes back there (#6365).
-  const from = (useLocation().state as { from?: string } | null)?.from;
+  // First run's Add device says where it came from; closing the flow goes back there (#6365), and a device it
+  // saved is where the user goes next, however the flow is left.
+  const flowState = useLocation().state as { from?: string; firstRun?: boolean } | null;
+  const from = flowState?.from;
+  const firstRun = flowState?.firstRun === true;
   // #6800: device management lists lookup-only MQTT sources too.
   const { data: sources = [], isLoading } = useDashboardSources({ includeLookupOnly: true });
   const { sources: live } = useWorkspaceSources();
@@ -259,9 +262,12 @@ function DevicesBody() {
     move(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
   };
 
-  const closeFlow = () => {
+  // One navigation: the flow's URL (`?add=1`, `?edit=`) is replaced by where it leads, so no stop is left behind it.
+  const closeFlow = (after?: { savedId: string; open: boolean }) => {
     setEditId(null);
-    if (adding || editParam) void navigate(from ?? '/server/devices', { replace: true });
+    const device = after && (after.open || firstRun) ? `/source/${encodeURIComponent(after.savedId)}` : null;
+    if (adding || editParam) void navigate(device ?? from ?? '/server/devices', { replace: true });
+    else if (device) void navigate(device);
   };
 
   const words: Record<ConfirmKind, { title: string; confirm: string; body: ReactNode; danger?: boolean }> | null = confirm && {

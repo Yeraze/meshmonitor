@@ -205,6 +205,18 @@ describe('6-07-nodeinfo-enrichment', () => {
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
+  it('on desktop each row\'s preview is a real button, so the keyboard reaches it', async () => {
+    renderReports(ROUTE, {
+      fixtures: { 'GET /api/nodes/:nodeNum/copy-candidates': () => ({ success: true, data: { candidates: enrichmentCopyCandidates, target: null } }) },
+    });
+    const preview = await screen.findByRole('button', { name: /Preview the copy: Marousi Mobile/ });
+    expect(preview.tagName).toBe('BUTTON');
+    preview.focus();
+    expect(preview).toHaveFocus();
+    fireEvent.click(preview);
+    expect(await screen.findByRole('dialog', { name: 'Copy NodeInfo' })).toBeInTheDocument();
+  });
+
   it('the copy preview is a confirm sheet that Enter does not submit (it can transmit)', async () => {
     const copy = vi.fn((_url: URL, _init?: RequestInit) => ({ success: true, data: { copiedFields: ['hwModel'], pushedToDevice: false } }));
     renderReports(ROUTE, {

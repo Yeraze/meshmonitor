@@ -6,6 +6,7 @@
 import type { TFunction } from 'i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { hasDeviceConfigurationPage } from '../../components/search/configSections';
+import { visibleCategories } from '../settings/categories';
 import { visibleMeshCoreViews, type MeshCoreView } from '../../components/MeshCore/meshCoreViewAccess';
 import type { ResourceType } from '../../types/permission';
 import { useChannelDatabaseEntries } from '../chat/useChannelDatabaseEntries';
@@ -90,10 +91,24 @@ export function useDeviceTab(source: WorkspaceSource | null | undefined): (key: 
     canRead: (resource) => hasPermission(resource, 'read', { sourceId: source.id }),
     isAuthenticated: authStatus?.authenticated ?? false,
   });
+  // Firmware is the only category behind the OTA flag, and it also needs Configuration, which Identity needs alone:
+  // the list is empty or not without it, so the shell does not read /api/health for it.
+  const settingsCategories = meshtastic
+    ? visibleCategories({
+        sourceId: source.id,
+        sourceType: source.type,
+        isAdmin: authStatus?.user?.isAdmin === true,
+        isAuthenticated: authStatus?.authenticated === true,
+        firmwareOtaEnabled: false,
+        hasPermission,
+      })
+    : [];
   return (key) => {
     if (isMeshCoreMqttFedSourceType(source.type)) return key === 'map' ? base : null;
     if (key === 'automation' && source.type === 'mqtt_bridge') return null;
-    if (key === 'config' && family === 'meshtastic' && !hasDeviceConfigurationPage(source.type)) return null;
+    // The Settings route serves a Meshtastic-family device's settings frame, an MQTT broker's or bridge's too, and lists the
+    // categories the viewer may open there: the row shows where that list is not empty (the route's own rule).
+    if (key === 'config' && family === 'meshtastic') return settingsCategories.length > 0 ? `${base}/settings` : null;
     if (key === 'channels' && meshtastic) return anySlot || entries.length > 0 ? `${base}/channels` : null;
     // Tools (q1, Task 8.5): Info, Packet monitor and Security, each under today's tab gate.
     if (key === 'tools' && family === 'meshtastic') {
@@ -102,6 +117,15 @@ export function useDeviceTab(source: WorkspaceSource | null | undefined): (key: 
     const name = TOOL_TABS[family][key];
     return name && visible.includes(GATE[key]) ? `${base}/${name}` : null;
   };
+}
+
+/**
+ * A Meshtastic-family device's settings row reads Device Configuration where the viewer can open the radio's own
+ * configuration there, and Settings where its pages are MeshMonitor's only (an MQTT broker or bridge, or a viewer
+ * with Settings but not Configuration).
+ */
+export function hasRadioConfiguration(hasPermission: ReturnType<typeof useAuth>['hasPermission'], source: { id: string; type: string }): boolean {
+  return hasDeviceConfigurationPage(source.type) && hasPermission('configuration', 'read', { sourceId: source.id });
 }
 
 /**
