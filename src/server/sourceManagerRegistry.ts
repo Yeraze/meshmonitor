@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import type { Source } from '../db/repositories/sources.js';
 import { logger } from '../utils/logger.js';
+import type { DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 
 /**
  * Status of a managed source
@@ -35,8 +36,12 @@ export interface ISourceManager {
    * without a cast; MeshCore/Reticulum simply omit it.
    */
   getAllNodesAsync?(sourceId?: string): Promise<Array<{ user?: { id?: string } }>>;
-  /** Arm (or re-arm) this source's auto-delete-by-distance scheduler from its persisted settings. */
-  startDistanceDeleteScheduler(): Promise<void>;
+  /**
+   * Arm (or re-arm) this source's auto-delete-by-distance scheduler from its
+   * persisted settings. `reason` defaults to `'startup'`; a settings save passes
+   * `'settingsSaved'` so it never brings a run forward (#6365).
+   */
+  startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void>;
   /** Disarm this source's auto-delete-by-distance scheduler. */
   stopDistanceDeleteScheduler(): void;
 }

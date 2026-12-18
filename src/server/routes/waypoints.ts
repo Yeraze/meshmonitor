@@ -5,10 +5,13 @@
  * endpoint is gated by the `waypoints` permission scoped to the path's
  * `:id` (source id). Mutating endpoints additionally enforce the
  * `lockedTo` invariant via `waypointService.update` / `deleteLocal`.
+ * The endpoints that send over the mesh (POST, PATCH, DELETE) also take
+ * `meshtasticDeviceLimiter`, the per-client cap on device operations (#6365).
  */
 import { Router, Request, Response } from 'express';
 import databaseService from '../../services/database.js';
 import { requirePermission } from '../auth/authMiddleware.js';
+import { meshtasticDeviceLimiter } from '../middleware/rateLimiters.js';
 import { logger } from '../../utils/logger.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { waypointService } from '../services/waypointService.js';
@@ -19,6 +22,7 @@ import {
   type WaypointGeofence,
 } from '../services/waypointGeofence.js';
 import { fail } from '../utils/apiResponse.js';
+import type { Waypoint } from '../../db/repositories/waypoints.js';
 import { HOP_LIMIT_OVERRIDE_MAX, parseHopLimitOverride } from '../../utils/hopLimitOverride.js';
 
 // `mergeParams` lets us read `:id` from the parent (sourceRoutes) router.
@@ -175,6 +179,49 @@ export function parseGeofenceBody(
   return out;
 }
 
+/** The one manager method {@link broadcastAndStamp} needs. */
+type WaypointSender = {
+  broadcastWaypoint(
+    waypoint: ReturnType<typeof toWireWaypoint>,
+    options: { channel: number; hopLimit: number | null },
+  ): Promise<number>;
+};
+
+/**
+ * Send a waypoint the user just created or edited, and stamp
+ * `lastBroadcastAt` when it went out (#6365). Without the stamp the row sorts
+ * first for the 60 s rebroadcast scheduler, which then sends it again about a
+ * minute later. A refused send (packet id 0) or a throw leaves the stamp alone,
+ * so the scheduler still picks the waypoint up. Errors are logged, not
+ * surfaced: the waypoint is already saved. Returns the row to answer with.
+ */
+async function broadcastAndStamp(
+  manager: WaypointSender,
+  sourceId: string,
+  persisted: Waypoint,
+  kind: 'new' | 'updated',
+): Promise<Waypoint> {
+  let packetId: number;
+  try {
+    packetId = await manager.broadcastWaypoint(
+      toWireWaypoint(persisted),
+      // Stored value is already validated on write; NULL rows predate #4341.
+      // hopLimit NULL = the node's configured limit (#5482).
+      { channel: persisted.channel ?? 0, hopLimit: persisted.hopLimit },
+    );
+  } catch (err) {
+    logger.warn(`Failed to broadcast ${kind} waypoint ${persisted.waypointId}:`, err);
+    return persisted;
+  }
+  if (!packetId) return persisted;
+  try {
+    return (await waypointService.recordSent(sourceId, persisted.waypointId)) ?? persisted;
+  } catch (err) {
+    logger.warn(`Sent ${kind} waypoint ${persisted.waypointId} but could not record the send time:`, err);
+    return persisted;
+  }
+}
+
 // GET /api/sources/:id/waypoints?includeExpired=&bbox=minLat,minLon,maxLat,maxLon
 router.get(
   '/',
@@ -202,6 +249,7 @@ router.get(
 // POST /api/sources/:id/waypoints
 router.post(
   '/',
+  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {
@@ -283,23 +331,13 @@ router.post(
         { virtual },
       );
 
-      // Broadcast unless this is a virtual-only entry. Errors are logged but
-      // do not surface to the caller — the waypoint is already persisted and
-      // the rebroadcast scheduler (follow-up PR) will retry.
-      if (!virtual && manager && typeof (manager as any).broadcastWaypoint === 'function') {
-        try {
-          await (manager as any).broadcastWaypoint(
-            toWireWaypoint(persisted),
-            // Stored value is already validated on write; NULL rows predate #4341.
-            // hopLimit NULL = the node's configured limit (#5482).
-            { channel: persisted.channel ?? 0, hopLimit: persisted.hopLimit },
-          );
-        } catch (err) {
-          logger.warn(`Failed to broadcast new waypoint ${persisted.waypointId}:`, err);
-        }
-      }
+      // Broadcast unless this is a virtual-only entry.
+      const sent =
+        !virtual && manager && typeof (manager as any).broadcastWaypoint === 'function'
+          ? await broadcastAndStamp(manager as unknown as WaypointSender, sourceId, persisted, 'new')
+          : persisted;
 
-      res.status(201).json({ success: true, data: persisted });
+      res.status(201).json({ success: true, data: sent });
     } catch (error) {
       logger.error('Error creating waypoint:', error);
       res.status(500).json({ error: 'Failed to create waypoint' });
@@ -310,6 +348,7 @@ router.post(
 // PATCH /api/sources/:id/waypoints/:waypointId
 router.patch(
   '/:waypointId',
+  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {
@@ -387,20 +426,12 @@ router.patch(
         throw err;
       }
 
-      if (!persisted.isVirtual && manager && typeof (manager as any).broadcastWaypoint === 'function') {
-        try {
-          await (manager as any).broadcastWaypoint(
-            toWireWaypoint(persisted),
-            // Stored value is already validated on write; NULL rows predate #4341.
-            // hopLimit NULL = the node's configured limit (#5482).
-            { channel: persisted.channel ?? 0, hopLimit: persisted.hopLimit },
-          );
-        } catch (err) {
-          logger.warn(`Failed to broadcast updated waypoint ${persisted.waypointId}:`, err);
-        }
-      }
+      const sent =
+        !persisted.isVirtual && manager && typeof (manager as any).broadcastWaypoint === 'function'
+          ? await broadcastAndStamp(manager as unknown as WaypointSender, sourceId, persisted, 'updated')
+          : persisted;
 
-      res.json({ success: true, data: persisted });
+      res.json({ success: true, data: sent });
     } catch (error) {
       logger.error('Error updating waypoint:', error);
       res.status(500).json({ error: 'Failed to update waypoint' });
@@ -411,6 +442,7 @@ router.patch(
 // DELETE /api/sources/:id/waypoints/:waypointId
 router.delete(
   '/:waypointId',
+  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
   async (req: Request, res: Response) => {
     try {

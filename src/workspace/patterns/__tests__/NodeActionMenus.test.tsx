@@ -218,6 +218,23 @@ describe('Purge data', () => {
     await waitFor(() => expect(polls()).toBeGreaterThan(before));
   });
 
+  it('a failed purge keeps the sheet open with the error', async () => {
+    const menu = await openMenu('Data', {
+      fixtures: {
+        ...fixtures,
+        'DELETE /api/messages/nodes/:nodeNum/traceroutes': () =>
+          new Response(JSON.stringify({ message: 'Database is locked' }), { status: 500, headers: { 'Content-Type': 'application/json' } }),
+      },
+    });
+    fireEvent.click(menu.getByRole('button', { name: /^Purge Data/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Purge Data for Kifisia Rooftop' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Purge Traceroutes' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Purge' }));
+    await waitFor(() => expect(posted(`/api/messages/nodes/${KIF}/traceroutes`)).toHaveLength(1));
+    expect(await within(dialog).findByText('An error occurred')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Purge Data for Kifisia Rooftop' })).toBeInTheDocument();
+  });
+
   it('Purge from Device AND Database posts today\'s request and says it sends nothing on the mesh', async () => {
     const menu = await openMenu('Data', { fixtures });
     fireEvent.click(menu.getByRole('button', { name: /^Purge Data/ }));

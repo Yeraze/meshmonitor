@@ -7,7 +7,9 @@
  * sheet). Desktop draws today's table; the phone one ≥52 px row per target.
  *
  * Airtime (s6n1): with push on, Fix and Fix All send 1 NodeInfo request per
- * copied row from the target device on that node's channel; the Sends line
+ * copied row from the target device on that node's channel, paced by the
+ * server like a scheduled Auto-Enrichment run (#6365; the result toast says
+ * how many go out now and how many are queued); the Sends line
  * says so next to Fix All while push is on. Off, Fix writes MeshMonitor's
  * database only. No client gate: the server answers 403 without
  * `nodes:write` on the target, and the toast shows it, as today.

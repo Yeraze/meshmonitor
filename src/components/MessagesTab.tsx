@@ -2251,7 +2251,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
 
                 setPurgingNeighbors(true);
                 try {
-                  await apiService.purgeNeighborInfo(selectedDMNode);
+                  await apiService.purgeNeighborInfo(selectedDMNode, sourceId);
                   // Immediately update UI by filtering out purged neighbors
                   setNeighborInfo(neighborInfo.filter(n => n.nodeNum !== nodeNum));
                   showToast(t('messages.neighbor_info_purged', 'Neighbor info purged successfully'), 'success');

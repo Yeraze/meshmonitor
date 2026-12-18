@@ -685,7 +685,8 @@ export function useMeshtasticNodeActions(options: MeshtasticNodeActionsOptions) 
     void refetchPoll();
   };
 
-  const purgeNodeData = async (nodeNum: number, opts: PurgeOptions) => {
+  /** Resolves false when the purge failed (the error toast has been shown). */
+  const purgeNodeData = async (nodeNum: number, opts: PurgeOptions): Promise<boolean> => {
     const kind = PURGE_KINDS[opts.what];
     const node = nodes.find(n => n.nodeNum === nodeNum);
     const nodeName = node?.user?.shortName || node?.user?.longName || `Node ${nodeNum}`;
@@ -704,15 +705,17 @@ export function useMeshtasticNodeActions(options: MeshtasticNodeActionsOptions) 
         showToast(t(kind.done, { count: data.deletedCount, node: nodeName }), 'success');
         // Refresh data from backend to ensure consistency
         void refetchPoll();
-      } else {
-        const errorData = await response.json();
-        showToast(t(kind.failed, { error: errorData.message || t('errors.unknown') }), 'error');
+        return true;
       }
+      const errorData = await response.json();
+      showToast(t(kind.failed, { error: errorData.message || t('errors.unknown') }), 'error');
+      return false;
     } catch (err) {
       showToast(
         t(kind.failed, { error: err instanceof Error ? err.message : t('errors.network') }),
         'error'
       );
+      return false;
     }
   };
 

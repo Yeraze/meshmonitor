@@ -91,4 +91,21 @@ describe('14-05-builtins-list', () => {
     await settle();
     expect(nonGet()).toHaveLength(1);
   });
+
+  it('turning Auto Traceroute on here opens the flood confirm; Enable stages the change, Cancel clears it', async () => {
+    renderAutomations(LIST);
+    await loaded();
+    const sw = screen.getByRole('switch', { name: 'Auto Traceroute' });
+    expect(sw).not.toBeChecked();
+    fireEvent.click(sw);
+    const dlg = await screen.findByRole('dialog', { name: /Enable Auto Traceroute/ });
+    fireEvent.click(within(dlg).getByRole('button', { name: /cancel/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Enable Auto Traceroute/ })).toBeNull());
+    expect(screen.getByRole('switch', { name: 'Auto Traceroute' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto Traceroute' }));
+    const again = await screen.findByRole('dialog', { name: /Enable Auto Traceroute/ });
+    fireEvent.click(within(again).getByRole('button', { name: /enable|confirm|yes/i }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Auto Traceroute' })).toBeChecked());
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
 });

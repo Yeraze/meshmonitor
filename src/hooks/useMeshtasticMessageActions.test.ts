@@ -227,6 +227,25 @@ describe('useMeshtasticMessageActions', () => {
     expect(showToast).toHaveBeenCalledWith('toast.purged_messages_channel', 'success');
   });
 
+  it('purgeChannelMessages resolves true on success and false after the failure toast', async () => {
+    const good = makeOptions({ authFetch: vi.fn().mockResolvedValue(ok({ deletedCount: 1 })) });
+    const { result: okHook } = renderHook(() => useMeshtasticMessageActions(good));
+    let done: boolean | undefined;
+    await act(async () => { done = await okHook.current.purgeChannelMessages(2); });
+    expect(done).toBe(true);
+
+    const bad = makeOptions({ authFetch: vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ message: 'boom' }) }) });
+    const { result: badHook } = renderHook(() => useMeshtasticMessageActions(bad));
+    await act(async () => { done = await badHook.current.purgeChannelMessages(2); });
+    expect(done).toBe(false);
+    expect(showToast).toHaveBeenCalledWith('toast.failed_purge_messages', 'error');
+
+    const down = makeOptions({ authFetch: vi.fn().mockRejectedValue(new Error('offline')) });
+    const { result: downHook } = renderHook(() => useMeshtasticMessageActions(down));
+    await act(async () => { done = await downHook.current.purgeChannelMessages(2); });
+    expect(done).toBe(false);
+  });
+
   it('sendBell on a channel prepends the bell to the text', async () => {
     const opts = makeOptions();
     const { result } = renderHook(() => useMeshtasticMessageActions(opts));

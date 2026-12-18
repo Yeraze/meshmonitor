@@ -51,7 +51,7 @@ import {
 } from './mqttBridgePublisherPool.js';
 import { allowsUplink, isOwnMapReport, resolveOkToMqttForEnvelope } from './utils/okToMqtt.js';
 import { automationPacketTracker } from './utils/automationPacketTracker.js';
-import { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
+import { DistanceDeleteScheduler, type DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 import { mqttGeoSweepService, type GeoSweepStats } from './services/mqttGeoSweepService.js';
 import { deriveRootTopicFromSubscriptions } from './services/mqttNative/mqttNativePacket.js';
 import type { MqttNativeReadiness } from './services/mqttNative/mqttNativeSendService.js';
@@ -602,8 +602,8 @@ export class MqttBridgeManager extends EventEmitter implements ISourceManager {
   }
 
   /** Start this source's per-source auto-delete-by-distance scheduler (#3901). */
-  async startDistanceDeleteScheduler(): Promise<void> {
-    await this.distanceDeleteScheduler.start();
+  async startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void> {
+    await this.distanceDeleteScheduler.start(reason);
   }
 
   /** Stop this source's per-source auto-delete-by-distance scheduler (#3901). */

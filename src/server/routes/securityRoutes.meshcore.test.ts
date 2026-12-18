@@ -236,6 +236,29 @@ describe('securityRoutes — MeshCore (P7a)', () => {
       del.mockRestore();
     });
 
+    // The Quiet-nodes list can be stale: a node starred after it loaded must
+    // still be kept, as MeshCore does (#6365). The local node is kept too.
+    it('Meshtastic: never deletes a favourite or the local node, reported as PROTECTED', async () => {
+      await databaseService.nodes.upsertNode({ nodeNum: 11, nodeId: '!0000000b', isFavorite: true } as any, harness.sourceB);
+      await databaseService.nodes.upsertNode({ nodeNum: 10, nodeId: '!0000000a', isFavorite: false } as any, harness.sourceB);
+      const local = vi.spyOn(databaseService.settings, 'getLocalNodeNumForSource').mockResolvedValue('12');
+      const del = vi.spyOn(databaseService, 'deleteNodeAsync').mockResolvedValue(undefined as any);
+      try {
+        const res = await post(harness.admin, { sourceId: harness.sourceB, nodeKeys: ['mt:10', 'mt:11', 'mt:12'] });
+        expect(res.status).toBe(200);
+        expect(del).toHaveBeenCalledTimes(1);
+        expect(del).toHaveBeenCalledWith(10, harness.sourceB);
+        expect(mtManager.sendRemoveNode).toHaveBeenCalledTimes(1);
+        expect(mtManager.sendRemoveNode).toHaveBeenCalledWith(10);
+        expect(res.body.deletedCount).toBe(1);
+        expect(res.body.results.find((r: any) => r.nodeKey === 'mt:11')).toMatchObject({ nodeNum: 11, deleted: false, removedFromDevice: false, error: 'PROTECTED' });
+        expect(res.body.results.find((r: any) => r.nodeKey === 'mt:12')).toMatchObject({ nodeNum: 12, deleted: false, error: 'PROTECTED' });
+      } finally {
+        local.mockRestore();
+        del.mockRestore();
+      }
+    });
+
     describe('permission matrix (security:write AND nodes:write on the source)', () => {
       const cases: Array<[string, 'meshcore' | 'meshtastic']> = [['MeshCore', 'meshcore'], ['Meshtastic', 'meshtastic']];
       for (const [label, kind] of cases) {

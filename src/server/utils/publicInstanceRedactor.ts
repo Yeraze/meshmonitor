@@ -190,6 +190,11 @@ export const PUBLIC_INSTANCE_FIELD_CATALOGUE = {
     ],
     patterns: [],
     whenString: ['metadata'],
+    gated: {
+      // A node's notes (#3921): the operator's private annotation, not mesh
+      // content, so it goes whatever the toggles say.
+      notes: ['nodeNum', 'nodeId'],
+    },
   },
 } as const satisfies Record<string, FieldClassSpec>;
 
@@ -217,6 +222,7 @@ type GeomKind = 'km' | 'm' | 'bearing' | 'altitude';
 
 interface KeyFlags {
   drop: boolean;
+  dropGate?: readonly string[];
   opaque: boolean;
   dropIfString: boolean;
   axis: 'lat' | 'lon' | null;
@@ -248,6 +254,7 @@ function classifyKey(key: string): KeyFlags {
   const axis = matches(CAT.latitude, key) ? 'lat' : matches(CAT.longitude, key) ? 'lon' : null;
   const flags: KeyFlags = {
     drop: CAT.rawPayloads.exact.includes(key as never),
+    dropGate: gatedSiblings(CAT.rawPayloads, key),
     opaque: CAT.opaqueTokens.exact.includes(key as never),
     dropIfString: (CAT.rawPayloads.whenString as readonly string[]).includes(key),
     axis,
@@ -425,7 +432,7 @@ function walkObject(obj: Record<string, unknown>, parent: Ctx, cfg: RedactionCon
   for (const key of keys) {
     const v = obj[key];
     const f = classifyKey(key);
-    if (f.drop || (f.dropIfString && typeof v === 'string')) continue;
+    if (f.drop || (f.dropIfString && typeof v === 'string') || (f.dropGate && hasSibling(f.dropGate))) continue;
     if (f.opaque && typeof v === 'string') {
       out[key] = v;
       continue;

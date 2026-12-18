@@ -479,7 +479,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         });
       },
       validate: (v) => {
-        if (b(v, 'autoAnnounceUseSchedule') && !isValidCron(String(v.autoAnnounceSchedule ?? ''), { seconds: false })) return t('automation.auto_announce.cannot_save_invalid_cron');
+        if (b(v, 'autoAnnounceUseSchedule') && !isValidCron(String(v.autoAnnounceSchedule ?? ''), { seconds: false, alias: true, allowBlankDay: true })) return t('automation.auto_announce.cannot_save_invalid_cron');
         if (list(v, 'autoAnnounceChannelIndexes').length === 0) return t('automation.auto_announce.no_channels_selected', 'Please select at least one broadcast channel');
         return null;
       },
@@ -487,7 +487,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
       summary: (v) => [list<number>(v, 'autoAnnounceChannelIndexes').map(channelName).join(', '),
         b(v, 'autoAnnounceUseSchedule') ? t('workspace.meshcore.auto.on_schedule', { cron: v.autoAnnounceSchedule }) : t('workspace.meshcore.auto.every_hours', { count: n(v, 'autoAnnounceIntervalHours') })].join(' · '),
       sends: sends('auto-announce'),
-      // Today's restartAnnounceScheduler (autoAnnounceService.ts): re-armed from the save; Announce on Start sends one 30 s later unless one went out in the last hour.
+      // restartAnnounceScheduler (autoAnnounceService.ts) re-arms with reason 'settingsSaved': nothing is sent; an interval schedule continues from the last announcement (#6365).
       saveEffect: (v) => (!b(v, 'autoAnnounceEnabled') ? nothing() : b(v, 'autoAnnounceOnStart') ? t('workspace.automations.save.announce_on_start') : t('workspace.automations.save.announce')),
       fields: () => [
         { kind: 'heading', key: 'h.where', label: t('workspace.automations.where_how_often') },
@@ -803,10 +803,11 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           autoDeleteByDistanceEnabled: String(v.autoDeleteByDistanceEnabled), autoDeleteByDistanceIntervalHours: String(v.autoDeleteByDistanceIntervalHours),
           autoDeleteByDistanceThresholdKm: String(v.autoDeleteByDistanceThresholdKm), autoDeleteByDistanceAction: String(v.autoDeleteByDistanceAction),
         };
+        // A blank coordinate is sent as '' so a cleared home point is cleared on the server (#6365); no home, no purge.
         const lat = parseFloat(String(v.autoDeleteByDistanceLat));
         const lon = parseFloat(String(v.autoDeleteByDistanceLon));
-        if (!isNaN(lat)) body.autoDeleteByDistanceLat = String(lat);
-        if (!isNaN(lon)) body.autoDeleteByDistanceLon = String(lon);
+        body.autoDeleteByDistanceLat = !isNaN(lat) ? String(lat) : '';
+        body.autoDeleteByDistanceLon = !isNaN(lon) ? String(lon) : '';
         await postSettings(sourceId, body);
       },
       isOn: (v) => builtinIsOn('auto-delete-by-distance', v),
@@ -815,8 +816,8 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         distance: Math.round(toUnit(n(v, 'autoDeleteByDistanceThresholdKm'))), unit: miles ? 'mi' : 'km', hours: n(v, 'autoDeleteByDistanceIntervalHours'),
       }),
       sends: sends('auto-delete-by-distance'),
-      // Today's distanceDeleteScheduler: every save while on re-arms it with a first run 2 minutes later.
-      saveEffect: (v) => (b(v, 'autoDeleteByDistanceEnabled') ? t('workspace.automations.save.distance') : nothing()),
+      // distanceDeleteScheduler places the next run from the persisted last run; a save never brings one forward (#6365).
+      saveEffect: (v) => (b(v, 'autoDeleteByDistanceEnabled') ? t('workspace.automations.save.distance_next') : nothing()),
       fields: () => [
         { kind: 'number', key: 'autoDeleteByDistanceLat', label: t('automation.distance_delete.latitude'), nullable: true, min: -90, max: 90 },
         { kind: 'number', key: 'autoDeleteByDistanceLon', label: t('automation.distance_delete.longitude'), nullable: true, min: -180, max: 180 },

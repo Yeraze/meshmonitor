@@ -9,7 +9,8 @@
  *  - JSON bodies (and JSON strings sent via `send`) are parsed and redacted;
  *  - a content-type allow-list passes inert assets (images, fonts, tiles, css, js);
  *  - everything else (CSV, NDJSON, archives, HTML, unknown) is blocked, because
- *    it cannot be redacted reliably by field name.
+ *    it cannot be redacted reliably by field name. An empty body is judged by
+ *    the type the route declared, so an export with no rows is blocked too.
  * A redaction failure answers 503 and never leaks the original body.
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
@@ -177,13 +178,26 @@ export function publicInstanceRedaction(opts: PublicInstanceRedactionOptions = {
       if (blocked) return res;
       if (!isActive()) return origSend(body);
       const stringy = typeof body === 'string' || Buffer.isBuffer(body);
+      const exempt = res.locals.publicInstanceExempt === true;
+      if (res.statusCode < 300 && !hasData(body)) {
+        // An empty body answers like a full one of the type the route declared:
+        // an export with no rows is blocked like one with rows. Only a declared
+        // type counts (decided here, before Express adds its default), so a
+        // bare empty send still goes out, and its end() is not re-checked.
+        const declared = String(res.get('Content-Type') ?? '');
+        if (declared === '' || classify(declared, exempt) !== 'block') {
+          return guarded(() => origSend(body));
+        }
+        if (configError) failRedaction();
+        else block();
+        return res;
+      }
       // Objects route through res.json (redacted there); nothing to inspect here.
-      if (!stringy || res.statusCode >= 300 || !hasData(body)) return origSend(body);
+      if (!stringy || res.statusCode >= 300) return origSend(body);
       if (configError) {
         failRedaction();
         return res;
       }
-      const exempt = res.locals.publicInstanceExempt === true;
       const verdict = classify(String(res.get('Content-Type') ?? ''), exempt);
       if (verdict === 'block') {
         block();
@@ -206,15 +220,20 @@ export function publicInstanceRedaction(opts: PublicInstanceRedactionOptions = {
       if (passthrough) return true;
       if (blocked) return false;
       if (streamChecked || !isActive()) return true;
-      if (!hasData(chunk) || res.statusCode >= 300) return true;
+      if (res.statusCode >= 300) return true;
+      const exempt = res.locals.publicInstanceExempt === true;
+      const contentType = String(res.get('Content-Type') ?? '');
+      // An empty write/end with no declared type, or one that would pass, goes
+      // through unchecked so later data is still inspected. One that declared a
+      // type we block (an export with no rows) is blocked like one with rows.
+      if (!hasData(chunk) && (contentType === '' || classify(contentType, exempt) === 'pass')) return true;
       streamChecked = true;
       if (configError) {
         failRedaction();
         return false;
       }
-      const exempt = res.locals.publicInstanceExempt === true;
       // Streamed JSON cannot be redacted, so only an exempt one passes.
-      if (classify(String(res.get('Content-Type') ?? ''), exempt) === 'pass') return true;
+      if (classify(contentType, exempt) === 'pass') return true;
       block();
       return false;
     };

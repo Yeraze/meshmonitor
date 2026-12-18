@@ -81,6 +81,55 @@ describe('6-07-nodeinfo-enrichment', () => {
     expect(await screen.findByText('Copied 4 field(s) across 4 target(s)')).toBeInTheDocument();
   });
 
+  // #6365: the server paces the pushes; the result says they are queued and
+  // spread out, never that they are done.
+  it('with push on, Fix All says the pushes are queued and spread out', async () => {
+    const apply = vi.fn((_url: URL, init?: RequestInit) => {
+      const items = (JSON.parse(String(init?.body)) as { items: unknown[] }).items;
+      return {
+        success: true,
+        data: {
+          applied: items.map((i) => ({ ...(i as object), copiedFields: ['hwModel'], pushedToDevice: false })),
+          totalFieldsCopied: items.length,
+          pushesSentNow: 4,
+          pushesQueued: 0,
+          pushesDropped: 0,
+        },
+      };
+    });
+    renderReports(ROUTE, { fixtures: { 'POST /api/nodes/enrichment/apply': apply } });
+    await screen.findByText('Marousi Mobile');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Also push to device NodeDB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix All' }));
+    expect(
+      await screen.findByText('4 NodeInfo request(s) are going out now, 30 s apart.'),
+    ).toBeInTheDocument();
+  });
+
+  it('with Auto-Enrichment push off, Fix All says the overflow was not sent and why', async () => {
+    const apply = vi.fn((_url: URL, init?: RequestInit) => {
+      const items = (JSON.parse(String(init?.body)) as { items: unknown[] }).items;
+      return {
+        success: true,
+        data: {
+          applied: items.map((i) => ({ ...(i as object), copiedFields: ['hwModel'], pushedToDevice: false })),
+          totalFieldsCopied: items.length,
+          pushesSentNow: 25,
+          pushesQueued: 0,
+          pushesDropped: 0,
+          pushesNotSent: 35,
+        },
+      };
+    });
+    renderReports(ROUTE, { fixtures: { 'POST /api/nodes/enrichment/apply': apply } });
+    await screen.findByText('Marousi Mobile');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Also push to device NodeDB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix All' }));
+    const toast = await screen.findByText(/35 more were not sent, because Auto-Enrichment push is off and there is no queue to hold them\./);
+    expect(toast).toHaveTextContent('Turn on Auto-Enrichment with push before a large Fix All to have the rest queued.');
+    expect(toast).not.toHaveTextContent('waiting in the Auto-Enrichment queue');
+  });
+
   it('a row’s Fix posts that row only, with push off by default', async () => {
     const apply = applied();
     renderReports(ROUTE, { fixtures: { 'POST /api/nodes/enrichment/apply': apply } });
@@ -96,13 +145,13 @@ describe('6-07-nodeinfo-enrichment', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  // Today's ApiService reads a 403's body for its CSRF check first, so the toast carries its generic message.
-  it('a 403 from apply shows today’s error and sends nothing more', async () => {
+  // ApiService reads a 403's body once (for its CSRF check) and keeps it, so the toast carries the server's reason.
+  it('a 403 from apply shows the server’s error and sends nothing more', async () => {
     const apply = vi.fn(() => reply(403, { success: false, error: 'Insufficient permission', code: 'FORBIDDEN' }));
     renderReports(ROUTE, { fixtures: { 'POST /api/nodes/enrichment/apply': apply } });
     await screen.findByText('Marousi Mobile');
     fireEvent.click(screen.getByRole('button', { name: 'Fix All' }));
-    expect(await screen.findByText('Request failed')).toBeInTheDocument();
+    expect(await screen.findByText('Insufficient permission')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fix All' })).not.toBeDisabled());
     expect(apply).toHaveBeenCalledTimes(1);
   });

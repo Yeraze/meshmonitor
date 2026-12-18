@@ -337,7 +337,8 @@ function MonitorPage({ sourceId, source }: { sourceId: string; source: Dashboard
       danger
       onCancel={() => setClearOpen(false)}
       onConfirm={async () => {
-        await m.clearLog();
+        // A failed clear keeps the sheet open with the reason.
+        if (!(await m.clearLog())) throw new Error(t('packet_monitor.clear_failed'));
         setClearOpen(false);
       }}
     />

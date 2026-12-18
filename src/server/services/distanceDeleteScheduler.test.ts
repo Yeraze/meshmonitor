@@ -4,6 +4,11 @@
  * The scheduler reads a SINGLE source's enabled/interval settings via
  * getSettingForSource and drives autoDeleteByDistanceService.runDeleteCycle
  * with that source's id — never a global all-sources scan.
+ *
+ * #6365: the next run is placed from the persisted last run
+ * (`autoDeleteByDistanceLastRunAt`), so neither a restart nor a settings save
+ * brings a run forward. At startup with no last run, or an overdue one, the
+ * first run comes 2 minutes later; a save in the same case waits one interval.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -21,6 +26,7 @@ import { DistanceDeleteScheduler } from './distanceDeleteScheduler.js';
 import { autoDeleteByDistanceService } from './autoDeleteByDistanceService.js';
 
 const HOUR_MS = 60 * 60 * 1000;
+const MIN_MS = 60 * 1000;
 
 describe('DistanceDeleteScheduler (#3901)', () => {
   let runSpy: ReturnType<typeof vi.spyOn>;
@@ -50,6 +56,7 @@ describe('DistanceDeleteScheduler (#3901)', () => {
     expect(scheduler.running).toBe(true);
     // Reads the per-source key, not the global one.
     expect(getSettingForSource).toHaveBeenCalledWith('source-A', 'autoDeleteByDistanceEnabled');
+    expect(getSettingForSource).toHaveBeenCalledWith('source-A', 'autoDeleteByDistanceLastRunAt');
     // Nothing runs until the 2-minute initial delay elapses.
     expect(runSpy).not.toHaveBeenCalled();
 
@@ -105,6 +112,19 @@ describe('DistanceDeleteScheduler (#3901)', () => {
     expect(runSpy).not.toHaveBeenCalled();
   });
 
+  it('a stop() while start() is still reading settings arms nothing', async () => {
+    settings({ autoDeleteByDistanceEnabled: 'true', autoDeleteByDistanceIntervalHours: '6' });
+    const scheduler = new DistanceDeleteScheduler('source-D2');
+
+    const starting = scheduler.start();
+    scheduler.stop();
+    await starting;
+    expect(scheduler.running).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(7 * HOUR_MS);
+    expect(runSpy).not.toHaveBeenCalled();
+  });
+
   it('restart via start() clears the previous timer (no double-scheduling)', async () => {
     settings({ autoDeleteByDistanceEnabled: 'true', autoDeleteByDistanceIntervalHours: '6' });
     const scheduler = new DistanceDeleteScheduler('source-E');
@@ -114,7 +134,7 @@ describe('DistanceDeleteScheduler (#3901)', () => {
     await vi.advanceTimersByTimeAsync(120_000);
     await vi.advanceTimersByTimeAsync(6 * HOUR_MS);
 
-    // Only one live interval, so exactly one cycle per interval tick.
+    // Only one live schedule, so exactly one cycle per interval tick.
     expect(runSpy).toHaveBeenCalledTimes(2); // initial + one interval
     expect(runSpy).toHaveBeenCalledWith('source-E');
 
@@ -129,23 +149,143 @@ describe('DistanceDeleteScheduler (#3901)', () => {
     ['garbage', 24],
   ])('clamps a stored interval of %s hours to %i', async (stored, expectedHours) => {
     settings({ autoDeleteByDistanceEnabled: 'true', autoDeleteByDistanceIntervalHours: stored });
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     const scheduler = new DistanceDeleteScheduler('source-F');
 
     await scheduler.start();
-    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
-    expect(setIntervalSpy.mock.calls[0][1]).toBe(expectedHours * HOUR_MS);
 
-    // And it really does not fire early: past the 2-minute initial run, the
-    // interval stays quiet until its full period since start() has elapsed.
+    // The 2-minute first run, then nothing until a full clamped interval later.
     await vi.advanceTimersByTimeAsync(120_000);
+    expect(runSpy).toHaveBeenCalledTimes(1);
     runSpy.mockClear();
-    await vi.advanceTimersByTimeAsync(expectedHours * HOUR_MS - 120_000 - 1000);
+    await vi.advanceTimersByTimeAsync(expectedHours * HOUR_MS - 1000);
     expect(runSpy).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
     expect(runSpy).toHaveBeenCalledTimes(1);
 
     scheduler.stop();
-    setIntervalSpy.mockRestore();
+  });
+
+  describe('persisted last run (#6365)', () => {
+    it('at startup, a recent last run places the first run at last run + interval', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: String(Date.now() - 1 * HOUR_MS),
+      });
+      const scheduler = new DistanceDeleteScheduler('source-G');
+
+      await scheduler.start();
+      expect(scheduler.running).toBe(true);
+      await vi.advanceTimersByTimeAsync(5 * HOUR_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // …then every interval after that run.
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS);
+      expect(runSpy).toHaveBeenCalledTimes(2);
+      scheduler.stop();
+    });
+
+    it('at startup, an overdue last run keeps the 2-minute first run', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: String(Date.now() - 7 * HOUR_MS),
+      });
+      const scheduler = new DistanceDeleteScheduler('source-H');
+
+      await scheduler.start('startup');
+      await vi.advanceTimersByTimeAsync(120_000 - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('a save with no last run waits a full interval', async () => {
+      settings({ autoDeleteByDistanceEnabled: 'true', autoDeleteByDistanceIntervalHours: '6' });
+      const scheduler = new DistanceDeleteScheduler('source-I');
+
+      await scheduler.start('settingsSaved');
+      expect(scheduler.running).toBe(true);
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('a save with an overdue last run waits a full interval', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: String(Date.now() - 30 * HOUR_MS),
+      });
+      const scheduler = new DistanceDeleteScheduler('source-J');
+
+      await scheduler.start('settingsSaved');
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('a save with a recent last run keeps last run + interval', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: String(Date.now() - 2 * HOUR_MS),
+      });
+      const scheduler = new DistanceDeleteScheduler('source-K');
+
+      await scheduler.start('settingsSaved');
+      await vi.advanceTimersByTimeAsync(4 * HOUR_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('saving every 3 minutes for 2 hours never runs a cycle by itself', async () => {
+      settings({ autoDeleteByDistanceEnabled: 'true', autoDeleteByDistanceIntervalHours: '6' });
+      const scheduler = new DistanceDeleteScheduler('source-L');
+
+      for (let i = 0; i < 40; i++) {
+        await scheduler.start('settingsSaved');
+        await vi.advanceTimersByTimeAsync(3 * MIN_MS);
+      }
+      expect(runSpy).not.toHaveBeenCalled();
+      scheduler.stop();
+    });
+
+    it('a last run stamped in the future waits no more than one interval', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: String(Date.now() + 100 * HOUR_MS),
+      });
+      const scheduler = new DistanceDeleteScheduler('source-M');
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('ignores an unreadable last run (treated as none)', async () => {
+      settings({
+        autoDeleteByDistanceEnabled: 'true',
+        autoDeleteByDistanceIntervalHours: '6',
+        autoDeleteByDistanceLastRunAt: 'garbage',
+      });
+      const scheduler = new DistanceDeleteScheduler('source-N');
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
   });
 });

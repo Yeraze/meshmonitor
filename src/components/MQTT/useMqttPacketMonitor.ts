@@ -64,9 +64,18 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
   const [showFilters, setShowFilters] = useState(() =>
     safeJsonParse(localStorage.getItem('mqttPacketMonitor.showFilters'), false)
   );
-  const [selectedGateways, setSelectedGateways] = useState<string[]>(() =>
-    safeJsonParse<string[]>(localStorage.getItem('mqttPacketMonitor.selectedGateways'), [])
-  );
+  // The gateway filter is per source (gateway ids differ by broker). A source
+  // with no saved selection starts with none; the old shared key is not read.
+  const readGateways = (id: string) =>
+    safeJsonParse<string[]>(localStorage.getItem(`mqttPacketMonitor.selectedGateways:${id}`), []);
+  const [selectedGateways, setSelectedGateways] = useState<string[]>(() => readGateways(sourceId));
+  const [gatewaysSourceId, setGatewaysSourceId] = useState(sourceId);
+  if (gatewaysSourceId !== sourceId) {
+    // Switched source while mounted: load that source's selection before
+    // anything is saved or requested with the previous one.
+    setGatewaysSourceId(sourceId);
+    setSelectedGateways(readGateways(sourceId));
+  }
   const [encryptedFilter, setEncryptedFilter] = useState<'' | '1' | '0'>(() =>
     safeJsonParse<'' | '1' | '0'>(localStorage.getItem('mqttPacketMonitor.encryptedFilter'), '')
   );
@@ -77,6 +86,10 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
   const [enabled, setEnabled] = useState(false);
   const [maxCount, setMaxCount] = useState(5000);
   const [maxAgeHours, setMaxAgeHours] = useState(24);
+  // The last limits the server reported. A poll updates a field only while it
+  // still shows that value, so it never overwrites an edit not yet saved.
+  const serverMaxCountRef = useRef<number | null>(null);
+  const serverMaxAgeHoursRef = useRef<number | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const pausedRef = useRef(paused);
@@ -88,8 +101,8 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
     localStorage.setItem('mqttPacketMonitor.showFilters', JSON.stringify(showFilters));
   }, [showFilters]);
   useEffect(() => {
-    localStorage.setItem('mqttPacketMonitor.selectedGateways', JSON.stringify(selectedGateways));
-  }, [selectedGateways]);
+    localStorage.setItem(`mqttPacketMonitor.selectedGateways:${gatewaysSourceId}`, JSON.stringify(selectedGateways));
+  }, [gatewaysSourceId, selectedGateways]);
   useEffect(() => {
     localStorage.setItem('mqttPacketMonitor.encryptedFilter', JSON.stringify(encryptedFilter));
   }, [encryptedFilter]);
@@ -116,8 +129,18 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
       setPackets(Array.isArray(payload.packets) ? payload.packets : []);
       if (typeof payload.total === 'number') setTotal(payload.total);
       if (typeof payload.enabled === 'boolean') setEnabled(payload.enabled);
-      if (typeof payload.maxCount === 'number') setMaxCount(payload.maxCount);
-      if (typeof payload.maxAgeHours === 'number') setMaxAgeHours(payload.maxAgeHours);
+      if (typeof payload.maxCount === 'number') {
+        const last = serverMaxCountRef.current;
+        const next: number = payload.maxCount;
+        serverMaxCountRef.current = next;
+        setMaxCount(cur => (last === null || cur === last ? next : cur));
+      }
+      if (typeof payload.maxAgeHours === 'number') {
+        const last = serverMaxAgeHoursRef.current;
+        const next: number = payload.maxAgeHours;
+        serverMaxAgeHoursRef.current = next;
+        setMaxAgeHours(cur => (last === null || cur === last ? next : cur));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load packets');
     } finally {
@@ -170,9 +193,23 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      // The saved limits are now what the server holds: a later failed save
+      // restores them, and a poll still follows them.
+      if ('mqtt_packet_log_max_count' in patch) {
+        const saved = Number(patch.mqtt_packet_log_max_count);
+        if (Number.isFinite(saved)) serverMaxCountRef.current = saved;
+      }
+      if ('mqtt_packet_log_max_age_hours' in patch) {
+        const saved = Number(patch.mqtt_packet_log_max_age_hours);
+        if (Number.isFinite(saved)) serverMaxAgeHoursRef.current = saved;
+      }
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
+      // A limit that did not save shows the stored value again (the poll no
+      // longer overwrites a field that differs from it).
+      if ('mqtt_packet_log_max_count' in patch && serverMaxCountRef.current !== null) setMaxCount(serverMaxCountRef.current);
+      if ('mqtt_packet_log_max_age_hours' in patch && serverMaxAgeHoursRef.current !== null) setMaxAgeHours(serverMaxAgeHoursRef.current);
       return false;
     } finally {
       setSavingSettings(false);
@@ -188,14 +225,17 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
     }
   }, [enabled, saveSettings]);
 
-  const clearLog = useCallback(async () => {
+  /** Resolves false when the clear failed (the reason is in `error`). */
+  const clearLog = useCallback(async (): Promise<boolean> => {
     try {
       const res = await csrfFetch(prefix, { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setPackets([]);
       setTotal(0);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to clear packets');
+      return false;
     }
   }, [csrfFetch, prefix]);
 

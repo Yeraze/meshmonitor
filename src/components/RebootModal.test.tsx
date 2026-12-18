@@ -65,6 +65,16 @@ describe('RebootModal (#5823)', () => {
     expect(h.rebootDevice).not.toHaveBeenCalled();
   });
 
+  it('checks the connection of the rebooting source, not the primary', async () => {
+    h.getCurrentConfig.mockResolvedValue({ localNodeInfo: { rebootCount: 4 } });
+    render(<RebootModal isOpen expectation="possible" onClose={vi.fn()} />);
+
+    await runSequence();
+
+    expect(h.getConnectionStatus).toHaveBeenCalled();
+    for (const call of h.getConnectionStatus.mock.calls) expect(call[0]).toBe('source-1');
+  });
+
   it('a reboot that is over by the first poll counts against the count read at open', async () => {
     // Read at open: 4. The node restarts; every later read sees 5.
     h.getCurrentConfig

@@ -201,6 +201,14 @@ describe('class E message text', () => {
 });
 
 describe('class F raw payloads', () => {
+  it('drops a node\'s operator notes whatever the toggles say (#3921)', () => {
+    const allOff = only({});
+    expect(run({ nodeNum: 1, notes: 'Bob, back garden' }, allOff)).toEqual({ nodeNum: 1 });
+    expect(run({ nodeId: '!00000001', notes: 'Bob, back garden' }, allOff)).toEqual({ nodeId: '!00000001' });
+    expect('notes' in run({ nodeNum: 1, notes: 'x' })).toBe(false);
+    // Not beside a node id (e.g. a coverage survey's notes): left to the other rules.
+    expect(run({ notes: 'release notes' }, allOff)).toEqual({ notes: 'release notes' });
+  });
   it('drops raw keys and string metadata', () => {
     const o = run({ id: 1, rawHex: 'aa', raw_hex: 'aa', raw: 'x', hex: 'x', bytes: [1], payload: 'p', rawPayload: 1, payloadHex: 'a', payloadBase64: 'a', payloadPreview: 'a', encryptedPayload: 'a', envelope: {}, routePositions: [[1, 2]], deviceInfoJson: '{}', fields: {}, metadata: 'str' });
     expect(o).toEqual({ id: 1 });

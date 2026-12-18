@@ -34,6 +34,13 @@ interface InlineDistanceConfig {
   localNodeNum: number | null;
 }
 
+/**
+ * Per-source time (epoch ms) of the last completed delete cycle. Server-managed
+ * (PER_SOURCE_KEYS_NOT_POSTABLE): {@link DistanceDeleteScheduler} places the
+ * next run from it, so a restart or a settings save cannot bring a run forward.
+ */
+export const DISTANCE_DELETE_LAST_RUN_AT_KEY = 'autoDeleteByDistanceLastRunAt';
+
 /** Outcome of {@link AutoDeleteByDistanceService.applyInlineDistanceCheck}. */
 export type InlineDistanceOutcome = 'kept' | 'deleted' | 'ignored';
 
@@ -47,7 +54,6 @@ export type InlineDistanceOutcome = 'kept' | 'deleted' | 'ignored';
  * `start()`/`stop()` all-sources singleton was removed.
  */
 class AutoDeleteByDistanceService {
-  private lastRunAt: number | null = null;
   // Per-source re-entrancy guard: a source's cycle skips only if that SAME
   // source already has one in flight, so concurrent per-source schedulers
   // don't spuriously block each other (a global boolean used to).
@@ -190,16 +196,6 @@ class AutoDeleteByDistanceService {
   }
 
   /**
-   * Get service status
-   */
-  public getStatus(): { running: boolean; lastRunAt?: number } {
-    return {
-      running: this.runningSources.size > 0,
-      lastRunAt: this.lastRunAt ?? undefined,
-    };
-  }
-
-  /**
    * Core deletion logic
    */
   public async runDeleteCycle(sourceId?: string): Promise<{ deletedCount: number }> {
@@ -330,7 +326,7 @@ class AutoDeleteByDistanceService {
 
       // Log results
       const now = Date.now();
-      this.lastRunAt = now;
+      await this.persistLastRunAsync(sourceId, now);
 
       await this.logRunAsync(now, processedNodes.length, thresholdKm, processedNodes, sourceId);
 
@@ -347,6 +343,20 @@ class AutoDeleteByDistanceService {
       return { deletedCount: 0 };
     } finally {
       this.runningSources.delete(runKey);
+    }
+  }
+
+  /**
+   * Persist when this source's cycle last completed (#6365). A cycle with no
+   * sourceId (the legacy all-sources run) has no per-source schedule to feed.
+   * A failed write only loses the schedule hint, never the cycle's result.
+   */
+  private async persistLastRunAsync(sourceId: string | undefined, timestamp: number): Promise<void> {
+    if (!sourceId) return;
+    try {
+      await databaseService.settings.setSourceSetting(sourceId, DISTANCE_DELETE_LAST_RUN_AT_KEY, String(timestamp));
+    } catch (error) {
+      logger.error('❌ Auto-delete-by-distance: failed to persist last run time:', error);
     }
   }
 

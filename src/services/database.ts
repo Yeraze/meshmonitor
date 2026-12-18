@@ -6315,12 +6315,12 @@ class DatabaseService {
     return Number(result.changes);
   }
 
-  async markDMMessagesAsReadAsync(localNodeId: string, remoteNodeId: string, userId: number | null, beforeTimestamp?: number): Promise<number> {
-    logger.info(`[DatabaseService] markDMMessagesAsRead called: local=${localNodeId}, remote=${remoteNodeId}, userId=${userId}`);
+  async markDMMessagesAsReadAsync(localNodeId: string, remoteNodeId: string, userId: number | null, beforeTimestamp?: number, sourceId?: string): Promise<number> {
+    logger.info(`[DatabaseService] markDMMessagesAsRead called: local=${localNodeId}, remote=${remoteNodeId}, userId=${userId}, sourceId=${sourceId ?? 'all'}`);
     // For PostgreSQL/MySQL, use async repo
     if (this.drizzleDbType === 'postgres' || this.drizzleDbType === 'mysql') {
       if (this.notificationsRepo) {
-        this.notificationsRepo.markDMMessagesAsRead(localNodeId, remoteNodeId, userId, beforeTimestamp)
+        this.notificationsRepo.markDMMessagesAsRead(localNodeId, remoteNodeId, userId, beforeTimestamp, sourceId)
           .then((count) => {
             logger.info(`[DatabaseService] Marked ${count} DM messages as read for user ${userId}`);
           })
@@ -6341,6 +6341,12 @@ class DatabaseService {
         AND channel = -1
     `;
     const params: any[] = [userId, Date.now(), localNodeId, remoteNodeId, remoteNodeId, localNodeId];
+
+    // Source scope (#6365): the same pair can exist on two sources.
+    if (sourceId) {
+      query += ` AND sourceId = ?`;
+      params.push(sourceId);
+    }
 
     if (beforeTimestamp !== undefined) {
       query += ` AND timestamp <= ?`;

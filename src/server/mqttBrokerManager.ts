@@ -21,7 +21,7 @@ import type { ISourceManager, SourceStatus } from './sourceManagerRegistry.js';
 import type { Source } from '../db/repositories/sources.js';
 import { loadAllNodesAsDeviceInfo } from './utils/dbNodeMapper.js';
 import type { DeviceInfo } from './meshtasticManager.js';
-import { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
+import { DistanceDeleteScheduler, type DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 import { MAX_HOP_LIMIT } from './constants/meshtastic.js';
 import {
   applyHopLimitPolicy,
@@ -168,8 +168,8 @@ export class MqttBrokerManager extends EventEmitter implements ISourceManager {
   }
 
   /** Start this source's per-source auto-delete-by-distance scheduler (#3901). */
-  async startDistanceDeleteScheduler(): Promise<void> {
-    await this.distanceDeleteScheduler.start();
+  async startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void> {
+    await this.distanceDeleteScheduler.start(reason);
   }
 
   /** Stop this source's per-source auto-delete-by-distance scheduler (#3901). */

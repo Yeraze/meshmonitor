@@ -158,7 +158,9 @@ Migration **165** adds the four preference columns (`notify_on_waypoint`, `waypo
 
 ## Limitations and follow-ups
 
-- **Rebroadcast scheduler is not yet wired**. The `rebroadcast_interval_s` column is persisted and accepted by the API, but no timer fires it. Waypoints you create are broadcast once on save; resends rely on the stock Meshtastic firmware behaviour at this time.
+- **Rebroadcast is limited to one waypoint a minute.** A scheduler ticks every 60 seconds and re-sends at most one waypoint whose `rebroadcast_interval_s` has elapsed, so many short intervals cannot exceed that airtime budget.
+- **A save that sends restarts the interval.** Creating or editing a waypoint broadcasts it and stamps its last-broadcast time, so the scheduler waits a full interval before sending it again. A send that is refused or fails leaves the stamp alone.
+- **Changes are rate-limited.** Creating, editing and deleting waypoints share the per-client limit on device operations (10 a minute in production, 60 in development), and return HTTP 429 when it is exceeded.
 - **No trigger fires on a waypoint.** Auto-Responders and automation triggers do not match on waypoint events. An automation can send one, with the [Broadcast a waypoint](/features/automation-engine-reference#broadcast-a-waypoint) action.
 
 Both are tracked as follow-ups; see [#2936](https://github.com/Yeraze/meshmonitor/issues/2936) for the umbrella issue.
