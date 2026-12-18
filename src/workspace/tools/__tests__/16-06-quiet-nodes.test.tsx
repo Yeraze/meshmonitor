@@ -108,7 +108,7 @@ describe('16-06-quiet-nodes', () => {
     await screen.findByText('Penteli Hut');
     tick('Penteli Hut');
     expect(screen.getByRole('button', { name: 'Delete 1 node(s)' })).toBeDisabled();
-    expect(screen.getByText('Deleting needs security:write and nodes:write on this device.')).toBeInTheDocument();
+    expect(screen.getByText('Deleting needs write access to Security and to Nodes & map on this device.')).toBeInTheDocument();
   });
 
   it('the Quiet nodes tile and row open the page', async () => {

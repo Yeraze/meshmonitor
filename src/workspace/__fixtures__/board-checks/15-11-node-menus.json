@@ -11,7 +11,7 @@
     "Mark as aircraft",
     "Clear aircraft override",
     "Apply to all sources",
-    "Needs nodes:write"
+    "Needs write access to Nodes & map"
   ],
   "absent": [],
   "source": "checks/s15.json"

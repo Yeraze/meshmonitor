@@ -70,11 +70,11 @@ describe('15-01-node-menus', () => {
     await openPage();
     const card = within(openMenu('Data').parentElement!).getByRole('note', { name: 'Who can use these' });
     expect(card).toHaveTextContent('An item you lack stays listed, off.');
-    expect(card).toHaveTextContent('traceroute:write · Traceroute, Request Neighbors');
-    expect(card).toHaveTextContent('messages:write · Exchange Node Info, Exchange Position, Request Telemetry, Purge Data');
-    expect(card).toHaveTextContent('settings:write · Scan for Admin');
-    expect(card).toHaveTextContent('nodes:write · Organise items, Override Position; Copy NodeInfo, with nodes:read on its source');
-    expect(card).toHaveTextContent('admins only + nodes:write · Merge history…');
+    expect(card).toHaveTextContent('Write access to Traceroute · Traceroute, Request Neighbors');
+    expect(card).toHaveTextContent('Write access to Node Details & DM · Exchange Node Info, Exchange Position, Request Telemetry, Purge Data');
+    expect(card).toHaveTextContent('Write access to Settings · Scan for Admin');
+    expect(card).toHaveTextContent('Write access to Nodes & map · Organise items, Override Position; Copy NodeInfo, with read access to Nodes & map on its source');
+    expect(card).toHaveTextContent('Admins only + write access to Nodes & map · Merge history…');
   });
 
   it('Data items say what each dialog does', async () => {

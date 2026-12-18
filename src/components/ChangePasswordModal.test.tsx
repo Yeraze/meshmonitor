@@ -4,7 +4,7 @@
  * The forced new-password step after a passkey recovery-code sign-in
  * (#5841 PR 3): no current-password field, and no way to dismiss it.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import en from '../../public/locales/en.json';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -16,6 +16,8 @@ describe('ChangePasswordModal', () => {
   beforeEach(() => {
     post.mockReset().mockResolvedValue({ success: true });
   });
+  // Console spies are restored even when a test fails part-way.
+  afterEach(() => vi.restoreAllMocks());
 
   it('forced: asks only for the new password and cannot be dismissed', async () => {
     const onClose = vi.fn();

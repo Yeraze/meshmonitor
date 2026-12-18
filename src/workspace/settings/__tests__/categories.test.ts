@@ -109,6 +109,11 @@ describe('categories', () => {
     const settingsOnly = mc({ deviceType: 1 }, { hasPermission: (r) => r === 'settings' });
     expect(settingsOnly).toContain('contacts');
     expect(settingsOnly).not.toContain('radio');
+    // Notifications is gated as the other families' (signed in, messages:read here), not on settings:read.
+    expect(settingsOnly).not.toContain('notifications');
+    const messagesOnly = mc({ deviceType: 1 }, { hasPermission: (r, _a, o) => r === 'messages' && o?.sourceId === 's1' });
+    expect(messagesOnly).toEqual(['notifications']);
+    expect(mc({ deviceType: 1 }, { isAuthenticated: false })).not.toContain('notifications');
   });
 
   it('every category holds at least one of today\'s sections (no empty page)', () => {

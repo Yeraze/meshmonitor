@@ -119,7 +119,7 @@ describe('10-08-message-actions', () => {
     for (const name of [/^Resend/, /^Delete/]) {
       const item = sheet.getByRole('button', { name });
       expect(item).toBeDisabled();
-      expect(item).toHaveAttribute('title', 'Needs messages:write');
+      expect(item).toHaveAttribute('title', 'Needs write access to Node Details & DM');
     }
     expect(sheet.getByRole('button', { name: '👍' })).toBeDisabled();
     // Details and Copy send nothing and need nothing more.
@@ -208,7 +208,7 @@ describe('message actions on a channel (desktop hover bar)', () => {
     await screen.findByText('Glyfada Beach checking in');
     const row = within(rowOf('Glyfada Beach checking in'));
     expect(row.getByRole('button', { name: 'Reply' })).toBeDisabled();
-    expect(row.getByRole('button', { name: 'Reply' })).toHaveAttribute('title', 'Needs channel_0:write');
+    expect(row.getByRole('button', { name: 'Reply' })).toHaveAttribute('title', 'Needs write access to Channel 0 (Primary)');
     fireEvent.click(row.getByRole('button', { name: 'More actions' }));
     expect(row.getByRole('button', { name: /^Delete/ })).toBeDisabled();
   });
@@ -220,7 +220,7 @@ describe('message actions on a channel (desktop hover bar)', () => {
     await screen.findByText('Glyfada Beach checking in');
     const translate = within(rowOf('Glyfada Beach checking in')).getByRole('button', { name: 'Translate message' });
     expect(translate).toBeDisabled();
-    expect(translate).toHaveAttribute('title', 'Needs channel_0:write');
+    expect(translate).toHaveAttribute('title', 'Needs write access to Channel 0 (Primary)');
   });
 
   it('Translate shows the translation under the message (POST /api/translate, nothing on the mesh)', async () => {

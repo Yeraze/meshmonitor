@@ -34,6 +34,7 @@ import ToolHead from '../meshcore/ToolHead';
 import DestinationPanel from './DestinationPanel';
 import { peerMark, peerTone, shortHash, useRnsRuntime } from './runtime';
 import styles from './Reticulum.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const nullable = (v: number | null, digits = 0) => (v === null || v === undefined ? '—' : digits > 0 ? v.toFixed(digits) : String(v));
 
@@ -104,7 +105,7 @@ export default function DestinationsPage() {
       data-on={d.isFavorite || undefined}
       aria-pressed={d.isFavorite}
       disabled={!canFavorite}
-      title={canFavorite ? undefined : t('workspace.node_menu.needs', { permission: 'nodes:write' })}
+      title={canFavorite ? undefined : needsPermission(t, 'nodes')}
       aria-label={d.isFavorite ? t('reticulum.favorite.remove', 'Remove from favorites') : t('reticulum.favorite.add', 'Add to favorites')}
       onClick={(e) => {
         e.stopPropagation();

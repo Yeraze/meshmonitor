@@ -63,6 +63,7 @@ import { useSearchFocus } from './useSearchFocus';
 import styles from './ChannelThread.module.css';
 import dmStyles from './DmConversation.module.css';
 import { PortNum } from '../../server/constants/meshtastic.js';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 export interface DmConversationRouteProps {
   sourceId: string;
@@ -148,7 +149,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
       openDmWithDraft(nodeId, draftStore.get() || handedDraft);
       void navigate(`/source/${encodeURIComponent(sourceId ?? '')}/dm/${encodeURIComponent(nodeId)}`, { replace: true, state: null });
     } else {
-      if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ dm: nodeId });
+      // Kept whether or not there is text yet: a key typed between this selection and the provider's
+      // scoping effect (the next commit) would otherwise read as a switch and be wiped.
+      if (firstSelection.current && !openingDraft) keepComposeDraftFor({ dm: nodeId });
       setSelectedDMNode(nodeId);
     }
     firstSelection.current = false;
@@ -200,7 +203,7 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
   const gate = composerGate(t, sources.find((s) => s.id === sourceId)?.status, deviceName, isTxDisabled && !(isMqtt && mqttNativeEnabled));
   const sendReason = mqttNativeBlocker ?? gate.sendReason;
   const actionContext = useMemo<MessageActionContext>(() => {
-    const writeReason = canWrite ? undefined : t('workspace.node_menu.needs', { permission: 'messages:write' });
+    const writeReason = canWrite ? undefined : needsPermission(t, 'messages');
     return {
       canSend: !mqttReadOnly,
       writeReason,

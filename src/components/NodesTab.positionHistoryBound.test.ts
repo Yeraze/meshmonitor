@@ -93,7 +93,7 @@ describe('history fetching is bounded', () => {
 
 describe('asset trails (#5354 Phase 2)', () => {
   it('fetch the server-thinned track once instead of the paged loop', () => {
-    const start = app.indexOf('if (selectedNode.asset) {');
+    const start = app.indexOf('if (isAsset) {');
     expect(start, 'asset branch not found — retarget this test').toBeGreaterThan(-1);
     const branch = app.slice(start, app.indexOf('assetTrackSignatureRef.current = null;', start));
     expect(branch).toContain('fetchAssetTrack(nodeNum)');

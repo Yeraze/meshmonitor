@@ -20,7 +20,11 @@ vi.mock('../../../pages/PacketMonitorPage', () => ({ default: () => <div data-te
 
 const fetched = () => vi.mocked(globalThis.fetch).mock.calls.map(([u, init]) => `${init?.method ?? 'GET'} ${String(u)}`);
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  // Spies are restored even when a test fails part-way.
+  vi.restoreAllMocks();
+});
 
 async function row(text: string): Promise<HTMLElement> {
   const [cell] = await screen.findAllByText(text, {}, { timeout: 5000 });
@@ -117,7 +121,6 @@ describe('18-01-packets-popout', () => {
     await row('Hearing you direct from Marousi');
     fireEvent.click(screen.getByRole('button', { name: 'Export packets to JSONL' }));
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to export packets'));
-    vi.restoreAllMocks();
   });
 
   it('a viewer with packet monitor read on the device sees its packets', async () => {

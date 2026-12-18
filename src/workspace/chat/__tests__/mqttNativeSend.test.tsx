@@ -127,7 +127,7 @@ describe('send over MQTT with no radio', () => {
 
   it('a non-admin without messages:write sees why instead of a composer', async () => {
     renderChat(dbChannel, { fixtures: nativeOn, ...mqttGrant(false) });
-    expect(await screen.findByText('Needs messages:write')).toBeInTheDocument();
+    expect(await screen.findByText('Needs write access to Node Details & DM')).toBeInTheDocument();
     expect(document.querySelector('textarea')).toBeNull();
   });
 

@@ -16,6 +16,7 @@ import { usePoll } from '../../hooks/usePoll';
 import { appBasename } from '../../init';
 import apiService from '../../services/api';
 import { useShellDevices } from '../shell/shellDevices';
+import { chatLocalNodeId } from './chatLocalNodeId';
 
 /** `selectedChannel` is the open channel, or -1 on a DM (App's selectedChannelRef). */
 export function useChatRuntime(selectedChannel: number) {
@@ -61,11 +62,7 @@ export function useChatRuntime(selectedChannel: number) {
       && localNodeIdRef.current === prevNativeNodeIdRef.current;
     prevNativeNodeIdRef.current = mqttNativeNodeId;
     if (nativeDropped) localNodeIdRef.current = '';
-    const localNodeId =
-      mqttNativeNodeId ||
-      (pollData?.deviceConfig?.basic?.nodeId as string | undefined) ||
-      pollData?.config?.localNodeInfo?.nodeId ||
-      localNodeIdRef.current;
+    const localNodeId = chatLocalNodeId(pollData, mqttNativeNodeId) || localNodeIdRef.current;
     if (localNodeId) {
       localNodeIdRef.current = localNodeId;
       setCurrentNodeId(localNodeId);

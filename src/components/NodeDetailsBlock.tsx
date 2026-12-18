@@ -16,6 +16,7 @@ import SignalTrendBadge from './SignalTrendBadge';
 import './NodeDetailsBlock.css';
 import { UiIcon } from './icons';
 import { MeshtasticContactShare } from './MeshtasticContactShare';
+import { contactShareRefused } from './meshtasticContactShareAccess';
 import { NodeSkyView } from './gnss/NodeSkyView';
 import { Firmware28SilenceNotice } from './Firmware28SilenceNotice';
 import { ShowCoverageLink } from './Analysis/ShowCoverageLink';
@@ -230,8 +231,10 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
   const role = user?.role;
   const publicKey = user?.publicKey;
   const hardwareImageUrl = getHardwareImageUrl(hwModel);
+  // Not offered where the server would refuse it to this viewer (public instance).
   const shareableContact = (
     sourceId
+    && !contactShareRefused(publicView)
     && user
     && Number.isInteger(node.nodeNum)
     && node.nodeNum > 0

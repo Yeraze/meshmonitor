@@ -13,6 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { UiIcon } from '../../components/icons';
+import { useAuth } from '../../contexts/AuthContext';
 import apiService from '../../services/api';
 import bar from '../patterns/PhoneBar.module.css';
 import TwoLineRow from '../patterns/TwoLineRow';
@@ -24,6 +25,7 @@ import type { WorkspaceSource } from '../shell/useWorkspaceSources';
 import { SavedLine } from '../settings/categories/autosave';
 import { notificationPrefsKey, useNotificationPrefs, type NotificationPrefs } from '../settings/useNotificationPrefs';
 import { pushSupported, subscribeHere, unsubscribeHere, usePushHere } from '../settings/webPush';
+import SignedOutNote from './SignedOutNote';
 import layout from './LayoutPage.module.css';
 import styles from './YouHome.module.css';
 import own from './NotificationsPage.module.css';
@@ -43,6 +45,9 @@ export default function NotificationsPage() {
   const devices = sources.filter((s) => s.status !== 'disabled' && notificationsPath(s) !== null);
   const where = home && notificationsPath(home) ? home : devices[0];
   const title = t('nav.notifications');
+  const { authStatus } = useAuth();
+  // Signed out (by URL): say so, with Login; push status and every switch would only fail.
+  const signedIn = authStatus?.authenticated === true;
 
   return (
     <div className={layout.page} data-phone={isPhone || undefined}>
@@ -60,32 +65,36 @@ export default function NotificationsPage() {
         </header>
       )}
       <p className={own.intro}>{t(isPhone ? 'workspace.you.notifications.intro_phone' : 'workspace.you.notifications.intro')}</p>
+      {authStatus && !signedIn && <SignedOutNote text={t('workspace.you.notifications.signed_out')} />}
+      {signedIn && (
+        <>
+          <section className={styles.group}>
+            <h2 className={styles.groupTitle}>{t(isPhone ? 'workspace.you.notifications.this_phone' : 'workspace.you.notifications.this_browser')}</h2>
+            <div className={styles.card}>
+              {devices.map((s) => (
+                <DeviceRow key={s.id} source={s} />
+              ))}
+            </div>
+          </section>
 
-      <section className={styles.group}>
-        <h2 className={styles.groupTitle}>{t(isPhone ? 'workspace.you.notifications.this_phone' : 'workspace.you.notifications.this_browser')}</h2>
-        <div className={styles.card}>
-          {devices.map((s) => (
-            <DeviceRow key={s.id} source={s} />
-          ))}
-        </div>
-      </section>
-
-      {where && (
-        <section className={styles.group}>
-          <div className={styles.card}>
-            {/* Its own row, not TwoLineRow: the title wraps rather than being cut at 390 px. */}
-            <Link to={notificationsPath(where)!} className={own.sendsRow}>
-              <span className={styles.icon} data-tone="plain">
-                <UiIcon name="notifications" size={20} />
-              </span>
-              <span className={own.sendsTitle}>{t('workspace.you.notifications.what_each_sends')}</span>
-              <span className={own.sendsWhere}>{t('workspace.you.notifications.in_its_settings')}</span>
-              <UiIcon name="chevronRight" size={18} />
-            </Link>
-          </div>
-        </section>
+          {where && (
+            <section className={styles.group}>
+              <div className={styles.card}>
+                {/* Its own row, not TwoLineRow: the title wraps rather than being cut at 390 px. */}
+                <Link to={notificationsPath(where)!} className={own.sendsRow}>
+                  <span className={styles.icon} data-tone="plain">
+                    <UiIcon name="notifications" size={20} />
+                  </span>
+                  <span className={own.sendsTitle}>{t('workspace.you.notifications.what_each_sends')}</span>
+                  <span className={own.sendsWhere}>{t('workspace.you.notifications.in_its_settings')}</span>
+                  <UiIcon name="chevronRight" size={18} />
+                </Link>
+              </div>
+            </section>
+          )}
+          <p className={own.foot}>{t('workspace.you.notifications.foot')}</p>
+        </>
       )}
-      <p className={own.foot}>{t('workspace.you.notifications.foot')}</p>
     </div>
   );
 }

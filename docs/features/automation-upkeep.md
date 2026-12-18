@@ -550,6 +550,8 @@ Automatically detects and repairs PKI (Public Key Infrastructure) key mismatches
 
 When enabled, MeshMonitor periodically scans for nodes with key mismatches and attempts to repair them by exchanging node info. The exchange process forces nodes to share their current encryption keys, resolving stale key caches.
 
+Each source repairs only the nodes in its own node list, sends at most one exchange per node per pass, and uses the channel that source last heard the node on. The attempt count is kept per node, so a node seen by two sources shares one budget of attempts.
+
 The repair process for each node with a key mismatch:
 
 1. **Detect**: MeshMonitor identifies nodes whose cached public key doesn't match the key seen in recent packets
@@ -563,6 +565,8 @@ The repair process for each node with a key mismatch:
 Open the source's **Automation** tab and find the **Auto Key Management** section.
 
 **Enable/Disable**: Toggle the checkbox next to "Auto Key Management"
+
+Saving the global key-repair settings applies them to every Meshtastic source that has no setting of its own, exactly as at startup, and nothing is sent at save time.
 
 | Setting | Description | Default | Range |
 |---------|-------------|---------|-------|
@@ -624,7 +628,7 @@ Removes nodes that sit farther than a set distance from a home point. Use it to 
 
 **Run Now** runs a check at once. The **Activity Log** lists each run and how many nodes it removed.
 
-**Schedule.** MeshMonitor saves the time of each finished check per source, so a restart or a settings save does not start a check at once. After a save, the next check comes one interval after the last one. With no earlier check, or an overdue one, it comes one interval after the save. After a restart or a reconnect, the next check comes one interval after the last check. With no earlier check, or an overdue one, it runs about 2 minutes later. With no home coordinate set, no check runs.
+**Schedule.** MeshMonitor saves the time of each finished check per source, so a restart or a settings save does not start a check at once. After a save, the next check comes one interval after the last one. With no earlier check, or an overdue one, it comes one interval after the save. After a restart, the next check comes one interval after the last check. With no earlier check, or an overdue one, it runs about 2 minutes later. A reconnect to the node is not a restart: it places the next check the same way a save does. With no home coordinate set, no check runs.
 
 Favorited nodes and your local node are never removed. MeshCore sources have a matching setting with the same Delete or Ignore choice.
 

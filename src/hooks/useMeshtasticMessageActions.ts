@@ -7,7 +7,7 @@
  * Confirmation prompts stay with the caller (App keeps its window.confirm;
  * the Workspace uses ConfirmSheet), so these methods act immediately.
  */
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../components/ToastContainer';
@@ -88,8 +88,13 @@ export function useMeshtasticMessageActions(options: MeshtasticMessageActionsOpt
   } = useMessaging();
   const { setError, activeTab } = useUI();
   // The conversation the composer shows now, read when a send fails: its text goes back only there (#4183).
+  // Written on commit, not during render, so a render React discards never moves it. A layout effect
+  // runs before any handler of the committed render can start a send.
   const composeKeyRef = useRef<string | null>(null);
-  composeKeyRef.current = getComposeConversationKey(activeTab, selectedDMNode, selectedChannel);
+  const shownComposeKey = getComposeConversationKey(activeTab, selectedDMNode, selectedChannel);
+  useLayoutEffect(() => {
+    composeKeyRef.current = shownComposeKey;
+  }, [shownComposeKey]);
   const { channels } = useChannels();
   const isMeshCoreSource = sourceType === 'meshcore';
   // Endpoint for a text send: the MQTT-native route on an MQTT source, else the radio route (#4305).

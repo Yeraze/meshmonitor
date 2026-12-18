@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import NodeDetailsBlock from './NodeDetailsBlock';
+import { AuthContext } from '../contexts/authContextObject';
 import type { DeviceInfo } from '../types/device';
 
 vi.mock('react-i18next', async () => {
@@ -111,6 +112,22 @@ describe('NodeDetailsBlock contact sharing', () => {
 
     rerender(<NodeDetailsBlock node={baseNode} />);
     expect(screen.queryByText('Share contact')).not.toBeInTheDocument();
+  });
+
+  it('is not offered to a signed-out viewer of a public instance that hides long names (#6365)', () => {
+    const auth = {
+      authStatus: {
+        authenticated: false,
+        publicInstance: { enabled: true, hideLongNames: true, hidePublicKeys: false, roundTimestamps: false, hideMessageText: false },
+      },
+    };
+    render(
+      <AuthContext.Provider value={auth as never}>
+        <NodeDetailsBlock node={baseNode} sourceId="source-a" />
+      </AuthContext.Provider>,
+    );
+    expect(screen.queryByText('Share contact')).not.toBeInTheDocument();
+    expect(getMeshtasticContactUrl).not.toHaveBeenCalled();
   });
 
   it('ignores a stale response and resets when the selected node changes', async () => {

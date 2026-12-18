@@ -167,3 +167,41 @@ describe('CopyNodeInfoModal — lookup-only key conflict (#6800 Phase 2)', () =>
     expect(await screen.findByText(/nodes\.copy_nodeinfo_key_conflict_skipped/)).toBeInTheDocument();
   });
 });
+
+// #6365: Push to NodeDB no longer sends inline; the server queues the request
+// in its 30 s enrichment chain and answers `pushQueued`.
+describe('CopyNodeInfoModal — Push to NodeDB result', () => {
+  beforeEach(() => {
+    csrfFetch.mockReset();
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        candidates: [{
+          sourceId: 'donor-src', sourceName: 'Donor', sourceType: 'meshtastic_tcp',
+          node: donorNode, fieldsFilled: 5, totalFields: 8,
+        }],
+        target: null,
+      },
+    });
+  });
+
+  async function confirmWith(data: Record<string, unknown>) {
+    csrfFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data }) });
+    renderModal();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Long Name' })).toBeChecked());
+    await userEvent.click(screen.getByRole('checkbox', { name: 'nodes.copy_nodeinfo_push_to_device' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    return JSON.parse(String(csrfFetch.mock.calls[0][1].body));
+  }
+
+  it('says the request was queued, never that it was sent', async () => {
+    const body = await confirmWith({ copiedFields: ['longName'], pushedToDevice: false, pushQueued: true });
+    expect(body.pushToNodeDb).toBe(true);
+    expect(await screen.findByText(/nodes\.copy_nodeinfo_push_queued/)).toBeInTheDocument();
+    expect(screen.queryByText(/nodes\.copy_nodeinfo_pushed/)).toBeNull();
+  });
+
+  it('says so when the request could not be scheduled', async () => {
+    await confirmWith({ copiedFields: ['longName'], pushedToDevice: false, pushQueued: false, pushError: 'PUSH_SCHEDULING_FAILED' });
+    expect(await screen.findByText(/nodes\.copy_nodeinfo_push_failed/)).toBeInTheDocument();
+  });
+});

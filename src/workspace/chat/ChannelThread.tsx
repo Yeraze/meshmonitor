@@ -74,6 +74,7 @@ import { useChatRuntime } from './useChatRuntime';
 import { useSearchFocus } from './useSearchFocus';
 import styles from './ChannelThread.module.css';
 import { PortNum } from '../../server/constants/meshtastic.js';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 export interface ChannelThreadRouteProps {
   sourceId: string;
@@ -144,7 +145,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const canWrite = hasPermission(`channel_${channel}` as ResourceType, 'write', scope);
   // The native send takes messages:write on the source; channel_N is grantable only for device channels 0-7.
   const nativeDbChannel = isMqtt && mqttNativeEnabled && dbChannel;
-  const sendPermission = nativeDbChannel ? 'messages:write' : `channel_${channel}:write`;
+  const sendPermission: ResourceType = nativeDbChannel ? 'messages' : (`channel_${channel}` as ResourceType);
   const canSendWrite = nativeDbChannel ? hasPermission('messages', 'write', scope) : canWrite;
   const config = channels.find((c) => c.id === channel);
   const name = channelLabel(t, config, channel, dbEntries);
@@ -171,7 +172,8 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       setSelectedChannel(-1);
       return;
     }
-    if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ channel });
+    // Kept whether or not there is text yet (see DmConversation): a key typed before the provider's scoping effect stays.
+    if (firstSelection.current && !openingDraft) keepComposeDraftFor({ channel });
     firstSelection.current = false;
     setSelectedChannel(channel);
     setReplyingTo(null);
@@ -240,7 +242,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
   const sendReason = mqttNativeBlocker ?? gate.sendReason;
   const canSend = isMqtt ? mqttNativeEnabled && channel >= CHANNEL_DB_OFFSET : channel < CHANNEL_DB_OFFSET;
   const actionContext = useMemo<MessageActionContext>(() => {
-    const writeReason = canSendWrite ? undefined : t('workspace.node_menu.needs', { permission: sendPermission });
+    const writeReason = canSendWrite ? undefined : needsPermission(t, sendPermission);
     return {
       canSend,
       writeReason,
@@ -248,7 +250,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
         writeReason ??
         sendReason,
       // Delete stays on channel_N:write, the delete route's own check.
-      deleteReason: canWrite ? undefined : t('workspace.node_menu.needs', { permission: `channel_${channel}:write` }),
+      deleteReason: canWrite ? undefined : needsPermission(t, `channel_${channel}` as ResourceType),
       canTranslate: translationSettings.canTranslate,
       translateHint: t('workspace.chat.translate_hint', {
         language: STANDARD_LANGUAGES.find((l) => l.code === viewerLang)?.name ?? viewerLang,

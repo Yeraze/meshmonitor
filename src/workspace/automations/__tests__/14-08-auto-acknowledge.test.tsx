@@ -93,6 +93,35 @@ describe('14-08-auto-acknowledge', () => {
     renderAutomations(PAGE);
     await loaded();
     fireEvent.click(screen.getByRole('switch', { name: 'Auto Acknowledge' }));
+    const button = screen.getByRole('button', { name: 'Convert to rule' });
+    expect(button).toBeDisabled();
+    // The reason is on the page (a tooltip does not show on a phone), and the button points at it.
+    const reason = screen.getByText('Save or discard your changes before converting.');
+    expect(button).toHaveAttribute('aria-describedby', reason.id);
+  });
+
+  it('Convert without write access on the source says why, as text', async () => {
+    renderAutomations(PAGE, {
+      permissions: { global: { automations: { read: true, write: true } }, bySource: { 'src-g2': { automation: { read: true, write: false } } } },
+    });
+    await loaded();
     expect(screen.getByRole('button', { name: 'Convert to rule' })).toBeDisabled();
+    expect(screen.getByText('You need write permission for automations on this source to convert.')).toBeInTheDocument();
+  });
+
+  it('Convert without the global automations write says why, as text', async () => {
+    renderAutomations(PAGE, {
+      permissions: { global: { automations: { read: true, write: false } }, bySource: { 'src-g2': { automation: { read: true, write: true } } } },
+    });
+    await loaded();
+    expect(screen.getByRole('button', { name: 'Convert to rule' })).toBeDisabled();
+    expect(screen.getByText('You need write permission for Automations to convert.')).toBeInTheDocument();
+  });
+
+  it('an enabled Convert shows no reason', async () => {
+    renderAutomations(PAGE);
+    await loaded();
+    expect(screen.getByRole('button', { name: 'Convert to rule' })).toBeEnabled();
+    expect(screen.queryByText(/before converting|to convert\./)).toBeNull();
   });
 });

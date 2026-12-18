@@ -10,6 +10,7 @@ import {
   MESHCORE_PAYLOAD_TYPES as PAYLOAD_TYPES,
   MESHCORE_ROUTE_TYPES as ROUTE_TYPES,
 } from '../../utils/meshcorePacketDecode';
+import { formatPacketTimestamp } from '../../utils/packetFormat';
 
 type Packet = MeshCorePacketRow;
 
@@ -41,9 +42,19 @@ export function routeLabel(p: Packet): string {
   return match ? match.label : `0x${p.routeType.toString(16).padStart(2, '0')}`;
 }
 
-export function formatTime(ts: number): string {
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+/**
+ * The Time column, in the user's 12/24-hour setting with milliseconds, as the
+ * Meshtastic packet table shows it (`formatPacketTimestamp`). A compact cell
+ * asks for `second` or `minute` precision instead.
+ */
+export function formatTime(
+  ts: number,
+  timeFormat: string,
+  { precision = 'ms' }: { precision?: 'ms' | 'second' | 'minute' } = {},
+): string {
+  const full = formatPacketTimestamp(ts, timeFormat);
+  if (precision === 'ms') return full;
+  return full.replace(precision === 'second' ? /\.\d{3}/ : /:\d{2}\.\d{3}/, '');
 }
 
 export interface PacketFromContext {

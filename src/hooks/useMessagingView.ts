@@ -627,13 +627,29 @@ export function useMessagingView() {
   // A Channel Database channel is selected only with its entry in the list the server sent this viewer
   // (Workspace: ChannelThread; Classic: its channel list, which on a bridge mirror lists every heard channel
   // and posts on click anyway). hasChannelDbPermission is admin-only data.
-  const canMarkChannel = signedIn && selectedChannel >= 0 && (selectedChannel >= CHANNEL_DB_OFFSET
-    || hasPermission(`channel_${selectedChannel}` as ResourceType, 'read'));
+  const canMarkChannelId = useCallback(
+    (channelId: number) => signedIn && channelId >= 0 && (channelId >= CHANNEL_DB_OFFSET
+      || hasPermission(`channel_${channelId}` as ResourceType, 'read')),
+    [signedIn, hasPermission],
+  );
+  const canMarkChannel = canMarkChannelId(selectedChannel);
   useEffect(() => {
     if (activeTab === 'channels' && canMarkChannel) {
       void markMessagesAsRead(undefined, selectedChannel);
     }
   }, [selectedChannel, activeTab, markMessagesAsRead, latestChannelMsgKey, canMarkChannel]);
+
+  /**
+   * Classic's channel list and dropdown call this on a click, next to setSelectedChannel, so one click
+   * is one POST. A click that moves to a channel this effect may mark is left to the effect, which
+   * re-runs when the selection commits. A click on the open channel (the effect does not re-run) or on
+   * one the effect does not mark (a bridge mirror lists channels without channel_N:read; a guest) posts
+   * here, as the click always did.
+   */
+  const markChannelReadOnSelect = useCallback((channelId: number) => {
+    if (activeTab === 'channels' && channelId !== selectedChannel && canMarkChannelId(channelId)) return;
+    void markMessagesAsRead(undefined, channelId);
+  }, [activeTab, selectedChannel, canMarkChannelId, markMessagesAsRead]);
 
   // Mark messages as read when viewing a DM conversation — also re-fires on new messages
   // Filter to only the selected conversation so we don't fire on messages from other DMs.
@@ -647,8 +663,10 @@ export function useMessagingView() {
         m => m.fromNodeId === selectedDMNode && m.channel === -1 && !olderRowIdsRef.current.has(m.id),
       )
     : '';
-  // Signed in with messages:read, and not while the device is known down (the server has no local node then).
-  const canMarkDM = signedIn && hasPermission('messages', 'read') && connectionStatus !== 'disconnected';
+  // Signed in with messages:read, and only while the node is connected: in every other state (Classic's
+  // node-offline, user-disconnected, configuring, connecting, rebooting) the server has no local node and
+  // refuses. canMarkDM turning true on reconnect re-runs the effect, so the open DM is marked then.
+  const canMarkDM = signedIn && hasPermission('messages', 'read') && connectionStatus === 'connected';
   useEffect(() => {
     if (activeTab === 'messages' && selectedDMNode && canMarkDM) {
       void markMessagesAsRead(undefined, undefined, selectedDMNode);
@@ -686,6 +704,10 @@ export function useMessagingView() {
       if (!data.messages) return;
 
       const messagesData = data.messages;
+      // A row the poll returns is among the newest, so it is live again even if it first came in
+      // through a "load older" page (an offset-0 page can carry a row that landed after the last
+      // mark-read). Before the setState calls below, so this render's mark-read keys see it.
+      for (const msg of messagesData) olderRowIdsRef.current.delete(msg.id);
       // RawMessage.deliveryState is a bare `string` (server-side wire shape);
       // MeshMessage narrows it to MessageDeliveryState. The cast mirrors what
       // the untyped (`any`) version of this code relied on implicitly — the
@@ -895,5 +917,6 @@ export function useMessagingView() {
     channelMessagesContainerRef,
     dmMessagesContainerRef,
     applyPollMessages,
+    markChannelReadOnSelect,
   };
 }

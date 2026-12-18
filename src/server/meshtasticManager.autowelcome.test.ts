@@ -684,5 +684,46 @@ describe('MeshtasticManager - Auto Welcome Integration', () => {
 
       expect(result).toBe('Features: 🗺️ 🤖 📢');
     });
+
+    // Key repair resolves each key as "source row, else global row", so a
+    // global-only Auto Key Management runs on this source and must show 🔑.
+    describe('FEATURES key icon follows key repair resolution', () => {
+      const withSettings = (sourceRow: string | null, globalRow: string | null) => {
+        vi.mocked(databaseService.settings.getSettingForSource).mockImplementation(
+          (async (_sourceId: string | null | undefined, key: string) =>
+            key === 'autoKeyManagementEnabled' ? sourceRow : null) as any
+        );
+        vi.mocked(databaseService.settings.getSetting).mockImplementation(
+          (async (key: string) => (key === 'autoKeyManagementEnabled' ? globalRow : null)) as any
+        );
+      };
+
+      afterEach(() => {
+        vi.mocked(databaseService.settings.getSettingForSource).mockImplementation(
+          ((_sourceId: string | null | undefined, key: string) =>
+            (databaseService.settings.getSetting as any)(key)) as any
+        );
+      });
+
+      it.each([
+        ['welcome', (m: any, t: string) => m.replaceWelcomeTokens(t, 999999, '!000f423f')],
+        ['announcement', (m: any, t: string) => m.replaceAnnouncementTokens(t)],
+      ])('%s: shows 🔑 when only the global setting enables key repair', async (_name, expand) => {
+        vi.mocked(databaseService.nodes.getNode).mockResolvedValue(null as any);
+        withSettings(null, 'true');
+        expect(await expand(manager, 'F:{FEATURES}')).toBe('F:🔑');
+      });
+
+      it.each([
+        ['welcome', (m: any, t: string) => m.replaceWelcomeTokens(t, 999999, '!000f423f')],
+        ['announcement', (m: any, t: string) => m.replaceAnnouncementTokens(t)],
+      ])('%s: the source row overrides the global row', async (_name, expand) => {
+        vi.mocked(databaseService.nodes.getNode).mockResolvedValue(null as any);
+        withSettings('false', 'true');
+        expect(await expand(manager, 'F:{FEATURES}')).toBe('F:');
+        withSettings('true', null);
+        expect(await expand(manager, 'F:{FEATURES}')).toBe('F:🔑');
+      });
+    });
   });
 });

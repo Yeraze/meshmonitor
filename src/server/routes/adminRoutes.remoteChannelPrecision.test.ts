@@ -34,13 +34,20 @@ describe('remote channel with no module settings', () => {
 
   beforeEach(async () => {
     harness = await createRouteTestApp({ mount: (app) => app.use('/', adminRoutes) });
-    requestRemoteChannel = vi.fn(async (_node: number, index: number) => ({
-      index,
-      role: 2,
-      settings: index === 1
-        ? { name: 'Athens', psk: Buffer.from(KEY, 'base64'), moduleSettings: { positionPrecision: 13 } }
-        : { name: 'Kifisia', psk: Buffer.from(KEY, 'base64') },
-    }));
+    requestRemoteChannel = vi.fn(async (_node: number, index: number) => {
+      // 3: a reply with no settings block at all. 4: MQTT on, one flag in snake_case.
+      if (index === 3) return { index, role: 2 };
+      if (index === 4) {
+        return { index, role: 2, settings: { name: 'Marousi', psk: Buffer.from(KEY, 'base64'), uplinkEnabled: true, downlink_enabled: true } };
+      }
+      return {
+        index,
+        role: 2,
+        settings: index === 1
+          ? { name: 'Athens', psk: Buffer.from(KEY, 'base64'), moduleSettings: { positionPrecision: 13 } }
+          : { name: 'Kifisia', psk: Buffer.from(KEY, 'base64') },
+      };
+    });
     await sourceManagerRegistry.addManager(makeManager());
   });
 
@@ -66,5 +73,27 @@ describe('remote channel with no module settings', () => {
     expect(encode).toHaveBeenCalled();
     const channels = encode.mock.calls[0][0] as Array<{ positionPrecision: number }>;
     expect(channels.map((c) => c.positionPrecision)).toEqual([13, 0]);
+  });
+
+  // A missing uplink/downlink is off (protobuf's own default). Reading it as on made the next
+  // save send an admin set_channel that turned MQTT on at the remote node (#6365).
+  it('get-channel reports MQTT uplink/downlink off when the reply leaves them out', async () => {
+    const agent = await harness.loginAs(harness.admin);
+    for (const channelIndex of [2, 3]) {
+      const res = await agent.post('/get-channel').send({ sourceId: harness.sourceA, nodeNum: REMOTE, channelIndex });
+      expect(res.status).toBe(200);
+      expect(res.body.channel).toMatchObject({ uplinkEnabled: false, downlinkEnabled: false });
+    }
+    const on = await agent.post('/get-channel').send({ sourceId: harness.sourceA, nodeNum: REMOTE, channelIndex: 4 });
+    expect(on.body.channel).toMatchObject({ uplinkEnabled: true, downlinkEnabled: true });
+  });
+
+  it('export-config encodes MQTT uplink/downlink off when the reply leaves them out', async () => {
+    const encode = vi.spyOn(channelUrlService, 'encodeUrl');
+    const agent = await harness.loginAs(harness.admin);
+    await agent.post('/export-config').send({ sourceId: harness.sourceA, nodeNum: REMOTE, channelIds: [2, 3, 4] });
+    expect(encode).toHaveBeenCalled();
+    const channels = encode.mock.calls[0][0] as Array<{ uplinkEnabled: boolean; downlinkEnabled: boolean }>;
+    expect(channels.map((c) => [c.uplinkEnabled, c.downlinkEnabled])).toEqual([[false, false], [false, false], [true, true]]);
   });
 });

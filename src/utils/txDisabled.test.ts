@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TX_DISABLED_CODE, isTxDisabledBody, isTxDisabledError } from './txDisabled';
+import { TX_DISABLED_CODE, isTxDisabledBody, isTxDisabledError, isTextComposerTxGated } from './txDisabled';
 
 describe('txDisabled (#4294)', () => {
   it('exposes the TX_DISABLED code constant', () => {
@@ -65,3 +65,22 @@ describe('txDisabled (#4294)', () => {
     });
   });
 });
+
+// Classic per-source chat's text composer (#6365): an MQTT source has no radio,
+// so only Send over MQTT opens it; a radio source follows its TX state.
+describe('isTextComposerTxGated', () => {
+  it('opens an MQTT source with Send over MQTT on, whatever the TX state reads', () => {
+    expect(isTextComposerTxGated({ isTxDisabled: false, isMqtt: true, mqttNativeEnabled: true })).toBe(false);
+    expect(isTextComposerTxGated({ isTxDisabled: true, isMqtt: true, mqttNativeEnabled: true })).toBe(false);
+  });
+
+  it('keeps an MQTT source with Send over MQTT off gated', () => {
+    expect(isTextComposerTxGated({ isTxDisabled: false, isMqtt: true, mqttNativeEnabled: false })).toBe(true);
+  });
+
+  it('follows TX state on a radio source', () => {
+    expect(isTextComposerTxGated({ isTxDisabled: true, isMqtt: false, mqttNativeEnabled: false })).toBe(true);
+    expect(isTextComposerTxGated({ isTxDisabled: false, isMqtt: false, mqttNativeEnabled: false })).toBe(false);
+  });
+});
+

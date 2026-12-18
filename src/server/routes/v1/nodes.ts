@@ -241,7 +241,14 @@ router.get('/:nodeNum/copy-candidates', async (req: Request, res: Response) => {
  * Copy NodeInfo fields from one source to another.
  * Requires nodes:read on fromSourceId and nodes:write on toSourceId.
  *
- * Body: { fromSourceId: string, toSourceId: string, pushToNodeDb?: boolean }
+ * Body: { fromSourceId: string, toSourceId: string, pushToNodeDb?: boolean, fields?: string[] }
+ *
+ * Response data: { copiedFields, pushedToDevice, pushQueued, pushError?, skippedFields? }.
+ * With pushToNodeDb, the one NodeInfo request is queued in the server's
+ * global enrichment push chain (#6365), 30 s after the previous push, so
+ * `pushQueued` is true and `pushedToDevice` (kept for compatibility) is
+ * always false. `pushError: 'PUSH_SCHEDULING_FAILED'` means the fields were
+ * copied but nothing will be sent.
  */
 router.post('/:nodeNum/copy-nodeinfo', async (req: Request, res: Response) => {
   try {

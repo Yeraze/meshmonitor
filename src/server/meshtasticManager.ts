@@ -52,7 +52,7 @@ import {
   GEOFENCE_WHILE_INSIDE_MINUTES,
   TIME_SYNC_MINUTES,
 } from './utils/schedulerInterval.js';
-import { resolveRemoteAdminScannerIntervalMinutes } from './applyManagerSettings.js';
+import { resolveKeyRepairEnabled, resolveRemoteAdminScannerIntervalMinutes } from './applyManagerSettings.js';
 import { transportColumnForPacket, classifyNodeTransport } from '../utils/nodeTransport.js';
 import { mqttConsentStamp } from './utils/mqttConsentCapture.js';
 import { segmentTransportMechanism } from '../utils/tracerouteTransport.js';
@@ -182,7 +182,7 @@ import {
 } from '../utils/coverage.js';
 import { CoverageReceiverPositionCache } from './utils/coverageReceiverPositionCache.js';
 import { NodeDbMaintenanceService } from './services/nodeDbMaintenanceService.js';
-import { AutoAnnounceService } from './services/autoAnnounceService.js';
+import { AutoAnnounceService, type AnnounceStartReason } from './services/autoAnnounceService.js';
 import { ReliablePkiTracker, resolveReliablePkiMode } from './services/reliablePki.js';
 import { channelEncryptToRadio, resolveChannelKey, type RadioChannel } from './utils/channelEncryption.js';
 import { AdminTransactionService } from './services/adminTransactionService.js';
@@ -2717,7 +2717,9 @@ class MeshtasticManager implements ISourceManager {
         }
         setTimeout(() => this.startLocalStatsScheduler(), S * 4);
         setTimeout(() => this.startTimeOffsetScheduler(), S * 5);
-        setTimeout(() => this.startAnnounceScheduler().catch(e =>
+        // 'startup': the only reason that may arm Announce on Start (a save
+        // never sends one).
+        setTimeout(() => this.startAnnounceScheduler('startup').catch(e =>
           logger.error('❌ Error starting announce scheduler:', e)), S * 6);
         setTimeout(() => this.startTimerScheduler().catch(e =>
           logger.error('❌ Error starting timer scheduler:', e)), S * 7);
@@ -4462,12 +4464,23 @@ class MeshtasticManager implements ISourceManager {
     }
 
     try {
-      const nodesNeedingRepair = await databaseService.getNodesNeedingKeyRepairAsync();
+      // Only this source's node rows: a NodeInfo exchange goes out over this
+      // source's radio, so a node it has never heard is not its to repair. The
+      // `nodes` table holds one row per (nodeNum, sourceId); an unscoped read
+      // would also list a node seen on two sources twice in one pass.
+      const nodesNeedingRepair = await databaseService.getNodesNeedingKeyRepairAsync(this.sourceId);
 
-      // Pre-fetch repair log for immediate purge skip check
-      const recentRepairLog = this.keyRepairImmediatePurge ? await databaseService.getKeyRepairLogAsync(50) : [];
+      // Pre-fetch repair log for immediate purge skip check. Scoped to this
+      // source: an immediate purge removes the node from the purging source's
+      // radio only, and other sources' rows must not push ours out of the window.
+      const recentRepairLog = this.keyRepairImmediatePurge ? await databaseService.getKeyRepairLogAsync(50, this.sourceId) : [];
 
+      const seenThisPass = new Set<number>();
       for (const node of nodesNeedingRepair) {
+        // At most one exchange per node per pass (state is read once, up front).
+        if (seenThisPass.has(node.nodeNum)) continue;
+        seenThisPass.add(node.nodeNum);
+
         // When immediate purge is enabled, skip nodes whose most recent log action is 'purge'
         // Those nodes were already purged at detection time and await device sync resolution.
         if (this.keyRepairImmediatePurge) {
@@ -4514,7 +4527,7 @@ class MeshtasticManager implements ISourceManager {
 
               // Send one more node info exchange after purge — use channel, not DM
               // (keys are mismatched so PKI-encrypted DMs would fail)
-              const purgedNodeData = await databaseService.nodes.getNode(node.nodeNum);
+              const purgedNodeData = await databaseService.nodes.getNode(node.nodeNum, this.sourceId);
               await this.sendNodeInfoRequest(node.nodeNum, purgedNodeData?.channel ?? 0, { origin: 'automation' });
               void databaseService.logKeyRepairAttemptAsync(node.nodeNum, nodeName, 'exchange', null, null, null, this.sourceId);
             } catch (error) {
@@ -4531,7 +4544,7 @@ class MeshtasticManager implements ISourceManager {
 
         // Send node info exchange — use node's channel, not DM
         // (keys are mismatched so PKI-encrypted DMs would fail)
-        const repairNodeData = await databaseService.nodes.getNode(node.nodeNum);
+        const repairNodeData = await databaseService.nodes.getNode(node.nodeNum, this.sourceId);
         const repairChannel = repairNodeData?.channel ?? 0;
         logger.debug(`🔐 Key repair: Sending node info exchange to ${nodeName} on channel ${repairChannel} (attempt ${node.attemptCount + 1}/${this.keyRepairMaxExchanges})`);
         try {
@@ -4789,8 +4802,8 @@ class MeshtasticManager implements ISourceManager {
    * Thin delegate — arming logic lives in `AutoAnnounceService`
    * (#3962 Phase 4.2a PR3 §4b).
    */
-  private async startAnnounceScheduler(): Promise<void> {
-    return this.autoAnnounceService.startAnnounceScheduler();
+  private async startAnnounceScheduler(reason: AnnounceStartReason): Promise<void> {
+    return this.autoAnnounceService.startAnnounceScheduler(reason);
   }
 
   /** Thin delegate — see `AutoAnnounceService.setAnnounceInterval`. */
@@ -15426,9 +15439,8 @@ class MeshtasticManager implements ISourceManager {
         features.push('🏓');
       }
 
-      // Check auto-key management
-      const autoKeyManagementEnabled = await databaseService.settings.getSettingForSource(this.sourceId, 'autoKeyManagementEnabled');
-      if (autoKeyManagementEnabled === 'true') {
+      // Check auto-key management (source row, else global, as key repair resolves it)
+      if (await resolveKeyRepairEnabled(databaseService, this.sourceId)) {
         features.push('🔑');
       }
 
@@ -15641,9 +15653,8 @@ class MeshtasticManager implements ISourceManager {
         features.push('🏓');
       }
 
-      // Check auto-key management
-      const autoKeyManagementEnabled = await databaseService.settings.getSettingForSource(this.sourceId, 'autoKeyManagementEnabled');
-      if (autoKeyManagementEnabled === 'true') {
+      // Check auto-key management (source row, else global, as key repair resolves it)
+      if (await resolveKeyRepairEnabled(databaseService, this.sourceId)) {
         features.push('🔑');
       }
 

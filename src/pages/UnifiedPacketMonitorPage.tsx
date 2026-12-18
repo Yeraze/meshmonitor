@@ -35,6 +35,7 @@ import './UnifiedPacketMonitorPage.css';
 import { UiIcon } from '../components/icons';
 import CrossSourcePacketTag from '../components/CrossSource/CrossSourcePacketTag';
 import { RANGE_OPTIONS, useUnifiedPacketMonitor } from './useUnifiedPacketMonitor';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 const ROW_HEIGHT = 36;
 
@@ -70,6 +71,7 @@ export default function UnifiedPacketMonitorPage() {
   if (!canView) {
     return (
       <div className="unified-packets-page">
+        <WorkspaceBanner inline />
         <div className="unified-packets-header">
           {!embedded && (
             <button className="unified-packets-back" onClick={() => navigate('/', { state: { showList: true } })}>
@@ -87,6 +89,7 @@ export default function UnifiedPacketMonitorPage() {
 
   return (
     <div className="unified-packets-page">
+      <WorkspaceBanner inline />
       <div className="unified-packets-header">
         {!embedded && (
           <button className="unified-packets-back" onClick={() => navigate('/', { state: { showList: true } })}>

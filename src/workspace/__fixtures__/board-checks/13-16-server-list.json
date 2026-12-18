@@ -12,7 +12,7 @@
     "Background jobs",
     "Integrations",
     "Analytics",
-    "settings:write"
+    "with write access to Settings"
   ],
   "absent": [],
   "source": "checks/s13.json"

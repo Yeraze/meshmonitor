@@ -22,6 +22,7 @@ import {
   useDashboardSources,
 } from '../../../hooks/useDashboardData';
 import { useMapAnalysisCtx } from '../../MapAnalysis/MapAnalysisContext';
+import { useAnalysisSurface } from '../../MapAnalysis/analysisSurface';
 import { useWaypoints } from '../../../hooks/useWaypoints';
 import type { Waypoint } from '../../../types/waypoint';
 import { UiIcon } from '../../icons';
@@ -161,6 +162,11 @@ export function PerSourceWaypoints({
   actions?: WaypointPopupActions;
 }) {
   const { waypoints } = useWaypoints(source.id);
+  // A surface that floats controls over the map (the Workspace Overview: its bar and chips sit above
+  // Leaflet's popup pane) gives node popups pan padding clear of them; a waypoint popup takes the same.
+  // Classic surfaces give none, and keep Leaflet's default.
+  const { nodePopup } = useAnalysisSurface();
+  const popupPad = nodePopup || undefined;
 
   if (!waypoints || waypoints.length === 0) return null;
 
@@ -180,7 +186,7 @@ export function PerSourceWaypoints({
             position={[wp.latitude, wp.longitude]}
             icon={icon}
           >
-            <Popup>
+            <Popup {...popupPad}>
               <div className="node-popup">
                 <div
                   className="node-popup-header"

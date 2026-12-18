@@ -51,7 +51,7 @@ import { appBasename } from '../../init';
 import api from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import type { ResourceType } from '../../types/permission';
-import { formatRelativeTime } from '../../utils/datetime';
+import { formatRelativeTime, formatTime } from '../../utils/datetime';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { meshcoreLastHeardMs } from '../../utils/meshcoreAge';
 import { isHiddenByPositionlessAdvert, readHidePositionlessAdverts } from '../../utils/meshcoreAdvertPosition';
@@ -78,6 +78,7 @@ import { shortMark } from './meshcoreLabels';
 import { useMeshCoreRuntime } from './runtime';
 import { useContactActions, type ContactActions } from './useContactActions';
 import styles from './ContactPage.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const TelemetryGraphs = lazy(() => import('../../components/TelemetryGraphs'));
 const SignalTrendBadge = lazy(() => import('../../components/SignalTrendBadge'));
@@ -132,7 +133,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const isCompanion = (status?.deviceType ?? 0) === 1;
   const scope = { sourceId };
   const can = (resource: ResourceType) => hasPermission(resource, 'write', scope);
-  const needs = (resource: ResourceType) => (can(resource) ? undefined : t('workspace.node_menu.needs', { permission: `${resource}:write` }));
+  const needs = (resource: ResourceType) => (can(resource) ? undefined : needsPermission(t, resource));
   // Today's gates for what reaches the radio: the permission, a connected Companion, receive-only off.
   const sendReason = (resource: ResourceType) =>
     needs(resource) ??
@@ -631,7 +632,7 @@ function AskCard({ a, contacts, selfKey, outPath, pingReason, traceReason, resul
 }) {
   const { t } = useTranslation();
   const { timeFormat } = useSettings();
-  const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12' });
+  const clock = (at: number) => formatTime(new Date(at), timeFormat);
   const ping = a.ping?.result;
   if (resultsOnly) {
     if (!ping && !a.trace && !a.traceError && !a.shareNote) return null;

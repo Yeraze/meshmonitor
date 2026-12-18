@@ -222,7 +222,8 @@ export const MESHCORE_CATEGORIES: CategoryDef[] = [
   mcSettings('regions', 'workspace.meshcore.settings.regions', mcPage(mcMeshMonitor, 'RegionsCategory'), (c) => mcSettingsRead(c) && mcCompanion(c)),
   mcSettings('display', 'workspace.meshcore.settings.display', lazy(() => import('../meshcore/settings/DisplayCategory.tsx'))),
   mcSettings('filters', 'workspace.meshcore.settings.filters', lazy(() => import('../meshcore/settings/FiltersCategory.tsx'))),
-  mcSettings('notifications', 'nav.notifications', mcPage(mcMeshMonitor, 'NotificationsCategory')),
+  // Gated as the other families' Notifications (signed in, messages:read here), not on settings:read.
+  mcSettings('notifications', 'nav.notifications', mcPage(mcMeshMonitor, 'NotificationsCategory'), canReadNotifications),
 ];
 
 /**

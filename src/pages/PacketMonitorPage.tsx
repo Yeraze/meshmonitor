@@ -38,13 +38,13 @@ const PopoutFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 };
 
-const PacketMonitorContent: React.FC = () => {
+const PacketMonitorContent: React.FC<{ sourceId?: string | null }> = ({ sourceId = null }) => {
   const { setDeviceInfo } = useData();
 
   React.useEffect(() => {
     const fetchDeviceInfo = async () => {
       try {
-        const config = await api.getCurrentConfig();
+        const config = await api.getCurrentConfig(sourceId);
         setDeviceInfo(config);
       } catch (error) {
         console.error('Failed to fetch device info:', error);
@@ -52,7 +52,7 @@ const PacketMonitorContent: React.FC = () => {
     };
 
     void fetchDeviceInfo();
-  }, [setDeviceInfo]);
+  }, [setDeviceInfo, sourceId]);
 
   return (
     <PopoutFrame>
@@ -103,7 +103,12 @@ const MeshCorePacketMonitorPopout: React.FC<{ sourceId: string; sourceName: stri
   );
 };
 
-/** `?sourceId=` naming a MeshCore source selects its monitor; anything else is the Meshtastic panel. */
+/**
+ * `?sourceId=` naming a MeshCore source selects its monitor; anything else is
+ * the Meshtastic panel. A Meshtastic `?sourceId=` (the panel's own Pop out)
+ * scopes the panel, and its per-source `packetmonitor:read` check, to that
+ * source, so a viewer granted it only there is not told "no permission".
+ */
 const PacketMonitorDispatch: React.FC = () => {
   const [params] = useSearchParams();
   const requestedSourceId = params.get('sourceId');
@@ -116,7 +121,11 @@ const PacketMonitorDispatch: React.FC = () => {
   if (source && (source.type === 'meshcore' || isMeshCoreMqttFedSourceType(source.type))) {
     return <MeshCorePacketMonitorPopout sourceId={source.id} sourceName={source.name} sourceType={source.type} />;
   }
-  return <PacketMonitorContent />;
+  return (
+    <SourceProvider sourceId={requestedSourceId} sourceName={source?.name ?? null} sourceType={source?.type ?? null}>
+      <PacketMonitorContent sourceId={requestedSourceId} />
+    </SourceProvider>
+  );
 };
 
 const PacketMonitorPage: React.FC = () => {

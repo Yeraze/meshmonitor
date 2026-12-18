@@ -129,7 +129,7 @@ describe('8-05-companion-contact', () => {
     await screen.findByRole('heading', { level: 1, name: 'Glyfada Beach' });
     expect(screen.getByRole('button', { name: 'Ping' })).toBeDisabled();
     expect(within(screen.getByRole('region', { name: 'Path' })).getByRole('button', { name: 'Discover Path' })).toBeDisabled();
-    expect(screen.getAllByText('Needs nodes:write').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Needs write access to Nodes & map').length).toBeGreaterThan(0);
     expect(log.writes).toHaveLength(0);
   });
 

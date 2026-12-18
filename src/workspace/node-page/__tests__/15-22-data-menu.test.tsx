@@ -39,10 +39,10 @@ describe('15-22-data-menu', () => {
   it("each Data item is off with today's reason", async () => {
     const sheet = within(await openTile('Data'));
     const reasons: Array<[string, string]> = [
-      ['Override Position', 'Needs nodes:write'],
-      ['Copy NodeInfo', 'Needs nodes:write'],
-      ['Merge history…', 'Admins only, with nodes:write'],
-      ['Purge Data', 'Needs messages:write'],
+      ['Override Position', 'Needs write access to Nodes & map'],
+      ['Copy NodeInfo', 'Needs write access to Nodes & map'],
+      ['Merge history…', 'Admins only, with write access to Nodes & map'],
+      ['Purge Data', 'Needs write access to Node Details & DM'],
     ];
     for (const [label, reason] of reasons) {
       const button = sheet.getByRole('button', { name: new RegExp(`^${label}`) });

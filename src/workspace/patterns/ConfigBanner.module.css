@@ -14,3 +14,11 @@
   color: inherit; font-weight: 700; text-decoration: underline;
 }
 .banner[data-phone] .link { min-height: 44px; margin-left: 32px; }
+.dismiss {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px;
+  color: inherit; background: transparent; cursor: pointer;
+}
+.dismiss:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.banner[data-phone] .dismiss { width: 44px; height: 44px; margin-left: auto; }

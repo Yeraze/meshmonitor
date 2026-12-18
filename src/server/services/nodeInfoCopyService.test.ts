@@ -5,6 +5,12 @@ const h = vi.hoisted(() => ({
   getAllSourcesMock: vi.fn(),
   upsertNodeMock: vi.fn().mockResolvedValue(undefined),
   getManagerMock: vi.fn(),
+  sendPacedPushesMock: vi.fn(),
+}));
+
+// #6365: a push joins the global enrichment chain rather than going out inline.
+vi.mock('./autoEnrichmentScheduler.js', () => ({
+  autoEnrichmentScheduler: { sendPacedPushes: h.sendPacedPushesMock },
 }));
 
 vi.mock('../../services/database.js', () => ({
@@ -30,7 +36,7 @@ vi.mock('../../utils/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { findCopyCandidates, copyNodeInfo } from './nodeInfoCopyService.js';
+import { findCopyCandidates, copyNodeInfo, pushNodeInfoRequestForNode } from './nodeInfoCopyService.js';
 
 const makeNode = (overrides: Record<string, unknown> = {}) => ({
   nodeNum: 100,
@@ -165,12 +171,11 @@ describe('copyNodeInfo', () => {
       .rejects.toThrow('not found in source src-B');
   });
 
-  it('calls sendNodeInfoRequest when pushToNodeDb is true', async () => {
+  it('queues the push in the global enrichment chain when pushToNodeDb is true, and sends nothing inline', async () => {
     const sendMock = vi.fn().mockResolvedValue({ packetId: 1, requestId: 1 });
     h.getManagerMock.mockReturnValue({ sendNodeInfoRequest: sendMock });
+    h.sendPacedPushesMock.mockResolvedValue({ sentNow: 1, queued: 0, dropped: 0, notSent: 0 });
 
-    // #5193: the slot comes from the TARGET row — the donor's channel number
-    // only means something on the donor's own source.
     const donor = makeNode({ longName: 'TestNode', channel: 7 });
     const target = makeNode({ channel: 3 });
 
@@ -184,11 +189,27 @@ describe('copyNodeInfo', () => {
 
     const result = await copyNodeInfo(100, 'src-B', 'src-A', true);
 
-    expect(result.pushedToDevice).toBe(true);
-    expect(sendMock).toHaveBeenCalledWith(100, 3, { origin: 'manual' });
+    expect(result.pushQueued).toBe(true);
+    expect(result.pushedToDevice).toBe(false);
+    expect(h.sendPacedPushesMock).toHaveBeenCalledWith([{ nodeNum: 100, targetSourceId: 'src-A', origin: 'manual' }]);
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it('returns pushedToDevice=false when manager not available', async () => {
+  it('copies the fields and reports the failure when the push cannot be scheduled', async () => {
+    h.getManagerMock.mockReturnValue({ sendNodeInfoRequest: vi.fn() });
+    h.sendPacedPushesMock.mockRejectedValue(new Error('settings write failed'));
+    h.getNodeMock
+      .mockResolvedValueOnce(makeNode({ longName: 'TestNode' }))
+      .mockResolvedValueOnce(makeNode());
+
+    const result = await copyNodeInfo(100, 'src-B', 'src-A', true);
+
+    expect(result.copiedFields).toEqual(['longName']);
+    expect(result.pushQueued).toBe(false);
+    expect(result.pushError).toBe('PUSH_SCHEDULING_FAILED');
+  });
+
+  it('queues nothing when the target source cannot send NodeInfo requests', async () => {
     h.getManagerMock.mockReturnValue(undefined);
 
     const donor = makeNode({ longName: 'TestNode' });
@@ -201,5 +222,18 @@ describe('copyNodeInfo', () => {
     const result = await copyNodeInfo(100, 'src-B', 'src-A', true);
 
     expect(result.pushedToDevice).toBe(false);
+    expect(result.pushQueued).toBe(false);
+    expect(h.sendPacedPushesMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('pushNodeInfoRequestForNode never throws', () => {
+  it('returns false when reading the node row fails, so a batch can go on', async () => {
+    const sendMock = vi.fn().mockResolvedValue(undefined);
+    h.getManagerMock.mockReturnValue({ sendNodeInfoRequest: sendMock });
+    h.getNodeMock.mockRejectedValue(new Error('database is locked'));
+
+    await expect(pushNodeInfoRequestForNode(100, 'src-A')).resolves.toBe(false);
+    expect(sendMock).not.toHaveBeenCalled();
   });
 });

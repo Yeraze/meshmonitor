@@ -12,7 +12,7 @@
  * Reload, closing the tab and leaving the site ask through the browser's own
  * prompt (beforeunload) while the same edits are held, except for the app's
  * own reloads (logout, Data › Reset, the backend-version reload in useHealth;
- * appReload.ts).
+ * utils/appReload.ts).
  * In-app Back asks too: while edits are held, the page on screen has a
  * placeholder entry (same URL) right on top of it, so Back lands on the real
  * entry at the same path and the frame stays mounted. If the entry before it
@@ -41,7 +41,7 @@ import { UiIcon } from '../../components/icons';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import { categoryById } from './categories';
 import { useRadioSaveQueue } from './useRadioSaveQueue';
-import { isAppReload } from './appReload';
+import { isAppReload } from '../../utils/appReload';
 import type { PendingEdit } from './settingsDock';
 import styles from './RadioSaveBar.module.css';
 

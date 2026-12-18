@@ -10,7 +10,7 @@
     "Request Neighbors",
     "Scan for Admin",
     "Sends",
-    "Needs settings:write",
+    "Needs write access to Settings",
     "Add to favorites",
     "Set Favorite Lock",
     "Ignore",
@@ -22,10 +22,10 @@
     "Copy NodeInfo",
     "Merge history…",
     "Purge Data",
-    "traceroute:write",
-    "nodes:write",
-    "messages:write",
-    "admins only",
+    "Write access to Traceroute",
+    "Write access to Nodes & map",
+    "Write access to Node Details & DM",
+    "Admins only + write access to Nodes & map",
     "Who can use these"
   ],
   "absent": [

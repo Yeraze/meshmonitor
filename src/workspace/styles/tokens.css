@@ -2,10 +2,18 @@
  * Workspace-only colour roles built from the theme's tokens (src/App.css is
  * not changed). --ws-warning-text: warning words as text. The theme's warning
  * hue alone is too faint as text in light themes (latte #df8e1d on #e6e9ef is
- * 2.15:1), so it leans toward the text colour: latte 5.35:1 on --color-bg and
- * 4.97:1 on --color-bg-raised; mocha 9.0:1 or better. Icons and borders keep
- * --color-warning.
+ * 2.15:1), so it leans toward the text colour: mocha 8.9:1 or better. Icons
+ * and borders keep --color-warning.
  */
 :root {
   --ws-warning-text: color-mix(in srgb, var(--color-warning) 25%, var(--color-text));
+}
+
+/*
+ * Latte leans further: at 25% the words were 3.92:1 on --color-surface (the
+ * remote-target trigger). At 10%: 4.66:1 on surface, 5.92:1 on bg-raised,
+ * 5.44:1 on bg-sunken, 6.37:1 on bg (warningTextContrast.test.ts).
+ */
+:root[data-theme='latte'] {
+  --ws-warning-text: color-mix(in srgb, var(--color-warning) 10%, var(--color-text));
 }

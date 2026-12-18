@@ -120,6 +120,13 @@ export interface ChannelsTabProps {
   /** TX disabled on this source (epic #4294 Phase 2) — disable send/request controls with a tooltip, keep reads working. */
   txDisabled?: boolean;
   /**
+   * Gates the text composer (textarea and send button) only; defaults to
+   * `txDisabled`. App opens it for an MQTT source with Send over MQTT on,
+   * whose text goes to the MQTT-native route, while `txDisabled` keeps the
+   * bell, position and other radio-route controls off (#6365).
+   */
+  composerTxDisabled?: boolean;
+  /**
    * Pre-computed tooltip for disabled TX controls (#4547 Phase 2 WP5). App.tsx
    * picks the MeshCore receive-only wording or the Meshtastic LoRa-config
    * wording based on source type. Optional — falls back to
@@ -151,6 +158,11 @@ export interface ChannelsTabProps {
     dmNodeId?: string,
     markAllDMs?: boolean
   ) => Promise<void>;
+  /**
+   * A click on a channel marks it read through this (useMessagingView): it posts only when the
+   * selection effect won't, so one click is one mark-read POST (#6365).
+   */
+  markChannelReadOnSelect: (channelId: number) => void;
 
   // Modal state
   channelInfoModal: number | null;
@@ -209,6 +221,7 @@ export default function ChannelsTab({
   sourceId = null,
   connectionStatus,
   txDisabled = false,
+  composerTxDisabled = txDisabled,
   txDisabledTooltip,
   selectedChannel,
   setSelectedChannel,
@@ -220,6 +233,7 @@ export default function ChannelsTab({
   unreadCounts,
   setUnreadCounts,
   markMessagesAsRead,
+  markChannelReadOnSelect,
   channelInfoModal,
   setChannelInfoModal,
   showPsk,
@@ -396,7 +410,7 @@ export default function ChannelsTab({
       // list populated); harmless otherwise.
       if (msg.relayNode !== undefined && msg.relayNode !== null) {
         try {
-          const stats = await apiService.getDirectNeighborStats(24);
+          const stats = await apiService.getDirectNeighborStats(24, sourceId ?? undefined);
           setDirectNeighborStats(stats);
         } catch (error) {
           console.error('Failed to fetch direct neighbor stats:', error);
@@ -405,7 +419,7 @@ export default function ChannelsTab({
 
       setDetailsState({ message: msg, direction });
     },
-    []
+    [sourceId]
   );
 
   // Handle scroll to detect if user has scrolled up
@@ -685,7 +699,7 @@ export default function ChannelsTab({
                   setSelectedChannel(channelId);
                   selectedChannelRef.current = channelId;
                   setReplyingTo(null);
-                  void markMessagesAsRead(undefined, channelId);
+                  markChannelReadOnSelect(channelId);
                   setUnreadCounts(prev => {
                     const updated = { ...prev, [channelId]: 0 };
                     logger.debug('📝 Setting unread counts:', updated);
@@ -911,7 +925,7 @@ export default function ChannelsTab({
                       setSelectedChannel(channelId);
                       selectedChannelRef.current = channelId;
                       setReplyingTo(null);
-                      void markMessagesAsRead(undefined, channelId);
+                      markChannelReadOnSelect(channelId);
                       setUnreadCounts(prev => {
                         const updated = { ...prev, [channelId]: 0 };
                         logger.debug('📝 Setting unread counts:', updated);
@@ -1219,7 +1233,7 @@ export default function ChannelsTab({
                                 ? t('channels.send_placeholder_short', { name: getChannelName(selectedChannel) })
                                 : t('channels.send_placeholder', { name: getChannelName(selectedChannel) })
                             }
-                            disabled={txDisabled}
+                            disabled={composerTxDisabled}
                             disabledTitle={txDisabledTooltip ?? t('tx_disabled.control_tooltip')}
                             onFocus={scrollInputIntoView}
                             onSend={() => { void handleSendMessage(selectedChannel); }}

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiService from '../services/api';
+import { usePublicInstanceView } from '../hooks/usePublicInstanceView';
+import { contactShareRefused } from './meshtasticContactShareAccess';
 import { QrCodeCanvas } from './common/QrCodeCanvas';
 import { UiIcon } from './icons';
 import styles from './MeshtasticContactShare.module.css';
@@ -17,6 +19,7 @@ export const MeshtasticContactShare: React.FC<MeshtasticContactShareProps> = ({
   nodeName,
 }) => {
   const { t } = useTranslation();
+  const refused = contactShareRefused(usePublicInstanceView());
   const generationError = t(
     'node_details.contact_share.error',
     'Failed to generate contact URL',
@@ -51,10 +54,12 @@ export const MeshtasticContactShare: React.FC<MeshtasticContactShareProps> = ({
       .then(contactUrl => {
         if (!cancelled) setUrl(contactUrl);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!cancelled) {
           setUrl(null);
-          setError(generationError);
+          setError((err as { code?: unknown } | null)?.code === 'PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE'
+            ? t('node_details.contact_share.public_unavailable', 'Contact sharing is not available on this public instance. Sign in to share this node.')
+            : generationError);
         }
       })
       .finally(() => {
@@ -64,7 +69,7 @@ export const MeshtasticContactShare: React.FC<MeshtasticContactShareProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [expanded, nodeNum, sourceId, generationError]);
+  }, [expanded, nodeNum, sourceId, generationError, t]);
 
   const handleQrError = useCallback(() => {
     setError(qrError);
@@ -98,6 +103,8 @@ export const MeshtasticContactShare: React.FC<MeshtasticContactShareProps> = ({
       setError(t('node_details.contact_share.copy_error', 'Failed to copy contact URL'));
     }
   };
+
+  if (refused) return null;
 
   return (
     <div className={`node-detail-card node-detail-card-2col ${styles.root}`}>

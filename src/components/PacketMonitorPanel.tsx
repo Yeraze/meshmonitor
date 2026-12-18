@@ -44,7 +44,7 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
   // (#6365) the page is not a pop-out window, so there is nothing to close.
   const hideClose = useShellEmbedded() && !!standalone;
   const {
-    canView, canWriteSettings, nodes, autoScroll, setAutoScroll, filters, setFilters, timeWindow, setTimeWindow,
+    sourceId, canView, canWriteSettings, nodes, autoScroll, setAutoScroll, filters, setFilters, timeWindow, setTimeWindow,
     showFilters, setShowFilters, hideOwnPackets, setHideOwnPackets, captureEnabled, togglingCapture, handleToggleCapture,
     fromNodeOptions, relayFilterOptions, packets, hiddenCount, total, loading, loadingMore, hasMore, rateLimitError,
     loadMore, fetchPackets, handleExport,
@@ -69,13 +69,14 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
     getScrollElement: () => parentRef.current,
   });
 
-  // Fetch direct neighbor stats on mount for relay estimation
+  // Fetch direct neighbor stats on mount for relay estimation: this source's
+  // own radio only, as its RSSI is what places the relay (#6365).
   useEffect(() => {
     if (!canView) return;
 
     const fetchNeighborStats = async () => {
       try {
-        const stats = await apiService.getDirectNeighborStats(24);
+        const stats = await apiService.getDirectNeighborStats(24, sourceId ?? undefined);
         setDirectNeighborStats(stats);
       } catch (error) {
         console.error('Failed to fetch direct neighbor stats:', error);
@@ -83,7 +84,7 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
     };
 
     void fetchNeighborStats();
-  }, [canView]);
+  }, [canView, sourceId]);
 
   // Helper function to truncate long names
   const truncateLongName = (longName: string | undefined, maxLength: number = 20): string | undefined => {
@@ -129,7 +130,7 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
 
     // Fetch direct neighbor stats (refresh to ensure up-to-date data)
     try {
-      const stats = await apiService.getDirectNeighborStats(24);
+      const stats = await apiService.getDirectNeighborStats(24, sourceId ?? undefined);
       setDirectNeighborStats(stats);
     } catch (error) {
       console.error('Failed to fetch direct neighbor stats:', error);
@@ -160,8 +161,9 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
   const getMostLikelyRelayName = (relayNode: number | undefined | null, packetRssi: number | undefined | null): string | null =>
     mostLikelyRelayName(relayNode, packetRssi, nodes, directNeighborStats);
 
-  // Pop-out to new window
-  const handlePopout = () => openPacketMonitorPopout();
+  // Pop-out to new window, for this panel's source: the window's per-source
+  // packetmonitor:read check needs it (#6365).
+  const handlePopout = () => openPacketMonitorPopout(sourceId);
 
   if (!canView) {
     return (

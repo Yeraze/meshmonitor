@@ -133,15 +133,30 @@ describe('NodeMarkersLayer popup (what the surface asks for)', () => {
     expect(popup).toHaveAttribute('data-br', '[364,12]');
   });
 
-  it('no popup when the map is too narrow for the popup between its pan paddings (the inspector shows the node)', () => {
+  it('a map too narrow for the popup between its pan paddings still opens it, with the side paddings shrunk to fit', () => {
     const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
     mapWidth = 758; // 1100 px window less the rail and sidebar
     renderLayer({ nodePopup });
     expect(screen.getAllByTestId('marker')).toHaveLength(2);
-    expect(screen.queryByTestId('popup')).toBeNull();
+    const [narrow] = screen.getAllByTestId('popup');
+    // 758 - 300 px of popup leaves 458 px for the two side paddings, shared as the surface asked (272 : 364).
+    expect(narrow).toHaveAttribute('data-tl', '[195,172]');
+    expect(narrow).toHaveAttribute('data-br', '[262,12]');
     mapWidth = 938; // 1280 px window
     renderLayer({ nodePopup });
-    expect(screen.getAllByTestId('popup')).toHaveLength(2);
+    const wide = screen.getAllByTestId('popup').at(-1)!;
+    expect(wide).toHaveAttribute('data-tl', '[272,172]');
+    expect(wide).toHaveAttribute('data-br', '[364,12]');
+    mapWidth = 1200;
+  });
+
+  it('a map narrower than the popup itself opens it with no side padding', () => {
+    const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
+    mapWidth = 280;
+    renderLayer({ nodePopup });
+    const [popup] = screen.getAllByTestId('popup');
+    expect(popup).toHaveAttribute('data-tl', '[0,172]');
+    expect(popup).toHaveAttribute('data-br', '[0,12]');
     mapWidth = 1200;
   });
 
@@ -158,12 +173,13 @@ describe('NodeMarkersLayer popup (what the surface asks for)', () => {
       const nodePopup = { autoPanPaddingTopLeft: [272, 172] as [number, number], autoPanPaddingBottomRight: [364, 12] as [number, number] };
       mapWidth = 758;
       renderLayer({ nodePopup });
-      expect(screen.queryByTestId('popup')).toBeNull();
+      expect(screen.getAllByTestId('popup')[0]).toHaveAttribute('data-tl', '[195,172]');
       // The side panel closes: the container widens. jsdom has no layout, so clientWidth is 0 and the
       // layer falls back to getSize(), which this stub answers with the new width.
       mapWidth = 938;
       act(() => callbacks.forEach((cb) => cb()));
       expect(screen.getAllByTestId('popup')).toHaveLength(2);
+      expect(screen.getAllByTestId('popup')[0]).toHaveAttribute('data-tl', '[272,172]');
     } finally {
       globalThis.ResizeObserver = RO;
       mapWidth = 1200;

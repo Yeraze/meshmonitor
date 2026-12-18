@@ -16,6 +16,11 @@ export interface ShellDevices {
   /** Phone only: opens the device switcher, for a page that draws its own header (Task 2.8). */
   openSwitcher?: () => void;
   /**
+   * Closes the 768–1023 px sidebar drawer. Following a link closes it already (the path changes); a page whose
+   * action can land on the URL it is on (picking the open conversation) calls this.
+   */
+  closeDrawer?: () => void;
+  /**
    * Overview › Messages' per-channel drafts. The page draws its phone and desktop composers in
    * different places, so they remount at the breakpoint; the shell outlives them and keeps the drafts.
    */

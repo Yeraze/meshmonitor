@@ -20,6 +20,8 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 vi.mock('../components/UserMenu', () => ({ default: () => <div data-testid="user-menu" /> }));
 vi.mock('../components/LoginModal', () => ({ default: () => null }));
+// The Workspace opt-in banner needs a QueryClient; it has its own tests.
+vi.mock('../components/WorkspaceBanner/WorkspaceBanner', () => ({ default: () => null }));
 vi.mock('../components/MQTT/MqttBridgeConfigurationView', () => ({
   MqttBridgeConfigurationView: ({ sourceId }: { sourceId: string }) => <div data-testid="bridge-settings">{sourceId}</div>,
 }));

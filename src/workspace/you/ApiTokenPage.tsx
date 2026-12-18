@@ -17,10 +17,12 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import { useApiToken } from '../../components/account/useApiToken';
+import { useAuth } from '../../contexts/AuthContext';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import OneTimeReveal from '../patterns/OneTimeReveal';
 import YouPageFrame, { Section } from './YouPageFrame';
 import { useIsPhone } from '../shell/useIsPhone';
+import SignedOutNote from './SignedOutNote';
 import styles from './YouAccount.module.css';
 
 const DOCS = '/api/v1/docs';
@@ -28,6 +30,9 @@ const DOCS = '/api/v1/docs';
 export default function ApiTokenPage() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
+  const { authStatus } = useAuth();
+  // Signed out (by URL): say so, with Login; the token read and Generate would only fail.
+  const signedIn = authStatus?.authenticated === true;
   const docs = (
     <a className={styles.btn} href={DOCS} target="_blank" rel="noopener noreferrer">
       <UiIcon name="code" size={16} />
@@ -42,16 +47,20 @@ export default function ApiTokenPage() {
       back={{ label: t('workspace.tabs.you'), to: '/you' }}
       actions={!isPhone && docs}
     >
-      <ApiTokenSection>
-        <Section title={t('api_token.usage_title')}>
-          <div className={styles.card} data-pad="">
-            <p className={styles.sheetText}>{t('api_token.usage_instruction')}</p>
-            <pre className={styles.code}><code>Authorization: Bearer YOUR_TOKEN_HERE</code></pre>
-            <p className={styles.sheetText}>{t('api_token.description')}</p>
-            {isPhone && docs}
-          </div>
-        </Section>
-      </ApiTokenSection>
+      {!authStatus ? null : !signedIn ? (
+        <SignedOutNote text={t('workspace.you.token.signed_out')} />
+      ) : (
+        <ApiTokenSection>
+          <Section title={t('api_token.usage_title')}>
+            <div className={styles.card} data-pad="">
+              <p className={styles.sheetText}>{t('api_token.usage_instruction')}</p>
+              <pre className={styles.code}><code>Authorization: Bearer YOUR_TOKEN_HERE</code></pre>
+              <p className={styles.sheetText}>{t('api_token.description')}</p>
+              {isPhone && docs}
+            </div>
+          </Section>
+        </ApiTokenSection>
+      )}
     </YouPageFrame>
   );
 }

@@ -2927,9 +2927,13 @@ class DatabaseService {
       const maxNodeAgeHours = await getTxTargetMaxAgeHours(this.settings, sourceId ?? null);
       const activeNodeCutoffSeconds = Math.floor(Date.now() / 1000) - (maxNodeAgeHours * 60 * 60);
 
-      // Get expiration hours (default 168 = 1 week)
+      // Get expiration hours (default 168 = 1 week), from the source's own
+      // row like the scanner interval: the per-source settings pages show and
+      // save this row, never the global one (#6365).
       // lastRemoteAdminCheck is stored in MILLISECONDS
-      const expirationHours = parseInt(this.getSetting('remoteAdminScannerExpirationHours') || '168');
+      const expirationHours = parseInt(
+        (await this.settings.getSettingForSource(sourceId ?? null, 'remoteAdminScannerExpirationHours')) || '168',
+      );
       const expirationMsAgo = Date.now() - (expirationHours * 60 * 60 * 1000);
 
       if (this.nodesRepo) {
@@ -3597,7 +3601,7 @@ class DatabaseService {
     return this.keyRepairRepo!.clearKeyRepairStateAsync(nodeNum);
   }
 
-  async getNodesNeedingKeyRepairAsync(): Promise<{
+  async getNodesNeedingKeyRepairAsync(sourceId?: string): Promise<{
     nodeNum: number;
     nodeId: string;
     longName: string | null;
@@ -3606,7 +3610,7 @@ class DatabaseService {
     lastAttemptTime: number | null;
     startedAt: number | null;
   }[]> {
-    return this.keyRepairRepo!.getNodesNeedingKeyRepairAsync();
+    return this.keyRepairRepo!.getNodesNeedingKeyRepairAsync(sourceId);
   }
 
   // Auto key repair log methods — thin delegations to KeyRepairRepository (Task 3.2)

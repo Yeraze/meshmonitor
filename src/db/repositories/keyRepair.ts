@@ -109,8 +109,14 @@ export class KeyRepairRepository extends BaseRepository {
    * Return nodes that have keyMismatchDetected=true and are not exhausted.
    * Uses a LEFT JOIN so nodes with no state row are included (exhausted defaults 0).
    * Pushes the exhausted filter into SQL (previously post-filtered in JS for SQLite).
+   *
+   * Pass `sourceId` to read only that source's node rows. `nodes` holds one row
+   * per (nodeNum, sourceId), so an unscoped read returns a node once per source
+   * that has it; a source's key repair pass must pass its own id so it neither
+   * sends for nodes its radio never heard nor sends twice for one node. The
+   * repair state stays keyed by nodeNum alone (shared across sources).
    */
-  async getNodesNeedingKeyRepairAsync(): Promise<Array<{
+  async getNodesNeedingKeyRepairAsync(sourceId?: string): Promise<Array<{
     nodeNum: number;
     nodeId: string;
     longName: string | null;
@@ -137,6 +143,7 @@ export class KeyRepairRepository extends BaseRepository {
         and(
           eq(n.keyMismatchDetected, true),
           or(isNull(s.exhausted), eq(s.exhausted, 0)),
+          sourceId ? eq(n.sourceId, sourceId) : undefined,
         ),
       );
     return (rows as any[]).map(r => ({ // eslint-disable-line @typescript-eslint/no-explicit-any

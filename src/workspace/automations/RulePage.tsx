@@ -218,7 +218,7 @@ function Rule({ rule, isNew }: { rule: Automation; isNew: boolean }) {
       const config = (mode === 'steps' ? compile(form) : JSON.parse(json)) as { nodes?: Array<{ type?: string }> };
       return { ok: true, config, triggerType: config.nodes?.find((n) => String(n.type).startsWith('trigger.'))?.type };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : 'invalid config' };
+      return { ok: false, error: e instanceof Error ? e.message : t('workspace.rules.config_invalid') };
     }
   };
 
@@ -232,9 +232,9 @@ function Rule({ rule, isNew }: { rule: Automation; isNew: boolean }) {
       setRunAsk(false);
       if (r.ran) {
         const n = r.actions?.length ?? 0;
-        setRunMsg(t('workspace.rules.run.fired', { status: r.status ?? 'completed', count: n }));
+        setRunMsg(t('workspace.rules.run.fired', { status: t(`workspace.rules.run.status_${r.status ?? 'completed'}`), count: n }));
       } else {
-        setRunMsg(t('workspace.rules.run.not_fired', { reason: r.detail ?? r.reason ?? 'unknown reason' }));
+        setRunMsg(t('workspace.rules.run.not_fired', { reason: r.detail ?? r.reason ?? t('workspace.rules.run.unknown_reason') }));
       }
       await queryClient.invalidateQueries({ queryKey: runsQuery(rule.id).queryKey });
     } finally {
@@ -364,7 +364,7 @@ function Rule({ rule, isNew }: { rule: Automation; isNew: boolean }) {
       <>
         <label className={styles.field}>
           <span>{t('workspace.rules.var.name')}</span>
-          <input className={styles.input} value={name} placeholder="e.g. Ping responder" disabled={!canWrite} onChange={(e) => setName(e.target.value)} />
+          <input className={styles.input} value={name} placeholder={t('workspace.rules.name_placeholder')} disabled={!canWrite} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className={styles.field}>
           <span>{t('workspace.rules.description')}</span>

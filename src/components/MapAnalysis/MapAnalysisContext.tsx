@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, ReactNode, type RefObject } from 'react';
 import { useMapAnalysisConfig } from '../../hooks/useMapAnalysisConfig';
 import type { LinkEndpoint, LinkVerdict } from '../../utils/linkProfile';
 import type { SitePlannerOrigin } from './SitePlannerOriginController';
@@ -146,8 +146,34 @@ export interface MapViewState {
 
 const Ctx = createContext<CtxShape | null>(null);
 
-export function MapAnalysisProvider({ children }: { children: ReactNode }) {
-  const config = useMapAnalysisConfig();
+export function MapAnalysisProvider({
+  children,
+  readableSourceIds = null,
+}: {
+  children: ReactNode;
+  /**
+   * The sources this viewer can read, once known. The saved config lives in this browser and may name a source
+   * another user of it reads; with this set, the filter every layer and the chip see leaves those out (an empty
+   * result is "all sources"), while the saved config keeps them. Omitted (Classic) or null: as saved.
+   */
+  readableSourceIds?: ReadonlySet<string> | null;
+}) {
+  const saved = useMapAnalysisConfig();
+  const savedConfig = saved.config;
+  const visibleConfig = useMemo(
+    () =>
+      readableSourceIds && savedConfig.sources.some((id) => !readableSourceIds.has(id))
+        ? { ...savedConfig, sources: savedConfig.sources.filter((id) => readableSourceIds.has(id)) }
+        : savedConfig,
+    [savedConfig, readableSourceIds],
+  );
+  // A change made through the chip keeps the saved sources this viewer cannot see.
+  const { setSources: saveSources } = saved;
+  const setSources = useCallback(
+    (next: string[]) => saveSources(readableSourceIds ? [...next, ...savedConfig.sources.filter((id) => !readableSourceIds.has(id))] : next),
+    [saveSources, readableSourceIds, savedConfig.sources],
+  );
+  const config = visibleConfig === savedConfig ? saved : { ...saved, config: visibleConfig, setSources };
   const [selected, setSelected] = useState<SelectedTarget | null>(null);
   const [nodeFilter, setNodeFilter] = useState('');
   const [followPaused, setFollowPaused] = useState(false);

@@ -27,6 +27,8 @@ import {
   isVirtualChannelNumber,
   virtualChannelDbId,
   hasAnyReadableVirtualChannel,
+  canWriteVirtualChannelNumber,
+  virtualChannelWriteDeniedMessage,
 } from '../utils/virtualChannelPermissions.js';
 import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
@@ -137,6 +139,19 @@ const requireChannelsWrite: RequestHandler = async (req, res, next) => {
     return next();
   }
 
+  // Virtual (Channel Database) channels have no `channel_${n}` resource; they
+  // follow the Channel Database's own write rule (#6365).
+  if (isVirtualChannelNumber(channelId)) {
+    if (!(await canWriteVirtualChannelNumber(user, false, channelId))) {
+      logger.warn(`❌ Permission denied for virtual channel message deletion - channel ${channelId} source=${sourceId}`);
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: virtualChannelWriteDeniedMessage(channelId),
+      });
+    }
+    return next();
+  }
+
   // Check specific channel write permission scoped to source
   const channelResource = `channel_${channelId}` as import('../../types/permission.js').ResourceType;
   const hasChannelWrite = userId !== null
@@ -231,7 +246,9 @@ router.delete('/:id', async (req, res) => {
     const sourceMaps = Object.values(sets.bySource);
     const hasAnyWritePermission = isAdmin
       || sourceMaps.some(m => m.messages?.write === true)
-      || sourceMaps.some(m => Object.keys(m).some(k => k.startsWith('channel_') && m[k as keyof typeof m]?.write === true));
+      || sourceMaps.some(m => Object.keys(m).some(k => k.startsWith('channel_') && m[k as keyof typeof m]?.write === true))
+      // Channel Database (virtual) channel messages: a global grant (#6365).
+      || sets.global?.channel_database?.write === true;
 
     if (!hasAnyWritePermission) {
       return res.status(403).json({
@@ -262,7 +279,15 @@ router.delete('/:id', async (req, res) => {
           message: 'Message has no source association; cannot be deleted by non-admin'
         });
       }
-      if (isChannelMessage) {
+      if (isChannelMessage && isVirtualChannelNumber(message.channel)) {
+        // Channel Database (virtual) channel: no `channel_${n}` resource (#6365).
+        if (!(await canWriteVirtualChannelNumber(user, false, message.channel))) {
+          return res.status(403).json({
+            error: 'Forbidden',
+            message: virtualChannelWriteDeniedMessage(message.channel),
+          });
+        }
+      } else if (isChannelMessage) {
         const channelResource = `channel_${message.channel}` as import('../../types/permission.js').ResourceType;
         const hasChannelWrite = userId !== null
           ? await databaseService.checkPermissionAsync(userId, channelResource, 'write', messageSourceId)

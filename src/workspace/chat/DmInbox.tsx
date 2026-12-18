@@ -42,6 +42,7 @@ import StateView from '../patterns/StateView';
 import { useIsPhone } from '../shell/useIsPhone';
 import ChatProviders from './ChatProviders';
 import { isHeardRecently } from './channelLabel';
+import { chatLocalNodeId } from './chatLocalNodeId';
 import { useChatRuntime } from './useChatRuntime';
 import threadStyles from './ChannelThread.module.css';
 import styles from './DmInbox.module.css';
@@ -73,7 +74,8 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const { authStatus, hasPermission } = useAuth();
-  const { pollData: poll } = useChatRuntime(-1);
+  const { pollData: poll, mqttNativeIdentity } = useChatRuntime(-1);
+  const mqttNativeNodeId = mqttNativeIdentity?.nodeId;
   // A guest has no DMs tab (TabBar); by URL the inbox reads, with nothing to write.
   const guest = authStatus?.authenticated !== true;
   const { nodeHopsCalculation, hideIncompleteNodes, timeFormat, dateFormat } = useSettings();
@@ -87,7 +89,7 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
   const searchRef = useRef<HTMLInputElement>(null);
 
   const rows = useMemo<Row[]>(() => {
-    const local = (poll?.deviceConfig?.basic?.nodeId as string | undefined) || poll?.config?.localNodeInfo?.nodeId;
+    const local = chatLocalNodeId(poll, mqttNativeNodeId);
     const localNum = local ? parseInt(local.slice(1), 16) : null;
     // Each peer's latest DM, from the poll the screen holds.
     const byPeer = new Map<string, { text: string; time: number; ours: boolean }>();
@@ -140,7 +142,7 @@ function DmInbox({ sourceId, deviceName }: { sourceId: string; deviceName: strin
       .sort((a, b) =>
         compareDmListEntries(a, b, sticky, filter, (n) => getEffectiveHops(n, nodeHopsCalculation, poll?.traceroutes, localNum)),
       );
-  }, [poll, unread, sticky, filter, query, hideIncompleteNodes, nodeHopsCalculation, t]);
+  }, [poll, mqttNativeNodeId, unread, sticky, filter, query, hideIncompleteNodes, nodeHopsCalculation, t]);
 
   // As Classic's markMessagesAsRead: log a failure; and say so, since nothing else on this screen would.
   const markAllRead = async () => {

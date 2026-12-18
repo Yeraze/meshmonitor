@@ -75,16 +75,20 @@ import { useOverviewPins } from './analysis/useOverviewPins';
 import '../../styles/map-analysis.css';
 import styles from './OverviewMap.module.css';
 
-/** `/analysis` and `/overview/analysis` open on the Analysis group (s5n1). */
-const ANALYSIS_ROUTE = /^\/(overview\/)?analysis\/?$/;
-
 /** As 4.1 (DashboardPage): the server leaves out nodes the Dashboard map hides by age. */
 const AGE_WINDOW = { ageWindow: true };
 
 export default function OverviewMap({ landing = false }: { landing?: boolean }) {
+  // A saved source filter is per browser: the map and the chip use the sources this viewer can read (as the rail).
+  const { data: sources, isSuccess } = useDashboardSources();
+  const { hasPermission, loading: authLoading } = useAuth();
+  const readable = useMemo(
+    () => (isSuccess && !authLoading ? new Set((sources ?? []).filter((s) => canReadSource(hasPermission, s.id)).map((s) => s.id)) : null),
+    [sources, isSuccess, authLoading, hasPermission],
+  );
   return (
     <MapProvider>
-      <MapAnalysisProvider>
+      <MapAnalysisProvider readableSourceIds={readable}>
         <DashboardDataOptionsContext.Provider value={AGE_WINDOW}>
           <OverviewSurface landing={landing} />
         </DashboardDataOptionsContext.Provider>
@@ -155,7 +159,8 @@ function OverviewSurface({ landing }: { landing: boolean }) {
       onSourceSelect,
       // Phone: the inspector under the map shows the node. Desktop: pan clear of the bar and chips (top 172 px,
       // where Leaflet's zoom sits too), the legend (bottom left, up to 240 px wide) and the 340 px inspector.
-      // A map too narrow for the popup between these paddings opens none (NodeMarkersLayer); the inspector shows it.
+      // A map too narrow for the popup between these paddings still opens it, with the side paddings shrunk to the
+      // room left (NodeMarkersLayer); the inspector shows the node as well.
       nodePopup: isPhone ? false : { autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] },
     }),
     [mapAgeHours, infraAgeHours, hidePositionless, m.showRepeatersOnly, ringColor, onSourceSelect, isPhone],
@@ -188,7 +193,7 @@ interface AllDevicesMapProps extends DashboardControls {
 function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const { pathname, state } = useLocation();
+  const { state } = useLocation();
   const { defaultLandingPage, defaultMapCenterLat, defaultMapCenterLon, defaultMapCenterZoom } = useSettings();
   const { data: sources = [], isSuccess } = useDashboardSources();
   const { hasPermission } = useAuth();
@@ -206,12 +211,9 @@ function AllDevicesMap({ landing, colourKey, ...dashboard }: AllDevicesMapProps)
   const { analysisNodes, in3D } = controls;
 
 
-  // The Layers drawer: open on the analysis URLs, also when the map was already open.
-  const analysisRoute = ANALYSIS_ROUTE.test(pathname);
-  const [layersOpen, setLayersOpen] = useState(analysisRoute);
-  useEffect(() => {
-    if (analysisRoute) setLayersOpen(true);
-  }, [analysisRoute]);
+  // The Layers drawer (sheet on the phone) starts closed on every map URL, the analysis ones too, so the map is in
+  // view first; Layers opens it on its Analysis group.
+  const [layersOpen, setLayersOpen] = useState(false);
   // One right-hand panel at a time (Ruling 3.1): a new selection opens the inspector in the drawer's place.
   const { selected } = ctx;
   useEffect(() => {

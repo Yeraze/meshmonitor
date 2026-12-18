@@ -23,12 +23,12 @@ import { NavLink, matchPath, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import { UiIcon, type UiIconName } from '../../components/icons';
-import { deviceConfigurationNav, mapNav } from '../../components/nav/sourceNavEntries';
+import { deviceConfigurationNav, mapNav, sourceSettingsNav } from '../../components/nav/sourceNavEntries';
 import SidebarSection from './SidebarSection';
 import SettingsList from '../settings/SettingsList';
 import { isMac } from '../settings/kit/useFieldRegistry';
 import { reticulumFacts } from '../settings/categories';
-import { canReadMessages, isMeshtasticFamily, statusLabel, useDeviceTab } from './deviceTabs';
+import { canReadMessages, hasRadioConfiguration, isMeshtasticFamily, statusLabel, useDeviceTab } from './deviceTabs';
 import ActivityPanel from '../activity/ActivityPanel';
 import ChannelList from '../chat/ChannelList';
 import DmList from '../chat/DmList';
@@ -70,6 +70,7 @@ interface DeviceSidebarProps {
 export default function DeviceSidebar({ mode, source, onNavigate, onSearch }: DeviceSidebarProps) {
   const { t } = useTranslation();
   const tab = useDeviceTab(source);
+  const { hasPermission } = useAuth();
   const { pathname: here } = useLocation();
   // navigator.platform (deprecated) read once per mount, not on every render.
   const mac = useMemo(isMac, []);
@@ -137,7 +138,9 @@ export default function DeviceSidebar({ mode, source, onNavigate, onSearch }: De
     { key: 'nodes', to: '', label: t('nodes.title'), icon: 'radioSignal', count: active !== undefined ? t('workspace.shell.online_count', { count: active }) : undefined, alsoOn: '/source/:sourceId/node/*' },
     { key: 'dashboard', to: '', label: t('nav.dashboard'), icon: 'dashboard' },
     { key: 'automation', to: '', label: t('nav.automation'), icon: 'bot' },
-    { key: 'config', to: '', label: deviceConfigurationNav(t).label, icon: 'configuration' },
+    isMeshtasticFamily(source.type) && !hasRadioConfiguration(hasPermission, source)
+      ? { key: 'config', to: '', label: sourceSettingsNav(t).label, icon: 'settings' }
+      : { key: 'config', to: '', label: deviceConfigurationNav(t).label, icon: 'configuration' },
     { key: 'tools', to: '', label: t('workspace.shell.more_tools'), icon: 'activity' },
   ];
   const rows = tools.flatMap((r) => {
@@ -172,7 +175,7 @@ export default function DeviceSidebar({ mode, source, onNavigate, onSearch }: De
       )}
       {dms && (
         <SidebarSection title={t('workspace.shell.direct_messages')}>
-          {isMeshtasticFamily(source.type) && <DmList sourceId={source.id} onNavigate={onNavigate} />}
+          {isMeshtasticFamily(source.type) && <DmList sourceId={source.id} sourceType={source.type} onNavigate={onNavigate} />}
           {list([{ to: dms, label: t('workspace.shell.message_a_node'), icon: 'plus' }])}
         </SidebarSection>
       )}

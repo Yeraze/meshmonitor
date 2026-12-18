@@ -28,6 +28,8 @@ import { NumberInputScope } from '../../../components/common/NumberInputScope';
 import { FLOOD_REPEATERS, type DraftKey } from '../../../components/MeshCore/hooks/useRepeaterSettingsDraft';
 import type { RemoteSettingsGroup } from '../../../components/MeshCore/hooks/useMeshCore';
 import { getRepeaterSettingDef, repeaterValuesEqual } from '../../../utils/meshcoreRepeaterSettings';
+import { formatTime } from '../../../utils/datetime';
+import { useSettings } from '../../../contexts/SettingsContext';
 import SendsLine from '../../patterns/SendsLine';
 import Sheet from '../../patterns/Sheet';
 import StateView from '../../patterns/StateView';
@@ -54,6 +56,7 @@ const STEPS: Partial<Record<DraftKey, number>> = { lat: 0.0001, lon: 0.0001, adv
 
 export default function RepeaterSettingsCategory(_props: CategoryProps) {
   const { t } = useTranslation();
+  const { timeFormat } = useSettings();
   const isPhone = useIsPhone();
   const target = useMeshCoreTarget();
   const slot = useContext(SettingsHeaderSlotContext);
@@ -112,7 +115,7 @@ export default function RepeaterSettingsCategory(_props: CategoryProps) {
       <div className={styles.readLine}>
         <span className={styles.muted}>
           {s.readAt !== null
-            ? t('workspace.meshcore.remote.read_at', { time: new Date(s.readAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+            ? t('workspace.meshcore.remote.read_at', { time: formatTime(new Date(s.readAt), timeFormat) })
             : t('meshcore.repeater.remote_not_read')}
           {` · ${t('workspace.meshcore.remote.write_only')}`}
         </span>

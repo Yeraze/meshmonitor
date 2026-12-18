@@ -78,7 +78,7 @@ describe('ContactPage review fixes', () => {
       permissions: { bySource: { 'src-heltec': { connection: { read: true, write: false }, nodes: { read: true, write: true } } } },
     });
     await screen.findByRole('heading', { level: 1, name: 'Lycabettus Repeater' });
-    expect(screen.getByText('Log in: Needs remote_admin:write')).toBeInTheDocument();
+    expect(screen.getByText('Log in: Needs write access to Remote admin')).toBeInTheDocument();
     expect(screen.queryByText('Admin login')).toBeNull();
     expect(screen.queryByText('Not logged in')).toBeNull();
   });
