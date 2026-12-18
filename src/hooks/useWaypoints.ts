@@ -23,6 +23,22 @@ async function fetchWaypoints(sourceId: string): Promise<Waypoint[]> {
   return Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
 }
 
+/**
+ * The message to show for a failed write: the server's `error` field when the
+ * body is the usual JSON error (a 429 from the device rate limiter, #6365),
+ * else the body text as sent.
+ */
+function errorFromBody(text: string): string {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const error = (parsed as { error?: unknown } | null)?.error;
+    if (typeof error === 'string' && error) return error;
+  } catch {
+    /* not JSON */
+  }
+  return text;
+}
+
 async function postJson<T>(url: string, method: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const csrfToken = sessionStorage.getItem('csrfToken');
@@ -37,7 +53,7 @@ async function postJson<T>(url: string, method: string, body?: unknown): Promise
     let message = `HTTP ${res.status}`;
     try {
       const text = await res.text();
-      if (text) message = text;
+      if (text) message = errorFromBody(text);
     } catch {
       /* ignore */
     }

@@ -42,6 +42,15 @@ vi.mock('../sourceManagerRegistry.js', () => ({
   },
 }));
 
+// The device limiter's bucket lasts the whole file (60/min outside production,
+// keyed by IP) and this file sends dozens of writes, so a few more tests would
+// start drawing 429s. waypoints.pacing.test.ts covers the limiter wiring; here
+// it passes everything through.
+vi.mock('../middleware/rateLimiters.js', async (orig) => ({
+  ...(await orig<typeof import('../middleware/rateLimiters.js')>()),
+  meshtasticDeviceLimiter: (_q: unknown, _r: unknown, next: () => void) => next(),
+}));
+
 vi.mock('../services/waypointService.js', () => ({
   waypointService: {
     list: vi.fn(),
@@ -50,6 +59,7 @@ vi.mock('../services/waypointService.js', () => ({
     update: vi.fn(),
     deleteLocal: vi.fn(),
     expireSweep: vi.fn(),
+    recordSent: vi.fn(),
   },
 }));
 
