@@ -827,6 +827,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           read: (v) => Math.round(toUnit(n(v, 'autoDeleteByDistanceThresholdKm'))),
           set: (v, value) => ({ ...v, autoDeleteByDistanceThresholdKm: Math.round(fromUnit(Number(value)) * 10) / 10 }) },
         { kind: 'select', key: 'autoDeleteByDistanceIntervalHours', label: t('automation.distance_delete.interval'), numeric: true,
+          help: t('automation.distance_delete.first_run_hint'),
           options: [6, 12, 24, 48].map((h) => ({ value: String(h), label: t('automation.distance_delete.interval_hours', { count: h }) })) },
         { kind: 'select', key: 'autoDeleteByDistanceAction', label: t('automation.distance_delete.action', 'Action for nodes beyond threshold'),
           options: [{ value: 'delete', label: t('automation.distance_delete.action_delete', 'Delete node') }, { value: 'ignore', label: t('automation.distance_delete.action_ignore', 'Ignore node') }],
