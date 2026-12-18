@@ -51,6 +51,7 @@ rest of the mesh** over time, even though it can still hear everything happening
 
 - A persistent warning banner appears while TX is disabled, linking back to the LoRa
   configuration section.
+- The banner has a close button. MeshMonitor remembers the dismissal per source in your browser, and clears it when TX turns back on, so the banner returns the next time TX goes off. A dismissed banner leaves an **RX only** chip (**UDP relay** on a relay node) in the header. Hover it to read the full text, or tap it to bring the banner back. Phones show a one-line banner.
 - Every send/transmit control (channel and DM send boxes, tapback, resend, the send bell,
   traceroute, position/nodeinfo/neighbor/telemetry request buttons, remote-node admin actions) is
   rendered disabled with a tooltip explaining why.

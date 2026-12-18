@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [4.18.3] - 2026-12-18
+
+Adds the opt-in Workspace layout, lookup-only MQTT bridges, longer telemetry retention, and MeshCore passive path learning. Removes MeshCore Auto-Pathfinding and switches Auto Traceroute off on upgrade. See the [v4.18.3 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.3) and the [release post](https://meshmonitor.org/blog/2026-12-18-v4.18.3-release) for the full list.
+
+## [4.18.2] - 2026-12-04
+
+See the [v4.18.2 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.2) for the full list of changes since 4.18.1.
+
 ## [4.18.1] - 2026-11-30
 
 See the [v4.18.1 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.1) for the full list of changes since 4.18.0.

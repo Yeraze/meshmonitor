@@ -175,6 +175,8 @@ is present in the node list for the source, otherwise by their hex gateway ID. W
 a gateway filter is active, the Gateways column and filter panel note that the
 count reflects **only the selected gateways**, not the packet's full gateway set.
 
+Your gateway selection is kept in your browser for each source. A source you have not filtered starts with no gateways selected.
+
 ### Capture opt-in and retention
 
 Like the MeshCore OTA Packet Monitor, MQTT packet capture is **opt-in** — enable it

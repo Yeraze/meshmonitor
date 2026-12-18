@@ -120,6 +120,8 @@ With one channel selected, hover a message (or tab to it) to see **Reply** and *
 
 - **Reply** puts a "Replying to ..." banner above the send box. The reply goes out from the node picked in **Send from**, which lists only nodes of the same protocol as the message. On MeshCore the box starts with `@[Name]: `, because MeshCore replies are plain text. A MeshCore reply goes out on the region of the message you reply to, as in the per-source view. Cancel the banner and your text stays.
 - **React** opens the emoji picker at once. Pick an emoji to send it: one click, one packet. To use another node, close the picker, change **Send from** in the banner, and press **Choose reaction**.
+- **A custom reaction must be one emoji.** The pencil input in the picker takes up to 32 characters so long joined emoji fit, but a Meshtastic or MQTT tapback that is not a single emoji is blocked. The server rejects it with an error, because other clients would not show text such as "vroom" as a reaction.
+- **Recent row.** Custom emojis you send appear in a **Recent** row above your saved set (newest first, up to 8, kept per browser). Emojis already in the set, or not allowed on that protocol, are hidden.
 - **MeshCore tapbacks need a node that heard the message, with reactions turned on.** A MeshCore node that did not hear it shows greyed out ("did not hear this message"), and so does one with reactions off.
 - Errors keep your target and text, and MeshMonitor never retries for you.
 
