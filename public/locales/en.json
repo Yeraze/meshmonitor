@@ -4199,6 +4199,7 @@
   "node_details.contact_share.copy": "Copy URL",
   "node_details.contact_share.copied": "Copied",
   "node_details.contact_share.error": "Failed to generate contact URL",
+  "node_details.contact_share.public_unavailable": "Contact sharing is not available on this public instance. Sign in to share this node.",
   "node_details.contact_share.copy_error": "Failed to copy contact URL",
   "node_details.contact_share.qr_error": "Failed to generate QR code",
   "messages.hops_one": "{{count}}/{{hopStart}} hop",

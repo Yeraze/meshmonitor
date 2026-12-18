@@ -63,6 +63,7 @@ const READY_STATE = {
   activeTab: 'nodes',
   selectedChannel: 0,
   selectedDMNode: null,
+  channelReadable: (_channelId: number): boolean | null => true,
 };
 
 /**
@@ -70,7 +71,11 @@ const READY_STATE = {
  * exactly as it does in the real app (App.tsx renders under
  * `source/:sourceId/*`). An `initialPath` of '/' leaves sourceId undefined.
  */
-function renderAtPath(initialPath: string, callbacks: ReturnType<typeof makeCallbacks>) {
+function renderAtPath(
+  initialPath: string,
+  callbacks: ReturnType<typeof makeCallbacks>,
+  state: typeof READY_STATE = READY_STATE,
+) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <MemoryRouter initialEntries={[initialPath]}>
       <LocationRecorder />
@@ -81,7 +86,10 @@ function renderAtPath(initialPath: string, callbacks: ReturnType<typeof makeCall
     </MemoryRouter>
   );
 
-  return renderHook(() => useNotificationNavigationHandler(callbacks, READY_STATE), { wrapper });
+  return renderHook((p: { state: typeof READY_STATE }) => useNotificationNavigationHandler(callbacks, p.state), {
+    wrapper,
+    initialProps: { state },
+  });
 }
 
 describe('useNotificationNavigationHandler — route awareness (#4463)', () => {
@@ -179,5 +187,54 @@ describe('useNotificationNavigationHandler — route awareness (#4463)', () => {
     renderAtPath('/source/src-a/nodes', callbacks);
 
     expect(callbacks.setSelectedDMNode).toHaveBeenCalledWith('!x');
+  });
+});
+
+// A push payload or a URL can name any channel, including a Channel Database channel the viewer
+// can't read. Only a channel the viewer may read is selected, by the channel list's own rule.
+describe('useNotificationNavigationHandler — unreadable channel', () => {
+  beforeEach(() => {
+    mockPendingNavigation = null;
+    mockClearPendingNavigation.mockClear();
+    currentPath = '';
+  });
+
+  it('does not select a channel the viewer cannot read, and drops the navigation', () => {
+    mockPendingNavigation = { type: 'channel', sourceId: 'src-a', channelId: 105, messageId: 'm1' };
+    const callbacks = makeCallbacks();
+    const channelReadable = vi.fn((ch: number) => ch < 100);
+
+    renderAtPath('/source/src-a/nodes', callbacks, { ...READY_STATE, channelReadable });
+
+    expect(channelReadable).toHaveBeenCalledWith(105);
+    expect(callbacks.setActiveTab).not.toHaveBeenCalled();
+    expect(callbacks.setSelectedChannel).not.toHaveBeenCalled();
+    expect(mockClearPendingNavigation).toHaveBeenCalled();
+  });
+
+  it('waits while readability is not known yet, then selects a readable channel', () => {
+    mockPendingNavigation = { type: 'channel', sourceId: 'src-a', channelId: 105 };
+    const callbacks = makeCallbacks();
+    const { rerender } = renderAtPath('/source/src-a/nodes', callbacks, { ...READY_STATE, channelReadable: () => null });
+
+    expect(callbacks.setSelectedChannel).not.toHaveBeenCalled();
+    expect(mockClearPendingNavigation).not.toHaveBeenCalled();
+
+    rerender({ state: { ...READY_STATE, channelReadable: () => true } });
+
+    expect(callbacks.setActiveTab).toHaveBeenCalledWith('channels');
+    expect(callbacks.setSelectedChannel).toHaveBeenCalledWith(105);
+    expect(mockClearPendingNavigation).toHaveBeenCalled();
+  });
+
+  it('a DM navigation does not consult channel readability', () => {
+    mockPendingNavigation = { type: 'dm', sourceId: 'src-a', senderNodeId: '!node123' };
+    const callbacks = makeCallbacks();
+    const channelReadable = vi.fn(() => false);
+
+    renderAtPath('/source/src-a/nodes', callbacks, { ...READY_STATE, channelReadable });
+
+    expect(channelReadable).not.toHaveBeenCalled();
+    expect(callbacks.setSelectedDMNode).toHaveBeenCalledWith('!node123');
   });
 });

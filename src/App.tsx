@@ -52,6 +52,7 @@ import { DeviceInfo, Channel } from './types/device';
 import { MeshMessage } from './types/message';
 import { isMqttBridgeMessage } from './utils/messageFilters';
 import { isTextComposerTxGated } from './utils/txDisabled';
+import { canReadChannel, CHANNEL_DB_OFFSET } from './utils/channelReadAccess';
 import { usePersistedNodeFilters } from './hooks/usePersistedNodeFilters';
 import { getHashTabRedirectTarget, getRetiredTabRedirectTarget } from './utils/tabHashRedirect';
 import { ResourceType } from './types/permission';
@@ -1372,6 +1373,15 @@ function App() {
   // — see src/hooks/useMessagingView.ts.
 
   // Handle push notification navigation (click on notification -> navigate to channel/DM and scroll to message)
+  // A notification or URL may name any channel: select only one this viewer can read, by the
+  // channel list's rule (null while auth or the Channel Database list is still loading).
+  const notificationChannelReadable = useCallback((channelId: number): boolean | null => {
+    if (authLoading) return null;
+    const mqttReadOnly = isMqttBridge && !mqttNativeEnabled;
+    if (channelId >= CHANNEL_DB_OFFSET && !mqttReadOnly && !channelDatabaseLoaded) return null;
+    return canReadChannel(channelId, { mqttReadOnly, channelDatabaseEntries, hasPermission });
+  }, [authLoading, isMqttBridge, mqttNativeEnabled, channelDatabaseLoaded, channelDatabaseEntries, hasPermission]);
+
   useNotificationNavigationHandler(
     {
       setActiveTab,
@@ -1385,6 +1395,7 @@ function App() {
       activeTab,
       selectedChannel,
       selectedDMNode,
+      channelReadable: notificationChannelReadable,
     }
   );
 
