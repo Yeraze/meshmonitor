@@ -182,7 +182,7 @@ import {
 } from '../utils/coverage.js';
 import { CoverageReceiverPositionCache } from './utils/coverageReceiverPositionCache.js';
 import { NodeDbMaintenanceService } from './services/nodeDbMaintenanceService.js';
-import { AutoAnnounceService } from './services/autoAnnounceService.js';
+import { AutoAnnounceService, type AnnounceStartReason } from './services/autoAnnounceService.js';
 import { ReliablePkiTracker, resolveReliablePkiMode } from './services/reliablePki.js';
 import { channelEncryptToRadio, resolveChannelKey, type RadioChannel } from './utils/channelEncryption.js';
 import { AdminTransactionService } from './services/adminTransactionService.js';
@@ -2717,7 +2717,9 @@ class MeshtasticManager implements ISourceManager {
         }
         setTimeout(() => this.startLocalStatsScheduler(), S * 4);
         setTimeout(() => this.startTimeOffsetScheduler(), S * 5);
-        setTimeout(() => this.startAnnounceScheduler().catch(e =>
+        // 'startup': the only reason that may arm Announce on Start (a save
+        // never sends one).
+        setTimeout(() => this.startAnnounceScheduler('startup').catch(e =>
           logger.error('❌ Error starting announce scheduler:', e)), S * 6);
         setTimeout(() => this.startTimerScheduler().catch(e =>
           logger.error('❌ Error starting timer scheduler:', e)), S * 7);
@@ -4789,8 +4791,8 @@ class MeshtasticManager implements ISourceManager {
    * Thin delegate — arming logic lives in `AutoAnnounceService`
    * (#3962 Phase 4.2a PR3 §4b).
    */
-  private async startAnnounceScheduler(): Promise<void> {
-    return this.autoAnnounceService.startAnnounceScheduler();
+  private async startAnnounceScheduler(reason: AnnounceStartReason): Promise<void> {
+    return this.autoAnnounceService.startAnnounceScheduler(reason);
   }
 
   /** Thin delegate — see `AutoAnnounceService.setAnnounceInterval`. */

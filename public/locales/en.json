@@ -10829,7 +10829,7 @@
   "workspace.automations.next_announcement": "Next announcement",
   "workspace.automations.next_interval_one": "Every {{count}} h, counted from the last save or restart",
   "workspace.automations.next_interval_other": "Every {{count}} h, counted from the last save or restart",
-  "workspace.automations.announce_stored": "The last announcement time is stored: with Announce on Start on, a save or a restart sends one only if none went out in the last hour.",
+  "workspace.automations.announce_stored": "The last announcement time is stored: with Announce on Start on, a connect to the node sends one only if none went out in the last hour; a save sends nothing.",
   "workspace.automations.send_now_sends_one": "Send now sends {{count}} announcement now, on {{channels}}",
   "workspace.automations.send_now_sends_other": "Send now sends {{count}} announcements now, one on each of {{channels}}",
   "workspace.automations.search_triggers": "Search triggers",
