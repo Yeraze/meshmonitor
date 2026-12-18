@@ -11,6 +11,7 @@ import AnalysisInspectorPanel from '../components/MapAnalysis/AnalysisInspectorP
 import { MapAnalysisProvider } from '../components/MapAnalysis/MapAnalysisContext';
 import '../styles/map-analysis.css';
 import inspectorStyles from '../components/MapAnalysis/AnalysisInspectorPanel.module.css';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 export default function MapAnalysisPage() {
   return (
@@ -18,6 +19,7 @@ export default function MapAnalysisPage() {
       <SettingsProvider>
         <MapAnalysisProvider>
           <div className="map-analysis-page">
+            <WorkspaceBanner inline />
             <MapAnalysisToolbar />
             <div className={`map-analysis-body ${inspectorStyles.body}`}>
               <MapAnalysisCanvas />

@@ -975,7 +975,13 @@ router.post('/scripts/export', requirePermission('settings', 'read'), async (req
     const { scripts } = req.body;
 
     if (!Array.isArray(scripts) || scripts.length === 0) {
-      return res.status(400).json({ error: 'Scripts array is required' });
+      return fail(res, 400, 'INVALID_INPUT', 'Scripts array is required');
+    }
+    // Each entry is a `/data/scripts/...` path. Reject anything else up front:
+    // the loop below calls string methods on it, and once the zip stream is
+    // piped a thrown error can no longer become a clean 4xx.
+    if (!scripts.every((entry: unknown) => typeof entry === 'string')) {
+      return fail(res, 400, 'INVALID_INPUT', 'Each script must be a path string');
     }
 
     const scriptsDir = getScriptsDirectory();
