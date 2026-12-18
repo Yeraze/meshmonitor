@@ -21,7 +21,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { SettingsProvider } from '../../contexts/SettingsContext';
+import { SettingsProvider, useSettingsOptional } from '../../contexts/SettingsContext';
 import { SourceProvider } from '../../contexts/SourceContext';
 import { appBasename } from '../../init';
 import { WebSocketProvider } from '../../contexts/WebSocketContext';
@@ -101,6 +101,7 @@ const days = (secs: number | null) => (secs == null ? null : `${Math.floor(secs 
 
 function Feed({ sourceId, source, tab }: { sourceId: string; source: DashboardSource; tab: FeedTab }) {
   const { t } = useTranslation();
+  const timeFormat = useSettingsOptional()?.timeFormat ?? '24';
   const isPhone = useIsPhone();
   const ago = useAgo();
   const showNotifications = useMeshCoreViewAccess(false).includes('notifications');
@@ -321,7 +322,7 @@ function Feed({ sourceId, source, tab }: { sourceId: string; source: DashboardSo
             <div className={styles.card}>
               {latest.map((p, i) => (
                 <div key={p.id ?? i} className={styles.listRow}>
-                  <span className={styles.mono}>{formatTime(p.timestamp).slice(0, 8)}</span>
+                  <span className={styles.mono}>{formatTime(p.timestamp, timeFormat, { precision: 'second' })}</span>
                   <span>
                     <span className={styles.badge}>{payloadLabel(p)}</span> {p.advertName ?? ''}
                   </span>

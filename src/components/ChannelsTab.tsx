@@ -410,7 +410,7 @@ export default function ChannelsTab({
       // list populated); harmless otherwise.
       if (msg.relayNode !== undefined && msg.relayNode !== null) {
         try {
-          const stats = await apiService.getDirectNeighborStats(24);
+          const stats = await apiService.getDirectNeighborStats(24, sourceId ?? undefined);
           setDirectNeighborStats(stats);
         } catch (error) {
           console.error('Failed to fetch direct neighbor stats:', error);
@@ -419,7 +419,7 @@ export default function ChannelsTab({
 
       setDetailsState({ message: msg, direction });
     },
-    []
+    [sourceId]
   );
 
   // Handle scroll to detect if user has scrolled up

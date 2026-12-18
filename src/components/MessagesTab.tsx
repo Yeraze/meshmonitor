@@ -785,7 +785,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
       // but harmless to fetch and keeps the relay-candidate list populated).
       if (msg.relayNode !== undefined && msg.relayNode !== null) {
         try {
-          const stats = await apiService.getDirectNeighborStats(24);
+          const stats = await apiService.getDirectNeighborStats(24, sourceId ?? undefined);
           setDirectNeighborStats(stats);
         } catch (error) {
           console.error('Failed to fetch direct neighbor stats:', error);
@@ -794,7 +794,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
 
       setDetailsState({ message: msg, direction: isMyMessage(msg) ? 'sent' : 'received' });
     },
-    [isMyMessage]
+    [isMyMessage, sourceId]
   );
 
   // Handle scan for remote admin
