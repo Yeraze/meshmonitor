@@ -3597,7 +3597,7 @@ class DatabaseService {
     return this.keyRepairRepo!.clearKeyRepairStateAsync(nodeNum);
   }
 
-  async getNodesNeedingKeyRepairAsync(): Promise<{
+  async getNodesNeedingKeyRepairAsync(sourceId?: string): Promise<{
     nodeNum: number;
     nodeId: string;
     longName: string | null;
@@ -3606,7 +3606,7 @@ class DatabaseService {
     lastAttemptTime: number | null;
     startedAt: number | null;
   }[]> {
-    return this.keyRepairRepo!.getNodesNeedingKeyRepairAsync();
+    return this.keyRepairRepo!.getNodesNeedingKeyRepairAsync(sourceId);
   }
 
   // Auto key repair log methods — thin delegations to KeyRepairRepository (Task 3.2)

@@ -550,6 +550,8 @@ Automatically detects and repairs PKI (Public Key Infrastructure) key mismatches
 
 When enabled, MeshMonitor periodically scans for nodes with key mismatches and attempts to repair them by exchanging node info. The exchange process forces nodes to share their current encryption keys, resolving stale key caches.
 
+Each source repairs only the nodes in its own node list, sends at most one exchange per node per pass, and uses the channel that source last heard the node on. The attempt count is kept per node, so a node seen by two sources shares one budget of attempts.
+
 The repair process for each node with a key mismatch:
 
 1. **Detect**: MeshMonitor identifies nodes whose cached public key doesn't match the key seen in recent packets
@@ -563,6 +565,8 @@ The repair process for each node with a key mismatch:
 Open the source's **Automation** tab and find the **Auto Key Management** section.
 
 **Enable/Disable**: Toggle the checkbox next to "Auto Key Management"
+
+Saving the global key-repair settings applies them to every Meshtastic source that has no setting of its own, exactly as at startup, and nothing is sent at save time.
 
 | Setting | Description | Default | Range |
 |---------|-------------|---------|-------|
