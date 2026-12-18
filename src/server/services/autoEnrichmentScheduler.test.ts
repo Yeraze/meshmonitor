@@ -6,7 +6,7 @@
  * spacing, dropping failed pushes instead of retrying, and the timer rules —
  * enabling, saving and restarting must never count as a run.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---- mocks -----------------------------------------------------------------
 
@@ -183,7 +183,7 @@ describe('push limits', () => {
     const summary = await s.runNow('manual');
     await settle(s);
 
-    expect(applyEnrichment).toHaveBeenCalledWith(expect.any(Array), { pushToNodeDb: false });
+    expect(applyEnrichment).toHaveBeenCalledWith(expect.any(Array));
     expect(summary.nodesFilled).toBe(5);
     expect(pushNodeInfoRequestForNode).not.toHaveBeenCalled();
     expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
@@ -209,7 +209,7 @@ describe('push limits', () => {
     await s.runNow('manual');
     await settle(s);
     expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(40 - PUSH_CAP_PER_RUN);
-    expect(pushNodeInfoRequestForNode.mock.calls[0]).toEqual([1000 + PUSH_CAP_PER_RUN, 'B']);
+    expect(pushNodeInfoRequestForNode.mock.calls[0]).toEqual([1000 + PUSH_CAP_PER_RUN, 'B', 'automation']);
   });
 
   it('drops a failed push instead of retrying it', async () => {
@@ -261,5 +261,245 @@ describe('push limits', () => {
     await s.runNow('manual');
     await settle(s);
     expect(Number(store.get('autoEnrichmentLastRunAt'))).toBeGreaterThanOrEqual(before);
+  });
+});
+
+// ---- manual Fix All pushes (#6365) -----------------------------------------
+//
+// A manual Fix All with push on used to send one NodeInfo request per item,
+// back to back, with no cap. It now goes through the scheduler's pacing: at
+// most PUSH_CAP_PER_RUN sent now, PUSH_SPACING_MS apart, the rest handed to the
+// same pending queue (bounded at PENDING_PUSH_CAP, oldest dropped first).
+
+describe('manual Fix All pushes are paced like the scheduled path', () => {
+  const pushesFor = (count: number, targetSourceId: string, start = 5000) =>
+    Array.from({ length: count }, (_, i) => ({ nodeNum: start + i, targetSourceId }));
+
+  /** Records the fake clock at every send, for spacing assertions. */
+  function recordSendTimes(): number[] {
+    const times: number[] = [];
+    pushNodeInfoRequestForNode.mockImplementation(async () => { times.push(Date.now()); return true; });
+    return times;
+  }
+
+  function expectSpaced(times: number[]) {
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(PUSH_SPACING_MS);
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 1, 12, 0, 0));
+    // The queue is used only when a scheduled run will drain it.
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it(`sends at most ${PUSH_CAP_PER_RUN} of 60, ${PUSH_SPACING_MS / 1000}s apart, and queues the rest`, async () => {
+    const times = recordSendTimes();
+    const s = new AutoEnrichmentScheduler(); // real sleep, on the fake clock
+
+    const result = await s.sendPacedPushes(pushesFor(60, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: 60 - PUSH_CAP_PER_RUN, dropped: 0, notSent: 0 });
+
+    // The response does not wait for the sends: at most the first has gone.
+    expect(pushNodeInfoRequestForNode.mock.calls.length).toBeLessThanOrEqual(1);
+
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+    expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(PUSH_CAP_PER_RUN);
+    expectSpaced(times);
+    // A manual send is tagged manual, not automation.
+    expect(pushNodeInfoRequestForNode.mock.calls[0]).toEqual([5000, 'A', 'manual']);
+
+    const pending = JSON.parse(store.get('autoEnrichmentPendingPushes')!);
+    expect(pending).toHaveLength(60 - PUSH_CAP_PER_RUN);
+    expect(pending[0]).toEqual({ nodeNum: 5000 + PUSH_CAP_PER_RUN, targetSourceId: 'A' });
+  });
+
+  it(`drops the oldest queue entries past ${PENDING_PUSH_CAP} and says how many`, async () => {
+    recordSendTimes();
+    store.set('autoEnrichmentPendingPushes', JSON.stringify(pushesFor(PENDING_PUSH_CAP, 'B', 1)));
+    const s = new AutoEnrichmentScheduler();
+
+    const result = await s.sendPacedPushes(pushesFor(60, 'A'));
+    const overflow = 60 - PUSH_CAP_PER_RUN;
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: overflow, dropped: overflow, notSent: 0 });
+
+    const pending = JSON.parse(store.get('autoEnrichmentPendingPushes')!);
+    expect(pending).toHaveLength(PENDING_PUSH_CAP);
+    // Oldest first out, as the scheduler drops them.
+    expect(pending[0]).toEqual({ nodeNum: 1 + overflow, targetSourceId: 'B' });
+    expect(pending[pending.length - 1]).toEqual({ nodeNum: 5059, targetSourceId: 'A' });
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+  });
+
+  it('never sends on another source, and never drains the queue itself', async () => {
+    recordSendTimes();
+    store.set('autoEnrichmentPendingPushes', JSON.stringify(pushesFor(10, 'B', 1)));
+    const s = new AutoEnrichmentScheduler();
+
+    await s.sendPacedPushes(pushesFor(3, 'A'));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 10);
+
+    expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(3);
+    for (const call of pushNodeInfoRequestForNode.mock.calls) expect(call[1]).toBe('A');
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toHaveLength(10);
+  });
+
+  it('a node sent now is taken out of the queue so it is not sent twice', async () => {
+    recordSendTimes();
+    store.set('autoEnrichmentPendingPushes', JSON.stringify([{ nodeNum: 5000, targetSourceId: 'A' }]));
+    const s = new AutoEnrichmentScheduler();
+
+    const result = await s.sendPacedPushes(pushesFor(1, 'A'));
+    expect(result).toEqual({ sentNow: 1, queued: 0, dropped: 0, notSent: 0 });
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS);
+  });
+
+  it('two Fix Alls back to back keep the spacing between them', async () => {
+    const times = recordSendTimes();
+    const s = new AutoEnrichmentScheduler();
+
+    await s.sendPacedPushes(pushesFor(3, 'A'));
+    await s.sendPacedPushes(pushesFor(3, 'A', 6000));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 10);
+
+    expect(times).toHaveLength(6);
+    expectSpaced(times);
+  });
+
+  it('a Fix All and a scheduled run that overlap share one spacing', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    const times = recordSendTimes();
+    const s = new AutoEnrichmentScheduler();
+
+    stageFill(5);
+    await s.runNow('schedule'); // DB phase done; its pushes start
+    await s.sendPacedPushes(pushesFor(5, 'A'));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 20);
+    await settle(s);
+
+    expect(times).toHaveLength(10);
+    expectSpaced(times);
+  });
+
+  it('a Fix All queued during a scheduled push phase is not lost when that phase ends', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    recordSendTimes();
+    const s = new AutoEnrichmentScheduler();
+
+    stageFill(30); // 25 pushed by the run, 5 left queued
+    await s.runNow('schedule');
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 3); // mid-phase
+    const result = await s.sendPacedPushes(pushesFor(PUSH_CAP_PER_RUN + 4, 'A'));
+    expect(result.queued).toBe(4);
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 3);
+    await settle(s);
+
+    const pending = JSON.parse(store.get('autoEnrichmentPendingPushes')!);
+    expect(pending).toHaveLength(5 + 4);
+    expect(pending.filter((p: { targetSourceId: string }) => p.targetSourceId === 'A')).toHaveLength(4);
+  });
+
+  it('sends nothing and queues nothing for an empty list', async () => {
+    const s = new AutoEnrichmentScheduler();
+    expect(await s.sendPacedPushes([])).toEqual({ sentNow: 0, queued: 0, dropped: 0, notSent: 0 });
+    expect(pushNodeInfoRequestForNode).not.toHaveBeenCalled();
+    expect(store.has('autoEnrichmentPendingPushes')).toBe(false);
+  });
+});
+
+describe('a Fix All remainder is queued only when a scheduled run will send it', () => {
+  const pushesFor = (count: number, targetSourceId: string, start = 5000) =>
+    Array.from({ length: count }, (_, i) => ({ nodeNum: start + i, targetSourceId }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 1, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it(`default config (Auto-Enrichment off): sends ${PUSH_CAP_PER_RUN} of 60 and reports the rest not sent, queueing nothing`, async () => {
+    const s = new AutoEnrichmentScheduler();
+    const result = await s.sendPacedPushes(pushesFor(60, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: 0, dropped: 0, notSent: 60 - PUSH_CAP_PER_RUN });
+
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+    expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(PUSH_CAP_PER_RUN);
+    expect(store.has('autoEnrichmentPendingPushes')).toBe(false);
+  });
+
+  it('enabled with its push off: the rest is not queued and is reported not sent', async () => {
+    enable(); // push setting left off
+    const s = new AutoEnrichmentScheduler();
+    const result = await s.sendPacedPushes(pushesFor(60, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: 0, dropped: 0, notSent: 60 - PUSH_CAP_PER_RUN });
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+    expect(store.has('autoEnrichmentPendingPushes')).toBe(false);
+  });
+
+  it('push on but Auto-Enrichment off: the rest is not queued', async () => {
+    store.set('autoEnrichmentPushToNodeDb', 'true');
+    const s = new AutoEnrichmentScheduler();
+    const result = await s.sendPacedPushes(pushesFor(30, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: 0, dropped: 0, notSent: 5 });
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+    expect(store.has('autoEnrichmentPendingPushes')).toBe(false);
+  });
+
+  it('enabled with push on: the rest is queued, as before', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    const s = new AutoEnrichmentScheduler();
+    const result = await s.sendPacedPushes(pushesFor(60, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: 60 - PUSH_CAP_PER_RUN, dropped: 0, notSent: 0 });
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toHaveLength(60 - PUSH_CAP_PER_RUN);
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+  });
+
+  it('a request whose own remainder overflows the cap counts its own dropped entries', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    const s = new AutoEnrichmentScheduler();
+    const total = PUSH_CAP_PER_RUN + PENDING_PUSH_CAP + 10;
+    const result = await s.sendPacedPushes(pushesFor(total, 'A'));
+    expect(result).toEqual({ sentNow: PUSH_CAP_PER_RUN, queued: PENDING_PUSH_CAP, dropped: 10, notSent: 0 });
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+  });
+});
+
+describe('a scheduled run picks its batch when its turn to send comes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 1, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('does not re-send a node a Fix All took out of the queue while the run waited its turn', async () => {
+    enable({
+      autoEnrichmentPushToNodeDb: 'true',
+      autoEnrichmentPendingPushes: JSON.stringify([{ nodeNum: 7, targetSourceId: 'A' }]),
+    });
+    const s = new AutoEnrichmentScheduler();
+    // An earlier Fix All is still sending, so the run below has to wait.
+    await s.sendPacedPushes([{ nodeNum: 100, targetSourceId: 'A' }, { nodeNum: 101, targetSourceId: 'A' }]);
+    stageFill(0);
+    await s.runNow('schedule'); // its queue then held node 7
+    // While the run waits, a Fix All fills node 7 again and takes it over.
+    await s.sendPacedPushes([{ nodeNum: 7, targetSourceId: 'A' }]);
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 10);
+    await settle(s);
+
+    expect(pushNodeInfoRequestForNode.mock.calls.filter(c => c[0] === 7)).toHaveLength(1);
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
   });
 });

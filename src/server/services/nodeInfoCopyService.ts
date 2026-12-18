@@ -456,7 +456,9 @@ async function pushNodeInfoToDevice(
  * Send one NodeInfo request for a node, on the channel its row says it lives
  * on (#5287). Exposed for the Auto-Enrichment scheduler, which fills the
  * database in one pass and then pushes to the radio separately — capped and
- * spaced — rather than letting `copyNodeInfo` push inline for every node.
+ * spaced — rather than letting `copyNodeInfo` push inline for every node. A
+ * manual enrichment Fix All is paced through the same scheduler (#6365) and
+ * passes `origin: 'manual'`; scheduled runs are automation traffic (#5414).
  *
  * Returns false (never throws) when the row is gone, the source cannot send,
  * or the send fails, so a scheduler can drop the entry instead of retrying it
@@ -465,9 +467,9 @@ async function pushNodeInfoToDevice(
 export async function pushNodeInfoRequestForNode(
   nodeNum: number,
   targetSourceId: string,
+  origin: SendOrigin = 'automation',
 ): Promise<boolean> {
   const targetNode = await databaseService.nodes.getNode(nodeNum, targetSourceId);
   if (!targetNode) return false;
-  // Only the auto-enrichment scheduler calls this — automation traffic (#5414).
-  return pushNodeInfoToDevice(nodeNum, targetSourceId, targetNode, 'automation');
+  return pushNodeInfoToDevice(nodeNum, targetSourceId, targetNode, origin);
 }

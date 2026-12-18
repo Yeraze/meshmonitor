@@ -265,6 +265,140 @@ describe('NodeInfoEnrichmentReport', () => {
     );
   });
 
+  // #6365: with push on, Fix All's pushes are paced on the server (a capped
+  // batch now, spaced out, the rest queued). The toast says so; it does not
+  // claim the pushes are done.
+  it('with push on, says the pushes are queued and spread out, and how many wait', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue(twoRowAnalysis());
+    vi.mocked(api.post).mockResolvedValue({
+      success: true,
+      data: {
+        applied: [
+          { nodeNum: 111, targetSourceId: 'src-b', donorSourceId: 'src-a', copiedFields: ['longName'], pushedToDevice: false },
+          { nodeNum: 222, targetSourceId: 'src-c', donorSourceId: 'src-a', copiedFields: ['hwModel'], pushedToDevice: false },
+        ],
+        totalFieldsCopied: 2,
+        pushesSentNow: 25,
+        pushesQueued: 35,
+        pushesDropped: 0,
+      },
+    });
+
+    renderReport();
+    await screen.findByText('Node A');
+    await user.click(screen.getByRole('checkbox', { name: /Also push to device NodeDB/i }));
+    await user.click(screen.getByRole('button', { name: /Fix All/i }));
+
+    const toast = await screen.findByText(/25 NodeInfo request\(s\) are queued to go out to the radio, spread out/i);
+    expect(toast).toHaveTextContent(/35 more are waiting in the Auto-Enrichment queue/i);
+    expect(toast).not.toHaveTextContent(/dropped/i);
+  });
+
+  it('with push on and a full queue, says how many queued requests were dropped', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue(oneNodeAnalysis());
+    vi.mocked(api.post).mockResolvedValue({
+      success: true,
+      data: {
+        applied: [
+          { nodeNum: 123456, targetSourceId: 'src-b', donorSourceId: 'src-a', copiedFields: ['longName'], pushedToDevice: false },
+        ],
+        totalFieldsCopied: 1,
+        pushesSentNow: 1,
+        pushesQueued: 0,
+        pushesDropped: 7,
+      },
+    });
+
+    renderReport();
+    await screen.findByText('Base Station');
+    await user.click(screen.getByRole('checkbox', { name: /Also push to device NodeDB/i }));
+    await user.click(screen.getByRole('button', { name: /^Fix$/i }));
+
+    expect(await screen.findByText(/7 queued request\(s\) were dropped to stay under the Auto-Enrichment queue limit/i)).toBeInTheDocument();
+  });
+
+  it('with Auto-Enrichment push off, says how many were not sent and why, without claiming they are queued', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue(twoRowAnalysis());
+    vi.mocked(api.post).mockResolvedValue({
+      success: true,
+      data: {
+        applied: [
+          { nodeNum: 111, targetSourceId: 'src-b', donorSourceId: 'src-a', copiedFields: ['longName'], pushedToDevice: false },
+          { nodeNum: 222, targetSourceId: 'src-c', donorSourceId: 'src-a', copiedFields: ['hwModel'], pushedToDevice: false },
+        ],
+        totalFieldsCopied: 2,
+        pushesSentNow: 25,
+        pushesQueued: 0,
+        pushesDropped: 0,
+        pushesNotSent: 35,
+      },
+    });
+
+    renderReport();
+    await screen.findByText('Node A');
+    await user.click(screen.getByRole('checkbox', { name: /Also push to device NodeDB/i }));
+    await user.click(screen.getByRole('button', { name: /Fix All/i }));
+
+    const toast = await screen.findByText(/35 more were not sent, because Auto-Enrichment push is off/i);
+    expect(toast).toHaveTextContent(/25 NodeInfo request\(s\) are queued to go out/i);
+    expect(toast).toHaveTextContent(/Turn on Auto-Enrichment with push/i);
+    expect(toast).not.toHaveTextContent(/waiting in the Auto-Enrichment queue/i);
+  });
+
+  it('when the pushes could not be scheduled, says the fields were copied but nothing was sent', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue(oneNodeAnalysis());
+    vi.mocked(api.post).mockResolvedValue({
+      success: true,
+      data: {
+        applied: [
+          { nodeNum: 123456, targetSourceId: 'src-b', donorSourceId: 'src-a', copiedFields: ['longName'], pushedToDevice: false },
+        ],
+        totalFieldsCopied: 1,
+        pushesSentNow: 0,
+        pushesQueued: 0,
+        pushesDropped: 0,
+        pushesNotSent: 1,
+        pushError: 'PUSH_SCHEDULING_FAILED',
+      },
+    });
+
+    renderReport();
+    await screen.findByText('Base Station');
+    await user.click(screen.getByRole('checkbox', { name: /Also push to device NodeDB/i }));
+    await user.click(screen.getByRole('button', { name: /^Fix$/i }));
+
+    expect(await screen.findByText(/could not be scheduled, so none were sent/i)).toBeInTheDocument();
+    expect(screen.getByText(/Copied 1 field\(s\)/i)).toBeInTheDocument();
+  });
+
+  it('with push off, shows no push message', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue(oneNodeAnalysis());
+    vi.mocked(api.post).mockResolvedValue({
+      success: true,
+      data: {
+        applied: [
+          { nodeNum: 123456, targetSourceId: 'src-b', donorSourceId: 'src-a', copiedFields: ['longName'], pushedToDevice: false },
+        ],
+        totalFieldsCopied: 1,
+        pushesSentNow: 0,
+        pushesQueued: 0,
+        pushesDropped: 0,
+      },
+    });
+
+    renderReport();
+    await screen.findByText('Base Station');
+    await user.click(screen.getByRole('button', { name: /^Fix$/i }));
+
+    expect(await screen.findByText(/Copied 1 field\(s\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/NodeInfo request\(s\)/i)).toBeNull();
+  });
+
   it('surfaces an apply error via toast and keeps the table intact', async () => {
     const user = userEvent.setup();
     vi.mocked(api.get).mockResolvedValue(oneNodeAnalysis());

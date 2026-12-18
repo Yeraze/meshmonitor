@@ -21,6 +21,15 @@
  *     PENDING_PUSH_CAP so it cannot grow without limit,
  *   - a failed push is dropped, never retried — a retry loop is a flood.
  *
+ * A manual Fix All with push on (the enrichment report) goes through the same
+ * pacing (#6365): at most PUSH_CAP_PER_RUN of its pushes are sent now, the
+ * rest join the same queue under the same cap — only when Auto-Enrichment and
+ * its push are on, since nothing else drains the queue; otherwise they are
+ * reported as not sent — and every send — scheduled or
+ * manual — waits its turn in one chain, so two runs that overlap still keep
+ * PUSH_SPACING_MS between sends. A manual push only ever sends its own items;
+ * it never drains the queue (scheduled runs do).
+ *
  * Schedules are floored at one hour: an interval is clamped to
  * [MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES], and a cron expression that
  * fires more often than hourly is rejected (at save, and again here).
@@ -39,6 +48,7 @@ import { logger } from '../../utils/logger.js';
 import { validateCron } from '../utils/cronScheduler.js';
 import { analyzeEnrichment, applyEnrichment, type EnrichmentApplyItem } from './nodeInfoEnrichmentService.js';
 import { pushNodeInfoRequestForNode } from './nodeInfoCopyService.js';
+import type { SendOrigin } from '../utils/automationPacketTracker.js';
 
 // ---------------------------------------------------------------------------
 // Settings keys
@@ -137,6 +147,41 @@ export interface PendingPush {
   targetSourceId: string;
 }
 
+/** What a manual Fix All did with its pushes (see sendPacedPushes). */
+export interface PacedPushResult {
+  /** Being sent now, PUSH_SPACING_MS apart, in the background. */
+  sentNow: number;
+  /** Handed to the pending queue for later scheduled runs. */
+  queued: number;
+  /**
+   * Queue entries (oldest first) dropped to keep it at PENDING_PUSH_CAP — this
+   * request's own remainder too, when it alone overflows the cap.
+   */
+  dropped: number;
+  /**
+   * Past the cap and not queued, because no scheduled run would send them
+   * (Auto-Enrichment off, or its push off). Their fields were still copied.
+   */
+  notSent: number;
+}
+
+interface PushBatchOutcome {
+  /** What was picked to send. */
+  batch: PendingPush[];
+  sent: number;
+  failed: number;
+  /** Entries not attempted because stop() cancelled the batch. */
+  unattempted: PendingPush[];
+}
+
+const pushKey = (p: PendingPush) => `${p.nodeNum}|${p.targetSourceId}`;
+
+/** Bound a queue by dropping its OLDEST entries (see execute()); returns what was dropped. */
+function capQueue(queue: PendingPush[]): { queue: PendingPush[]; dropped: number } {
+  const dropped = Math.max(0, queue.length - PENDING_PUSH_CAP);
+  return { queue: dropped > 0 ? queue.slice(dropped) : queue, dropped };
+}
+
 export interface AutoEnrichmentRunSummary {
   startedAt: number;
   finishedAt: number;
@@ -184,6 +229,15 @@ export class AutoEnrichmentScheduler {
   private runLock: Promise<AutoEnrichmentRunSummary> | null = null;
   /** Set by stop() so an in-flight push phase ends at its next gap. */
   private cancel = { cancelled: false };
+  /**
+   * Every push batch, scheduled or manual, runs in this chain one after the
+   * other, so two batches never interleave their sends.
+   */
+  private pushChain: Promise<unknown> = Promise.resolve();
+  /** When the last push was attempted; the next batch waits out the spacing. */
+  private lastPushAt: number | null = null;
+  /** Serializes read-modify-write of the persisted pending queue. */
+  private queueChain: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly sleep: Sleep = realSleep) {}
 
@@ -256,6 +310,123 @@ export class AutoEnrichmentScheduler {
 
   private async writePending(pending: PendingPush[]): Promise<void> {
     await databaseService.settings.setSetting(STATE_KEYS.pendingPushes, JSON.stringify(pending));
+  }
+
+  /** Run `fn` with the pending queue to itself (no lost updates between writers). */
+  private withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+    const turn = this.queueChain.then(fn);
+    this.queueChain = turn.catch(() => {});
+    return turn;
+  }
+
+  // -- pushing ---------------------------------------------------------------
+
+  /**
+   * Send a batch PUSH_SPACING_MS apart, after any batch already sending. The
+   * first send also waits out what is left of the spacing since the previous
+   * batch's last send. A failed push is dropped, never retried. `pick` chooses
+   * the batch when its turn comes, so a scheduled run takes the queue as it
+   * is then, not as it was before a Fix All that sent ahead of it.
+   */
+  private sendBatch(
+    pick: () => Promise<PendingPush[]>,
+    origin: SendOrigin,
+  ): Promise<PushBatchOutcome> {
+    const cancel = this.cancel;
+    const turn = this.pushChain.then(async () => {
+      const batch = await pick();
+      const outcome: PushBatchOutcome = { batch, sent: 0, failed: 0, unattempted: [] };
+      for (let i = 0; i < batch.length; i++) {
+        if (cancel.cancelled) {
+          outcome.unattempted = batch.slice(i);
+          break;
+        }
+        const gap = i > 0
+          ? PUSH_SPACING_MS
+          : this.lastPushAt === null ? 0 : this.lastPushAt + PUSH_SPACING_MS - Date.now();
+        if (gap > 0) await this.sleep(gap, cancel);
+        if (cancel.cancelled) {
+          outcome.unattempted = batch.slice(i);
+          break;
+        }
+        const ok = await pushNodeInfoRequestForNode(batch[i].nodeNum, batch[i].targetSourceId, origin);
+        this.lastPushAt = Date.now();
+        if (ok) outcome.sent++; else outcome.failed++;
+      }
+      return outcome;
+    });
+    this.pushChain = turn.catch(() => {});
+    return turn;
+  }
+
+  /**
+   * A manual Fix All's pushes (#6365), paced like a scheduled run: the first
+   * PUSH_CAP_PER_RUN are sent now, in the background and PUSH_SPACING_MS
+   * apart. The rest join the pending queue, bounded at PENDING_PUSH_CAP the
+   * same way, but only when a scheduled run will drain it — Auto-Enrichment
+   * enabled with its push on (the config a run reads). Otherwise nothing
+   * would ever send them (a run with push off even clears the queue), so they
+   * are not queued and come back as `notSent`. Only these items are sent
+   * here: the queue is not drained, so entries for other sources are never
+   * touched. Resolves once the queue is written, before the sends finish.
+   */
+  async sendPacedPushes(pushes: readonly PendingPush[]): Promise<PacedPushResult> {
+    const seen = new Set<string>();
+    const unique: PendingPush[] = [];
+    for (const p of pushes) {
+      const entry = { nodeNum: Number(p.nodeNum), targetSourceId: p.targetSourceId };
+      if (seen.has(pushKey(entry))) continue;
+      seen.add(pushKey(entry));
+      unique.push(entry);
+    }
+    if (unique.length === 0) return { sentNow: 0, queued: 0, dropped: 0, notSent: 0 };
+
+    const batch = unique.slice(0, PUSH_CAP_PER_RUN);
+    const rest = unique.slice(batch.length);
+    const batchKeys = new Set(batch.map(pushKey));
+    const config = await this.readConfig();
+    const queueDrains = config.enabled && config.pushToNodeDb;
+
+    const { queued, dropped } = await this.withQueueLock(async () => {
+      const current = await this.readPending();
+      // A node being sent now leaves the queue, so it is not sent twice.
+      const next = current.filter(p => !batchKeys.has(pushKey(p)));
+      if (!queueDrains) {
+        if (next.length !== current.length) await this.writePending(next);
+        return { queued: 0, dropped: 0 };
+      }
+      const queuedKeys = new Set(next.map(pushKey));
+      for (const p of rest) {
+        if (!queuedKeys.has(pushKey(p))) {
+          queuedKeys.add(pushKey(p));
+          next.push(p);
+        }
+      }
+      const capped = capQueue(next);
+      await this.writePending(capped.queue);
+      const kept = new Set(capped.queue.map(pushKey));
+      return { queued: rest.filter(p => kept.has(pushKey(p))).length, dropped: capped.dropped };
+    });
+    const notSent = queueDrains ? 0 : rest.length;
+
+    this.sendBatch(async () => batch, 'manual')
+      .then(async outcome => {
+        logger.info(
+          `🧩 Enrichment Fix All: pushed ${outcome.sent}, failed ${outcome.failed}, ` +
+          `${queued} queued, ${dropped} dropped from a full queue, ${notSent} not sent (no queue)`,
+        );
+        if (outcome.unattempted.length === 0 || !queueDrains) return;
+        // Stopped part-way: put back what was not attempted, as a run does.
+        await this.withQueueLock(async () => {
+          const current = await this.readPending();
+          const queuedKeys = new Set(current.map(pushKey));
+          const back = outcome.unattempted.filter(p => !queuedKeys.has(pushKey(p)));
+          await this.writePending(capQueue([...back, ...current]).queue);
+        });
+      })
+      .catch(error => logger.error('❌ Enrichment Fix All push failed:', error));
+
+    return { sentNow: batch.length, queued, dropped, notSent };
   }
 
   // -- scheduling ------------------------------------------------------------
@@ -338,7 +509,7 @@ export class AutoEnrichmentScheduler {
         })));
 
       const result = items.length > 0
-        ? await applyEnrichment(items, { pushToNodeDb: false })
+        ? await applyEnrichment(items)
         : { applied: [], totalFieldsCopied: 0 };
 
       const filled = result.applied.filter(a => a.copiedFields.length > 0);
@@ -347,24 +518,27 @@ export class AutoEnrichmentScheduler {
 
       // Queue pushes for what was actually filled. A disabled push clears the
       // queue, so re-enabling later does not release a stale backlog at once.
-      let pending = config.pushToNodeDb ? await this.readPending() : [];
-      if (config.pushToNodeDb) {
-        const seen = new Set(pending.map(p => `${p.nodeNum}|${p.targetSourceId}`));
-        for (const a of filled) {
-          const key = `${a.nodeNum}|${a.targetSourceId}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            pending.push({ nodeNum: Number(a.nodeNum), targetSourceId: a.targetSourceId });
+      const pending = await this.withQueueLock(async () => {
+        let queue = config.pushToNodeDb ? await this.readPending() : [];
+        if (config.pushToNodeDb) {
+          const seen = new Set(queue.map(pushKey));
+          for (const a of filled) {
+            const entry = { nodeNum: Number(a.nodeNum), targetSourceId: a.targetSourceId };
+            if (!seen.has(pushKey(entry))) {
+              seen.add(pushKey(entry));
+              queue.push(entry);
+            }
           }
+          // Bound the queue by dropping the OLDEST entries. Deliberate: the queue
+          // drains from the front, so under sustained overflow the oldest are
+          // the ones that have waited longest and are likeliest to have been
+          // heard since (which makes the push unnecessary). Dropping the newest
+          // instead would starve newly enriched nodes behind a stale backlog.
+          queue = capQueue(queue).queue;
         }
-        // Bound the queue by dropping the OLDEST entries. Deliberate: the queue
-        // drains from the front, so under sustained overflow the oldest are
-        // the ones that have waited longest and are likeliest to have been
-        // heard since (which makes the push unnecessary). Dropping the newest
-        // instead would starve newly enriched nodes behind a stale backlog.
-        if (pending.length > PENDING_PUSH_CAP) pending = pending.slice(pending.length - PENDING_PUSH_CAP);
-      }
-      await this.writePending(pending);
+        await this.writePending(queue);
+        return queue;
+      });
       summary.pushesPending = pending.length;
 
       // The run counts from here: a crash during the push phase must not make
@@ -375,28 +549,27 @@ export class AutoEnrichmentScheduler {
       await databaseService.settings.deleteSetting(STATE_KEYS.armedAt).catch(() => {});
       onDbPhaseDone({ ...summary });
 
-      // Phase 2 — capped, spaced pushes.
+      // Phase 2 — capped, spaced pushes, in the same chain as a manual Fix
+      // All's so the two never interleave.
       if (config.pushToNodeDb && pending.length > 0) {
-        const batch = pending.slice(0, PUSH_CAP_PER_RUN);
-        const rest = pending.slice(batch.length);
-        const cancel = this.cancel;
-        for (let i = 0; i < batch.length; i++) {
-          if (cancel.cancelled) {
-            // Put back what was not attempted.
-            rest.unshift(...batch.slice(i));
-            break;
-          }
-          if (i > 0) await this.sleep(PUSH_SPACING_MS, cancel);
-          if (cancel.cancelled) {
-            rest.unshift(...batch.slice(i));
-            break;
-          }
-          // Dropped on failure either way — never retried (see header).
-          const ok = await pushNodeInfoRequestForNode(batch[i].nodeNum, batch[i].targetSourceId);
-          if (ok) summary.pushesSent++; else summary.pushesFailed++;
-        }
-        await this.writePending(rest);
-        summary.pushesPending = rest.length;
+        const outcome = await this.sendBatch(
+          async () => (await this.withQueueLock(() => this.readPending())).slice(0, PUSH_CAP_PER_RUN),
+          'automation',
+        );
+        const batch = outcome.batch;
+        summary.pushesSent += outcome.sent;
+        summary.pushesFailed += outcome.failed;
+        // Take out what was attempted (sent, or failed and dropped — never
+        // retried, see header); what was not stays where it was, at the front.
+        // Re-read rather than write a snapshot: a Fix All may have queued
+        // more while this batch was sending.
+        const unattempted = new Set(outcome.unattempted.map(pushKey));
+        const attempted = new Set(batch.map(pushKey).filter(k => !unattempted.has(k)));
+        summary.pushesPending = await this.withQueueLock(async () => {
+          const rest = (await this.readPending()).filter(p => !attempted.has(pushKey(p)));
+          await this.writePending(rest);
+          return rest.length;
+        });
       }
 
       summary.finishedAt = Date.now();

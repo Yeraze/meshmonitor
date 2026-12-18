@@ -24,6 +24,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import nodesRoutes from './nodesRoutes.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
+import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
+import { autoEnrichmentScheduler } from '../services/autoEnrichmentScheduler.js';
 
 vi.mock('../sourceManagerRegistry.js', () => ({
   sourceManagerRegistry: {
@@ -259,6 +261,122 @@ describe('NodeInfo enrichment routes — permission isolation (real nodesRoutes 
       expect(res.status).toBe(200);
       expect(res.body.data.applied[0].error).toBeUndefined();
       expect(res.body.data.totalFieldsCopied).toBeGreaterThan(0);
+    });
+  });
+
+  // #6365: with push on, Fix All used to send one NodeInfo request per item
+  // inline, back to back. The pushes now go to the auto-enrichment
+  // scheduler's pacing (cap now, spacing, queue); the response says how many
+  // are sending now vs queued, and nothing is sent inline.
+  describe('POST /nodes/enrichment/apply with pushToNodeDb (paced)', () => {
+    const sendNodeInfoRequest = vi.fn();
+
+    beforeEach(() => {
+      sendNodeInfoRequest.mockReset().mockResolvedValue(undefined);
+      vi.mocked(sourceManagerRegistry.getManager).mockReturnValue({ sendNodeInfoRequest } as any);
+    });
+
+    afterEach(() => {
+      vi.mocked(sourceManagerRegistry.getManager).mockReturnValue(null as any);
+      vi.restoreAllMocks();
+    });
+
+    it('hands the filled targets to the paced sender and reports sent-now / queued / dropped', async () => {
+      const paced = vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes')
+        .mockResolvedValue({ sentNow: 2, queued: 0, dropped: 0, notSent: 0 });
+      const a = await seedDonorTargetPair();
+      const b = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/nodes/enrichment/apply').send({
+        items: [
+          { nodeNum: a, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA },
+          { nodeNum: b, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA },
+        ],
+        pushToNodeDb: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalFieldsCopied).toBeGreaterThan(0);
+      expect(res.body.data).toMatchObject({ pushesSentNow: 2, pushesQueued: 0, pushesDropped: 0, pushesNotSent: 0 });
+      expect(paced).toHaveBeenCalledTimes(1);
+      expect(paced.mock.calls[0][0]).toEqual([
+        { nodeNum: a, targetSourceId: harness.sourceB },
+        { nodeNum: b, targetSourceId: harness.sourceB },
+      ]);
+      // Nothing went out inline from the request.
+      expect(sendNodeInfoRequest).not.toHaveBeenCalled();
+      expect(res.body.data.applied.every((x: { pushedToDevice: boolean }) => x.pushedToDevice === false)).toBe(true);
+    });
+
+    it('passes through the queued and dropped counts', async () => {
+      vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes')
+        .mockResolvedValue({ sentNow: 25, queued: 35, dropped: 7, notSent: 0 });
+      const nodeNum = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/nodes/enrichment/apply').send({
+        items: [{ nodeNum, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA }],
+        pushToNodeDb: true,
+      });
+      expect(res.body.data).toMatchObject({ pushesSentNow: 25, pushesQueued: 35, pushesDropped: 7 });
+    });
+
+    it('passes through the not-sent count (Auto-Enrichment push off: nothing to queue into)', async () => {
+      vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes')
+        .mockResolvedValue({ sentNow: 25, queued: 0, dropped: 0, notSent: 35 });
+      const nodeNum = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/nodes/enrichment/apply').send({
+        items: [{ nodeNum, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA }],
+        pushToNodeDb: true,
+      });
+      expect(res.body.data).toMatchObject({ pushesSentNow: 25, pushesQueued: 0, pushesNotSent: 35 });
+      expect(res.body.data.pushError).toBeUndefined();
+    });
+
+    it('a failure scheduling the pushes still returns the copied fields, with the push failure reported', async () => {
+      vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes').mockRejectedValue(new Error('settings write failed'));
+      const nodeNum = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/nodes/enrichment/apply').send({
+        items: [{ nodeNum, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA }],
+        pushToNodeDb: true,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.totalFieldsCopied).toBeGreaterThan(0);
+      expect(res.body.data).toMatchObject({
+        pushesSentNow: 0, pushesQueued: 0, pushesDropped: 0, pushesNotSent: 1, pushError: 'PUSH_SCHEDULING_FAILED',
+      });
+      const targetRow = await harness.db.nodes.getNode(nodeNum, harness.sourceB);
+      expect(targetRow?.longName).toBe('Full Name');
+    });
+
+    it('does not push a target that had nothing to fill', async () => {
+      const paced = vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes')
+        .mockResolvedValue({ sentNow: 0, queued: 0, dropped: 0, notSent: 0 });
+      const nodeNum = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const item = { nodeNum, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA };
+      await agent.post('/nodes/enrichment/apply').send({ items: [item] });
+      // Second apply: the target is already full, so there is nothing to push.
+      const res = await agent.post('/nodes/enrichment/apply').send({ items: [item], pushToNodeDb: true });
+      expect(res.status).toBe(200);
+      expect(res.body.data.totalFieldsCopied).toBe(0);
+      expect(paced).not.toHaveBeenCalled();
+      expect(res.body.data).toMatchObject({ pushesSentNow: 0, pushesQueued: 0, pushesDropped: 0, pushesNotSent: 0 });
+    });
+
+    it('with push off, sends nothing and reports zero pushes', async () => {
+      const paced = vi.spyOn(autoEnrichmentScheduler, 'sendPacedPushes');
+      const nodeNum = await seedDonorTargetPair();
+      const agent = await harness.loginAs(harness.admin);
+      const res = await agent.post('/nodes/enrichment/apply').send({
+        items: [{ nodeNum, targetSourceId: harness.sourceB, donorSourceId: harness.sourceA }],
+      });
+      expect(res.status).toBe(200);
+      expect(paced).not.toHaveBeenCalled();
+      expect(sendNodeInfoRequest).not.toHaveBeenCalled();
+      expect(res.body.data).toMatchObject({ pushesSentNow: 0, pushesQueued: 0, pushesDropped: 0, pushesNotSent: 0 });
     });
   });
 });
