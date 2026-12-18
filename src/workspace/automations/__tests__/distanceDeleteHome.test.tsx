@@ -28,4 +28,9 @@ describe('Auto Delete by Distance home point', () => {
     await waitFor(() => expect(writes(log, '/api/settings')).toHaveLength(1));
     expect(writes(log, '/api/settings')[0].body).toMatchObject({ autoDeleteByDistanceLat: '', autoDeleteByDistanceLon: '' });
   });
+
+  it('the interval says a save waits one interval before the first run', async () => {
+    renderAutomations(`${AUTO}/auto-delete-by-distance`);
+    expect(await screen.findByText('Saving does not start a run. The next run is one interval after the last one, or one interval after you save if none ran in the last interval.')).toBeInTheDocument();
+  });
 });

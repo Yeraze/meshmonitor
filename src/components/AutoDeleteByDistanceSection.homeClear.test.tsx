@@ -44,4 +44,9 @@ describe('AutoDeleteByDistanceSection home point', () => {
     expect(props.onHomeLatChange).toHaveBeenCalledWith(null);
     expect(props.onHomeLonChange).toHaveBeenCalledWith(null);
   });
+
+  it('says a save waits one interval before the first run', () => {
+    render(<AutoDeleteByDistanceSection {...props} />);
+    expect(screen.getByText('automation.distance_delete.first_run_hint')).toBeInTheDocument();
+  });
 });

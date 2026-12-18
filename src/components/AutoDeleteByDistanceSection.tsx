@@ -366,6 +366,9 @@ const AutoDeleteByDistanceSection: React.FC<AutoDeleteByDistanceSectionProps> = 
               </option>
             ))}
           </select>
+          <span className="setting-description">
+            {t('automation.distance_delete.first_run_hint')}
+          </span>
         </div>
 
         {/* Action toggle: Delete vs Ignore */}
