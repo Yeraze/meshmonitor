@@ -6,7 +6,7 @@
  * Values are set by rules; there is no value editor, as today. Variables are
  * global (CLAUDE.md exception 3). Create and Delete need automations:write.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -76,11 +76,21 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
     }
   };
 
+  // One delete at a time: the sheet is busy while it runs, and a second press (before that render) does nothing (#6365).
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const remove = async () => {
-    if (!del) return;
-    await apiService.delete(`/api/automations/variables/${encodeURIComponent(del.id)}`);
-    await reload();
-    setDel(null);
+    if (!del || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    try {
+      await apiService.delete(`/api/automations/variables/${encodeURIComponent(del.id)}`);
+      await reload();
+      setDel(null);
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
   };
 
   const helpBody = (
@@ -169,7 +179,7 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
                   </p>
                   <p className={own.ruleSub}>{[configLine(v, t), users.length ? t('workspace.rules.var.read_by', { names: users.join(', ') }) : ''].filter(Boolean).join(' · ')}</p>
                 </div>
-                <button type="button" className={`${styles.button} ${own.dangerButton}`} disabled={!canWrite} onClick={() => setDel(v)}>{t('common.delete')}</button>
+                <button type="button" className={`${styles.button} ${own.dangerButton}`} disabled={!canWrite} aria-label={t('workspace.rules.var.delete_label', { name: v.name })} onClick={() => setDel(v)}>{t('common.delete')}</button>
               </li>
             );
           })}
@@ -207,6 +217,7 @@ export default function VariablesPage({ canWrite, rules }: { canWrite: boolean; 
         danger
         title={t('workspace.rules.var.delete_title', { name: del?.name ?? '' })}
         confirmLabel={t('common.delete')}
+        busy={deleting}
         onConfirm={remove}
         onCancel={() => setDel(null)}
       />

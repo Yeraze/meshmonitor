@@ -21,6 +21,8 @@ import styles from './ChannelHeaderMenu.module.css';
 
 export interface ChannelHeaderMenuProps {
   channelName: string;
+  /** Mute and Mark all as Read are the signed-in user's own state: a guest gets neither. */
+  signedIn: boolean;
   muted: boolean;
   onMute(until: number | null): void;
   onUnmute(): void;
@@ -108,36 +110,40 @@ export default function ChannelHeaderMenu(props: ChannelHeaderMenuProps) {
             </span>
             <UiIcon name="chevronRight" size={16} />
           </button>
-          <div className={styles.group}>
-            <UiIcon name="notifications" size={18} />
-            <span className={styles.text}>
-              <span className={styles.title}>{t('notifications.mute_channel')}</span>
-              <span className={styles.segments}>
-                <MuteMenu
-                  variant="items"
-                  muted={props.muted}
-                  onMute={props.onMute}
-                  onUnmute={props.onUnmute}
-                  itemClassName={styles.segment}
-                  onDone={() => setOpen(false)}
-                />
-              </span>
-            </span>
-          </div>
-          <div className={styles.group}>
-            <UiIcon name="checkAll" size={18} />
-            <span className={styles.text}>
-              <MarkAllReadButton
-                className={styles.inlineButton}
-                label={t('channels.mark_all_read_button')}
-                title={t('channels.mark_all_read_title')}
-                unreadCount={props.unreadCount}
-                confirmMessage={t('workspace.chat.mark_read_confirm')}
-                onMarkAll={then(props.onMarkAll)}
-              />
-              <span className={styles.desc}>{t('workspace.chat.mark_read_desc')}</span>
-            </span>
-          </div>
+          {props.signedIn && (
+            <>
+              <div className={styles.group}>
+                <UiIcon name="notifications" size={18} />
+                <span className={styles.text}>
+                  <span className={styles.title}>{t('notifications.mute_channel')}</span>
+                  <span className={styles.segments}>
+                    <MuteMenu
+                      variant="items"
+                      muted={props.muted}
+                      onMute={props.onMute}
+                      onUnmute={props.onUnmute}
+                      itemClassName={styles.segment}
+                      onDone={() => setOpen(false)}
+                    />
+                  </span>
+                </span>
+              </div>
+              <div className={styles.group}>
+                <UiIcon name="checkAll" size={18} />
+                <span className={styles.text}>
+                  <MarkAllReadButton
+                    className={styles.inlineButton}
+                    label={t('channels.mark_all_read_button')}
+                    title={t('channels.mark_all_read_title')}
+                    unreadCount={props.unreadCount}
+                    confirmMessage={t('workspace.chat.mark_read_confirm')}
+                    onMarkAll={then(props.onMarkAll)}
+                  />
+                  <span className={styles.desc}>{t('workspace.chat.mark_read_desc')}</span>
+                </span>
+              </div>
+            </>
+          )}
           {props.showMqtt !== null && (
             <button
               type="button"

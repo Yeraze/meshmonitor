@@ -27,7 +27,7 @@ import { QrCodeCanvas } from '../../../components/common/QrCodeCanvas';
 import { MeshCoreChannelReorderPanel } from '../../../components/MeshCore/MeshCoreChannelReorderPanel';
 import { base64ToHex, generateChannelKey, hexToBase64, isValidChannelKey } from '../../../components/shared/config/channelKey';
 import { PasswordField } from '../../../components/shared/config/PasswordField';
-import LeaveGuard from '../../settings/LeaveGuard';
+import LeaveGuard, { DiscardChangesSheet } from '../../settings/LeaveGuard';
 import { useCsrfFetch } from '../../../hooks/useCsrfFetch';
 import { appBasename } from '../../../init';
 import apiService from '../../../services/api';
@@ -60,6 +60,8 @@ interface Editing {
   name: string;
   secretHex: string;
   scope: string;
+  /** The Secret-mode key to bring back when the user leaves Secret and returns: a mode switch never re-keys a channel on its own. */
+  keptSecret?: string;
 }
 
 /** "9f3a…c210" (board 8-09): enough to tell two keys apart, never the whole secret. */
@@ -118,12 +120,19 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
 
   const startAdd = () => {
     if (nextFree === null) return showToast(t('meshcore.channels.no_free_slot', 'No free channel slot. Delete a channel first.'), 'error');
-    setReordering(false);
-    const e: Editing = { idx: nextFree, isNew: true, mode: 'hashtag', name: '#', secretHex: generateChannelKey(SECRET_BYTES, 'hex'), scope: '' };
-    setEditing(e);
-    setStart(e);
+    replacingDraft(() => {
+      setReordering(false);
+      const e: Editing = { idx: nextFree, isNew: true, mode: 'hashtag', name: '#', secretHex: generateChannelKey(SECRET_BYTES, 'hex'), scope: '' };
+      setEditing(e);
+      setStart(e);
+    });
   };
   const startEdit = (row: McChannelRow) => {
+    // Edit on the slot already open keeps its draft.
+    if (editing && !editing.isNew && editing.idx === row.id) return;
+    replacingDraft(() => openEdit(row));
+  };
+  const openEdit = (row: McChannelRow) => {
     const e: Editing = {
       idx: row.id,
       isNew: false,
@@ -143,6 +152,20 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
   ];
   const changedFields = editing && start ? fieldLabels.filter(([k]) => editing[k] !== start[k]).map(([, label]) => label) : [];
   const dirty = !!editing && (editing.isNew || changedFields.length > 0);
+  // The draft as the leave guard lists it, and as Reorder, Add and Edit on another slot ask about it.
+  const draftCard =
+    dirty && editing
+      ? {
+          scope: pathname,
+          title: t(editing.isNew ? 'workspace.meshcore.settings.add_slot' : 'workspace.meshcore.settings.edit_slot', { idx: editing.idx }),
+          changes: editing.isNew ? [] : changedFields,
+          note: editing.isNew ? t('workspace.settings.channels.new_not_saved') : undefined,
+          discard: () => setEditing(null),
+        }
+      : null;
+  // Something that would replace an unsaved draft asks first (#6365); Discard changes then runs it.
+  const [replaceAsk, setReplaceAsk] = useState<{ run: () => void } | null>(null);
+  const replacingDraft = (run: () => void) => (draftCard ? setReplaceAsk({ run }) : run());
 
   const save = async () => {
     if (!editing) return;
@@ -185,7 +208,7 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
   };
 
   const remove = async (idx: number) => {
-    if (editing?.idx === idx) setEditing(null);
+    // The editor closes once the slot is gone, not before: a failed delete keeps the draft (#6365).
     try {
       const res = await csrfFetch(`${appBasename}/api/channels/${idx}?sourceId=${encodeURIComponent(sourceId)}`, { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
@@ -199,6 +222,7 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
           : t('meshcore.channels.deleted', 'Channel {{idx}} deleted', { idx }),
         'success',
       );
+      setEditing((e) => (e?.idx === idx && !e.isNew ? null : e));
       reload();
     } catch {
       showToast(t('meshcore.channels.delete_failed_generic', 'Failed to delete channel'), 'error');
@@ -266,10 +290,12 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
           className={styles.button}
           disabled={off || !rows.some((c) => c.id >= 1)}
           aria-pressed={reordering}
-          onClick={() => {
-            setEditing(null);
-            setReordering(true);
-          }}
+          onClick={() =>
+            replacingDraft(() => {
+              setEditing(null);
+              setReordering(true);
+            })
+          }
         >
           <UiIcon name="sortAscending" size={16} /> {t('meshcore.channels.reorder.button')}
         </button>
@@ -382,19 +408,17 @@ export default function ChannelsCategory({ sourceId, readOnly }: CategoryProps) 
         }}
         onCancel={() => setToDelete(null)}
       />
-      <LeaveGuard
-        base={`/source/${encodeURIComponent(sourceId)}/settings`}
-        pending={
-          dirty && editing
-            ? {
-                scope: pathname,
-                title: t(editing.isNew ? 'workspace.meshcore.settings.add_slot' : 'workspace.meshcore.settings.edit_slot', { idx: editing.idx }),
-                changes: editing.isNew ? [] : changedFields,
-                note: editing.isNew ? t('workspace.settings.channels.new_not_saved') : undefined,
-                discard: () => setEditing(null),
-              }
-            : null
-        }
+      <LeaveGuard base={`/source/${encodeURIComponent(sourceId)}/settings`} pending={draftCard} />
+      <DiscardChangesSheet
+        open={replaceAsk !== null && draftCard !== null}
+        cards={draftCard ? [{ key: 'draft', title: draftCard.title, changes: draftCard.changes, note: draftCard.note }] : []}
+        onDiscard={() => {
+          const run = replaceAsk?.run;
+          setReplaceAsk(null);
+          setEditing(null);
+          run?.();
+        }}
+        onCancel={() => setReplaceAsk(null)}
       />
     </McPage>
   );
@@ -498,12 +522,17 @@ function ChannelEditor({ editing, setEditing, saving, off, savedRegions, onSave,
   const hashtag = editing.mode === 'hashtag';
   const keyOk = hashtag ? isHashtagChannelName(editing.name.trim()) && editing.name.trim().length > 1 : isValidChannelKey(editing.secretHex, 'hex', [SECRET_BYTES]);
   const nameOk = editing.name.trim() !== '' && (hashtag || !editing.name.trim().startsWith('#'));
-  const setMode = (mode: Mode) =>
+  const setMode = (mode: Mode) => {
+    // Pressing the selected kind again changes nothing (it used to generate a new key).
+    if (mode === editing.mode) return;
     patch({
       mode,
       name: mode === 'hashtag' && !editing.name.startsWith('#') ? `#${editing.name}` : mode === 'secret' ? editing.name.replace(/^#+/, '') : editing.name,
-      secretHex: mode === 'secret' ? generateChannelKey(SECRET_BYTES, 'hex') : editing.secretHex,
+      // Back to Secret: the key it had there (the channel's own, for an edit); a fresh one only when it never had one.
+      secretHex: mode === 'secret' ? editing.keptSecret ?? generateChannelKey(SECRET_BYTES, 'hex') : editing.secretHex,
+      keptSecret: editing.mode === 'secret' ? editing.secretHex : editing.keptSecret,
     });
+  };
   const id = `mc-ch-${editing.idx}`;
   const modes: Array<{ value: Mode; label: string }> = [
     { value: 'hashtag', label: t('workspace.meshcore.settings.kind_hashtag') },

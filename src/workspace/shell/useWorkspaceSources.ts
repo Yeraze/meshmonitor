@@ -85,7 +85,7 @@ export function useWorkspaceSources(): { sources: WorkspaceSource[]; isLoading: 
     return ordered.map((s): WorkspaceSource => {
       const live = statuses.get(s.id) ?? null;
       const channelUnread =
-        badges && s.id === openId && openCounts ? Object.values(openCounts.channels).reduce((a, n) => a + n, 0) : 0;
+        badges && s.id === openId && openCounts ? Object.values(openCounts.channels ?? {}).reduce((a, n) => a + n, 0) : 0;
       const dmUnread = !badges ? 0 : dms?.sources[s.id]?.directMessages ?? 0;
       const replyUnread = !badges || (s.id === openId && openCounts) ? 0 : dms?.sources[s.id]?.channelReplies ?? 0;
       return {

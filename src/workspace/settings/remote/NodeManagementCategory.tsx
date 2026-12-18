@@ -13,6 +13,7 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { UiIcon } from '../../../components/icons';
 import { NumberInputScope } from '../../../components/common/NumberInputScope';
 import { useNumberInputScope } from '../../../components/common/numberInputScopeContext';
@@ -29,6 +30,7 @@ import SettingNumber from '../kit/SettingNumber';
 import SettingRow from '../kit/SettingRow';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly } from '../kit/useFieldRegistry';
+import { usePendingEdit } from '../settingsDock';
 import type { CategoryProps } from '../categories';
 import TargetActions from './TargetActions';
 import { useRemoteTarget } from './useRemoteTarget';
@@ -167,11 +169,29 @@ function AutoFavorites({ sourceId }: { sourceId: string }) {
   const readOnly = useReadOnly();
   const isPhone = useIsPhone();
   const fav = useAutoFavoriteTarget(remote.node.nodeNum, sourceId);
+  const { pathname } = useLocation();
   // #5649: mesh timers; a blank or below-minimum value is never saved.
   const numbers = useNumberInputScope();
   const [asking, setAsking] = useState(false);
   const c = fav.config;
   const time = (ts: number | null) => (ts ? new Date(ts).toLocaleString() : t('auto_favorite.never'));
+  const labels: Record<(typeof fav.changedFields)[number], string> = {
+    enabled: t('auto_favorite.enabled'),
+    useNeighborInfo: t('auto_favorite.use_neighborinfo'),
+    maxNeighborAgeHours: t('auto_favorite.max_neighbor_age'),
+    useTraceroutes: t('auto_favorite.use_traceroutes'),
+    intervalHours: t('auto_favorite.interval_hours'),
+    maxNewPerCycle: t('auto_favorite.max_new'),
+    maxRefavoritePerCycle: t('auto_favorite.max_refavorite'),
+    eligibleRoles: t('auto_favorite.eligible_roles'),
+  };
+  // Run now runs the server's saved config: with a draft, the run (and its Sends count) would not match the page.
+  const unsaved = fav.dirty && !readOnly;
+  usePendingEdit(
+    unsaved
+      ? { scope: pathname, title: t('auto_favorite.nav'), changes: fav.changedFields.map((k) => labels[k]), discard: fav.discard }
+      : null,
+  );
   return (
     <NumberInputScope scope={numbers}>
       <SettingGroup title={t('auto_favorite.nav')}>
@@ -219,9 +239,21 @@ function AutoFavorites({ sourceId }: { sourceId: string }) {
                   {`${t('auto_favorite.last_run')}: ${time(c.lastRunAt)} · ${t('auto_favorite.last_neighbor_request')}: ${time(c.lastNeighborRequestAt)} · ${t('auto_favorite.managed_count')}: ${c.assignments.length}`}
                 </span>
                 <SendsLine>{t('workspace.settings.remote.cycle_sends', { count: c.maxNewPerCycle + c.maxRefavoritePerCycle })}</SendsLine>
+                {unsaved && (
+                  <span className={pages.infoHelp} id="node-management-run-now-unsaved" role="note">
+                    {t('workspace.settings.remote.run_now_unsaved')}
+                  </span>
+                )}
               </div>
               <div className={styles.footerButtons}>
-                <button type="button" className={pages.button} disabled={readOnly || fav.isRunning || remote.blocked} title={t('auto_favorite.run_now_title')} onClick={() => setAsking(true)}>
+                <button
+                  type="button"
+                  className={pages.button}
+                  disabled={readOnly || fav.isRunning || remote.blocked || unsaved}
+                  title={unsaved ? t('workspace.settings.remote.run_now_unsaved') : t('auto_favorite.run_now_title')}
+                  aria-describedby={unsaved ? 'node-management-run-now-unsaved' : undefined}
+                  onClick={() => setAsking(true)}
+                >
                   <UiIcon name="play" size={16} /> {fav.isRunning ? t('auto_favorite.running') : t('auto_favorite.run_now')}
                 </button>
                 <button

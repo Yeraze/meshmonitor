@@ -15,10 +15,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import type { MeshCoreAdvertMode } from '../../types/meshcoreAdvert';
+import { useAuth } from '../../contexts/AuthContext';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import SendsLine from '../patterns/SendsLine';
 import { useMeshCoreRuntime } from './runtime';
 import styles from './AdvertMenu.module.css';
+
+/** Classic's `canControl` (MeshCorePage, #6524): the advert, connect and disconnect routes need a signed-in user with connection:write. */
+function useCanControl(): boolean {
+  const { authStatus, hasPermission } = useAuth();
+  const { sourceId } = useMeshCoreRuntime();
+  return authStatus?.authenticated === true && hasPermission('connection', 'write', { sourceId });
+}
 
 function useAdverts() {
   const { t } = useTranslation();
@@ -48,6 +56,7 @@ export function MeshCoreDeviceBar() {
   const { t } = useTranslation();
   const { meshCore, receiveOnly } = useMeshCoreRuntime();
   const adverts = useAdverts();
+  const canControl = useCanControl();
   const status = meshCore.status;
   const connected = status?.connected ?? false;
   const name = status?.localNode?.name || t('meshcore.unknown', 'Unknown');
@@ -64,27 +73,29 @@ export function MeshCoreDeviceBar() {
             <UiIcon name="blocked" size={12} /> {t('meshcore.receive_only.status_chip')}
           </span>
         )}
-        <span className={styles.actions}>
-          {connected ? (
-            <>
-              <button type="button" className={styles.button} disabled={adverts.off} title={adverts.reason} onClick={adverts.nearby}>
-                <UiIcon name="radioSignal" size={16} /> {t('meshcore.advert.zero_hop_button')}
+        {canControl && (
+          <span className={styles.actions}>
+            {connected ? (
+              <>
+                <button type="button" className={styles.button} disabled={adverts.off} title={adverts.reason} onClick={adverts.nearby}>
+                  <UiIcon name="radioSignal" size={16} /> {t('meshcore.advert.zero_hop_button')}
+                </button>
+                <button type="button" className={styles.button} disabled={adverts.off} title={adverts.reason} onClick={adverts.askFlood}>
+                  <UiIcon name="radioSignal" size={16} /> {t('meshcore.advert.flood_button')}
+                </button>
+                <button type="button" className={styles.plain} disabled={meshCore.loading} onClick={() => void meshCore.actions.disconnect()}>
+                  {t('meshcore.disconnect')}
+                </button>
+              </>
+            ) : (
+              <button type="button" className={styles.button} disabled={meshCore.loading} onClick={() => void meshCore.actions.connect()}>
+                {meshCore.loading ? t('meshcore.connecting', 'Connecting…') : t('meshcore.connect')}
               </button>
-              <button type="button" className={styles.button} disabled={adverts.off} title={adverts.reason} onClick={adverts.askFlood}>
-                <UiIcon name="radioSignal" size={16} /> {t('meshcore.advert.flood_button')}
-              </button>
-              <button type="button" className={styles.plain} disabled={meshCore.loading} onClick={() => void meshCore.actions.disconnect()}>
-                {t('meshcore.disconnect')}
-              </button>
-            </>
-          ) : (
-            <button type="button" className={styles.button} disabled={meshCore.loading} onClick={() => void meshCore.actions.connect()}>
-              {meshCore.loading ? t('meshcore.connecting', 'Connecting…') : t('meshcore.connect')}
-            </button>
-          )}
-        </span>
+            )}
+          </span>
+        )}
       </div>
-      {connected && (
+      {connected && canControl && (
         <div className={styles.sends}>
           <SendsLine>{t('workspace.meshcore.nearby_line', { sends: t('workspace.meshcore.sends_nearby') })}</SendsLine>
           <SendsLine>{t('workspace.meshcore.flood_line', { sends: t('workspace.meshcore.sends_flood') })}</SendsLine>
@@ -99,6 +110,7 @@ export function MeshCoreDeviceBar() {
 export default function AdvertMenu() {
   const { t } = useTranslation();
   const adverts = useAdverts();
+  const canControl = useCanControl();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const connected = adverts.meshCore.status?.connected ?? false;
@@ -127,6 +139,9 @@ export default function AdvertMenu() {
       </span>
     </button>
   );
+
+  // Nothing in the menu is open to a viewer who cannot control the device (Classic hides them too).
+  if (!canControl) return null;
 
   return (
     <span

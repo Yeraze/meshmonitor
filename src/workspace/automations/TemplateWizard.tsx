@@ -104,8 +104,11 @@ function Wizard({ template }: { template: AutomationTemplate }) {
   const preview = prepareTemplateInstall(template, values, name, description);
   const list = 'list' in preview ? preview.list : [];
 
+  // Once any rule is installed, Install is done: pressing it again would install duplicates (#6365).
+  // A template whose every rule failed may be tried again.
+  const installed = outcomes?.some((o) => o.status === 'success') ?? false;
   const install = async () => {
-    if (installing) return;
+    if (installing || installed) return;
     setErrors([]);
     setOutcomes(null);
     const prepared = prepareTemplateInstall(template, values, name, description);
@@ -196,7 +199,7 @@ function Wizard({ template }: { template: AutomationTemplate }) {
     <div className={own.sheetButtons}>
       <button type="button" className={styles.button} onClick={close}><UiIcon name="back" size={14} />{t('workspace.rules.tpl.back')}</button>
       {!isPhone && <button type="button" className={styles.button} onClick={close}>{t('common.cancel')}</button>}
-      <button type="button" className={`${styles.button} ${styles.primary}`} disabled={!canWrite || installing} aria-busy={installing || undefined} onClick={() => void install()}>
+      <button type="button" className={`${styles.button} ${styles.primary}`} disabled={!canWrite || installing || installed} aria-busy={installing || undefined} onClick={() => void install()}>
         <UiIcon name="download" size={16} />
         {installing ? t('workspace.rules.tpl.installing') : t('workspace.rules.tpl.install')}
       </button>

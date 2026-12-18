@@ -137,7 +137,7 @@ function Runtime({ sourceId, deviceName, screen }: { sourceId: string; deviceNam
       ) : !readReady ? (
         <StateView kind="loading" page />
       ) : screen.kind === 'channel' ? (
-        <MeshCoreChannelThread idx={screen.idx} />
+        <MeshCoreChannelThread key={screen.idx} idx={screen.idx} />
       ) : screen.kind === 'room' ? (
         <MeshCoreRoom key={screen.key} roomKey={screen.key} />
       ) : (

@@ -111,35 +111,39 @@ export default function ChannelInfoSheet(props: ChannelInfoSheetProps) {
           <>
             <h3 className={styles.section}>{t('workspace.chat.this_channel')}</h3>
             <div className={styles.card}>
-              <div className={styles.action}>
-                <UiIcon name="notifications" size={18} />
-                <span className={styles.actionText}>
-                  <span className={styles.actionTitle}>{t('notifications.mute_channel')}</span>
-                  <span className={styles.segments}>
-                    <MuteMenu
-                      variant="items"
-                      muted={actions.muted}
-                      onMute={actions.onMute}
-                      onUnmute={actions.onUnmute}
-                      itemClassName={styles.segment}
-                    />
-                  </span>
-                </span>
-              </div>
-              <div className={styles.action}>
-                <UiIcon name="checkAll" size={18} />
-                <span className={styles.actionText}>
-                  <MarkAllReadButton
-                    className={styles.inline}
-                    label={t('channels.mark_all_read_button')}
-                    title={t('channels.mark_all_read_title')}
-                    unreadCount={actions.unreadCount}
-                    confirmMessage={t('workspace.chat.mark_read_confirm')}
-                    onMarkAll={actions.onMarkAll}
-                  />
-                  <span className={styles.desc}>{t('workspace.chat.mark_read_desc')}</span>
-                </span>
-              </div>
+              {actions.signedIn && (
+                <>
+                  <div className={styles.action}>
+                    <UiIcon name="notifications" size={18} />
+                    <span className={styles.actionText}>
+                      <span className={styles.actionTitle}>{t('notifications.mute_channel')}</span>
+                      <span className={styles.segments}>
+                        <MuteMenu
+                          variant="items"
+                          muted={actions.muted}
+                          onMute={actions.onMute}
+                          onUnmute={actions.onUnmute}
+                          itemClassName={styles.segment}
+                        />
+                      </span>
+                    </span>
+                  </div>
+                  <div className={styles.action}>
+                    <UiIcon name="checkAll" size={18} />
+                    <span className={styles.actionText}>
+                      <MarkAllReadButton
+                        className={styles.inline}
+                        label={t('channels.mark_all_read_button')}
+                        title={t('channels.mark_all_read_title')}
+                        unreadCount={actions.unreadCount}
+                        confirmMessage={t('workspace.chat.mark_read_confirm')}
+                        onMarkAll={actions.onMarkAll}
+                      />
+                      <span className={styles.desc}>{t('workspace.chat.mark_read_desc')}</span>
+                    </span>
+                  </div>
+                </>
+              )}
               {actions.showMqtt !== null && (
                 <button
                   type="button"

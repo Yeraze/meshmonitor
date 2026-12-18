@@ -80,15 +80,17 @@ export function useTapbackEmojiEditor() {
     }
   };
 
-  /** Puts back today's defaults; the caller has already asked. */
-  const resetToDefaults = async () => {
+  /** Puts back today's defaults; the caller has already asked. Resolves true once saved, false on failure (#6365). */
+  const resetToDefaults = async (): Promise<boolean> => {
     setIsSaving(true);
     try {
       await setTapbackEmojis([...DEFAULT_TAPBACK_EMOJIS]);
       showToast(t('settings.tapback_reset_success', 'Emojis reset to defaults'), 'success');
+      return true;
     } catch (error) {
       logger.error('Failed to reset emojis:', error);
       showToast(t('settings.tapback_save_failed', 'Failed to reset emojis'), 'error');
+      return false;
     } finally {
       setIsSaving(false);
     }

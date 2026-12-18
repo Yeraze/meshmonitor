@@ -56,7 +56,7 @@ import RadioSaveBar from './RadioSaveBar';
 import LeaveGuard from './LeaveGuard';
 import { useSecuritySaveGuard } from './securitySaveGuard';
 import { meshBeaconTooLong } from './moduleChecks';
-import { SettingsDockContext, usePendingEdits } from './settingsDock';
+import { PendingEditContext, SettingsDockContext, usePendingEdits } from './settingsDock';
 import { isQueued } from './radioSections';
 import { useTargetNode } from './remote/useTargetNode';
 import type { RemoteNode } from './remote/remoteTargetStore';
@@ -231,24 +231,26 @@ function RadioConfig({ sourceId, deviceName, base, compact, remote, nodes, remot
     <DeviceConfigContext.Provider value={config}>
       <RadioSaveQueueContext.Provider value={queue}>
         <SettingsDockContext.Provider value={dock}>
-          <NumberInputScope scope={numbers}>
-            {remote ? (
-              // This radio's values and queue stay as they are underneath (Ruling DG).
-              <RemoteTarget
-                key={remote.nodeNum}
-                sourceId={sourceId}
-                node={remote}
-                nodes={nodes}
-                showBar={remoteBar && !classicDirty && claims === 0}
-                // Asks before a link leaves with the node's or this radio's edits queued (it reads both queues).
-                guard={<LeaveGuard base={base} pending={pending} />}
-              >
-                {children}
-              </RemoteTarget>
-            ) : (
-              children
-            )}
-          </NumberInputScope>
+          <PendingEditContext.Provider value={pending}>
+            <NumberInputScope scope={numbers}>
+              {remote ? (
+                // This radio's values and queue stay as they are underneath (Ruling DG).
+                <RemoteTarget
+                  key={remote.nodeNum}
+                  sourceId={sourceId}
+                  node={remote}
+                  nodes={nodes}
+                  showBar={remoteBar && !classicDirty && claims === 0}
+                  // Asks before a link leaves with the node's or this radio's edits queued (it reads both queues).
+                  guard={<LeaveGuard base={base} pending={pending} />}
+                >
+                  {children}
+                </RemoteTarget>
+              ) : (
+                children
+              )}
+            </NumberInputScope>
+          </PendingEditContext.Provider>
         </SettingsDockContext.Provider>
         {!remote && !classicDirty && claims === 0 && <RadioSaveBar deviceName={deviceName} compact={compact} />}
         {!remote && <LeaveGuard base={base} pending={pending} />}

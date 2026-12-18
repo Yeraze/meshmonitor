@@ -9,6 +9,7 @@
  * while subscribed); no poll. Nothing here sends on the mesh.
  */
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { UiIcon } from '../../components/icons';
@@ -21,7 +22,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import { useShellDevices } from '../shell/shellDevices';
 import type { WorkspaceSource } from '../shell/useWorkspaceSources';
 import { SavedLine } from '../settings/categories/autosave';
-import { useNotificationPrefs } from '../settings/useNotificationPrefs';
+import { notificationPrefsKey, useNotificationPrefs, type NotificationPrefs } from '../settings/useNotificationPrefs';
 import { pushSupported, subscribeHere, unsubscribeHere, usePushHere } from '../settings/webPush';
 import layout from './LayoutPage.module.css';
 import styles from './YouHome.module.css';
@@ -90,6 +91,7 @@ export default function NotificationsPage() {
 }
 
 function DeviceRow({ source }: { source: WorkspaceSource }) {
+  const queryClient = useQueryClient();
   const { t } = useTranslation();
   const push = usePushHere(source.id);
   const sending = useMqttSendingIds([source]);
@@ -131,6 +133,9 @@ function DeviceRow({ source }: { source: WorkspaceSource }) {
         await subscribeHere(source.id);
         // A subscription delivers only with the Web Push service on, as the device page turns it on.
         await apiService.post('/api/push/preferences', { enableWebPush: true, sourceId: source.id });
+        // The switch reads the preference from a cache that is never stale on its own: record the change.
+        queryClient.setQueryData<NotificationPrefs>(notificationPrefsKey(source.id), (prev) => prev && { ...prev, enableWebPush: true, usingDefaults: false });
+        void queryClient.invalidateQueries({ queryKey: notificationPrefsKey(source.id) });
       } else {
         await unsubscribeHere(source.id);
       }

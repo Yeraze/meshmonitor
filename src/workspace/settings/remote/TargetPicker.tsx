@@ -6,7 +6,7 @@
  * Picking a node sends nothing; each category reads from it when asked.
  * With transmit off on this radio, today's notice says remote admin is off.
  */
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { filterNodes } from '../../../components/admin-commands/nodeOptionsUtils';
@@ -18,6 +18,7 @@ import { useIsPhone } from '../../shell/useIsPhone';
 import { updateRemote, useRemoteEntry, type RemoteNode } from './remoteTargetStore';
 import { passkeyLine, useSetRemoteTarget } from './useRemoteTarget';
 import { DiscardChangesSheet } from '../LeaveGuard';
+import { PendingEditContext } from '../settingsDock';
 import styles from './Remote.module.css';
 
 export interface TargetPickerSheetProps {
@@ -39,18 +40,24 @@ export default function TargetPickerSheet({ sourceId, nodes, local, deviceName }
     setQuery('');
     updateRemote(sourceId, { pickerOpen: false });
   };
-  // A switch drops the node's unsent edits: ask first, with the leave guard's words (I3); one sheet at a time (D9c).
+  // A switch drops the node's unsent edits, and the page's own draft (a channel's, #6365): ask first, with the
+  // leave guard's words (I3); one sheet at a time (D9c).
+  const draft = useContext(PendingEditContext);
   const [asking, setAsking] = useState<number | 'local' | null>(null);
   const pick = (next: number | 'local') => {
     setQuery('');
     const same = next === 'local' ? !entry.node : entry.node?.nodeNum === next;
-    if (entry.node && !same && entry.unsent.length > 0) {
+    if (!same && ((entry.node && entry.unsent.length > 0) || draft)) {
       updateRemote(sourceId, { pickerOpen: false });
       setAsking(next);
       return;
     }
     setTarget(next);
   };
+  const cards = [
+    ...(entry.node ? entry.unsent : []),
+    ...(draft ? [{ key: 'pending', title: draft.title, changes: draft.changes, note: draft.note }] : []),
+  ];
   const shown = filterNodes(nodes, query);
   const sub = (n: RemoteNode) => `${n.shortName} • ${n.nodeId}`;
 
@@ -58,10 +65,11 @@ export default function TargetPickerSheet({ sourceId, nodes, local, deviceName }
     <>
     <DiscardChangesSheet
       open={asking !== null}
-      cards={entry.unsent}
+      cards={cards}
       onDiscard={() => {
         const next = asking;
         setAsking(null);
+        draft?.discard();
         if (next !== null) setTarget(next);
       }}
       onCancel={() => setAsking(null)}

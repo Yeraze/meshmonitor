@@ -254,7 +254,8 @@ function IncludeRepliesRow() {
   return (
     <SettingRow id="unread.unreadIncludeReplies" label={t('settings.unread_include_replies')} help={t('settings.unread_include_replies_help')}>
       <SavedLine status={status} />
-      <SettingToggle checked={value} onChange={set} />
+      {/* Per user, so not the page's settings:write gate. */}
+      <SettingToggle checked={value} onChange={set} readOnly={false} />
     </SettingRow>
   );
 }

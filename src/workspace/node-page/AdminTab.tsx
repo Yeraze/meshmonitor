@@ -57,6 +57,7 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const { hasPermission, authStatus } = useAuth();
+  const signedIn = authStatus?.authenticated === true;
   const { currentNodeId } = useData();
   const { nodes } = useNodes();
   const { channels } = useChannels();
@@ -110,34 +111,37 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
             </p>
           </div>
         )}
-        <section className={styles.card} aria-labelledby={notesId}>
-          <div className={styles.cardHead}>
-            <h2 id={notesId} className={styles.title}>{t('node_details.notes', 'Notes')}</h2>
-            {notes.notesError && <span className={styles.error} role="alert">{notes.notesError}</span>}
-          </div>
-          {canWriteNodes ? (
-            <>
-              <textarea
-                className={styles.notes}
-                aria-labelledby={notesId}
-                value={notes.notesDraft}
-                maxLength={MAX_NODE_NOTES_LENGTH}
-                rows={3}
-                placeholder={t('node_details.notes_placeholder', 'Add a private note about this node…')}
-                onChange={(e) => notes.setNotesDraft(e.target.value)}
-                disabled={notes.notesSaving}
-              />
-              <div className={styles.cardFoot}>
-                <SendsLine>{t('workspace.node.notes_sends')}</SendsLine>
-                <button type="button" className={styles.primary} onClick={() => void notes.handleSaveNotes()} disabled={notes.notesSaving || !notes.notesDirty}>
-                  {notes.notesSaving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className={styles.readOnly}>{notes.storedNotes || '—'}</p>
-          )}
-        </section>
+        {/* Notes are the signed-in users' private notes: a signed-out viewer gets none. */}
+        {signedIn && (
+          <section className={styles.card} aria-labelledby={notesId}>
+            <div className={styles.cardHead}>
+              <h2 id={notesId} className={styles.title}>{t('node_details.notes', 'Notes')}</h2>
+              {notes.notesError && <span className={styles.error} role="alert">{notes.notesError}</span>}
+            </div>
+            {canWriteNodes ? (
+              <>
+                <textarea
+                  className={styles.notes}
+                  aria-labelledby={notesId}
+                  value={notes.notesDraft}
+                  maxLength={MAX_NODE_NOTES_LENGTH}
+                  rows={3}
+                  placeholder={t('node_details.notes_placeholder', 'Add a private note about this node…')}
+                  onChange={(e) => notes.setNotesDraft(e.target.value)}
+                  disabled={notes.notesSaving}
+                />
+                <div className={styles.cardFoot}>
+                  <SendsLine>{t('workspace.node.notes_sends')}</SendsLine>
+                  <button type="button" className={styles.primary} onClick={() => void notes.handleSaveNotes()} disabled={notes.notesSaving || !notes.notesDirty}>
+                    {notes.notesSaving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className={styles.readOnly}>{notes.storedNotes || '—'}</p>
+            )}
+          </section>
+        )}
         <div className={styles.classic}>
           <AssetTrackingSection nodeNum={node.nodeNum} asset={node.asset} canEdit={hasPermission('settings', 'write', { anySource: true })} />
         </div>
