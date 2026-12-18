@@ -487,7 +487,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
       summary: (v) => [list<number>(v, 'autoAnnounceChannelIndexes').map(channelName).join(', '),
         b(v, 'autoAnnounceUseSchedule') ? t('workspace.meshcore.auto.on_schedule', { cron: v.autoAnnounceSchedule }) : t('workspace.meshcore.auto.every_hours', { count: n(v, 'autoAnnounceIntervalHours') })].join(' · '),
       sends: sends('auto-announce'),
-      // Today's restartAnnounceScheduler (autoAnnounceService.ts): re-armed from the save; Announce on Start sends one 30 s later unless one went out in the last hour.
+      // restartAnnounceScheduler (autoAnnounceService.ts) re-arms with reason 'settingsSaved': nothing is sent; an interval schedule continues from the last announcement (#6365).
       saveEffect: (v) => (!b(v, 'autoAnnounceEnabled') ? nothing() : b(v, 'autoAnnounceOnStart') ? t('workspace.automations.save.announce_on_start') : t('workspace.automations.save.announce')),
       fields: () => [
         { kind: 'heading', key: 'h.where', label: t('workspace.automations.where_how_often') },

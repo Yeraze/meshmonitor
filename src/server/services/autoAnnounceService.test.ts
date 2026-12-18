@@ -48,7 +48,7 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }));
 
-import { AutoAnnounceService } from './autoAnnounceService.js';
+import { AutoAnnounceService, announceFirstTickAfterSaveMs } from './autoAnnounceService.js';
 
 // ---------------------------------------------------------------------------
 // Fake manager
@@ -366,6 +366,208 @@ describe('AutoAnnounceService', () => {
       await Promise.resolve();
 
       expect(svc.running).toBe(false);
+    });
+  });
+
+  // ── A settings save never sends (#6365) ───────────────────────────────
+
+  describe('settings save (restartAnnounceScheduler)', () => {
+    const HOUR = 60 * 60 * 1000;
+
+    /** Restart the way a save does, and let the fire-and-forget arm settle. */
+    async function save(svc: AutoAnnounceService): Promise<void> {
+      svc.restartAnnounceScheduler();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('does not send an announce-on-start announcement after a save', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 2 * HOUR) });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await save(svc);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+
+      expect(svc.running).toBe(true);
+      expect(sendSpy).not.toHaveBeenCalled();
+    });
+
+    it('process start still sends the announce-on-start announcement 30 s later', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 2 * HOUR) });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await svc.startAnnounceScheduler();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(sendSpy).toHaveBeenCalledWith(true);
+    });
+
+    it('interval mode, nothing armed: a save starts one interval from the save, even if the last announcement was recent', async () => {
+      stubSettings({ autoAnnounceIntervalHours: '6', lastAnnouncementTime: String(Date.now() - 2 * HOUR) });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await save(svc);
+      await vi.advanceTimersByTimeAsync(6 * HOUR - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      // Then one per interval.
+      await vi.advanceTimersByTimeAsync(6 * HOUR);
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+    });
+
+    // Review round 1: a connect arms from connect time, so last + interval can
+    // be just ahead of the save while the live timer is hours away.
+    it('a save never pulls an armed announcement earlier (last announcement 5 h 59 m before the restart)', async () => {
+      const t0 = Date.now();
+      stubSettings({ autoAnnounceIntervalHours: '6', lastAnnouncementTime: String(t0 - (5 * HOUR + 59 * 60 * 1000)) });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await svc.startAnnounceScheduler(); // connect at T0: armed for T0 + 6 h
+      await vi.advanceTimersByTimeAsync(30_000);
+      await save(svc);
+
+      await vi.advanceTimersByTimeAsync(t0 + 6 * HOUR - Date.now() - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a save with last + interval 1 ms ahead keeps the armed time', async () => {
+      const t0 = Date.now();
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await svc.startAnnounceScheduler(); // armed for T0 + 6 h
+      await vi.advanceTimersByTimeAsync(HOUR);
+      stubSettings({ autoAnnounceIntervalHours: '6', lastAnnouncementTime: String(Date.now() - 6 * HOUR + 1) });
+      await save(svc);
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(t0 + 6 * HOUR - Date.now() - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a save after a recent announcement moves an armed time later to last + interval', async () => {
+      const t0 = Date.now();
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await svc.startAnnounceScheduler(); // armed for T0 + 6 h
+      await vi.advanceTimersByTimeAsync(HOUR);
+      stubSettings({ autoAnnounceIntervalHours: '6', lastAnnouncementTime: String(Date.now()) }); // sent by hand at T0 + 1 h
+      await save(svc);
+
+      await vi.advanceTimersByTimeAsync(t0 + 7 * HOUR - Date.now() - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('shortening the interval while armed never fires before the armed time', async () => {
+      const t0 = Date.now();
+      stubSettings({ autoAnnounceIntervalHours: '12', lastAnnouncementTime: String(t0 - 11 * HOUR) });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await svc.startAnnounceScheduler(); // armed for T0 + 12 h
+      await vi.advanceTimersByTimeAsync(HOUR);
+      stubSettings({ autoAnnounceIntervalHours: '3', lastAnnouncementTime: String(t0 - 11 * HOUR) });
+      await save(svc);
+
+      await vi.advanceTimersByTimeAsync(t0 + 12 * HOUR - Date.now() - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      // Then the new 3 h interval.
+      await vi.advanceTimersByTimeAsync(3 * HOUR);
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['overdue', String(Date.now() - 8 * 60 * 60 * 1000)],
+      ['never announced', null],
+    ])('interval mode, %s: the next announcement is one interval after the save', async (_label, last) => {
+      stubSettings({ autoAnnounceIntervalHours: '6', autoAnnounceOnStart: 'true', lastAnnouncementTime: last });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await save(svc);
+      await vi.advanceTimersByTimeAsync(6 * HOUR - 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('cron mode: a save sends nothing by itself; the next cron tick sends as normal', async () => {
+      stubSettings({
+        autoAnnounceUseSchedule: 'true',
+        autoAnnounceSchedule: '0 */6 * * *',
+        autoAnnounceOnStart: 'true',
+        lastAnnouncementTime: String(Date.now() - 2 * HOUR),
+      });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      await save(svc);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(sendSpy).not.toHaveBeenCalled();
+
+      const cronTick = mockScheduleCron.mock.calls.at(-1)![1];
+      cronTick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('setAnnounceInterval is a save too: it never sends an announce-on-start announcement', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const svc = new AutoAnnounceService(makeFakeManager() as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+
+      svc.setAnnounceInterval(6);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+
+      expect(svc.running).toBe(true);
+      expect(sendSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('announceFirstTickAfterSaveMs', () => {
+    const HOUR = 60 * 60 * 1000;
+    const now = 1_000_000_000_000;
+
+    it('is one interval when nothing is armed, whatever the last announcement', () => {
+      expect(announceFirstTickAfterSaveMs(null, now - 2 * HOUR, 6 * HOUR, now)).toBe(6 * HOUR);
+      expect(announceFirstTickAfterSaveMs(null, null, 6 * HOUR, now)).toBe(6 * HOUR);
+    });
+
+    it('keeps the armed time when last + interval is earlier, due, overdue or missing', () => {
+      const armed = now + 5 * HOUR;
+      expect(announceFirstTickAfterSaveMs(armed, now - 6 * HOUR + 1, 6 * HOUR, now)).toBe(5 * HOUR);
+      expect(announceFirstTickAfterSaveMs(armed, now - 8 * HOUR, 6 * HOUR, now)).toBe(5 * HOUR);
+      expect(announceFirstTickAfterSaveMs(armed, null, 6 * HOUR, now)).toBe(5 * HOUR);
+    });
+
+    it('moves to last + interval when that is later than the armed time', () => {
+      expect(announceFirstTickAfterSaveMs(now + HOUR, now - 2 * HOUR, 6 * HOUR, now)).toBe(4 * HOUR);
+    });
+
+    it('caps last + interval at one interval from now (a last announcement stamped in the future)', () => {
+      expect(announceFirstTickAfterSaveMs(now + HOUR, now + 10 * HOUR, 6 * HOUR, now)).toBe(6 * HOUR);
+    });
+
+    it('never returns a negative delay for an armed time already passed', () => {
+      expect(announceFirstTickAfterSaveMs(now - 5, null, 6 * HOUR, now)).toBe(0);
     });
   });
 
