@@ -171,7 +171,8 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       setSelectedChannel(-1);
       return;
     }
-    if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ channel });
+    // Kept whether or not there is text yet (see DmConversation): a key typed before the provider's scoping effect stays.
+    if (firstSelection.current && !openingDraft) keepComposeDraftFor({ channel });
     firstSelection.current = false;
     setSelectedChannel(channel);
     setReplyingTo(null);

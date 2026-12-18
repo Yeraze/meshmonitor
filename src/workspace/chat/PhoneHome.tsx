@@ -108,7 +108,7 @@ function PhoneHome({ sourceId, sourceType }: { sourceId: string; sourceType: str
         {dms && (
           <section>
             <h2 className={styles.section}>{t('workspace.shell.direct_messages')}</h2>
-            <DmList sourceId={sourceId} large limit={RECENT_DMS} />
+            <DmList sourceId={sourceId} sourceType={sourceType} large limit={RECENT_DMS} />
             <Link to={dms} className={styles.all}>
               {t('workspace.home.all_dms')}
               <UiIcon name="chevronRight" size={18} />

@@ -175,7 +175,7 @@ export default function DeviceSidebar({ mode, source, onNavigate, onSearch }: De
       )}
       {dms && (
         <SidebarSection title={t('workspace.shell.direct_messages')}>
-          {isMeshtasticFamily(source.type) && <DmList sourceId={source.id} onNavigate={onNavigate} />}
+          {isMeshtasticFamily(source.type) && <DmList sourceId={source.id} sourceType={source.type} onNavigate={onNavigate} />}
           {list([{ to: dms, label: t('workspace.shell.message_a_node'), icon: 'plus' }])}
         </SidebarSection>
       )}

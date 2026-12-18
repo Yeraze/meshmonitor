@@ -148,7 +148,9 @@ function DmConversation({ nodeId, deviceName }: { nodeId: string; deviceName: st
       openDmWithDraft(nodeId, draftStore.get() || handedDraft);
       void navigate(`/source/${encodeURIComponent(sourceId ?? '')}/dm/${encodeURIComponent(nodeId)}`, { replace: true, state: null });
     } else {
-      if (firstSelection.current && !openingDraft && draftStore.get()) keepComposeDraftFor({ dm: nodeId });
+      // Kept whether or not there is text yet: a key typed between this selection and the provider's
+      // scoping effect (the next commit) would otherwise read as a switch and be wiped.
+      if (firstSelection.current && !openingDraft) keepComposeDraftFor({ dm: nodeId });
       setSelectedDMNode(nodeId);
     }
     firstSelection.current = false;
