@@ -203,6 +203,13 @@ export interface MessagesTabProps {
   /** TX disabled on this source (epic #4294 Phase 2) — disable send/request controls with a tooltip, keep reads working. */
   txDisabled?: boolean;
   /**
+   * Gates the text composer (textarea and send button) only; defaults to
+   * `txDisabled`. App opens it for an MQTT source with Send over MQTT on,
+   * whose text goes to the MQTT-native route, while `txDisabled` keeps the
+   * bell, position and other radio-route controls off (#6365).
+   */
+  composerTxDisabled?: boolean;
+  /**
    * Pre-computed tooltip for disabled TX controls (#4547 Phase 2 WP5). App.tsx
    * picks the MeshCore receive-only wording or the Meshtastic LoRa-config
    * wording based on source type. Optional — falls back to
@@ -336,6 +343,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
   currentNodeId,
   connectionStatus,
   txDisabled = false,
+  composerTxDisabled = txDisabled,
   txDisabledTooltip,
   selectedDMNode,
   setSelectedDMNode,
@@ -2062,7 +2070,7 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
                       mentionCandidates={mentionCandidates}
                       homoglyphEnabled={homoglyphEnabled}
                       placeholder={t('messages.dm_placeholder', { name: getNodeName(selectedDMNode) })}
-                      disabled={txDisabled}
+                      disabled={composerTxDisabled}
                       disabledTitle={txDisabledTooltip ?? t('tx_disabled.control_tooltip')}
                       onFocus={scrollInputIntoView}
                       onSend={() => { void handleSendDirectMessage(selectedDMNode); }}

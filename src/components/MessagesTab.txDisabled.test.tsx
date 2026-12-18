@@ -338,3 +338,25 @@ describe('MessagesTab txDisabledTooltip prop (#4547 Phase 2 WP5)', () => {
     expect(textarea?.getAttribute('title')).toBe('tx_disabled.control_tooltip');
   });
 });
+
+// An MQTT source with Send over MQTT on: App opens the DM text composer only
+// (composerTxDisabled=false) while txDisabled stays on for the bell and the
+// radio-route requests, which the server refuses for MQTT sources (#6365).
+describe('MessagesTab composerTxDisabled (Send over MQTT)', () => {
+  it('enables the DM textarea and send button while the bell and requests stay disabled', () => {
+    render(
+      <ComposeDraftContext.Provider value={createComposeDraftStore('hi')}>
+        <MessagesTab {...makeProps({ txDisabled: true, composerTxDisabled: false })} />
+      </ComposeDraftContext.Provider>
+    );
+    expect(document.querySelector('textarea.message-input')).not.toBeDisabled();
+    expect(document.querySelector('button.send-btn:not(.channel-action-btn)')).not.toBeDisabled();
+    expect(document.querySelector('button.send-btn.channel-action-btn')).toBeDisabled();
+  });
+
+  it('follows txDisabled when composerTxDisabled is not given', () => {
+    render(<MessagesTab {...makeProps({ txDisabled: true })} />);
+    expect(document.querySelector('textarea.message-input')).toBeDisabled();
+  });
+});
+

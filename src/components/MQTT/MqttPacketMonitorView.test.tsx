@@ -567,8 +567,9 @@ describe('MqttPacketMonitorView', () => {
 
   it('keeps the gateway filter per source; a new source starts with none', async () => {
     installFetchRouter({ packets: [basePacket()], gateways: [baseGateway()] });
-    // An older build's single shared key is not read.
-    localStorage.setItem('mqttPacketMonitor.selectedGateways', JSON.stringify(['!11111111']));
+    // No old shared key here: a source without its own choice starts from that
+    // key when it exists (useMqttPacketMonitor.test.tsx, #6365).
+    localStorage.removeItem('mqttPacketMonitor.selectedGateways');
     localStorage.setItem('mqttPacketMonitor.selectedGateways:source-other', JSON.stringify(['!22222222']));
 
     const { rerender } = render(<MqttPacketMonitorView baseUrl={baseUrl} sourceId={sourceId} />);
