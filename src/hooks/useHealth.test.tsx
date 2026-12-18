@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useHealth } from './useHealth';
-import { isAppReload, markAppReload } from '../workspace/settings/appReload';
+import { isAppReload, markAppReload } from '../utils/appReload';
 
 const realLocation = window.location;
 afterEach(() => {

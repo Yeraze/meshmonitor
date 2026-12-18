@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface SourceMultiSelectProps {
   sources: Array<{ id: string; name: string }>;
@@ -7,10 +8,11 @@ export interface SourceMultiSelectProps {
 }
 
 export default function SourceMultiSelect({ sources, value, onChange }: SourceMultiSelectProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const label = value.length === 0
-    ? `All sources (${sources.length})`
-    : `${value.length} sources`;
+    ? t('map.source_select.all', { total: sources.length })
+    : t('map.source_select.selected', { count: value.length });
 
   function toggle(id: string) {
     onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
@@ -34,7 +36,7 @@ export default function SourceMultiSelect({ sources, value, onChange }: SourceMu
             </label>
           ))}
           {value.length > 0 && (
-            <button type="button" onClick={() => onChange([])}>Clear</button>
+            <button type="button" onClick={() => onChange([])}>{t('common.clear')}</button>
           )}
         </div>
       )}

@@ -33,7 +33,7 @@ import { useReadOnly } from '../kit/useFieldRegistry';
 import type { CategoryProps } from '../categories';
 import { ActionRow } from './maintenanceShared';
 import { AutosavePage } from './autosave';
-import { reloadApp } from '../appReload';
+import { reloadApp } from '../../../utils/appReload';
 import pages from './SettingsPages.module.css';
 
 type Action = 'reset' | 'nodes' | 'telemetry' | 'messages' | 'traceroutes';

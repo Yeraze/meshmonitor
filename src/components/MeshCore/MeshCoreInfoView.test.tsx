@@ -345,7 +345,8 @@ describe('MeshCoreInfoView', () => {
     const rateGraph = screen.getByTestId('meshcore-info-graph-mc_pkt_sent_rate');
     const rateStar = rateGraph.querySelector('button') as HTMLButtonElement;
     expect(rateStar.getAttribute('aria-pressed')).toBe('false');
-    expect(rateStar.getAttribute('aria-label')).toBe('telemetry.add_favorite');
+    expect(rateStar.getAttribute('aria-label')).toBe('telemetry.favorite_graph');
+    expect(rateStar.getAttribute('title')).toBe('telemetry.add_favorite');
 
     fireEvent.click(rateStar);
 
@@ -366,7 +367,7 @@ describe('MeshCoreInfoView', () => {
 
     const batteryGraph = await screen.findByTestId('meshcore-info-graph-mc_battery_volts');
     expect(batteryGraph.querySelector('button')).toBeNull();
-    expect(screen.queryByLabelText('telemetry.add_favorite')).toBeNull();
+    expect(screen.queryByLabelText('telemetry.favorite_graph')).toBeNull();
   });
 
   it('renders an empty-state when the source has no localNode', async () => {

@@ -6,7 +6,7 @@
  * today's categories (b-set-p5-you).
  */
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
-import { isAppReload } from '../../settings/appReload';
+import { isAppReload } from '../../../utils/appReload';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWorkspace, type RenderWorkspaceOptions } from '../../test/renderWorkspace';
 import { expectBoard } from '../../test/boardChecks';

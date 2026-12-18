@@ -71,7 +71,7 @@ export const MeshCoreContactTokenModal: React.FC<MeshCoreContactTokenModalProps>
   const reason = isSelf
     ? t('meshcore.contact_token.self', "This is your radio's own contact.")
     : !onImport || !canImport
-      ? (disabledReason ?? t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'))
+      ? (disabledReason ?? t('meshcore.contact_token.import_unavailable', 'Importing needs a Companion radio, and this source is not known to be one yet. Its status may still be loading.'))
       : null;
 
   const runImport = async (confirmFull: boolean) => {

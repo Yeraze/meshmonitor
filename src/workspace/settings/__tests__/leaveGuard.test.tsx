@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { g2, goBack, goForward, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
-import { markAppReload } from '../appReload';
+import { markAppReload } from '../../../utils/appReload';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
   ...(await orig<object>()),

@@ -18,11 +18,11 @@ import { useNodeTimezone } from '../hooks/useNodeTimezone';
 import { useFavorites, useToggleFavorite } from '../hooks/useFavorites';
 import { useToast } from './ToastContainer';
 import { useSource } from '../contexts/SourceContext';
-import { UiIcon } from './icons';
 import DeviceCounterNote from './DeviceCounterNote';
 
 // Telemetry type constants for favorites
 import { PACKET_RATE_RX_TYPE, PACKET_RATE_TX_TYPE } from '../utils/packetRateTypes';
+import FavoriteStarButton from './FavoriteStarButton';
 export { PACKET_RATE_RX_TYPE, PACKET_RATE_TX_TYPE };
 
 const TOOLTIP_TIME_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
@@ -249,13 +249,7 @@ const PacketRateGraphs: React.FC<PacketRateGraphsProps> = React.memo(
           <div className="graph-header">
             <h4 className="graph-title">{title}</h4>
             <div className="graph-actions">
-              <button
-                className={`favorite-btn ${isFavorited ? 'favorited' : ''}`}
-                onClick={createToggleFavorite(telemetryType)}
-                aria-label={isFavorited ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-              >
-                <UiIcon name={isFavorited ? 'favorite' : 'favoriteOff'} size={15} />
-              </button>
+              <FavoriteStarButton graphName={title} favorited={isFavorited} onClick={createToggleFavorite(telemetryType)} />
             </div>
           </div>
           <ResponsiveContainer width="100%" height={200}>

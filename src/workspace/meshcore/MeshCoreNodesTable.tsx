@@ -210,7 +210,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
       throw new Error(t('meshcore.contact_token.companion_only', 'Only a Companion source has a contact list to import into.'));
     }
     if (status?.deviceType !== 1) {
-      throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'));
+      throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a Companion radio, and this source is not known to be one yet. Its status may still be loading.'));
     }
     setImporting(true);
     const result = await actions.importContactToken(token, importConfirmFull !== null).finally(() => setImporting(false));

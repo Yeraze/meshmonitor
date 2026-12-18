@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { logger } from '../utils/logger';
-import { reloadApp } from '../workspace/settings/appReload';
+import { reloadApp } from '../utils/appReload';
 
 /**
  * Health response from the backend
