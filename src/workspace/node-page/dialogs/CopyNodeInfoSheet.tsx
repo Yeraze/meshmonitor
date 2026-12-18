@@ -5,11 +5,13 @@
  * ticks, and Push to NodeDB. A copy writes MeshMonitor's row only; Push to
  * NodeDB adds today's one NodeInfo request on the node's channel, and its
  * Sends line says so, so Enter does not confirm (Ruling BH). Closes on
- * success, as today's callers do. NodeInfo Enrichment's copy preview (6-07)
+ * success, as today's callers do, and toasts the result line (the Classic
+ * modal shows it in place), so a queued push says it was queued (#6365). NodeInfo Enrichment's copy preview (6-07)
  * opens it by node number with the row's donor and fields preselected.
  */
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../../../components/ToastContainer';
 import { formatFieldValue, formatTimestamp, useCopyNodeInfo } from '../../../hooks/useCopyNodeInfo';
 import type { DeviceInfo } from '../../../types/device';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
@@ -33,6 +35,7 @@ export interface CopyNodeInfoSheetProps {
 export default function CopyNodeInfoSheet({ open, sourceId, node, nodeNum, initialDonorSourceId, preselectFields, onCopied, onClose }: CopyNodeInfoSheetProps) {
   const { t } = useTranslation();
   const selectId = useId();
+  const { showToast } = useToast();
   // NodeActionMenus' (and MessagesTab's) current values. Memoised: the hook re-seeds its ticks when this object changes.
   const user = node?.user;
   const hasNode = node !== undefined;
@@ -53,7 +56,8 @@ export default function CopyNodeInfoSheet({ open, sourceId, node, nodeNum, initi
     currentNode,
     initialDonorSourceId,
     preselectFields,
-    onCopied: () => {
+    onCopied: ({ message, pushFailed }) => {
+      showToast(message, pushFailed ? 'warning' : 'success');
       onCopied?.();
       onClose();
     },

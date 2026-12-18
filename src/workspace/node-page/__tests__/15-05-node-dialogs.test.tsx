@@ -27,7 +27,8 @@ const posted = (path: string) =>
   vi.mocked(fetch).mock.calls.filter(([u, i]) => String(u).includes(path) && (i?.method ?? 'GET') !== 'GET');
 
 const fixtures = {
-  'POST /api/nodes/:nodeNum/copy-nodeinfo': () => ({ success: true, data: { copiedFields: ['shortName', 'hwModel'], pushedToDevice: true } }),
+  // #6365: the push is queued in the server's 30 s enrichment chain, not sent inline.
+  'POST /api/nodes/:nodeNum/copy-nodeinfo': () => ({ success: true, data: { copiedFields: ['shortName', 'hwModel'], pushedToDevice: false, pushQueued: true } }),
   'POST /api/nodes/:nodeId/position-override': () => ({ success: true }),
 };
 
@@ -91,6 +92,27 @@ describe('15-05-node-dialogs', () => {
       expect(body).toMatchObject({ fromSourceId: SOURCE_IDS.mqtt, toSourceId: SOURCE_IDS.g2, pushToNodeDb: true });
       expect(body.fields).toEqual(expect.arrayContaining(['shortName', 'hwModel']));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Copy NodeInfo' })).toBeNull());
+      // The sheet closes, so the result is a toast, and it says queued, not sent (#6365).
+      const toast = await screen.findByText(/NodeInfo request queued; it goes out 30 s after the previous NodeInfo push\./);
+      expect(toast).toHaveTextContent('Copied 2 field(s) to this node.');
+      expect(screen.queryByText(/NodeInfo request sent to device/)).toBeNull();
+    });
+
+    it('a push that could not be scheduled says nothing was sent', async () => {
+      await openPage({
+        fixtures: {
+          ...fixtures,
+          'POST /api/nodes/:nodeNum/copy-nodeinfo': () => ({
+            success: true,
+            data: { copiedFields: ['shortName'], pushedToDevice: false, pushQueued: false, pushError: 'PUSH_SCHEDULING_FAILED' },
+          }),
+        },
+      });
+      const sheet = within(await openDialog('Data', /^Copy NodeInfo/, 'Copy NodeInfo'));
+      await waitFor(() => expect(sheet.getByRole('checkbox', { name: 'Short Name' })).toBeChecked());
+      fireEvent.click(sheet.getByRole('checkbox', { name: 'Push to NodeDB' }));
+      fireEvent.click(sheet.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText(/could not be scheduled, so it was not sent/)).toBeInTheDocument();
     });
 
     it('Push to NodeDB is off by default, so a copy sends nothing', async () => {

@@ -28,7 +28,21 @@
  * reported as not sent — and every send — scheduled or
  * manual — waits its turn in one chain, so two runs that overlap still keep
  * PUSH_SPACING_MS between sends. A manual push only ever sends its own items;
- * it never drains the queue (scheduled runs do).
+ * it never drains the queue (scheduled runs do). A single-node Copy NodeInfo
+ * with push on joins the same chain (#6365): its one request waits its turn.
+ *
+ * ## Restart safety
+ *
+ * Every push leaves its persisted list just before it is sent: a scheduled
+ * run's from the pending queue, a manual push's from the persisted "sending"
+ * list it joined before anything went out. So a restart (the process just
+ * dies; nothing calls stop()) neither loses nor repeats a push: what a run had
+ * not sent stays queued for the next run, and what a manual push had not sent
+ * is resumed when the scheduler next starts — in the same chain, still
+ * PUSH_SPACING_MS apart, measured from the persisted time of the last push.
+ * Resuming is not a new trigger: it only finishes what a user already asked
+ * for. Each queued push also keeps who asked for it (`origin`), so a manual
+ * push sent later by a scheduled run is still manual traffic.
  *
  * Schedules are floored at one hour: an interval is clamped to
  * [MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES], and a cron expression that
@@ -42,6 +56,7 @@
  * enable moment is persisted as the reference and the first scheduled run
  * lands one full period later; "Run now" is the way to run immediately.
  */
+import { randomUUID } from 'node:crypto';
 import { Cron } from 'croner';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
@@ -49,6 +64,7 @@ import { validateCron } from '../utils/cronScheduler.js';
 import { analyzeEnrichment, applyEnrichment, type EnrichmentApplyItem } from './nodeInfoEnrichmentService.js';
 import { pushNodeInfoRequestForNode } from './nodeInfoCopyService.js';
 import type { SendOrigin } from '../utils/automationPacketTracker.js';
+import { ENRICHMENT_PUSH_CAP_PER_RUN } from '../../utils/enrichmentPushPacing.js';
 
 // ---------------------------------------------------------------------------
 // Settings keys
@@ -69,6 +85,10 @@ const STATE_KEYS = {
   armedAt: 'autoEnrichmentArmedAt',
   lastRunSummary: 'autoEnrichmentLastRunSummary',
   pendingPushes: 'autoEnrichmentPendingPushes',
+  /** Manual pushes accepted but not yet sent; resumed after a restart. */
+  sendingPushes: 'autoEnrichmentSendingPushes',
+  /** When the last push went out, so the spacing survives a restart. */
+  lastPushAt: 'autoEnrichmentLastPushAt',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -78,7 +98,7 @@ const STATE_KEYS = {
 export const MIN_INTERVAL_MINUTES = 60;
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
 export const DEFAULT_INTERVAL_MINUTES = 6 * 60;
-export const PUSH_CAP_PER_RUN = 25;
+export const PUSH_CAP_PER_RUN = ENRICHMENT_PUSH_CAP_PER_RUN;
 export const PUSH_SPACING_MS = 30_000;
 export const PENDING_PUSH_CAP = 1000;
 
@@ -145,6 +165,19 @@ export function isAutoEnrichmentDue(
 export interface PendingPush {
   nodeNum: number;
   targetSourceId: string;
+  /**
+   * Who asked for it (#6365): a manual Fix All or Copy NodeInfo, or a
+   * scheduled run. Stored with the entry so a manual push drained later by a
+   * scheduled run is still sent as manual. Entries persisted before this was
+   * stored read back as 'automation'.
+   */
+  origin?: SendOrigin;
+}
+
+/** A manual push in the persisted "sending" list. */
+interface SendingPush extends PendingPush {
+  /** The scheduler instance sending it; another instance's entries are left over from before a restart. */
+  owner: string;
 }
 
 /** What a manual Fix All did with its pushes (see sendPacedPushes). */
@@ -173,6 +206,8 @@ interface PushBatchOutcome {
   /** Entries not attempted because stop() cancelled the batch. */
   unattempted: PendingPush[];
 }
+
+const asOrigin = (raw: unknown): SendOrigin => (raw === 'manual' ? 'manual' : 'automation');
 
 const pushKey = (p: PendingPush) => `${p.nodeNum}|${p.targetSourceId}`;
 
@@ -236,8 +271,12 @@ export class AutoEnrichmentScheduler {
   private pushChain: Promise<unknown> = Promise.resolve();
   /** When the last push was attempted; the next batch waits out the spacing. */
   private lastPushAt: number | null = null;
-  /** Serializes read-modify-write of the persisted pending queue. */
+  /** Whether the persisted last-push time has been read into lastPushAt yet. */
+  private lastPushLoaded = false;
+  /** Serializes read-modify-write of the persisted pending and sending lists. */
   private queueChain: Promise<unknown> = Promise.resolve();
+  /** Marks this instance's entries in the sending list (see SendingPush). */
+  private instanceId = randomUUID();
 
   constructor(private readonly sleep: Sleep = realSleep) {}
 
@@ -252,6 +291,7 @@ export class AutoEnrichmentScheduler {
     this.tickHandle = setInterval(() => {
       this.checkAndRun().catch(error => logger.error('❌ Auto-enrichment tick failed:', error));
     }, CHECK_INTERVAL_MS);
+    this.resumeSending().catch(error => logger.error('❌ Resuming NodeInfo pushes failed:', error));
   }
 
   stop(): void {
@@ -260,6 +300,9 @@ export class AutoEnrichmentScheduler {
       this.tickHandle = null;
     }
     this.cancel.cancelled = true;
+    // What the cancelled batches leave in the sending list is resumed by the
+    // next start(), as after a restart.
+    this.instanceId = randomUUID();
   }
 
   get inProgress(): boolean {
@@ -294,22 +337,95 @@ export class AutoEnrichmentScheduler {
     return Number.isFinite(n) ? n : null;
   }
 
-  private async readPending(): Promise<PendingPush[]> {
-    const raw = await databaseService.settings.getSetting(STATE_KEYS.pendingPushes);
+  private async readList(key: string): Promise<Array<Record<string, unknown>>> {
+    const raw = await databaseService.settings.getSetting(key);
     if (!raw) return [];
     try {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed)
-        ? parsed.filter((p): p is PendingPush =>
-          p && typeof p.nodeNum === 'number' && typeof p.targetSourceId === 'string')
+        ? parsed.filter(p => p && typeof p.nodeNum === 'number' && typeof p.targetSourceId === 'string')
         : [];
     } catch {
       return [];
     }
   }
 
+  private async readPending(): Promise<PendingPush[]> {
+    return (await this.readList(STATE_KEYS.pendingPushes)).map(p => ({
+      nodeNum: p.nodeNum as number,
+      targetSourceId: p.targetSourceId as string,
+      origin: asOrigin(p.origin),
+    }));
+  }
+
   private async writePending(pending: PendingPush[]): Promise<void> {
     await databaseService.settings.setSetting(STATE_KEYS.pendingPushes, JSON.stringify(pending));
+  }
+
+  private async readSending(): Promise<SendingPush[]> {
+    return (await this.readList(STATE_KEYS.sendingPushes)).map(p => ({
+      nodeNum: p.nodeNum as number,
+      targetSourceId: p.targetSourceId as string,
+      origin: asOrigin(p.origin),
+      owner: typeof p.owner === 'string' ? p.owner : '',
+    }));
+  }
+
+  private async writeSending(sending: SendingPush[]): Promise<void> {
+    await databaseService.settings.setSetting(STATE_KEYS.sendingPushes, JSON.stringify(sending));
+  }
+
+  /**
+   * A scheduled push is about to go out: take it out of the pending queue.
+   * False when it is no longer there (a manual push took it over), so it is
+   * not sent twice.
+   */
+  private claimFromQueue(entry: PendingPush): Promise<boolean> {
+    return this.withQueueLock(async () => {
+      const queue = await this.readPending();
+      const i = queue.findIndex(p => pushKey(p) === pushKey(entry));
+      if (i < 0) return false;
+      queue.splice(i, 1);
+      await this.writePending(queue);
+      return true;
+    });
+  }
+
+  /**
+   * A manual push is about to go out: take it out of the sending list (and
+   * out of the pending queue, should a run have queued the same node since),
+   * so a restart after this point does not send it again.
+   */
+  private claimFromSending(entry: PendingPush): Promise<boolean> {
+    return this.withQueueLock(async () => {
+      const sending = await this.readSending();
+      const i = sending.findIndex(p => pushKey(p) === pushKey(entry));
+      if (i >= 0) {
+        sending.splice(i, 1);
+        await this.writeSending(sending);
+      }
+      const queue = await this.readPending();
+      const rest = queue.filter(p => pushKey(p) !== pushKey(entry));
+      if (rest.length !== queue.length) await this.writePending(rest);
+      return true;
+    });
+  }
+
+  /**
+   * Send what a previous process (or a stopped batch) accepted but had not
+   * sent, in the chain and with the usual spacing. Runs on start().
+   */
+  private async resumeSending(): Promise<void> {
+    const orphans = await this.withQueueLock(async () => {
+      const sending = await this.readSending();
+      const left = sending.filter(p => p.owner !== this.instanceId);
+      if (left.length > 0) await this.writeSending(sending.map(p => ({ ...p, owner: this.instanceId })));
+      return left;
+    });
+    if (orphans.length === 0) return;
+    logger.info(`🧩 Resuming ${orphans.length} NodeInfo push(es) accepted before a restart`);
+    const outcome = await this.sendBatch(async () => orphans, entry => this.claimFromSending(entry), 'manual');
+    logger.info(`🧩 Resumed NodeInfo pushes: pushed ${outcome.sent}, failed ${outcome.failed}`);
   }
 
   /** Run `fn` with the pending queue to itself (no lost updates between writers). */
@@ -324,39 +440,63 @@ export class AutoEnrichmentScheduler {
   /**
    * Send a batch PUSH_SPACING_MS apart, after any batch already sending. The
    * first send also waits out what is left of the spacing since the previous
-   * batch's last send. A failed push is dropped, never retried. `pick` chooses
-   * the batch when its turn comes, so a scheduled run takes the queue as it
-   * is then, not as it was before a Fix All that sent ahead of it.
+   * push — including one sent before a restart. A failed push is dropped,
+   * never retried. `pick` chooses the batch when its turn comes, so a
+   * scheduled run takes the queue as it is then, not as it was before a Fix
+   * All that sent ahead of it. `claim` takes each entry out of its persisted
+   * list just before it is sent (false: skip it), so a restart neither loses
+   * nor repeats it. An entry's own origin wins over `fallbackOrigin`.
    */
   private sendBatch(
     pick: () => Promise<PendingPush[]>,
-    origin: SendOrigin,
+    claim: (entry: PendingPush) => Promise<boolean>,
+    fallbackOrigin: SendOrigin,
   ): Promise<PushBatchOutcome> {
     const cancel = this.cancel;
     const turn = this.pushChain.then(async () => {
       const batch = await pick();
       const outcome: PushBatchOutcome = { batch, sent: 0, failed: 0, unattempted: [] };
+      if (batch.length > 0) await this.loadLastPushAt();
+      let sentInBatch = false;
       for (let i = 0; i < batch.length; i++) {
         if (cancel.cancelled) {
           outcome.unattempted = batch.slice(i);
           break;
         }
-        const gap = i > 0
+        const gap = sentInBatch
           ? PUSH_SPACING_MS
-          : this.lastPushAt === null ? 0 : this.lastPushAt + PUSH_SPACING_MS - Date.now();
+          : this.lastPushAt === null
+            ? 0
+            // Capped, so a clock that stepped back cannot stall the chain.
+            : Math.min(PUSH_SPACING_MS, this.lastPushAt + PUSH_SPACING_MS - Date.now());
         if (gap > 0) await this.sleep(gap, cancel);
         if (cancel.cancelled) {
           outcome.unattempted = batch.slice(i);
           break;
         }
-        const ok = await pushNodeInfoRequestForNode(batch[i].nodeNum, batch[i].targetSourceId, origin);
+        const entry = batch[i];
+        if (!(await claim(entry))) continue;
+        const ok = await pushNodeInfoRequestForNode(entry.nodeNum, entry.targetSourceId, entry.origin ?? fallbackOrigin);
         this.lastPushAt = Date.now();
+        sentInBatch = true;
+        await databaseService.settings.setSetting(STATE_KEYS.lastPushAt, String(this.lastPushAt))
+          .catch(error => logger.warn('Could not persist the last NodeInfo push time:', error));
         if (ok) outcome.sent++; else outcome.failed++;
       }
       return outcome;
     });
     this.pushChain = turn.catch(() => {});
     return turn;
+  }
+
+  /** Read the persisted last-push time once, so the spacing holds across a restart. */
+  private async loadLastPushAt(): Promise<void> {
+    if (this.lastPushLoaded) return;
+    this.lastPushLoaded = true;
+    const persisted = await this.readNumber(STATE_KEYS.lastPushAt).catch(() => null);
+    if (persisted !== null && (this.lastPushAt === null || persisted > this.lastPushAt)) {
+      this.lastPushAt = persisted;
+    }
   }
 
   /**
@@ -368,13 +508,14 @@ export class AutoEnrichmentScheduler {
    * would ever send them (a run with push off even clears the queue), so they
    * are not queued and come back as `notSent`. Only these items are sent
    * here: the queue is not drained, so entries for other sources are never
-   * touched. Resolves once the queue is written, before the sends finish.
+   * touched. Resolves once the queue and the sending list are written, before
+   * the sends finish. Entries without an origin are manual.
    */
   async sendPacedPushes(pushes: readonly PendingPush[]): Promise<PacedPushResult> {
     const seen = new Set<string>();
     const unique: PendingPush[] = [];
     for (const p of pushes) {
-      const entry = { nodeNum: Number(p.nodeNum), targetSourceId: p.targetSourceId };
+      const entry = { nodeNum: Number(p.nodeNum), targetSourceId: p.targetSourceId, origin: p.origin ?? 'manual' };
       if (seen.has(pushKey(entry))) continue;
       seen.add(pushKey(entry));
       unique.push(entry);
@@ -391,40 +532,41 @@ export class AutoEnrichmentScheduler {
       const current = await this.readPending();
       // A node being sent now leaves the queue, so it is not sent twice.
       const next = current.filter(p => !batchKeys.has(pushKey(p)));
-      if (!queueDrains) {
-        if (next.length !== current.length) await this.writePending(next);
-        return { queued: 0, dropped: 0 };
-      }
-      const queuedKeys = new Set(next.map(pushKey));
-      for (const p of rest) {
-        if (!queuedKeys.has(pushKey(p))) {
-          queuedKeys.add(pushKey(p));
-          next.push(p);
+      let result = { queued: 0, dropped: 0 };
+      if (queueDrains) {
+        const queuedKeys = new Set(next.map(pushKey));
+        for (const p of rest) {
+          if (!queuedKeys.has(pushKey(p))) {
+            queuedKeys.add(pushKey(p));
+            next.push(p);
+          }
         }
+        const capped = capQueue(next);
+        await this.writePending(capped.queue);
+        const kept = new Set(capped.queue.map(pushKey));
+        result = { queued: rest.filter(p => kept.has(pushKey(p))).length, dropped: capped.dropped };
+      } else if (next.length !== current.length) {
+        await this.writePending(next);
       }
-      const capped = capQueue(next);
-      await this.writePending(capped.queue);
-      const kept = new Set(capped.queue.map(pushKey));
-      return { queued: rest.filter(p => kept.has(pushKey(p))).length, dropped: capped.dropped };
+      // Persist the batch before anything is sent, so a restart resumes it
+      // instead of losing it. Written last: if a write above failed, nothing
+      // is left here to be sent later.
+      const sending = await this.readSending();
+      await this.writeSending([...sending, ...batch.map(p => ({ ...p, owner: this.instanceId }))]);
+      return result;
     });
     const notSent = queueDrains ? 0 : rest.length;
 
-    this.sendBatch(async () => batch, 'manual')
-      .then(async outcome => {
+    // Stopped part-way, what was not sent stays in the sending list and the
+    // next start() resumes it.
+    this.sendBatch(async () => batch, entry => this.claimFromSending(entry), 'manual')
+      .then(outcome => {
         logger.info(
-          `🧩 Enrichment Fix All: pushed ${outcome.sent}, failed ${outcome.failed}, ` +
+          `🧩 NodeInfo push: pushed ${outcome.sent}, failed ${outcome.failed}, ` +
           `${queued} queued, ${dropped} dropped from a full queue, ${notSent} not sent (no queue)`,
         );
-        if (outcome.unattempted.length === 0 || !queueDrains) return;
-        // Stopped part-way: put back what was not attempted, as a run does.
-        await this.withQueueLock(async () => {
-          const current = await this.readPending();
-          const queuedKeys = new Set(current.map(pushKey));
-          const back = outcome.unattempted.filter(p => !queuedKeys.has(pushKey(p)));
-          await this.writePending(capQueue([...back, ...current]).queue);
-        });
       })
-      .catch(error => logger.error('❌ Enrichment Fix All push failed:', error));
+      .catch(error => logger.error('❌ NodeInfo push failed:', error));
 
     return { sentNow: batch.length, queued, dropped, notSent };
   }
@@ -523,7 +665,7 @@ export class AutoEnrichmentScheduler {
         if (config.pushToNodeDb) {
           const seen = new Set(queue.map(pushKey));
           for (const a of filled) {
-            const entry = { nodeNum: Number(a.nodeNum), targetSourceId: a.targetSourceId };
+            const entry: PendingPush = { nodeNum: Number(a.nodeNum), targetSourceId: a.targetSourceId, origin: 'automation' };
             if (!seen.has(pushKey(entry))) {
               seen.add(pushKey(entry));
               queue.push(entry);
@@ -552,24 +694,17 @@ export class AutoEnrichmentScheduler {
       // Phase 2 — capped, spaced pushes, in the same chain as a manual Fix
       // All's so the two never interleave.
       if (config.pushToNodeDb && pending.length > 0) {
+        // Each entry leaves the queue as it is sent (sent, or failed and
+        // dropped — never retried, see header); what was not sent stays
+        // where it was, at the front, for the next run.
         const outcome = await this.sendBatch(
           async () => (await this.withQueueLock(() => this.readPending())).slice(0, PUSH_CAP_PER_RUN),
+          entry => this.claimFromQueue(entry),
           'automation',
         );
-        const batch = outcome.batch;
         summary.pushesSent += outcome.sent;
         summary.pushesFailed += outcome.failed;
-        // Take out what was attempted (sent, or failed and dropped — never
-        // retried, see header); what was not stays where it was, at the front.
-        // Re-read rather than write a snapshot: a Fix All may have queued
-        // more while this batch was sending.
-        const unattempted = new Set(outcome.unattempted.map(pushKey));
-        const attempted = new Set(batch.map(pushKey).filter(k => !unattempted.has(k)));
-        summary.pushesPending = await this.withQueueLock(async () => {
-          const rest = (await this.readPending()).filter(p => !attempted.has(pushKey(p)));
-          await this.writePending(rest);
-          return rest.length;
-        });
+        summary.pushesPending = (await this.withQueueLock(() => this.readPending())).length;
       }
 
       summary.finishedAt = Date.now();

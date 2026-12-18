@@ -10,7 +10,8 @@
  * copied row from the target device on that node's channel, paced by the
  * server like a scheduled Auto-Enrichment run (#6365; the result toast says
  * how many go out now and how many are queued); the Sends line
- * says so next to Fix All while push is on. Off, Fix writes MeshMonitor's
+ * says so next to Fix All while push is on, counting at most
+ * ENRICHMENT_PUSH_CAP_PER_RUN rows now and naming what happens to the rest. Off, Fix writes MeshMonitor's
  * database only. No client gate: the server answers 403 without
  * `nodes:write` on the target, and the toast shows it, as today.
  */
@@ -19,6 +20,7 @@ import { UiIcon } from '../../components/icons';
 import { nodeInfoFieldLabel } from '../../utils/nodeInfoFields';
 import { fieldSourcesTitle, useNodeInfoEnrichment, type EnrichmentRow } from '../../components/Analysis/useNodeInfoEnrichment';
 import { formatRelativeTime } from '../../utils/datetime';
+import { ENRICHMENT_PUSH_CAP_PER_RUN } from '../../utils/enrichmentPushPacing';
 import CopyNodeInfoSheet from '../node-page/dialogs/CopyNodeInfoSheet';
 import SendsLine from '../patterns/SendsLine';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -33,6 +35,9 @@ export default function EnrichmentPage() {
   const { rows, applyMutation, inFlightRowKey } = u;
   const summary = u.data?.summary;
   const pending = applyMutation.isPending;
+  // Fix All sends at most this many now, 30 s apart; the server holds the rest.
+  const sendNow = Math.min(rows.length, ENRICHMENT_PUSH_CAP_PER_RUN);
+  const sendLater = rows.length - sendNow;
 
   const fixLabel = (row: EnrichmentRow) =>
     pending && inFlightRowKey === row.rowKey ? t('analysis.enrichment.fixing', 'Fixing…') : t('analysis.enrichment.fix', 'Fix');
@@ -135,7 +140,8 @@ export default function EnrichmentPage() {
               </p>
               {u.pushToNodeDb && (
                 <SendsLine>
-                  {t('workspace.reports.enrichment_sends')} · {t('workspace.reports.enrichment_sends_all', { count: rows.length })}
+                  {t('workspace.reports.enrichment_sends')} · {t('workspace.reports.enrichment_sends_all', { count: sendNow })}
+                  {sendLater > 0 && <> · {t('workspace.reports.enrichment_sends_later', { count: sendLater })}</>}
                 </SendsLine>
               )}
               {isPhone && (

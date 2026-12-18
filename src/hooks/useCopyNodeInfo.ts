@@ -3,8 +3,9 @@
  * the Workspace's CopyNodeInfoSheet): the donor candidates, the per-field diff
  * and selection, Push to NodeDB, and today's copy request.
  *
- * Push to NodeDB is the only part that transmits: the server sends 1 NodeInfo
- * request on the node's channel (nodeInfoCopyService.pushNodeInfoToDevice).
+ * Push to NodeDB is the only part that transmits: the server queues 1 NodeInfo
+ * request on the node's channel in its global enrichment push chain, 30 s
+ * after the previous push (#6365), and answers `pushQueued`.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -68,7 +69,11 @@ export interface UseCopyNodeInfoOptions {
   initialDonorSourceId?: string | null;
   /** Restrict the *default* field selection to these keys. */
   preselectFields?: string[] | null;
-  onCopied: () => void;
+  /**
+   * After a copy. `message` is the result line (also in `successMessage`);
+   * `pushFailed` when Push to NodeDB was asked for but could not be scheduled.
+   */
+  onCopied: (result: { message: string; pushFailed: boolean }) => void;
 }
 
 export function formatFieldValue(key: string, value: unknown): string {
@@ -271,11 +276,15 @@ export function useCopyNodeInfo({
       } else if (keySkip) {
         msg += ' ' + t('nodes.copy_nodeinfo_key_skipped');
       }
-      if (result.data?.pushedToDevice) {
+      if (result.data?.pushQueued) {
+        msg += ' ' + t('nodes.copy_nodeinfo_push_queued');
+      } else if (result.data?.pushError) {
+        msg += ' ' + t('nodes.copy_nodeinfo_push_failed');
+      } else if (result.data?.pushedToDevice) {
         msg += ' ' + t('nodes.copy_nodeinfo_pushed');
       }
       setSuccessMessage(msg);
-      onCopied();
+      onCopied({ message: msg, pushFailed: !result.data?.pushQueued && !!result.data?.pushError });
     } catch (err) {
       setError((err instanceof Error && err.message) || t('nodes.copy_nodeinfo_error'));
     } finally {
