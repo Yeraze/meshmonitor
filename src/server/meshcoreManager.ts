@@ -44,6 +44,7 @@ import { resolveResponderSyntax, substituteResponderParams, type CompiledRespond
 import { resolveAutoAckPreSendDelaySeconds, clampPreSendDelaySeconds } from './autoAckDelay.js';
 import { scheduleCron, validateCron, type CronJob } from './utils/cronScheduler.js';
 import { CronOrIntervalScheduler, type ScheduleMode } from './services/cronOrIntervalScheduler.js';
+import { announceFirstTickAfterSaveMs, type AnnounceStartReason } from './services/autoAnnounceService.js';
 import { replaceMeshCoreAnnounceTokens } from './utils/meshcoreAnnounceTokens.js';
 import { runScript, type RunScriptResult } from './utils/scriptRunner.js';
 import { scrubScriptSecrets } from './utils/scriptSecretsSnapshot.js';
@@ -14510,8 +14511,16 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * for this source. Always stops first so a settings change re-arms
    * the timer cleanly. Safe to call when not yet connected — the runner
    * is a no-op until `connected` is true.
+   *
+   * `startup` (the source connecting) arms an interval schedule one interval
+   * from now. `settingsSaved` sends nothing and places the next interval tick
+   * the way the Meshtastic scheduler does ({@link announceFirstTickAfterSaveMs}):
+   * an armed tick is kept rather than restarted from the save, and is never
+   * earlier than the persisted last run + interval (#6365).
    */
-  async startAutoAnnounce(): Promise<void> {
+  async startAutoAnnounce(reason: AnnounceStartReason = 'startup'): Promise<void> {
+    // The interval tick armed now, if any: a save must not move it earlier.
+    const armedNextTickAt = this.announceScheduler?.nextTickAt ?? null;
     // stopAutoAnnounce clears both the scheduler and the advert timer.
     this.stopAutoAnnounce();
 
@@ -14536,6 +14545,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     } else {
       const periodMs = intervalHours * 60 * 60 * 1000;
       mode = { kind: 'interval', intervalMs: periodMs };
+      if (reason === 'settingsSaved') {
+        const lastStr = await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreAutoAnnounceLastRunAt');
+        const lastNum = Number(lastStr);
+        const lastAt = lastStr && Number.isFinite(lastNum) && lastNum > 0 ? lastNum : null;
+        mode.firstTickDelayMs = announceFirstTickAfterSaveMs(armedNextTickAt, lastAt, periodMs, Date.now());
+      }
     }
 
     this.announceScheduler = new CronOrIntervalScheduler({
@@ -14556,7 +14571,10 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (useScheduleRaw) {
       logger.info(`[MeshCore:${this.sourceId}] Auto-announce: cron scheduled (${schedule})`);
     } else {
-      logger.info(`[MeshCore:${this.sourceId}] Auto-announce: interval scheduled every ${intervalHours}h`);
+      const firstTick = mode.kind === 'interval' && mode.firstTickDelayMs !== undefined
+        ? `, next in ${Math.round(mode.firstTickDelayMs / 60_000)} min (${reason})`
+        : '';
+      logger.info(`[MeshCore:${this.sourceId}] Auto-announce: interval scheduled every ${intervalHours}h${firstTick}`);
     }
   }
 

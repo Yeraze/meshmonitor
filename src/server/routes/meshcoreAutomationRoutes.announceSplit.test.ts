@@ -1,7 +1,7 @@
 /**
  * MeshCore Auto Announce "split long messages" setting (#6316).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import automationRoutes from './meshcoreAutomationRoutes.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 import databaseService from '../../services/database.js';
@@ -11,11 +11,13 @@ const url = (id: string) => `/api/sources/${id}/meshcore/automation/announce`;
 
 describe('meshcoreAutomationRoutes announce splitLongMessages (#6316)', () => {
   let harness: RouteTestHarness;
+  let startAutoAnnounce: ReturnType<typeof vi.fn>;
   beforeEach(async () => {
+    startAutoAnnounce = vi.fn(async () => {});
     harness = await createRouteTestApp({ mount: (app) =>
         app.use(
           '/api/sources/:id/meshcore',
-          (_req, res, next) => { res.locals.meshcoreManager = { startAutoAnnounce: async () => {} }; next(); },
+          (_req, res, next) => { res.locals.meshcoreManager = { startAutoAnnounce }; next(); },
           automationRoutes,
         ),
     });
@@ -42,6 +44,14 @@ describe('meshcoreAutomationRoutes announce splitLongMessages (#6316)', () => {
     expect((await agent.get(url(harness.sourceA))).body.data.splitLongMessages).toBe(true);
     expect(await databaseService.settings.getSettingForSource(harness.sourceA, KEY)).toBe('true');
     expect((await agent.get(url(harness.sourceB))).body.data.splitLongMessages).toBe(false);
+  });
+
+  it('a save re-arms the scheduler as a save, not as a startup (#6365)', async () => {
+    await grantRW(harness.sourceA);
+    const agent = await harness.loginAs(harness.limited);
+    expect((await agent.post(url(harness.sourceA)).send({ splitLongMessages: true })).status).toBe(200);
+    expect(startAutoAnnounce).toHaveBeenCalledTimes(1);
+    expect(startAutoAnnounce).toHaveBeenCalledWith('settingsSaved');
   });
 
   it('read-only users cannot change it', async () => {
