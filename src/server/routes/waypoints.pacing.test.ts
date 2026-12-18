@@ -230,5 +230,34 @@ describe('Waypoint pacing (#6365)', () => {
       const rows = await databaseService.waypoints.listAsync(harness.sourceA, { includeExpired: true });
       expect(rows.map((r) => [r.waypointId, r.name])).toEqual([[waypointId, 'Camp']]);
     });
+
+    it('virtual-only requests skip it: they send nothing, so a full limiter must not refuse them', async () => {
+      limiter.block = true;
+      const created = await create({ virtual: true });
+      expect(created.status).toBe(201);
+      const waypointId = created.body.data.waypointId;
+      const agent = await harness.loginAs(harness.admin);
+
+      const patch = await agent.patch(`/api/sources/${harness.sourceA}/waypoints/${waypointId}`).send({ name: 'x' });
+      expect(patch.status).toBe(200);
+
+      const del = await agent.delete(`/api/sources/${harness.sourceA}/waypoints/${waypointId}`);
+      expect(del.status).toBe(200);
+      expect(limiter.calls).toBe(0);
+      expect(broadcastWaypoint).not.toHaveBeenCalled();
+      expect(broadcastWaypointDelete).not.toHaveBeenCalled();
+    });
+
+    it('a PATCH that turns a virtual waypoint real goes through it', async () => {
+      const created = await create({ virtual: true });
+      const waypointId = created.body.data.waypointId;
+      limiter.block = true;
+      const agent = await harness.loginAs(harness.admin);
+      const patch = await agent
+        .patch(`/api/sources/${harness.sourceA}/waypoints/${waypointId}`)
+        .send({ virtual: false });
+      expect(patch.status).toBe(429);
+      expect(broadcastWaypoint).not.toHaveBeenCalled();
+    });
   });
 });

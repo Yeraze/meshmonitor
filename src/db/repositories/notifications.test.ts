@@ -1632,6 +1632,35 @@ function runNotificationsTests(getBackend: () => TestBackend) {
       expect(await repo.markDMMessagesAsRead('!local', '!remote', 1)).toBe(2);
     });
   });
+
+  // #6365 follow-up: /mark-read with allDMs on one source must not mark a
+  // second source that shares the local node (TCP + MQTT).
+  describe('markAllDMMessagesAsRead source scope', () => {
+    it('with a sourceId, marks only that source\'s DMs', async () => {
+      const backend = getBackend();
+      if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+      await backend.exec(insertUserSql(backend, 1, 'testuser'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'adm-a-1', -1, 1, 1000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'adm-a-2', -1, 1, 2000, 'source-a', '!local', '!other'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'adm-b-1', -1, 1, 3000, 'source-b', '!remote', '!local'));
+
+      expect(await repo.markAllDMMessagesAsRead('!local', 1, 'source-a')).toBe(2);
+      // source-b's copy is still unread, so it is still markable.
+      expect(await repo.markAllDMMessagesAsRead('!local', 1, 'source-b')).toBe(1);
+    });
+
+    it('without sourceId, marks every source (legacy behaviour)', async () => {
+      const backend = getBackend();
+      if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+      await backend.exec(insertUserSql(backend, 1, 'testuser'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'adml-a', -1, 1, 1000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'adml-b', -1, 1, 2000, 'source-b', '!remote', '!local'));
+
+      expect(await repo.markAllDMMessagesAsRead('!local', 1)).toBe(2);
+    });
+  });
 }
 
 // --- SQLite Backend ---

@@ -6,9 +6,10 @@
  * `:id` (source id). Mutating endpoints additionally enforce the
  * `lockedTo` invariant via `waypointService.update` / `deleteLocal`.
  * The endpoints that send over the mesh (POST, PATCH, DELETE) also take
- * `meshtasticDeviceLimiter`, the per-client cap on device operations (#6365).
+ * `meshtasticDeviceLimiter`, the per-client cap on device operations (#6365),
+ * but only when the request will send: virtual-only edits skip it.
  */
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import databaseService from '../../services/database.js';
 import { requirePermission } from '../auth/authMiddleware.js';
 import { meshtasticDeviceLimiter } from '../middleware/rateLimiters.js';
@@ -27,6 +28,36 @@ import { HOP_LIMIT_OVERRIDE_MAX, parseHopLimitOverride } from '../../utils/hopLi
 
 // `mergeParams` lets us read `:id` from the parent (sourceRoutes) router.
 const router = Router({ mergeParams: true });
+
+/**
+ * Apply `meshtasticDeviceLimiter` only when the request will send over the
+ * mesh. A virtual waypoint is local-only, so creating, editing or deleting one
+ * sends nothing and must not use up the device cap. A PATCH body's `virtual`
+ * wins over the stored flag, since that is what the handler acts on.
+ */
+async function limitIfSending(req: Request, res: Response, next: NextFunction) {
+  try {
+    const body = req.body ?? {};
+    let isVirtual: boolean;
+    if (req.method === 'POST') {
+      isVirtual = Boolean(body.virtual);
+    } else if (req.method === 'PATCH' && body.virtual !== undefined) {
+      isVirtual = Boolean(body.virtual);
+    } else {
+      const sourceId = getSourceId(req);
+      const waypointId = Number(req.params.waypointId);
+      const existing = sourceId && Number.isFinite(waypointId)
+        ? await databaseService.waypoints.getAsync(sourceId, waypointId)
+        : null;
+      // Unknown row: let the handler answer (404/400); it sends nothing.
+      isVirtual = existing ? Boolean(existing.isVirtual) : true;
+    }
+    if (isVirtual) return next();
+    return meshtasticDeviceLimiter(req, res, next);
+  } catch (error) {
+    return next(error);
+  }
+}
 
 function getSourceId(req: Request): string | null {
   const id = req.params?.id;
@@ -249,8 +280,8 @@ router.get(
 // POST /api/sources/:id/waypoints
 router.post(
   '/',
-  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
+  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
@@ -348,8 +379,8 @@ router.post(
 // PATCH /api/sources/:id/waypoints/:waypointId
 router.patch(
   '/:waypointId',
-  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
+  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
@@ -442,8 +473,8 @@ router.patch(
 // DELETE /api/sources/:id/waypoints/:waypointId
 router.delete(
   '/:waypointId',
-  meshtasticDeviceLimiter,
   requirePermission('waypoints', 'write', { sourceIdFrom: 'params.id' }),
+  limitIfSending,
   async (req: Request, res: Response) => {
     try {
       const sourceId = getSourceId(req);
