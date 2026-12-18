@@ -10823,6 +10823,7 @@
   "workspace.automations.convert_short": "Can run as a rule, with Test, runs and live trace.",
   "workspace.automations.convert_title": "Convert Auto Acknowledge to a rule",
   "workspace.automations.convert_save_first": "Save or discard your changes before converting.",
+  "workspace.automations.convert_no_engine_permission": "You need write permission for Automations to convert.",
   "workspace.automations.convert_load_failed": "Failed to load the conversion preview.",
   "workspace.automations.convert_failed": "Failed to create the rule.",
   "workspace.automations.converted": "Auto Acknowledge converted to a rule.",

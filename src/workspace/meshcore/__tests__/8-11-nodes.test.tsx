@@ -149,6 +149,16 @@ describe('8-11-nodes', () => {
     expect(sends(log, '/contacts/import-token')).toBe(0);
   });
 
+  it('advert hex on a Repeater says why, and never calls the import route', async () => {
+    const { log } = renderMeshCore(route, { meshcore: { deviceType: 2 } });
+    await screen.findByRole('link', { name: 'Lycabettus Repeater' });
+    const sheet = await openImport();
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: 'meshcore://04a3b7' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Import' }));
+    expect(await within(sheet).findByText('Only a Companion source has a contact list to import into.')).toBeInTheDocument();
+    expect(sends(log, '/contacts/import')).toBe(0);
+  });
+
   // The token route needs nodes:write on this source, and a signed-in user.
   const heltecNodes = (write: boolean) =>
     ({ bySource: { [SOURCE_IDS.heltec]: { nodes: { read: true, write }, connection: { read: true, write: true }, messages: { read: true, write: true } } } }) as never;

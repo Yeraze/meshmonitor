@@ -15,7 +15,7 @@
  * Saving sends this built-in's today's request once per press and never runs
  * it. Anything that transmits asks first (ConfirmSheet, Enter does nothing).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
@@ -333,10 +333,17 @@ function ConvertBanner({ p, sourceId, onConverted }: { p: BuiltinPartProps; sour
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ created: Array<{ id: string | number; name: string }>; updated: Array<{ id: string | number; name: string }> } | null>(null);
   const [opts, setOpts] = useState({ enable: false, disableAutoAck: true, replaceExisting: false });
-  const canConvert = p.canWrite && hasPermission('automations', 'write') && !p.dirty;
+  const canWriteEngine = hasPermission('automations', 'write');
+  const canConvert = p.canWrite && canWriteEngine && !p.dirty;
+  // Every disabled case says why, on the page (a tooltip does not show on a phone).
   const reason = p.dirty
     ? t('workspace.automations.convert_save_first')
-    : !p.canWrite ? t('automation.auto_ack.convert_no_permission', 'You need write permission for automations on this source to convert.') : undefined;
+    : !p.canWrite
+      ? t('automation.auto_ack.convert_no_permission', 'You need write permission for automations on this source to convert.')
+      : !canWriteEngine
+        ? t('workspace.automations.convert_no_engine_permission')
+        : undefined;
+  const reasonId = useId();
   const start = async () => {
     setOpen(true);
     setPreview(null);
@@ -377,9 +384,16 @@ function ConvertBanner({ p, sourceId, onConverted }: { p: BuiltinPartProps; sour
     <section className={mine.convert} aria-label={t('workspace.automations.convert')}>
       <UiIcon name="zap" size={18} />
       <p>{isPhone ? t('workspace.automations.convert_short') : t('workspace.automations.convert_banner')}</p>
-      <button type="button" className={`${styles.button} ${styles.primary}`} disabled={!canConvert} title={reason} onClick={() => void start()}>
+      <button
+        type="button"
+        className={`${styles.button} ${styles.primary}`}
+        disabled={!canConvert}
+        aria-describedby={reason ? reasonId : undefined}
+        onClick={() => void start()}
+      >
         {t('workspace.automations.convert')}
       </button>
+      {reason && <p id={reasonId} className={mine.convertReason}>{reason}</p>}
       <Sheet
         open={open}
         onClose={() => !busy && setOpen(false)}

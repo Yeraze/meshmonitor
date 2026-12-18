@@ -204,14 +204,18 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
     setImportHex('');
     setImportConfirmFull(null);
   };
-  // Classic's token import (MeshCoreNodesView): Companion radios only; a full list asks first.
-  const importToken = async (token: string) => {
+  // Classic's token import (MeshCoreNodesView): Companion radios only, for a token and for advert hex alike
+  // (the server refuses either on another role, with a reason the import would misreport).
+  const requireCompanion = () => {
     if (typeof status?.deviceType === 'number' && status.deviceType !== 1) {
       throw new Error(t('meshcore.contact_token.companion_only', 'Only a Companion source has a contact list to import into.'));
     }
     if (status?.deviceType !== 1) {
       throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a Companion radio, and this source is not known to be one yet. Its status may still be loading.'));
     }
+  };
+  // A full list asks first.
+  const importToken = async (token: string) => {
     setImporting(true);
     const result = await actions.importContactToken(token, importConfirmFull !== null).finally(() => setImporting(false));
     if (!result.success && result.code === 'CONTACT_TABLE_FULL_CONFIRM') {
@@ -228,6 +232,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
     );
   };
   const importContact = async () => {
+    requireCompanion();
     // A contact-share token is tried first; anything else is advert hex.
     if (parseMeshCoreContactToken(importHex)) return importToken(importHex.trim());
     const hex = importHex.trim().replace(/^meshcore:\/\//i, '').replace(/\s+/g, '');

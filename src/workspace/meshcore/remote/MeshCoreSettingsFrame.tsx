@@ -22,6 +22,7 @@ import { Redirect } from '../../rehost/pages';
 import StateView from '../../patterns/StateView';
 import { useIsPhone } from '../../shell/useIsPhone';
 import CategoryPage from '../../settings/CategoryPage';
+import SettingsDenied from '../../settings/SettingsDenied';
 import SettingsList from '../../settings/SettingsList';
 import { useQuery } from '@tanstack/react-query';
 import { RADIO_PRESETS, findPresetId } from '../../../components/MeshCore/radioPresets';
@@ -160,7 +161,7 @@ export default function MeshCoreSettingsFrame({ path }: { path: string }) {
   } else if (categories.length > 0) {
     page = <Navigate replace to={`${base}/${categories[0].id}`} />;
   } else {
-    page = <StateView kind="noPermission" />;
+    page = <SettingsDenied sourceId={sourceId} />;
   }
   return (
     <Redirect to={pick.fix}>

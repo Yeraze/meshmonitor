@@ -47,6 +47,7 @@ import { Redirect } from '../rehost/pages';
 import { useIsPhone } from '../shell/useIsPhone';
 import { readOnlyFor, resolveSettingsPath, type CategoryTarget } from './categories';
 import CategoryPage from './CategoryPage';
+import SettingsDenied from './SettingsDenied';
 import SettingsList from './SettingsList';
 import { DeviceConfigContext } from './sharedDeviceConfig';
 import { useVisibleCategories } from './useVisibleCategories';
@@ -130,7 +131,7 @@ function Frame({ sourceId, source, path: rest }: SettingsFrameProps) {
   } else if (categories.length > 0) {
     page = <Navigate replace to={`${base}/${categories[0].id}`} />;
   } else {
-    page = <StateView kind="noPermission" />;
+    page = <SettingsDenied sourceId={sourceId} />;
   }
 
   if (!radio) return page;
