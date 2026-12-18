@@ -624,6 +624,8 @@ Removes nodes that sit farther than a set distance from a home point. Use it to 
 
 **Run Now** runs a check at once. The **Activity Log** lists each run and how many nodes it removed.
 
+**Schedule.** MeshMonitor saves the time of each finished check per source, so a restart or a settings save does not start a check at once. After a save, the next check comes one interval after the last one. With no earlier check, or an overdue one, it comes one interval after the save. After a restart or a reconnect, the next check comes one interval after the last check. With no earlier check, or an overdue one, it runs about 2 minutes later. With no home coordinate set, no check runs.
+
 Favorited nodes and your local node are never removed. MeshCore sources have a matching setting with the same Delete or Ignore choice.
 
 ## Ignored Nodes {#ignored-nodes}

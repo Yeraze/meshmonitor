@@ -31,6 +31,8 @@ The built-ins are grouped on three pages:
 
 <span id="configuration-storage"></span><span id="permissions"></span>Settings are per source and live on the server, so they survive restarts and apply to every user. Changing them needs the per-source `automation` write permission. The Automation Engine uses its own global `automations` permission instead.
 
+A **Warning** note tops the Automation view of every Meshtastic and MeshCore source. These features transmit on the shared mesh, where others see them as spam, and they can drain solar-powered nodes and crowd out other traffic. Use them with care.
+
 ![Automation](/images/features/automation.png)
 
 ## Automated Messages Are Flagged {#is-automation}
