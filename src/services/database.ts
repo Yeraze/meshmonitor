@@ -6240,18 +6240,18 @@ class DatabaseService {
     return [];
   }
 
-  async markAllDMMessagesAsReadAsync(localNodeId: string, userId: number | null): Promise<number> {
+  async markAllDMMessagesAsReadAsync(localNodeId: string, userId: number | null, sourceId?: string): Promise<number> {
     // For PostgreSQL/MySQL, use async repo
     if (this.drizzleDbType === 'postgres' || this.drizzleDbType === 'mysql') {
       if (this.notificationsRepo) {
-        this.notificationsRepo.markAllDMMessagesAsRead(localNodeId, userId).catch((error) => {
+        this.notificationsRepo.markAllDMMessagesAsRead(localNodeId, userId, sourceId).catch((error) => {
           logger.debug(`[DatabaseService] Mark all DM messages as read failed: ${error}`);
         });
       }
       return 0; // Return 0 since we don't wait for the async result
     }
     // INSERT OR REPLACE — see markChannelMessagesAsRead for rationale.
-    const query = `
+    let query = `
       INSERT OR REPLACE INTO read_messages (message_id, user_id, read_at)
       SELECT id, ?, ? FROM messages
       WHERE (fromNodeId = ? OR toNodeId = ?)
@@ -6259,6 +6259,11 @@ class DatabaseService {
         AND channel = -1
     `;
     const params: any[] = [userId, Date.now(), localNodeId, localNodeId];
+    // Source scope (#6365): two sources can share one local node (TCP + MQTT).
+    if (sourceId) {
+      query += ` AND sourceId = ?`;
+      params.push(sourceId);
+    }
 
     // eslint-disable-next-line no-restricted-syntax -- legacy raw SQL, pending future Drizzle migration batch
     const stmt = this.db.prepare(query);
