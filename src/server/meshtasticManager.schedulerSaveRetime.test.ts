@@ -199,6 +199,8 @@ vi.mock('../utils/nodeHelpers.js', () => ({
 // Loaded once while the file is collected, not inside a hook (see
 // meshtasticManager.remoteLocalStatsLastSent.test.ts).
 const { MeshtasticManager } = await import('./meshtasticManager.js');
+const { reapplyKeyRepairSettings, reapplyRemoteAdminScannerInterval } = await import('./applyManagerSettings.js');
+const { default: dbStub } = await import('../services/database.js');
 
 const MIN = 60 * 1000;
 const SOURCE = 'src-a';
@@ -267,6 +269,78 @@ describe('MeshtasticManager - settings saves do not re-time the remote admin, ti
       void m.startRemoteAdminScanner();
       await vi.advanceTimersByTimeAsync(10 * MIN);
       expect(m.scanNextNodeForRemoteAdmin).toHaveBeenCalledTimes(1);
+    });
+    it('a start with no source row ignores a legacy global interval (#6365)', async () => {
+      store.set('global:remoteAdminScannerIntervalMinutes', '10');
+      const m = makeManager();
+      await m.startRemoteAdminScanner();
+      await vi.advanceTimersByTimeAsync(60 * MIN);
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('a start uses the source row (#6365)', async () => {
+      store.set('global:remoteAdminScannerIntervalMinutes', '30');
+      store.set(`${SOURCE}:remoteAdminScannerIntervalMinutes`, '10');
+      const m = makeManager();
+      await m.startRemoteAdminScanner();
+      await vi.advanceTimersByTimeAsync(10 * MIN - 1000);
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(m.scanNextNodeForRemoteAdmin).toHaveBeenCalledTimes(1);
+    });
+
+    it('a source row of 0 keeps the scanner off despite a global interval (#6365)', async () => {
+      store.set('global:remoteAdminScannerIntervalMinutes', '10');
+      store.set(`${SOURCE}:remoteAdminScannerIntervalMinutes`, '0');
+      const m = makeManager();
+      await m.startRemoteAdminScanner();
+      await vi.advanceTimersByTimeAsync(60 * MIN);
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('per-source save re-apply (#6365)', () => {
+    function registryOf(m: any) {
+      return { getManager: (id: string) => (id === m.sourceId ? m : undefined), getAllManagers: () => [m] };
+    }
+
+    it('applies the source values and sends nothing until a full interval has passed', async () => {
+      store.set(`${SOURCE}:autoKeyManagementEnabled`, 'true');
+      store.set(`${SOURCE}:autoKeyManagementIntervalMinutes`, '5');
+      store.set(`${SOURCE}:remoteAdminScannerIntervalMinutes`, '10');
+      const m = makeManager();
+
+      await reapplyKeyRepairSettings(registryOf(m), dbStub, SOURCE);
+      await reapplyRemoteAdminScannerInterval(registryOf(m), dbStub, SOURCE);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.processKeyRepairs).not.toHaveBeenCalled();
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(5 * MIN);
+      expect(m.processKeyRepairs).toHaveBeenCalledTimes(1);
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5 * MIN);
+      expect(m.scanNextNodeForRemoteAdmin).toHaveBeenCalledTimes(1);
+    });
+
+    it('a global re-apply does not arm a source with no scanner row of its own', async () => {
+      store.set('global:remoteAdminScannerIntervalMinutes', '10');
+      const m = makeManager();
+      await reapplyRemoteAdminScannerInterval(registryOf(m), dbStub, null);
+      await vi.advanceTimersByTimeAsync(60 * MIN);
+      expect(m.scanNextNodeForRemoteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('re-applying unchanged values does not push the next run back', async () => {
+      store.set(`${SOURCE}:autoKeyManagementEnabled`, 'true');
+      store.set(`${SOURCE}:autoKeyManagementIntervalMinutes`, '5');
+      const m = makeManager();
+      await reapplyKeyRepairSettings(registryOf(m), dbStub, SOURCE);
+      await vi.advanceTimersByTimeAsync(5 * MIN - 1000);
+
+      await reapplyKeyRepairSettings(registryOf(m), dbStub, null);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(m.processKeyRepairs).toHaveBeenCalledTimes(1);
     });
   });
 

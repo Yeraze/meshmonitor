@@ -87,7 +87,7 @@ export function useRebootWait(isOpen: boolean, expectation: RebootExpectation, o
 
           console.log(`[RebootModal] Connection check attempt ${attempt}/3...`);
           try {
-            const statusData = await apiService.getConnectionStatus();
+            const statusData = await apiService.getConnectionStatus(sourceId);
             console.log(`[RebootModal] Connection status:`, statusData);
             if (statusData.connected === true) {
               console.log('[RebootModal] ✅ Device connected!');

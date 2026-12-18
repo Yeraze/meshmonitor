@@ -103,7 +103,7 @@ For every node seen on two or more of your permitted sources, the report checks 
 
 Applying a row is **fill-blanks-only**: it writes only the fields that are currently empty on the target source's record and never overwrites a field that already has a value — even if the analysis backing the row has gone stale since the page loaded. This makes Fix and Fix All safe to click at any time.
 
-An **Also push to device NodeDB** toggle (default off) sits above the table. When enabled, each node that gets enriched also receives the same NodeInfo-exchange nudge as the manual Copy NodeInfo dialog's push option (`sendNodeInfoRequest` on the node's channel). This generates mesh traffic, so leave it off if you only want to update MeshMonitor's own database.
+An **Also push to device NodeDB** toggle (default off) sits above the table. When enabled, each node that gets enriched also receives the same NodeInfo-exchange nudge as the manual Copy NodeInfo dialog's push option (`sendNodeInfoRequest` on the node's channel). This generates mesh traffic, so leave it off if you only want to update MeshMonitor's own database. Fix All paces these requests the same way a scheduled Auto-Enrichment run does: at most 25 go out now, 30 seconds apart. When Auto-Enrichment is enabled with its push on, the rest wait in the Auto-Enrichment queue (capped at 1,000 entries, oldest dropped first) for later runs. Otherwise nothing would ever send them, so they are not queued and not sent; their fields are still copied. The result message says how many are going out now, how many are queued, how many were not sent, and how many queued requests were dropped to stay under the queue limit.
 
 Because a row reflects only its single best donor, fixing it can uncover further blanks: if that donor didn't have every missing field, the row disappears but the node may resurface with a different (partial) donor on the next analysis. Click **Refresh** (or re-run the report) until the table drains to fully converge a node across all sources.
 
@@ -293,7 +293,7 @@ See the [REST API reference](https://github.com/Yeraze/meshmonitor/blob/main/doc
 Two endpoints under `/api/nodes/enrichment/*` (also mirrored at `/api/v1/nodes/enrichment/*`), using the standard `{ success, data }` response envelope:
 
 - `GET /api/nodes/enrichment/analysis` — returns `{ nodes: [...], summary: { nodeCount, targetCount, fieldCount } }`.
-- `POST /api/nodes/enrichment/apply` — body `{ items: [{ nodeNum, targetSourceId, donorSourceId }], pushToNodeDb? }`, returns `{ applied: [...], totalFieldsCopied }`.
+- `POST /api/nodes/enrichment/apply` — body `{ items: [{ nodeNum, targetSourceId, donorSourceId }], pushToNodeDb? }`, returns `{ applied: [...], totalFieldsCopied, pushesSentNow, pushesQueued, pushesDropped, pushesNotSent }`. With `pushToNodeDb`, the pushes are paced (see above) and sent in the background, so each item's `pushedToDevice` is `false`; the `pushes*` counts say what happened to them. If the pushes cannot be scheduled at all, the copy still succeeds and the response carries `pushError: "PUSH_SCHEDULING_FAILED"`.
 
 Error codes: `INVALID_REQUEST` / `INVALID_ITEM` (400, malformed request body), `FORBIDDEN` (403, missing `nodes:read`/`nodes:write` — includes a `missing` list), `ENRICHMENT_ANALYSIS_FAILED` / `ENRICHMENT_APPLY_FAILED` (500).
 

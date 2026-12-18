@@ -9,7 +9,14 @@ import { validateCron, scheduleCron, type CronJob } from '../utils/cronScheduler
  */
 export type ScheduleMode =
   | { kind: 'cron'; expression: string }
-  | { kind: 'interval'; intervalMs: number };
+  | {
+      kind: 'interval';
+      intervalMs: number;
+      /** Delay to the first tick; one per `intervalMs` after it. Omitted: the
+       *  first tick is one interval after `start()`. Lets a caller continue a
+       *  persisted schedule instead of restarting it (#6365). */
+      firstTickDelayMs?: number;
+    };
 
 /**
  * Protocol-agnostic options for a {@link CronOrIntervalScheduler} instance.
@@ -60,6 +67,8 @@ export interface CronOrIntervalSchedulerOptions {
 export class CronOrIntervalScheduler {
   private cronJob: CronJob | null = null;
   private intervalHandle: NodeJS.Timeout | null = null;
+  private firstTickHandle: NodeJS.Timeout | null = null;
+  private nextIntervalTickAt: number | null = null;
 
   constructor(private readonly opts: CronOrIntervalSchedulerOptions) {}
 
@@ -84,28 +93,38 @@ export class CronOrIntervalScheduler {
         );
         return false;
       }
-      this.cronJob = scheduleCron(expression, () => {
-        void new Promise<void>((resolve) => { resolve(this.opts.onTick()); }).catch((err: unknown) => {
-          logger.warn(
-            `[${this.opts.label}] CronOrIntervalScheduler: onTick threw: ${(err as Error).message}`,
-          );
-        });
-      });
+      this.cronJob = scheduleCron(expression, () => this.tick());
       logger.debug(`[${this.opts.label}] CronOrIntervalScheduler: cron armed (${expression})`);
     } else {
-      const { intervalMs } = this.opts.mode;
-      this.intervalHandle = setInterval(() => {
-        void new Promise<void>((resolve) => { resolve(this.opts.onTick()); }).catch((err: unknown) => {
-          logger.warn(
-            `[${this.opts.label}] CronOrIntervalScheduler: onTick threw: ${(err as Error).message}`,
-          );
-        });
-      }, intervalMs);
+      const { intervalMs, firstTickDelayMs } = this.opts.mode;
+      const intervalTick = () => {
+        this.nextIntervalTickAt = Date.now() + intervalMs;
+        this.tick();
+      };
+      this.nextIntervalTickAt = Date.now() + (firstTickDelayMs ?? intervalMs);
+      if (firstTickDelayMs === undefined) {
+        this.intervalHandle = setInterval(intervalTick, intervalMs);
+      } else {
+        this.firstTickHandle = setTimeout(() => {
+          this.firstTickHandle = null;
+          this.intervalHandle = setInterval(intervalTick, intervalMs);
+          intervalTick();
+        }, firstTickDelayMs);
+      }
       logger.debug(
-        `[${this.opts.label}] CronOrIntervalScheduler: interval armed (${intervalMs}ms)`,
+        `[${this.opts.label}] CronOrIntervalScheduler: interval armed (${intervalMs}ms` +
+        `${firstTickDelayMs === undefined ? '' : `, first tick in ${firstTickDelayMs}ms`})`,
       );
     }
     return true;
+  }
+
+  private tick(): void {
+    void new Promise<void>((resolve) => { resolve(this.opts.onTick()); }).catch((err: unknown) => {
+      logger.warn(
+        `[${this.opts.label}] CronOrIntervalScheduler: onTick threw: ${(err as Error).message}`,
+      );
+    });
   }
 
   /** Clear the active cron job or interval handle.  Idempotent. */
@@ -118,14 +137,28 @@ export class CronOrIntervalScheduler {
       }
       this.cronJob = null;
     }
+    if (this.firstTickHandle) {
+      clearTimeout(this.firstTickHandle);
+      this.firstTickHandle = null;
+    }
     if (this.intervalHandle) {
       clearInterval(this.intervalHandle);
       this.intervalHandle = null;
     }
+    this.nextIntervalTickAt = null;
+  }
+
+  /**
+   * Epoch ms of the next interval tick while interval mode is armed; `null`
+   * when stopped or in cron mode. Lets a caller re-arm without moving the
+   * next tick earlier (#6365).
+   */
+  get nextTickAt(): number | null {
+    return this.nextIntervalTickAt;
   }
 
   /** `true` while a cron job or interval timer is armed. */
   get running(): boolean {
-    return this.cronJob !== null || this.intervalHandle !== null;
+    return this.cronJob !== null || this.intervalHandle !== null || this.firstTickHandle !== null;
   }
 }

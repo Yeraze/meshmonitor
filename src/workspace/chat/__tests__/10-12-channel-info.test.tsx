@@ -54,6 +54,21 @@ describe('10-12-channel-info', () => {
     });
   });
 
+  it('a failed purge keeps the confirm open with the error', async () => {
+    const sheet = await openInfo({
+      fixtures: {
+        'DELETE /api/messages/channels/:id': () =>
+          new Response(JSON.stringify({ message: 'Database is locked' }), { status: 500, headers: { 'Content-Type': 'application/json' } }),
+      },
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Purge' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Purge All Messages' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Purge' }));
+    expect(await within(dialog).findByText('An error occurred')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Purge All Messages' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Channel Information' })).toBeInTheDocument();
+  });
+
   it('without channel write there is no Danger zone', async () => {
     const sheet = await openInfo({
       permissions: { bySource: { [SOURCE_IDS.g2]: { channel_0: { read: true, write: false }, messages: { read: true, write: false } } } },

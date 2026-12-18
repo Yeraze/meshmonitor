@@ -1589,6 +1589,49 @@ function runNotificationsTests(getBackend: () => TestBackend) {
       expect(marked).toBe(2);
     });
   });
+
+  // #6365: the same local/peer pair can exist on two sources (one node reached
+  // over two links). Opening the conversation on one source must not mark the
+  // other source's copy read.
+  describe('markDMMessagesAsRead source scope', () => {
+    it('with a sourceId, marks only that source\'s DMs for the pair', async () => {
+      const backend = getBackend();
+      if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+      await backend.exec(insertUserSql(backend, 1, 'testuser'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dm-a-1', -1, 1, 1000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dm-a-2', -1, 1, 2000, 'source-a', '!local', '!remote'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dm-b-1', -1, 1, 3000, 'source-b', '!remote', '!local'));
+
+      expect(await repo.markDMMessagesAsRead('!local', '!remote', 1, undefined, 'source-a')).toBe(2);
+      // source-b's copy is still unread, so it is still markable.
+      expect(await repo.markDMMessagesAsRead('!local', '!remote', 1, undefined, 'source-b')).toBe(1);
+    });
+
+    it('with a sourceId and beforeTimestamp, applies both', async () => {
+      const backend = getBackend();
+      if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+      await backend.exec(insertUserSql(backend, 1, 'testuser'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dmt-a-1', -1, 1, 1000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dmt-a-2', -1, 1, 3000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dmt-b-1', -1, 1, 1000, 'source-b', '!remote', '!local'));
+
+      expect(await repo.markDMMessagesAsRead('!local', '!remote', 1, 2000, 'source-a')).toBe(1);
+      expect(await repo.markDMMessagesAsRead('!local', '!remote', 1, undefined, 'source-b')).toBe(1);
+    });
+
+    it('without sourceId, marks the pair on every source (legacy behaviour)', async () => {
+      const backend = getBackend();
+      if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+      await backend.exec(insertUserSql(backend, 1, 'testuser'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dml-a', -1, 1, 1000, 'source-a', '!remote', '!local'));
+      await backend.exec(insertMessageWithSourceSql(backend, 'dml-b', -1, 1, 2000, 'source-b', '!remote', '!local'));
+
+      expect(await repo.markDMMessagesAsRead('!local', '!remote', 1)).toBe(2);
+    });
+  });
 }
 
 // --- SQLite Backend ---

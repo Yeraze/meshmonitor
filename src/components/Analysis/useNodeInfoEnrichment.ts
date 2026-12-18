@@ -6,7 +6,10 @@
  * copy is being previewed.
  *
  * With push on, the server sends 1 NodeInfo request per copied row from the
- * target device on that node's channel (nodeInfoCopyService); off, Fix writes
+ * target device on that node's channel (nodeInfoCopyService), paced like a
+ * scheduled Auto-Enrichment run (#6365): a capped batch goes out now, spread
+ * out, and the rest wait in the Auto-Enrichment queue — or, when Auto-Enrichment
+ * push is off and nothing would drain that queue, are reported not sent. Off, Fix writes
  * MeshMonitor's database only.
  */
 import { useMemo, useState } from 'react';
@@ -61,6 +64,71 @@ export interface ApplyResult {
   // as a whole still reports success, so the toast has to read it (#5193).
   applied: Array<ApplyItem & { copiedFields: string[]; pushedToDevice: boolean; error?: string }>;
   totalFieldsCopied: number;
+  /** With push on (#6365): requests going out now, spread out, in the background. */
+  pushesSentNow?: number;
+  /** Requests handed to the Auto-Enrichment queue for later runs. */
+  pushesQueued?: number;
+  /** Queued requests dropped to keep the queue under its limit. */
+  pushesDropped?: number;
+  /** Past the per-run cap and not queued: Auto-Enrichment (or its push) is off. */
+  pushesNotSent?: number;
+  /** Set when the pushes could not be scheduled at all; the copy still happened. */
+  pushError?: string;
+}
+
+/**
+ * The push half of an apply result, or null when nothing was pushed. Says the
+ * requests are queued and spread out — the server paces them, so none of
+ * them has necessarily gone out yet when this shows.
+ */
+export function pushResultMessage(t: TFunction, result: ApplyResult): string | null {
+  if (result.pushError) {
+    return t(
+      'analysis.enrichment.push_failed',
+      'The fields were copied, but the NodeInfo requests could not be scheduled, so none were sent. Check the server log.',
+    );
+  }
+  const sentNow = result.pushesSentNow ?? 0;
+  const queued = result.pushesQueued ?? 0;
+  const dropped = result.pushesDropped ?? 0;
+  const notSent = result.pushesNotSent ?? 0;
+  if (sentNow + queued + dropped + notSent === 0) return null;
+  const parts: string[] = [];
+  if (sentNow > 0) {
+    parts.push(t(
+      'analysis.enrichment.push_paced_now',
+      '{{count}} NodeInfo request(s) are going out now, 30 s apart.',
+      { count: sentNow },
+    ));
+  }
+  if (queued > 0) {
+    parts.push(t(
+      'analysis.enrichment.push_paced_queued',
+      '{{count}} more are waiting in the Auto-Enrichment queue and go out with later Auto-Enrichment runs.',
+      { count: queued },
+    ));
+  }
+  if (notSent > 0) {
+    parts.push(t(
+      'analysis.enrichment.push_not_sent',
+      '{{count}} more were not sent, because Auto-Enrichment push is off and there is no queue to hold them. Their fields were still copied. Turn on Auto-Enrichment with push before a large Fix All to have the rest queued.',
+      { count: notSent },
+    ));
+  }
+  if (dropped > 0) {
+    parts.push(t(
+      'analysis.enrichment.push_paced_dropped',
+      '{{count}} queued request(s) were dropped to stay under the Auto-Enrichment queue limit.',
+      { count: dropped },
+    ));
+  }
+  return parts.join(' ');
+}
+
+/** Toast severity for pushResultMessage: anything not sent is a warning. */
+export function pushResultSeverity(result: ApplyResult): 'info' | 'warning' | 'error' {
+  if (result.pushError) return 'error';
+  return (result.pushesDropped ?? 0) > 0 || (result.pushesNotSent ?? 0) > 0 ? 'warning' : 'info';
 }
 
 export const ANALYSIS_KEY = ['nodeinfo-enrichment-analysis'] as const;
@@ -147,6 +215,8 @@ export function useNodeInfoEnrichment() {
           'success',
         );
       }
+      const pushMessage = pushResultMessage(t, result);
+      if (pushMessage) showToast(pushMessage, pushResultSeverity(result));
       void qc.invalidateQueries({ queryKey: ANALYSIS_KEY });
     },
     onError: (err) => {

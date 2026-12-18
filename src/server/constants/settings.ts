@@ -757,8 +757,12 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   // Auto-heap-management
   'autoHeapManagementEnabled',
   'autoHeapManagementThresholdBytes',
-  // Auto-key-management
+  // Auto-key-management (every key resolved per source since #6365)
   'autoKeyManagementEnabled',
+  'autoKeyManagementIntervalMinutes',
+  'autoKeyManagementMaxExchanges',
+  'autoKeyManagementAutoPurge',
+  'autoKeyManagementImmediatePurge',
   // Auto-ping
   'autoPingEnabled',
   'autoPingIntervalSeconds',
@@ -984,6 +988,10 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   // Server-managed time of the last remote LocalStats request (epoch ms),
   // written ONLY by meshtasticManager — see PER_SOURCE_KEYS_NOT_POSTABLE.
   'remoteLocalStatsLastSentAt',
+  // Server-managed time of the last completed auto-delete-by-distance cycle
+  // (epoch ms), written ONLY by autoDeleteByDistanceService — see
+  // PER_SOURCE_KEYS_NOT_POSTABLE.
+  'autoDeleteByDistanceLastRunAt',
   // Coverage Report MQTT gateway-reception recording (#5277 P2). Per-source,
   // MQTT sources only, default off. Read via coverageMqttSettings.ts.
   'coverage_mqtt_enabled',
@@ -1230,6 +1238,7 @@ export const PER_SOURCE_KEYS_NOT_POSTABLE = new Set<string>([
   'remoteLocalStatsRetryState',  // meshtasticManager.ts remote-LocalStats scheduler (#6033; persisted per-node miss counter + cooldown, so a restart/save cannot re-arm or clear it)
   'autoTracerouteLastSentAt',  // meshtasticManager.ts auto-traceroute scheduler (persisted last send, so a restart/save cannot send before last + interval)
   'remoteLocalStatsLastSentAt',  // meshtasticManager.ts remote-LocalStats scheduler (persisted last send, so a restart/save cannot send before last + interval)
+  'autoDeleteByDistanceLastRunAt',  // autoDeleteByDistanceService.ts runDeleteCycle (#6365; persisted last run, so a restart/save cannot run before last + interval)
   'aircraftAgeOutLastResult', // aircraftAgeOutService.ts runSweep (#5364/#5365 Phase 2; JSON counts for the settings status line)
   // POST /api/sources/:id/forwarding (forwardingRoutes.ts, #5446) — gated on
   // per-source `automation` write, so the generic `settings` POST must not

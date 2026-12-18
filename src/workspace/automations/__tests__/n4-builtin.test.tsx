@@ -48,7 +48,7 @@ describe('n4-builtin', () => {
     const interval = screen.getByLabelText('Announcement Interval (hours)');
     fireEvent.change(interval, { target: { value: '12' } });
     fireEvent.blur(interval);
-    expect(await screen.findByText('Saving sends nothing now; the schedule restarts from the save')).toBeInTheDocument();
+    expect(await screen.findByText('Saving sends nothing now; the next announcement follows the schedule')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(writes(log, '/api/settings')).toHaveLength(1));
     expect(writes(log, '/api/settings')[0].body).toEqual({
@@ -61,11 +61,11 @@ describe('n4-builtin', () => {
     expect(nonGet()).toHaveLength(1);
   });
 
-  it('with Announce on Start on, the dock says a save can send one in 30 s', async () => {
+  it('with Announce on Start on, the dock says a save still sends nothing (#6365)', async () => {
     renderAutomations(PAGE);
     await loaded();
     fireEvent.click(screen.getByRole('switch', { name: 'Announce on Start' }));
-    expect(await screen.findByText(/also sends one in 30 s, unless one went out in the last hour/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Saving sends nothing now; the next announcement follows the schedule\. Announce on Start sends only when MeshMonitor connects to the node, not on a save$/)).toBeInTheDocument();
   });
 
   it('typing reads the preview once after today\'s debounce, never per keystroke, and sends nothing', async () => {

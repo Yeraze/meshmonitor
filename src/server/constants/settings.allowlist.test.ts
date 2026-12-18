@@ -184,7 +184,16 @@ describe('per-source settings key allowlist invariants', () => {
     // Auto Remote LocalStats added remoteLocalStatsLastSentAt (same reason).
     // #6748 added meshcoreAutoFloodSendTimes (persisted rolling flood budget).
     // #6800 added lookupRetentionLastRunAt (lookup-only retention last run).
-    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(50);
+    // #6365 added autoDeleteByDistanceLastRunAt (distance-delete last run).
+    expect(PER_SOURCE_KEYS_NOT_POSTABLE.size).toBe(51);
+  });
+
+  // A POST that cleared the last distance-delete run would let the next
+  // scheduler restart purge before last run + interval.
+  it('autoDeleteByDistanceLastRunAt is server-managed, never client-postable', () => {
+    const valid = new Set<string>(VALID_SETTINGS_KEYS as readonly string[]);
+    expect(PER_SOURCE_KEYS_NOT_POSTABLE.has('autoDeleteByDistanceLastRunAt')).toBe(true);
+    expect(valid.has('autoDeleteByDistanceLastRunAt')).toBe(false);
   });
 
   // A POST that cleared the last auto-traceroute time would let the next

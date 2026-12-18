@@ -50,9 +50,9 @@ import { MQTT_TRAFFIC_DOCS_URL } from '../utils/mqttProxyLink.js';
 import {
   clampIntervalSetting,
   GEOFENCE_WHILE_INSIDE_MINUTES,
-  REMOTE_ADMIN_SCANNER_MINUTES,
   TIME_SYNC_MINUTES,
 } from './utils/schedulerInterval.js';
+import { resolveRemoteAdminScannerIntervalMinutes } from './applyManagerSettings.js';
 import { transportColumnForPacket, classifyNodeTransport } from '../utils/nodeTransport.js';
 import { mqttConsentStamp } from './utils/mqttConsentCapture.js';
 import { segmentTransportMechanism } from '../utils/tracerouteTransport.js';
@@ -101,7 +101,7 @@ import type { WireWaypoint } from './services/waypointGeofence.js';
 // dependency chain: meshtasticManager → distanceDeleteScheduler →
 // autoDeleteByDistanceService → resolveSourceManager → meshtasticManager.
 // The class is loaded lazily via dynamic import() inside startDistanceDeleteScheduler().
-import type { DistanceDeleteScheduler } from './services/distanceDeleteScheduler.js';
+import type { DistanceDeleteScheduler, DistanceDeleteStartReason } from './services/distanceDeleteScheduler.js';
 import { MessageQueueService } from './messageQueueService.js';
 import { registerFallbackManager } from './fallbackManagerHolder.js';
 import { resolveAutoWelcomeDelaySeconds } from './autoWelcomeDelay.js';
@@ -3438,12 +3438,12 @@ class MeshtasticManager implements ISourceManager {
    * Subsequent calls re-arm the same instance (DistanceDeleteScheduler.start()
    * calls stop() internally before re-scheduling, so restarts are safe).
    */
-  public async startDistanceDeleteScheduler(): Promise<void> {
+  public async startDistanceDeleteScheduler(reason?: DistanceDeleteStartReason): Promise<void> {
     if (!this.distanceDeleteScheduler) {
       const { DistanceDeleteScheduler: Scheduler } = await import('./services/distanceDeleteScheduler.js');
       this.distanceDeleteScheduler = new Scheduler(this.sourceId);
     }
-    await this.distanceDeleteScheduler.start();
+    await this.distanceDeleteScheduler.start(reason);
   }
 
   /** Stop this source's per-source auto-delete-by-distance scheduler (#3901). */
@@ -4149,19 +4149,15 @@ class MeshtasticManager implements ISourceManager {
     this.stopRemoteAdminScanner();
     const generation = this.remoteAdminScannerGeneration;
 
-    // Load setting from database if not already set
+    // Load setting from database if not already set: this source's own row
+    // only, never the global one (#6365). 0 keeps the scanner off; anything
+    // else is clamped to the UI's 1–60.
     if (this.remoteAdminScannerIntervalMinutes === 0) {
-      const savedInterval = await databaseService.settings.getSettingForSource(this.sourceId, 'remoteAdminScannerIntervalMinutes');
+      const savedInterval = await resolveRemoteAdminScannerIntervalMinutes(databaseService, this.sourceId);
       if (generation !== this.remoteAdminScannerGeneration) {
         return; // a newer start or a stop ran while we read the DB
       }
-      if (savedInterval) {
-        const parsed = parseInt(savedInterval, 10) || 0;
-        // 0 keeps the scanner off; anything else is clamped to the UI's 1–60.
-        this.remoteAdminScannerIntervalMinutes = parsed === 0
-          ? 0
-          : clampIntervalSetting(parsed, REMOTE_ADMIN_SCANNER_MINUTES, `Source ${this.sourceId} remoteAdminScannerIntervalMinutes`);
-      }
+      this.remoteAdminScannerIntervalMinutes = savedInterval;
     }
 
     // If interval is 0, scanner is disabled

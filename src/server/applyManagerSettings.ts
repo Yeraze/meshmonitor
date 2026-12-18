@@ -5,17 +5,30 @@
  * which manifests as only one source firing auto-traceroute / LocalStats /
  * key-repair on a multi-source install.
  *
- * Called from `server.ts` once per source, before `sourceManagerRegistry.addManager`
- * triggers `start*Scheduler`.
+ * Called once per source before `sourceManagerRegistry.addManager` triggers
+ * `start*Scheduler`: at startup from `bootstrapSources.ts`, and for a manager
+ * started at runtime (create, enable, Connect) from `routes/sourceRoutes.ts`.
  *
  * Globally-scoped schedulers (Announce, Timer, DistanceDelete, RemoteAdminScanner,
  * TimeSync) self-bootstrap inside their own `start*Scheduler` methods via
  * `getSettingForSource(this.sourceId, ...)`, so this helper intentionally does
- * NOT duplicate that work.
+ * NOT duplicate that work. (The Remote Admin Scanner reads its interval
+ * through {@link resolveRemoteAdminScannerIntervalMinutes}, #6365.)
+ *
+ * Auto Key Management resolves each key as "the source's own row, else the
+ * global row" (#6365). The Remote Admin Scanner reads only the source's own
+ * row: a source scans only when its own setting says so, so a legacy global
+ * interval never starts probes on a source (#2839). A settings save re-applies
+ * them through {@link reapplyKeyRepairSettings} /
+ * {@link reapplyRemoteAdminScannerInterval}. Neither sends anything: the
+ * manager setters only re-arm a timer, and only when its timing changed.
  */
 import type { MeshtasticManager } from './meshtasticManager.js';
+import type { ISourceManager } from './sourceManagerRegistry.js';
+import { isMeshtasticManager } from './sourceManagerTypes.js';
 import { getLocalStatsIntervalMinutes } from './services/nodeDisplaySettings.js';
 import { normalizeTracerouteIntervalMinutes } from './utils/tracerouteInterval.js';
+import { clampIntervalSetting, REMOTE_ADMIN_SCANNER_MINUTES } from './utils/schedulerInterval.js';
 
 /**
  * Structural subset of DatabaseService that applyManagerSettings needs.
@@ -57,25 +70,132 @@ export async function applyManagerSettings(
     if (!isNaN(n) && n >= 0 && n <= 1440) manager.setRemoteLocalStatsInterval(n);
   }
 
-  const [
-    keyRepairEnabled,
-    keyRepairInterval,
-    keyRepairMaxExchanges,
-    keyRepairAutoPurge,
-    keyRepairImmediatePurge,
-  ] = await Promise.all([
-    db.settings.getSetting('autoKeyManagementEnabled'),
-    db.settings.getSetting('autoKeyManagementIntervalMinutes'),
-    db.settings.getSetting('autoKeyManagementMaxExchanges'),
-    db.settings.getSetting('autoKeyManagementAutoPurge'),
-    db.settings.getSetting('autoKeyManagementImmediatePurge'),
-  ]);
+  manager.setKeyRepairSettings(await resolveKeyRepairSettings(db, sourceId));
+}
 
-  manager.setKeyRepairSettings({
-    enabled: keyRepairEnabled === 'true',
-    intervalMinutes: keyRepairInterval ? parseInt(keyRepairInterval) : 5,
-    maxExchanges: keyRepairMaxExchanges ? parseInt(keyRepairMaxExchanges) : 3,
-    autoPurge: keyRepairAutoPurge === 'true',
-    immediatePurge: keyRepairImmediatePurge === 'true',
-  });
+/** The Auto Key Management settings keys, all resolved per source (#6365). */
+export const KEY_REPAIR_SETTING_KEYS = [
+  'autoKeyManagementEnabled',
+  'autoKeyManagementIntervalMinutes',
+  'autoKeyManagementMaxExchanges',
+  'autoKeyManagementAutoPurge',
+  'autoKeyManagementImmediatePurge',
+] as const;
+
+export interface KeyRepairSettings {
+  enabled: boolean;
+  intervalMinutes: number;
+  maxExchanges: number;
+  autoPurge: boolean;
+  immediatePurge: boolean;
+}
+
+/** Ranges MeshtasticManager.setKeyRepairSettings accepts (it throws outside them). */
+const KEY_REPAIR_INTERVAL_MINUTES = { min: 1, max: 60 };
+const KEY_REPAIR_MAX_EXCHANGES = { min: 1, max: 10 };
+
+/**
+ * The source's own row for `key`, else the global row. An empty source row
+ * counts as unset. getSettingForSource() alone has no global fallback
+ * (#2839/#2840).
+ */
+async function resolveSourceSetting(
+  db: ManagerSettingsDb,
+  sourceId: string,
+  key: string
+): Promise<string | null> {
+  const own = await db.settings.getSettingForSource(sourceId, key);
+  if (own !== null && own !== '') return own;
+  return db.settings.getSetting(key);
+}
+
+/**
+ * Auto Key Management settings for one source, each key resolved on its own
+ * (source row, else global, else the default). Numbers are clamped into the
+ * range the manager setter accepts, so a stored out-of-range value cannot make
+ * it throw.
+ */
+export async function resolveKeyRepairSettings(
+  db: ManagerSettingsDb,
+  sourceId: string
+): Promise<KeyRepairSettings> {
+  const [enabled, interval, maxExchanges, autoPurge, immediatePurge] = await Promise.all(
+    KEY_REPAIR_SETTING_KEYS.map((key) => resolveSourceSetting(db, sourceId, key))
+  );
+  return {
+    enabled: enabled === 'true',
+    intervalMinutes: interval
+      ? clampIntervalSetting(parseInt(interval, 10), KEY_REPAIR_INTERVAL_MINUTES, `Source ${sourceId} autoKeyManagementIntervalMinutes`, 5)
+      : 5,
+    maxExchanges: maxExchanges
+      ? clampIntervalSetting(parseInt(maxExchanges, 10), KEY_REPAIR_MAX_EXCHANGES, `Source ${sourceId} autoKeyManagementMaxExchanges`, 3)
+      : 3,
+    autoPurge: autoPurge === 'true',
+    immediatePurge: immediatePurge === 'true',
+  };
+}
+
+/**
+ * Remote Admin Scanner interval for one source in minutes: the source's own
+ * row, else 0 (off). No global fallback, on purpose: the scanner transmits,
+ * and upgraded installs can still hold a legacy global interval (migration 050
+ * copied it to the default source but kept the row), which must not start
+ * probes on every other source (#2839, #6365). Anything but 0 is clamped to
+ * 1–60, the range the manager setter accepts.
+ */
+export async function resolveRemoteAdminScannerIntervalMinutes(
+  db: ManagerSettingsDb,
+  sourceId: string
+): Promise<number> {
+  const stored = await db.settings.getSettingForSource(sourceId, 'remoteAdminScannerIntervalMinutes');
+  const parsed = stored ? parseInt(stored, 10) || 0 : 0;
+  return parsed === 0
+    ? 0
+    : clampIntervalSetting(parsed, REMOTE_ADMIN_SCANNER_MINUTES, `Source ${sourceId} remoteAdminScannerIntervalMinutes`);
+}
+
+/** Registry subset the save-time re-apply needs; sourceManagerRegistry satisfies it. */
+export interface SchedulerManagerLookup {
+  getManager(sourceId: string): ISourceManager | undefined;
+  getAllManagers(): ISourceManager[];
+}
+
+/** That source's own Meshtastic manager, or every Meshtastic manager for null. */
+function meshtasticManagersFor(
+  registry: SchedulerManagerLookup,
+  sourceId: string | null
+): MeshtasticManager[] {
+  if (sourceId === null) return registry.getAllManagers().filter(isMeshtasticManager);
+  const manager = registry.getManager(sourceId);
+  return manager && isMeshtasticManager(manager) ? [manager] : [];
+}
+
+/**
+ * Re-apply Auto Key Management after a settings save: to `sourceId`'s own
+ * Meshtastic manager, or (null, a global save) to every Meshtastic manager,
+ * each resolving its own override first. Sends nothing.
+ */
+export async function reapplyKeyRepairSettings(
+  registry: SchedulerManagerLookup,
+  db: ManagerSettingsDb,
+  sourceId: string | null
+): Promise<void> {
+  for (const manager of meshtasticManagersFor(registry, sourceId)) {
+    manager.setKeyRepairSettings(await resolveKeyRepairSettings(db, manager.sourceId));
+  }
+}
+
+/**
+ * Same as {@link reapplyKeyRepairSettings}, for the Remote Admin Scanner
+ * interval. Each manager reads only its own row, so a source with no scanner
+ * row resolves to 0 and is never armed by this.
+ */
+export async function reapplyRemoteAdminScannerInterval(
+  registry: SchedulerManagerLookup,
+  db: ManagerSettingsDb,
+  sourceId: string | null
+): Promise<void> {
+  for (const manager of meshtasticManagersFor(registry, sourceId)) {
+    manager.setRemoteAdminScannerInterval(await resolveRemoteAdminScannerIntervalMinutes(db, manager.sourceId));
+  }
 }

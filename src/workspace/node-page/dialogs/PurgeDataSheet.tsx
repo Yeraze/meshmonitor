@@ -87,7 +87,8 @@ export default function PurgeDataSheet({ open, sourceId, node, onClose, purgeNod
       void refetchPoll();
     }
     for (const what of ['traceroutes', 'telemetry', 'positionHistory'] as const) {
-      if (choice[what]) await purgeNodeData(node.nodeNum, { what });
+      // The hook has toasted the reason; failing here keeps the sheet open.
+      if (choice[what] && !(await purgeNodeData(node.nodeNum, { what }))) throw new Error(t('errors.generic'));
     }
     if (choice.node !== 'keep') {
       const device = choice.node === 'device';

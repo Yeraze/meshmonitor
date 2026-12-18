@@ -51,7 +51,7 @@ describe('15-04-traceroute-history', () => {
     expect(sheet).toHaveTextContent('Are you sure you want to delete all neighbor info for this node?');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Purge' }));
     await waitFor(() =>
-      expect(vi.mocked(fetch).mock.calls.some(([u, i]) => String(u).includes('/api/nodes/!a1b2c301/neighbors') && i?.method === 'DELETE')).toBe(true),
+      expect(vi.mocked(fetch).mock.calls.some(([u, i]) => String(u).includes(`/api/nodes/!a1b2c301/neighbors?sourceId=${encodeURIComponent(SOURCE_IDS.g2)}`) && i?.method === 'DELETE')).toBe(true),
     );
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Neighbor Info' })).toBeNull());
   });

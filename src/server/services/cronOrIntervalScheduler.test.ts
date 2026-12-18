@@ -27,11 +27,16 @@ import { logger } from '../../utils/logger.js';
 
 function makeIntervalScheduler(overrides: {
   intervalMs?: number;
+  firstTickDelayMs?: number;
   onTick?: () => void | Promise<void>;
   label?: string;
 }) {
   const onTick = overrides.onTick ?? vi.fn();
-  const mode: ScheduleMode = { kind: 'interval', intervalMs: overrides.intervalMs ?? 1000 };
+  const mode: ScheduleMode = {
+    kind: 'interval',
+    intervalMs: overrides.intervalMs ?? 1000,
+    ...(overrides.firstTickDelayMs !== undefined ? { firstTickDelayMs: overrides.firstTickDelayMs } : {}),
+  };
   const scheduler = new CronOrIntervalScheduler({
     label: overrides.label ?? 'Test:src',
     mode,
@@ -179,6 +184,54 @@ describe('CronOrIntervalScheduler — interval mode', () => {
     const { scheduler } = makeIntervalScheduler({ intervalMs: 3600000 });
     expect(scheduler.start()).toBe(true);
     scheduler.stop();
+  });
+
+  // ── 9. firstTickDelayMs places the first tick, then one per interval (#6365)
+  it('firstTickDelayMs: first tick after that delay, then every intervalMs', async () => {
+    const { scheduler, onTick } = makeIntervalScheduler({ intervalMs: 1000, firstTickDelayMs: 300 });
+
+    scheduler.start();
+    expect(scheduler.running).toBe(true);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(onTick).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onTick).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(onTick).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onTick).toHaveBeenCalledTimes(2);
+
+    scheduler.stop();
+  });
+
+  it('nextTickAt: the time of the next interval tick, null when stopped', async () => {
+    const t0 = Date.now();
+    const { scheduler } = makeIntervalScheduler({ intervalMs: 1000, firstTickDelayMs: 300 });
+
+    expect(scheduler.nextTickAt).toBeNull();
+    scheduler.start();
+    expect(scheduler.nextTickAt).toBe(t0 + 300);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(scheduler.nextTickAt).toBe(t0 + 1300);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(scheduler.nextTickAt).toBe(t0 + 2300);
+    scheduler.stop();
+    expect(scheduler.nextTickAt).toBeNull();
+
+    const plain = makeIntervalScheduler({ intervalMs: 1000 }).scheduler;
+    plain.start();
+    expect(plain.nextTickAt).toBe(Date.now() + 1000);
+    plain.stop();
+  });
+
+  it('firstTickDelayMs: stop() before the first tick cancels it', async () => {
+    const { scheduler, onTick } = makeIntervalScheduler({ intervalMs: 1000, firstTickDelayMs: 300 });
+
+    scheduler.start();
+    scheduler.stop();
+    expect(scheduler.running).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onTick).not.toHaveBeenCalled();
   });
 });
 

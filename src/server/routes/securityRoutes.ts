@@ -592,7 +592,15 @@ router.post(
           }
           if (!nums.includes(n)) nums.push(n);
         }
+        // Never delete the radio's own node or a favourite, even if asked: the
+        // caller's list can predate a star (parity with MeshCore above).
+        const localNodeNum = parseInt(await databaseService.settings.getLocalNodeNumForSource(sourceId) || '', 10);
+        const rows = await databaseService.nodes.getNodesByNums(nums, sourceId);
         for (const num of nums) {
+          if (num === localNodeNum || Boolean(rows.get(num)?.isFavorite)) {
+            results.push({ nodeKey: `mt:${num}`, nodeNum: num, deleted: false, removedFromDevice: false, error: 'PROTECTED' });
+            continue;
+          }
           try {
             let removedFromDevice = false;
             if (mtManager.isNodeInDeviceDb(num)) {

@@ -284,4 +284,17 @@ describe('useMeshtasticNodeActions', () => {
     expect(showToast).toHaveBeenCalledWith(toastKey, 'success');
     expect(refetchPoll).toHaveBeenCalled();
   });
+
+  it('purgeNodeData resolves true on success and false after the failure toast', async () => {
+    const { result } = setup({ deletedCount: 1 });
+    let done: boolean | undefined;
+    await act(async () => { done = await result.current.purgeNodeData(1, { what: 'telemetry' }); });
+    expect(done).toBe(true);
+
+    const authFetch = vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: 'nope' }) });
+    const bad = renderHook(() => useMeshtasticNodeActions({ baseUrl: BASE, authFetch, refetchPoll: vi.fn(), csrfFetch: mockCsrfFetch }));
+    await act(async () => { done = await bad.result.current.purgeNodeData(1, { what: 'telemetry' }); });
+    expect(done).toBe(false);
+    expect(showToast).toHaveBeenCalledWith('toast.failed_purge_telemetry', 'error');
+  });
 });

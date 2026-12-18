@@ -52,13 +52,18 @@ export function useDialogA11y(onClose: () => void): {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Focus trap — common/Modal.tsx's focusable query, less disabled and hidden
-  // controls (Tab never lands on those, so one as "last" let focus escape).
+  // Focus trap — common/Modal.tsx's focusable query, less the controls Tab
+  // never lands on (disabled, aria-disabled, tabindex -1, hidden or inert):
+  // one of those as "last" let focus escape.
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Tab' || !contentRef.current) return;
     const focusable = [...contentRef.current.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-    )].filter((el) => !el.closest('[hidden]'));
+      'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]',
+    )].filter((el) =>
+      !el.matches(':disabled')
+      && el.getAttribute('tabindex') !== '-1'
+      && el.getAttribute('aria-disabled') !== 'true'
+      && !el.closest('[hidden], [inert]'));
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
