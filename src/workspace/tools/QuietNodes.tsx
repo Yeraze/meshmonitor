@@ -41,6 +41,10 @@ export interface QuietNodesProps {
   nodes: DeadNode[];
   thresholdDays: number;
   forbidden: boolean;
+  /** The device is not connected, or the security read failed: today's Security views, not an empty list (#6365). */
+  notConnected?: boolean;
+  error?: string | null;
+  onRetry?(): void;
   canDelete: boolean;
   canEditThreshold: boolean;
   onChanged(): void | Promise<void>;
@@ -50,7 +54,7 @@ const nameOf = (n: DeadNode) => n.longName || n.shortName || n.nodeId;
 const list = (names: string[]) => names.join(', ');
 
 export default function QuietNodes({
-  sourceId, deviceName, isMeshCore, deviceDelete, loading, nodes, thresholdDays, forbidden, canDelete, canEditThreshold, onChanged,
+  sourceId, deviceName, isMeshCore, deviceDelete, loading, nodes, thresholdDays, forbidden, notConnected, error, onRetry, canDelete, canEditThreshold, onChanged,
 }: QuietNodesProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
@@ -138,6 +142,19 @@ export default function QuietNodes({
       <div className={`${mc.page} ${styles.phoneScope}`} data-phone={isPhone ? '' : undefined}>
         {head}
         <StateView kind="loading" />
+      </div>
+    );
+  }
+  if (notConnected || error) {
+    return (
+      <div className={`${mc.page} ${styles.phoneScope}`} data-phone={isPhone ? '' : undefined}>
+        {/* No count or threshold line: neither was read. */}
+        <ToolHead title={t('workspace.security.quiet_nodes')} back={{ label: t('nav.security'), to: `${base}/security` }} />
+        {notConnected ? (
+          <StateView kind="empty" title={t('workspace.security.not_connected')} />
+        ) : (
+          <StateView kind="error" detail={t('security.error_loading', { error })} onRetry={onRetry} />
+        )}
       </div>
     );
   }

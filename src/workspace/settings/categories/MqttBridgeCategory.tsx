@@ -45,7 +45,8 @@ import SettingText from '../kit/SettingText';
 import kitStyles from '../kit/kit.module.css';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingRow } from '../kit/useFieldRegistry';
-import { useClaimDock, useSettingsHeader } from '../settingsDock';
+import { useClaimDock, usePendingEdit, useSettingsHeader } from '../settingsDock';
+import PageLeaveGuard from '../PageLeaveGuard';
 import type { CategoryProps } from '../categories';
 import { SettingPassword, Warn } from './RowParts';
 import pages from './SettingsPages.module.css';
@@ -62,7 +63,16 @@ type Group = 'subscribe' | 'publish' | 'forwarding' | 'rewrites';
 /** The board's compass names for the box's four edges. */
 const EDGE: Record<(typeof GEO_KEYS)[number], string> = { maxLat: 'north', minLat: 'south', minLng: 'west', maxLng: 'east' };
 
-export default function MqttBridgeCategory({ sourceId }: CategoryProps) {
+export default function MqttBridgeCategory(props: CategoryProps) {
+  // A bridge has no radio frame, so no leave guard of the frame's: the page holds its own (#6365).
+  return (
+    <PageLeaveGuard sourceId={props.sourceId}>
+      <BridgePage {...props} />
+    </PageLeaveGuard>
+  );
+}
+
+function BridgePage({ sourceId }: CategoryProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const b = useMqttBridgeConfig(sourceId);
@@ -72,6 +82,17 @@ export default function MqttBridgeCategory({ sourceId }: CategoryProps) {
     phoneTitle: t('workspace.settings.mqtt_bridge.phone_title'),
   });
   useClaimDock(b.hasChanges);
+  usePendingEdit(
+    b.hasChanges
+      ? {
+          scope: `/source/${encodeURIComponent(sourceId)}/settings/mqtt-bridge`,
+          title: t('workspace.settings.mqtt_bridge.phone_title'),
+          changes: [],
+          note: t('workspace.settings.mqtt_bridge.unsaved_note', { count: changedCount(b) }),
+          discard: b.handleDismiss,
+        }
+      : null,
+  );
 
   if (b.loading) return <StateView kind="loading" />;
   if (b.loadError) return <StateView kind="error" detail={b.loadError} />;
@@ -687,11 +708,15 @@ function RewriteRows({ b }: { b: MqttBridgeConfig }) {
 }
 
 /** The page's dock: "N changes · Save bridge settings", Discard and Save (one PUT; reconnects). */
+function changedCount(b: MqttBridgeConfig): number {
+  return (Object.keys(b.form) as Array<keyof BridgeConfigForm>).filter((k) => JSON.stringify(b.form[k]) !== JSON.stringify(b.savedForm[k])).length;
+}
+
 function Dock({ b }: { b: MqttBridgeConfig }) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   if (!b.hasChanges && !b.saveError && !b.saved) return null;
-  const changes = (Object.keys(b.form) as Array<keyof BridgeConfigForm>).filter((k) => JSON.stringify(b.form[k]) !== JSON.stringify(b.savedForm[k])).length;
+  const changes = changedCount(b);
   const buttons = (
     <>
       <button type="button" className={bar.plain} onClick={b.handleDismiss} disabled={b.saving || !b.hasChanges}>

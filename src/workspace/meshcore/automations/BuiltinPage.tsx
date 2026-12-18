@@ -14,6 +14,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { NumberInputScope } from '../../../components/common/NumberInputScope';
+import { useNumberInputScope } from '../../../components/common/numberInputScopeContext';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import apiService from '../../../services/api';
@@ -106,6 +108,8 @@ export function BuiltinView({ b, result, onSaved, sourceId, receiveOnly, pausedN
   const [edits, setEdits] = useState<Values | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Its number fields answer to this page: an invalid one holds Save, and Discard puts them back (as RulePage).
+  const numbers = useNumberInputScope();
   const value = edits ?? saved;
   const part: BuiltinPartProps | null =
     value && saved
@@ -139,6 +143,7 @@ export function BuiltinView({ b, result, onSaved, sourceId, receiveOnly, pausedN
   const invalid = b.validate?.(value, saved) ?? null;
   const sends = b.sends(value);
   const save = async () => {
+    if (numbers.invalid) return;
     setSaving(true);
     setError(null);
     try {
@@ -161,48 +166,51 @@ export function BuiltinView({ b, result, onSaved, sourceId, receiveOnly, pausedN
   }
 
   return (
-    <div className={styles.page} data-phone={isPhone || undefined}>
-      {head}
-      {receiveOnly && b.transmits && (
-        <p className={styles.banner} role="note">
-          <UiIcon name="info" size={16} />
-          <span>{pausedNote}</span>
-        </p>
-      )}
-      {!canWrite && <p className={styles.note} role="status">{t('automation.insufficient_permissions', 'Insufficient permissions')}</p>}
-      <SendsLine>{sends ?? t('workspace.settings.savebar.sends_nothing')}</SendsLine>
-      {top?.(part)}
-      {groups.map((g, gi) =>
-        g.fields.length === 0 && !g.title ? null : (
-          <section key={gi} className={styles.section} aria-label={g.title ?? b.title}>
-            {g.title && <h2 className={styles.sectionTitle}>{g.title}</h2>}
-            {g.help && <p className={styles.note}>{g.help}</p>}
-            <SettingGroup>
-              {g.fields.filter((f) => !f.showIf || f.showIf(value)).map((f) => (
-                <FieldRow key={f.key} field={f} id={`${b.id}.${f.key}`} values={value} readOnly={!canWrite || saving} onChange={(v) => set(f, v)}
-                  savedItems={f.kind === 'list' ? (getPath(saved, f.key) as Values[] | undefined) : undefined} />
-              ))}
-            </SettingGroup>
-          </section>
-        ),
-      )}
-      {extra?.(part)}
-      <McDock
-        sourceId={sourceId}
-        changes={changes}
-        page={b.title}
-        sends={b.saveEffect(value)}
-        saveLabel={t('common.save', 'Save')}
-        saving={saving}
-        blocked={!canWrite || !!invalid}
-        error={error ?? (changes.length > 0 ? invalid : null)}
-        onSave={() => void save()}
-        onDiscard={() => {
-          setEdits(null);
-          setError(null);
-        }}
-      />
-    </div>
+    <NumberInputScope scope={numbers}>
+      <div className={styles.page} data-phone={isPhone || undefined}>
+        {head}
+        {receiveOnly && b.transmits && (
+          <p className={styles.banner} role="note">
+            <UiIcon name="info" size={16} />
+            <span>{pausedNote}</span>
+          </p>
+        )}
+        {!canWrite && <p className={styles.note} role="status">{t('automation.insufficient_permissions', 'Insufficient permissions')}</p>}
+        <SendsLine>{sends ?? t('workspace.settings.savebar.sends_nothing')}</SendsLine>
+        {top?.(part)}
+        {groups.map((g, gi) =>
+          g.fields.length === 0 && !g.title ? null : (
+            <section key={gi} className={styles.section} aria-label={g.title ?? b.title}>
+              {g.title && <h2 className={styles.sectionTitle}>{g.title}</h2>}
+              {g.help && <p className={styles.note}>{g.help}</p>}
+              <SettingGroup>
+                {g.fields.filter((f) => !f.showIf || f.showIf(value)).map((f) => (
+                  <FieldRow key={f.key} field={f} id={`${b.id}.${f.key}`} values={value} readOnly={!canWrite || saving} onChange={(v) => set(f, v)}
+                    savedItems={f.kind === 'list' ? (getPath(saved, f.key) as Values[] | undefined) : undefined} />
+                ))}
+              </SettingGroup>
+            </section>
+          ),
+        )}
+        {extra?.(part)}
+        <McDock
+          sourceId={sourceId}
+          changes={changes}
+          page={b.title}
+          sends={b.saveEffect(value)}
+          saveLabel={t('common.save', 'Save')}
+          saving={saving}
+          blocked={!canWrite || !!invalid || numbers.invalid}
+          error={error ?? (changes.length > 0 ? invalid : null)}
+          onSave={() => void save()}
+          onDiscard={() => {
+            setEdits(null);
+            setError(null);
+            numbers.reset();
+          }}
+        />
+      </div>
+    </NumberInputScope>
   );
 }
 

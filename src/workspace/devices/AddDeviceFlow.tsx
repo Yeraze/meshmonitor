@@ -61,6 +61,9 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
   const [stepError, setStepError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const retry = useRef<AbortController | null>(null);
+  // Once the flow has saved a device it edits that device (saving again is a PUT), so, as for Edit, it starts
+  // at step 2: going back to the type step would PUT another type's config onto the saved device.
+  const firstStep: Step = form.editingSourceId ? 2 : 1;
 
   // Closing stops a Try again's re-poll.
   useEffect(() => () => retry.current?.abort(), []);
@@ -90,7 +93,7 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
     if (saved) {
       setSaved(null);
       setStep(2);
-    } else if (step > (editId ? 2 : 1)) {
+    } else if (step > firstStep) {
       setStep((s) => (s - 1) as Step);
     }
   };
@@ -141,7 +144,7 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
       >
         {isPhone ? (
           <div className={`${bar.bar} ${styles.phoneBar}`}>
-            {step === (editId ? 2 : 1) && !saved ? (
+            {step === firstStep && !saved ? (
               <button type="button" className={`${bar.back} ${styles.barButton}`} onClick={close}>
                 <span className={bar.label}>{t('common.cancel')}</span>
               </button>
@@ -195,7 +198,7 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
           <Footer
             form={form}
             step={step}
-            editing={!!editId}
+            firstStep={firstStep}
             saved={saved}
             retrying={retrying}
             onBack={back}
@@ -244,7 +247,8 @@ function SavedResult({ saved, autoConnect, retrying }: { saved: DashboardSource;
 interface FooterProps {
   form: SourceForm;
   step: Step;
-  editing: boolean;
+  /** 2 when the flow edits a saved device (Edit, or after Save): no way back to the type step. */
+  firstStep: Step;
   saved: DashboardSource | null;
   retrying: boolean;
   onBack(): void;
@@ -260,7 +264,7 @@ interface FooterProps {
 function Footer(p: FooterProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const first = p.step === (p.editing ? 2 : 1);
+  const first = p.step === p.firstStep;
   let actions: ReactNode;
   if (p.saved) {
     actions = <SavedActions {...p} saved={p.saved} />;

@@ -143,6 +143,21 @@ export function useMeshIssuesReport() {
   const handleRunNow = useCallback(() => runNowMutation.mutate(), [runNowMutation]);
   const handleDismiss = useCallback((id: number) => dismissMutation.mutate(id), [dismissMutation]);
   const handleRestore = useCallback((id: number) => restoreMutation.mutate(id), [restoreMutation]);
+  // The same requests, settled for the caller (#6365): resolves to null, or to the failure's words. A 403
+  // still turns the actions off (onError above). Classic's table keeps the fire-and-forget pair.
+  const settleAction = useCallback(
+    async (run: Promise<void>): Promise<string | null> => {
+      try {
+        await run;
+        return null;
+      } catch (err) {
+        return err instanceof Error && err.message ? err.message : t('analysis.mesh_issues.action_failed', 'Could not update this finding');
+      }
+    },
+    [t],
+  );
+  const dismissAndSettle = useCallback((id: number) => settleAction(dismissMutation.mutateAsync(id)), [settleAction, dismissMutation]);
+  const restoreAndSettle = useCallback((id: number) => settleAction(restoreMutation.mutateAsync(id)), [settleAction, restoreMutation]);
   const handleBulkDismiss = useCallback(
     (scope: MeshIssueBulkScope) => bulkDismissMutation.mutate(scope),
     [bulkDismissMutation],
@@ -203,6 +218,8 @@ export function useMeshIssuesReport() {
     handleRunNow,
     handleDismiss,
     handleRestore,
+    dismissAndSettle,
+    restoreAndSettle,
     handleBulkDismiss,
     handleBulkRestore,
     handleForbidden,

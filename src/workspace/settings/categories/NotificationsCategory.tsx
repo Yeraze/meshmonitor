@@ -19,7 +19,7 @@
  * Nothing here sends on the mesh: these are pushes to the user's own browsers
  * and Apprise targets.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
@@ -506,10 +506,22 @@ function WaypointRows({ sourceId }: { sourceId: string }) {
   );
 }
 
+/**
+ * The text as typed, shown over the stored value while it is edited. A failed save rolls the stored value
+ * back, so the typed text goes too and the row shows what is in force again, beside the error (#6365).
+ */
+function useTypedText(error: string | undefined): [string | null, (text: string | null) => void] {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    if (error) setText(null);
+  }, [error]);
+  return [text, setText];
+}
+
 /** A coordinate that may be blank (null); a non-number is never sent. */
 function CoordRow({ sourceId, field, label, help }: { sourceId: string; field: 'waypointCenterLat' | 'waypointCenterLon'; label: string; help?: string }) {
   const [value, set, status] = usePrefField(sourceId, field, 'blur');
-  const [text, setText] = useState<string | null>(null);
+  const [text, setText] = useTypedText(status.error);
   const shown = text ?? (value === null ? '' : String(value));
   const parsed = shown.trim() === '' ? null : Number(shown);
   const bad = parsed !== null && !Number.isFinite(parsed);
@@ -546,7 +558,7 @@ const keywords = (text: string) =>
 
 function KeywordRow({ sourceId, field, label }: { sourceId: string; field: 'whitelist' | 'blacklist'; label: string }) {
   const [value, set, status] = usePrefField(sourceId, field, 'blur');
-  const [text, setText] = useState<string | null>(null);
+  const [text, setText] = useTypedText(status.error);
   return (
     <SettingRow id={`notifications.${field}`} label={label}>
       <SavedLine status={status} />

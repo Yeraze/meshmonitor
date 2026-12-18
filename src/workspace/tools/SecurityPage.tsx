@@ -94,6 +94,9 @@ export default function SecurityPage({ sourceId, deviceName, sourceType, deviceT
         nodes={data.deadNodes}
         thresholdDays={data.deadThresholdDays}
         forbidden={data.deadNodesForbidden}
+        notConnected={data.notConnected}
+        error={data.error}
+        onRetry={() => void data.fetchSecurityData()}
         canDelete={canWrite && canWriteNodes}
         canEditThreshold={canEditSettings}
         onChanged={data.fetchSecurityData}

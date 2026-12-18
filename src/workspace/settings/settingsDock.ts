@@ -29,6 +29,13 @@ export interface SettingsDock {
 
 export const SettingsDockContext = createContext<SettingsDock | null>(null);
 
+/**
+ * The page's unsaved edits as the frame's dock holds them (a channel's draft), for the remote target
+ * picker, which asks before a switch drops them (#6365). Its own context: the dock's value must stay
+ * stable, as usePendingEdit re-registers whenever it changes.
+ */
+export const PendingEditContext = createContext<PendingEdit | null>(null);
+
 /** Holds the dock while `active`, so the radio save bar yields. */
 export function useClaimDock(active: boolean): void {
   const dock = useContext(SettingsDockContext);

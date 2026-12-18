@@ -257,8 +257,8 @@ function TapbackCard() {
         submitOnEnter={false}
         onCancel={() => setAsking(false)}
         onConfirm={async () => {
-          await e.resetToDefaults();
-          setAsking(false);
+          // A failed reset keeps the sheet (its toast says why), so Reset can be pressed again.
+          if (await e.resetToDefaults()) setAsking(false);
         }}
       />
     </SettingGroup>

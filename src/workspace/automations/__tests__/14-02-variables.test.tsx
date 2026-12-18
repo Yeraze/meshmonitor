@@ -61,12 +61,12 @@ describe('14-02-variables', () => {
   it('Delete asks first and names the variable; Cancel sends nothing', async () => {
     renderRules(VARS);
     const item = (await screen.findByText('welcomed')).closest('li') as HTMLElement;
-    fireEvent.click(within(item).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(item).getByRole('button', { name: 'Delete welcomed' }));
     const sheet = await screen.findByRole('dialog', { name: 'Delete variable “welcomed”?' });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     await settle();
     expect(nonGet()).toEqual([]);
-    fireEvent.click(within(item).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(item).getByRole('button', { name: 'Delete welcomed' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(nonGet()).toEqual([{ method: 'DELETE', path: '/api/automations/variables/v2', body: undefined }]));
   });
@@ -81,7 +81,7 @@ describe('14-02-variables', () => {
   it('without automations:write the form and Delete are off', async () => {
     renderRules(VARS, { permissions: READ_ONLY });
     const item = (await screen.findByText('welcomed')).closest('li') as HTMLElement;
-    expect(within(item).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(within(item).getByRole('button', { name: 'Delete welcomed' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create variable' })).toBeDisabled();
   });
 

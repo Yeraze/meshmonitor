@@ -7,7 +7,7 @@
  * while typed and save on blur or Enter (a stepper button saves at once);
  * an invalid number is never sent. Toggles and selects save on change.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -24,8 +24,8 @@ import SettingText from '../kit/SettingText';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingsCategory } from '../kit/useFieldRegistry';
 import { categoryById } from '../categories';
-import LeaveGuard from '../LeaveGuard';
-import { SettingsDockContext, usePendingEdit, usePendingEdits, useSettingsHeader, type SettingsDock } from '../settingsDock';
+import PageLeaveGuard from '../PageLeaveGuard';
+import { usePendingEdit, useSettingsHeader } from '../settingsDock';
 import { serverSettingsKey, useAutosaveSetting, useServerSettings, type AutosaveOptions, type AutosaveStatus, type ServerSettings } from '../useAutosaveSetting';
 import { usePageSource } from './autosaveValues';
 import pages from './SettingsPages.module.css';
@@ -42,24 +42,16 @@ export function AutosavePage({ children, scope, needsSettings = true }: { childr
   const sourceId = usePageSource();
   // A page with no settings rows (Notifications, Data, PKI DMs) reads nothing here.
   const { isLoading, isError, refetch } = useServerSettings(sourceId, needsSettings);
-  // A broker or bridge has no radio frame and so no leave guard: the page holds one for its inline-Save drafts.
-  const frameDock = useContext(SettingsDockContext);
-  const [pending, addPending] = usePendingEdits();
-  const ownDock = useMemo<SettingsDock>(() => ({ claim: () => () => {}, addPending }), [addPending]);
   let body = children;
   if (needsSettings && isLoading) body = <StateView kind="loading" />;
   else if (needsSettings && isError) body = <StateView kind="error" onRetry={() => void refetch()} />;
-  const page = (
-    <NumberInputScopeContext.Provider value={null}>
-      <div className={styles.page}>{body}</div>
-    </NumberInputScopeContext.Provider>
-  );
-  if (frameDock || !sourceId) return page;
+  // A broker or bridge has no radio frame and so no leave guard: the page holds one for its inline-Save drafts.
   return (
-    <SettingsDockContext.Provider value={ownDock}>
-      {page}
-      <LeaveGuard base={`/source/${encodeURIComponent(sourceId)}/settings`} pending={pending} />
-    </SettingsDockContext.Provider>
+    <PageLeaveGuard sourceId={sourceId}>
+      <NumberInputScopeContext.Provider value={null}>
+        <div className={styles.page}>{body}</div>
+      </NumberInputScopeContext.Provider>
+    </PageLeaveGuard>
   );
 }
 

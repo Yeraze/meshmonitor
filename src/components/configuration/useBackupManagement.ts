@@ -83,15 +83,17 @@ export function useBackupManagementState({ onBackupCreated, protocol, sourceId: 
 
   // Calculate if there are unsaved changes
   // saveCounter forces recalculation after save updates initialValuesRef
-  const hasChanges = useMemo(() => {
+  // The schedule fields that differ from the stored ones (a page's leave guard lists them, #6365).
+  const changedFields = useMemo(() => {
     const initial = initialValuesRef.current;
-    return (
-      autoBackupEnabled !== initial.autoBackupEnabled ||
-      maxBackups !== initial.maxBackups ||
-      backupTime !== initial.backupTime
-    );
+    const changed: Array<'autoBackupEnabled' | 'maxBackups' | 'backupTime'> = [];
+    if (autoBackupEnabled !== initial.autoBackupEnabled) changed.push('autoBackupEnabled');
+    if (maxBackups !== initial.maxBackups) changed.push('maxBackups');
+    if (backupTime !== initial.backupTime) changed.push('backupTime');
+    return changed;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 saveCounter re-reads the ref after a save (moved from BackupManagementSection)
   }, [autoBackupEnabled, maxBackups, backupTime, saveCounter]);
+  const hasChanges = changedFields.length > 0;
 
   // Reset to initial values (for SaveBar dismiss)
   const resetChanges = useCallback(() => {
@@ -297,6 +299,7 @@ export function useBackupManagementState({ onBackupCreated, protocol, sourceId: 
 
   return {
     hasChanges,
+    changedFields,
     isSavingSettings,
     handleSaveBackupSettings,
     resetChanges,
