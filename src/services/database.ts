@@ -6249,7 +6249,7 @@ class DatabaseService {
       try {
         return await this.notificationsRepo.markAllDMMessagesAsRead(localNodeId, userId, sourceId);
       } catch (error) {
-        logger.debug(`[DatabaseService] Mark all DM messages as read failed: ${error}`);
+        logger.error(`[DatabaseService] Mark all DM messages as read failed: ${error}`);
         return 0;
       }
     }
