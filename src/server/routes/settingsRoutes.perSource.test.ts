@@ -214,6 +214,38 @@ describe('POST /api/settings — per-source permission scoping (#4412 WP2 §6.3)
       expect(res.body.maxNodeAgeHours).toBe('99');
     });
   });
+
+  // #6365 follow-up: the Remote Admin Scanner reads only a source's own
+  // interval row, so back-filling the global one showed the scanner as on
+  // for a source that is not scanning.
+  describe('GET /api/settings — Remote Admin Scanner interval is not back-filled', () => {
+    afterEach(async () => {
+      await harness.db.settings.deleteSetting('remoteAdminScannerIntervalMinutes').catch(() => {});
+      await harness.db.settings.deleteSetting('remoteAdminScannerExpirationHours').catch(() => {});
+    });
+
+    it('a source with no interval row of its own omits the key', async () => {
+      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '30');
+      await harness.db.settings.setSetting('remoteAdminScannerExpirationHours', '72');
+      const agent = await harness.loginAs(harness.admin);
+
+      const res = await agent.get(`/api/settings?sourceId=${harness.sourceA}`);
+      expect(res.status).toBe(200);
+      expect(Object.prototype.hasOwnProperty.call(res.body, 'remoteAdminScannerIntervalMinutes')).toBe(false);
+      // Expiration is still read globally, so it is still back-filled.
+      expect(res.body.remoteAdminScannerExpirationHours).toBe('72');
+    });
+
+    it("the source's own interval row is returned", async () => {
+      await harness.db.settings.setSetting('remoteAdminScannerIntervalMinutes', '30');
+      await harness.db.settings.setSourceSetting(harness.sourceA, 'remoteAdminScannerIntervalMinutes', '15');
+      const agent = await harness.loginAs(harness.admin);
+
+      const res = await agent.get(`/api/settings?sourceId=${harness.sourceA}`);
+      expect(res.status).toBe(200);
+      expect(res.body.remoteAdminScannerIntervalMinutes).toBe('15');
+    });
+  });
 });
 
 // AUTHZ-06 (issue #6070): a non-admin holding settings:write on a single source
