@@ -231,4 +231,37 @@ describe('Rate Limit Environment Configuration', () => {
       expect(config.rateLimitMessagesProvided).toBe(false);
     });
   });
+
+  describe('RATE_LIMIT_MESHCORE_DEVICE', () => {
+    const original = process.env.RATE_LIMIT_MESHCORE_DEVICE;
+    afterEach(() => {
+      if (original !== undefined) process.env.RATE_LIMIT_MESHCORE_DEVICE = original;
+      else delete process.env.RATE_LIMIT_MESHCORE_DEVICE;
+      resetEnvironmentConfig();
+    });
+
+    it('defaults to the non-production value when unset', () => {
+      delete process.env.RATE_LIMIT_MESHCORE_DEVICE;
+      resetEnvironmentConfig();
+      const config = getEnvironmentConfig();
+      expect(config.rateLimitMeshcoreDevice).toBe(60);
+      expect(config.rateLimitMeshcoreDeviceProvided).toBe(false);
+    });
+
+    it('accepts a positive integer', () => {
+      process.env.RATE_LIMIT_MESHCORE_DEVICE = '30';
+      resetEnvironmentConfig();
+      const config = getEnvironmentConfig();
+      expect(config.rateLimitMeshcoreDevice).toBe(30);
+      expect(config.rateLimitMeshcoreDeviceProvided).toBe(true);
+    });
+
+    it.each(['unlimited', '0', '-5'])('refuses %s (RF cap) and keeps the default', (value) => {
+      process.env.RATE_LIMIT_MESHCORE_DEVICE = value;
+      resetEnvironmentConfig();
+      const config = getEnvironmentConfig();
+      expect(config.rateLimitMeshcoreDevice).toBe(60);
+      expect(config.rateLimitMeshcoreDeviceProvided).toBe(false);
+    });
+  });
 });

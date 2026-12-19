@@ -360,6 +360,13 @@ export interface EnvironmentConfig {
   rateLimitMessagesProvided: boolean;
   rateLimitTranslate: number;
   rateLimitTranslateProvided: boolean;
+  /**
+   * RATE_LIMIT_MESHCORE_DEVICE: MeshCore device operations (remote console,
+   * ping, telemetry, login, ...) per minute per client. Always > 0: these
+   * routes transmit over RF, so "unlimited" is refused.
+   */
+  rateLimitMeshcoreDevice: number;
+  rateLimitMeshcoreDeviceProvided: boolean;
 
   // Push Notifications (VAPID)
   vapidPublicKey: string | undefined;
@@ -781,6 +788,14 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
   const rateLimitMcp = parseRateLimit('RATE_LIMIT_MCP', process.env.RATE_LIMIT_MCP, nodeEnv.value === 'development' ? 600 : 120);
   const rateLimitMessages = parseRateLimit('RATE_LIMIT_MESSAGES', process.env.RATE_LIMIT_MESSAGES, nodeEnv.value === 'development' ? 100 : 30);
   const rateLimitTranslate = parseRateLimit('RATE_LIMIT_TRANSLATE', process.env.RATE_LIMIT_TRANSLATE, nodeEnv.value === 'development' ? 120 : 30);
+  const meshcoreDeviceDefault = nodeEnv.value === 'production' ? 10 : 60;
+  let rateLimitMeshcoreDevice = parseRateLimit('RATE_LIMIT_MESHCORE_DEVICE', process.env.RATE_LIMIT_MESHCORE_DEVICE, meshcoreDeviceDefault);
+  if (rateLimitMeshcoreDevice.value <= 0) {
+    // These routes put packets on the air; the HTTP cap is the only limit on
+    // console and ping traffic, so it can be raised but never switched off.
+    logger.warn(`⚠️  RATE_LIMIT_MESHCORE_DEVICE cannot be unlimited or 0 (it caps RF transmissions). Using default: ${meshcoreDeviceDefault}`);
+    rateLimitMeshcoreDevice = { value: meshcoreDeviceDefault, wasProvided: false };
+  }
 
   // Push Notifications (VAPID) - optional, can be stored in database instead
   const vapidPublicKey = {
@@ -949,6 +964,7 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
   logger.debug(`   RATE_LIMIT_AUTH: ${rateLimitAuth.value} req/min (${src(rateLimitAuth.wasProvided)})`);
   logger.debug(`   RATE_LIMIT_MESSAGES: ${rateLimitMessages.value} req/min (${src(rateLimitMessages.wasProvided)})`);
   logger.debug(`   RATE_LIMIT_TRANSLATE: ${rateLimitTranslate.value} req/min (${src(rateLimitTranslate.wasProvided)})`);
+  logger.debug(`   RATE_LIMIT_MESHCORE_DEVICE: ${rateLimitMeshcoreDevice.value} req/min (${src(rateLimitMeshcoreDevice.wasProvided)})`);
   if (vapidPublicKey.wasProvided) {
     logger.debug('   --- Push Notifications ---');
     logger.debug(`   VAPID keys: ***provided***`);
@@ -1097,6 +1113,8 @@ export function loadEnvironmentConfig(): EnvironmentConfig {
     rateLimitMessagesProvided: rateLimitMessages.wasProvided,
     rateLimitTranslate: rateLimitTranslate.value,
     rateLimitTranslateProvided: rateLimitTranslate.wasProvided,
+    rateLimitMeshcoreDevice: rateLimitMeshcoreDevice.value,
+    rateLimitMeshcoreDeviceProvided: rateLimitMeshcoreDevice.wasProvided,
 
     // Push Notifications (VAPID)
     vapidPublicKey: vapidPublicKey.value,
