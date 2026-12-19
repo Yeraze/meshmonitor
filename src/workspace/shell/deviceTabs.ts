@@ -37,6 +37,28 @@ export function canReadMessages(hasPermission: ReturnType<typeof useAuth>['hasPe
   );
 }
 
+/**
+ * The Activity feed's protocol for a device type, or null where it has none.
+ * `GET /api/sources/:id/activity` serves the Meshtastic family and a
+ * device-backed MeshCore node (a MeshCore MQTT feed has no own node, so no
+ * replies to it); it has no Reticulum query yet, so Reticulum has no feed.
+ */
+export type ActivityProtocol = 'meshtastic' | 'meshcore';
+
+export function activityProtocolOf(type: string): ActivityProtocol | null {
+  if (isMeshtasticFamily(type)) return 'meshtastic';
+  if (type === 'meshcore') return 'meshcore';
+  return null;
+}
+
+/** Activity's tab and bell: a type with a feed, and the message gate (the server's rule for both protocols). */
+export function canOpenActivity(
+  hasPermission: ReturnType<typeof useAuth>['hasPermission'],
+  source: { id: string; type: string },
+): boolean {
+  return activityProtocolOf(source.type) !== null && canReadMessages(hasPermission, source.id);
+}
+
 /** Today's words for a device's state. */
 export function statusLabel(t: TFunction, status: WorkspaceSource['status']): string {
   return {

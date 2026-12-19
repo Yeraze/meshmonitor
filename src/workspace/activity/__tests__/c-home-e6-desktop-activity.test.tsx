@@ -77,11 +77,4 @@ describe('c-home-e6-desktop-activity', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Activity/ })).toBeNull());
     expect(await screen.findByRole('heading', { name: /Kifisia Rooftop/ })).toBeInTheDocument();
   });
-
-  it('a MeshCore device has no bell (MeshCore chat is Phase 7)', async () => {
-    renderChat(`/source/${SOURCE_IDS.heltec}/nodes`);
-    const side = within(await screen.findByRole('complementary', { name: 'Heltec MeshCore' }));
-    await side.findByText(/Connected/);
-    expect(side.queryByRole('button', { name: /^Activity/ })).toBeNull();
-  });
 });

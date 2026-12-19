@@ -1,6 +1,6 @@
 /**
  * The desktop Activity panel (board c-home-e6-desktop-activity): the bell in
- * the sidebar header of a Meshtastic-family device opens it as a right Sheet,
+ * the sidebar header of a Meshtastic-family or MeshCore device opens it as a right Sheet,
  * "Activity · <device>", with Mark all read in its head and the
  * Settings › Notifications line at its foot. A row opens the conversation
  * and closes the panel. The bell carries a dot while anything is unseen.
@@ -12,11 +12,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
 import Sheet from '../patterns/Sheet';
+import type { ActivityProtocol } from '../shell/deviceTabs';
 import { ActivityList, PushLine } from './ActivityList';
 import { useActivity, useMarkSeen } from './useActivity';
 import styles from './ActivityFeed.module.css';
 
-export default function ActivityPanel({ sourceId, deviceName }: { sourceId: string; deviceName: string }) {
+export default function ActivityPanel({ sourceId, deviceName, protocol }: { sourceId: string; deviceName: string; protocol: ActivityProtocol }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const activity = useActivity(sourceId);
@@ -49,7 +50,7 @@ export default function ActivityPanel({ sourceId, deviceName }: { sourceId: stri
         }
         footer={<PushLine sourceId={sourceId} onNavigate={close} />}
       >
-        <ActivityList sourceId={sourceId} deviceName={deviceName} activity={activity} phone={false} onNavigate={close} />
+        <ActivityList sourceId={sourceId} deviceName={deviceName} protocol={protocol} activity={activity} phone={false} onNavigate={close} />
       </Sheet>
     </>
   );
