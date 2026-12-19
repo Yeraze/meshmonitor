@@ -7,13 +7,13 @@
  *   (Meshtastic family: the Workspace inbox `dms`, Task 2.6; MeshCore and
  *   Reticulum: today's `dms` view). Badge: its DM unread.
  * - Activity: `/source/:id/activity`, the Workspace feed (Task 2.8), on a
- *   Meshtastic-family device the viewer can read messages on. Badge: its
- *   unseen items (`useActivity`).
+ *   Meshtastic-family or MeshCore device the viewer can read messages on
+ *   (`canOpenActivity`). Badge: its unseen items (`useActivity`).
  * - DMs and Activity follow Home's device, else the first enabled one, so a
  *   fresh launch on the Overview still reaches them (#6787). With no device
  *   at all they are shown disabled; so is DMs for a
  *   viewer the sidebar would not show Direct messages to, and Activity on a
- *   MeshCore or Reticulum device (their chat is Phase 7) or without read.
+ *   Reticulum device (the feed has no LXMF query) or without read.
  * - A guest (i6, Task 6.7): Home, and today's Login, which opens the sign-in
  *   dialog (Task 6.2); DMs, Activity and You need an account.
  */
@@ -24,7 +24,7 @@ import { UiIcon, type UiIconName } from '../../components/icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { useActivity } from '../activity/useActivity';
 import { SignInDialog } from '../auth/SignInCard';
-import { canReadMessages, isMeshtasticFamily, useDeviceTab } from './deviceTabs';
+import { canOpenActivity, useDeviceTab } from './deviceTabs';
 import type { WorkspaceSource } from './useWorkspaceSources';
 import styles from './TabBar.module.css';
 
@@ -48,7 +48,7 @@ export default function TabBar({ home, device, active }: TabBarProps) {
   const { authStatus, hasPermission } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const guest = authStatus?.authenticated !== true;
-  const hasActivity = !guest && !!device && isMeshtasticFamily(device.type) && canReadMessages(hasPermission, device.id);
+  const hasActivity = !guest && !!device && canOpenActivity(hasPermission, device);
   const { unseenCount } = useActivity(device?.id, { enabled: hasActivity });
   const tabs: Array<{ key: PhoneTab; to: string | null; icon: UiIconName; badge?: number }> = [
     { key: 'home', to: base ?? '/overview', icon: 'home' },

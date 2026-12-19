@@ -2,7 +2,7 @@
  * A MeshCore device's phone Home (board 8-16, note s8n6): its own header (the
  * device square and name open the switcher, the status line its Connection
  * card, the gear today's Settings, and ⋯ Advert nearby, Flood advert and
- * Disconnect; no bell, Activity stays in the tab bar), then the device's tools,
+ * Disconnect; no bell: Activity, the shared feed, is the tab bar's), then the device's tools,
  * Channels, Rooms and Direct messages (MeshCoreSidebar).
  */
 import { Link } from 'react-router-dom';

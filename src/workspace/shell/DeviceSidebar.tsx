@@ -3,7 +3,7 @@
  * follows the route (spec §5.3):
  *
  * - `device`: header (device name, status line, and the Activity bell of
- *   Task 2.8 on a Meshtastic-family device), the Search Messages field
+ *   Task 2.8 on a Meshtastic-family or MeshCore device), the Search Messages field
  *   (Task 2.6; with its ⌘K / Ctrl+K hint) where the viewer can search, the device's tools, then
  *   Channels and Direct messages. A Meshtastic-family device lists its
  *   channels and DM conversations (Task 2.3); other types link to today's
@@ -28,7 +28,7 @@ import SidebarSection from './SidebarSection';
 import SettingsList from '../settings/SettingsList';
 import { isMac } from '../settings/kit/useFieldRegistry';
 import { reticulumFacts } from '../settings/categories';
-import { canReadMessages, isMeshtasticFamily, statusLabel, useDeviceTab } from './deviceTabs';
+import { activityProtocolOf, canReadMessages, isMeshtasticFamily, statusLabel, useDeviceTab } from './deviceTabs';
 import ActivityPanel from '../activity/ActivityPanel';
 import ChannelList from '../chat/ChannelList';
 import DmList from '../chat/DmList';
@@ -227,13 +227,14 @@ function Frame({ title, header, children }: { title: string; header?: ReactNode;
 }
 
 /**
- * Name and status line: "Connected · !a1b2c3d4", and the Activity bell (Task 2.8, Meshtastic family).
+ * Name and status line: "Connected · !a1b2c3d4", and the Activity bell (Task 2.8, Meshtastic family and MeshCore).
  * The status line opens the device's Connection card (ds6, Task 6.7).
  */
 function DeviceHeader({ source }: { source: WorkspaceSource }) {
   const { t } = useTranslation();
   const { authStatus, hasPermission } = useAuth();
-  const bell = isMeshtasticFamily(source.type) && canReadMessages(hasPermission, source.id);
+  const protocol = activityProtocolOf(source.type);
+  const bell = protocol && canReadMessages(hasPermission, source.id) ? protocol : null;
   // A MeshCore device's gear: today's Settings tab (board 8-01).
   const gear =
     (source.type === 'meshcore' &&
@@ -263,7 +264,7 @@ function DeviceHeader({ source }: { source: WorkspaceSource }) {
         </button>
       </div>
       <ConnectionCard source={source} open={cardOpen} onClose={() => setCardOpen(false)} />
-      {bell && <ActivityPanel key={source.id} sourceId={source.id} deviceName={source.name} />}
+      {bell && <ActivityPanel key={source.id} sourceId={source.id} deviceName={source.name} protocol={bell} />}
       {gear && (
         <NavLink className={styles.gear} to={`/source/${encodeURIComponent(source.id)}/settings`} aria-label={t('nav.settings', 'Settings')} title={t('nav.settings', 'Settings')}>
           <UiIcon name="settings" size={18} />

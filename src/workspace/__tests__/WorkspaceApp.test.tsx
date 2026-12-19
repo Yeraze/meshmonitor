@@ -131,10 +131,10 @@ describe('WorkspaceApp routes (spec §5.5)', () => {
     [`${heltec}/node/n1/neighbours`, 'meshcore-screen'],
     [`${heltec}/nodes`, 'meshcore-screen'],
     [`${heltec}/map`, 'meshcore'],
-    // Activity is the Workspace's own feed on a Meshtastic-family device (Task 2.8, Ruling AD); MeshCore keeps its page.
+    // Activity is the Workspace's own feed on a Meshtastic-family or MeshCore device (Task 2.8, Ruling AD).
     [`${g2}/activity`, 'activity'],
     [`/source/${SOURCE_IDS.mqtt}/activity`, 'activity'],
-    [`${heltec}/activity`, 'meshcore'],
+    [`${heltec}/activity`, 'activity'],
     // A Meshtastic channel is the Workspace's own thread, with App not mounted (Task 2.3, Ruling AD).
     [`${g2}/channel/0`, 'channel-thread'],
     [`${g2}/channel/0/beacons`, 'channel-thread'],
