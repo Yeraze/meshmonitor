@@ -115,6 +115,13 @@ describe('assessBeaconOffer', () => {
       }
     });
 
+    it('names the 2.8 region preset list, not bandwidth, for LITE_FAST on JP (#6873)', () => {
+      const note = assessBeaconOffer({ ...joinable, offerRegion: 5, offerPreset: 10 }).presetNote ?? '';
+      expect(note).toMatch(/not a legal combination/i);
+      expect(note).toMatch(/preset list on firmware 2\.8/);
+      expect(note).not.toMatch(/bandwidth/i);
+    });
+
     it('is absent when the beacon advertises neither region nor preset', () => {
       expect(assessBeaconOffer(joinable).presetNote).toBeUndefined();
     });
