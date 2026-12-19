@@ -54,6 +54,11 @@ export interface MeshCoreSourceConfig {
      * default.
      */
     allowPkiImport?: boolean;
+    /**
+     * Replay messages stored while a connected app was away when it reconnects
+     * (#6868). TCP only, no LoRa airtime. Off by default.
+     */
+    replayMessages?: boolean;
   };
   observer?: MeshCoreObserverConfig;
 }
@@ -381,6 +386,7 @@ export function virtualNodeConfigFromSource(cfg: MeshCoreSourceConfig): MeshCore
     allowAdminCommands: vn.allowAdminCommands === true,
     allowPkiExport: vn.allowPkiExport === true,
     allowPkiImport: vn.allowPkiImport === true,
+    replayMessages: vn.replayMessages === true,
   };
 }
 

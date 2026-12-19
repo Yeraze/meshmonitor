@@ -3773,7 +3773,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
               <span>{t('settings.vn_replay_enabled_label', 'Replay missed messages on reconnect')}</span>
             </label>
             <span className="setting-description">
-              {t('settings.vn_replay_enabled_description', 'Opt-in; off by default. Applies to every Virtual Node source.')}
+              {t('settings.vn_replay_enabled_description', 'Opt-in; off by default. Applies to every Meshtastic Virtual Node source. MeshCore Virtual Nodes have their own per-source switch in the source settings.')}
             </span>
           </div>
           <div className="setting-item">

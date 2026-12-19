@@ -176,7 +176,7 @@ function DashboardInner() {
     formMqttHopPolicy, formMqttLegacyHopNotice, formMqttListenPort, formMqttPassword, formMqttRootTopic,
     formMqttUsername, formMtMqttLinkBrokerId, formName, formPassiveMode, formPassiveResyncStaleHours, formPort,
     formRnsAutoConnect, formRnsBridgeUrl, formRnsConfigDir, formRnsMode, formRnsPeerHost, formRnsPeerPort,
-    formRnsToken, formType, formVnAllowAdmin, formVnAnnounce, formVnAllowPkiExport, formVnAllowPkiImport, formVnEnabled, formVnPort,
+    formRnsToken, formType, formVnAllowAdmin, formVnAnnounce, formVnAllowPkiExport, formVnAllowPkiImport, formVnReplayMessages, formVnEnabled, formVnPort,
     setFormVnAnnounce, setFormAutoConnect, setFormBrokerBridgeRewrites, setFormHeartbeat, setFormHeartbeatTouched, setFormHost,
     setFormMcBroker, setFormMcDeviceType, setFormMcMqttAutoConnect, setFormMcMqttLocalKey, setFormMcMqttBrokerUrl, setFormMcMqttPassword,
     setFormMcMqttRegion, setFormMcMqttRejectUnauthorized, setFormMcMqttUsername, setFormMcSerialPort,
@@ -186,7 +186,7 @@ function DashboardInner() {
     setFormMtMqttLinkBrokerId, setFormName, setFormPassiveMode, setFormPassiveResyncStaleHours, setFormPort,
     setFormRnsAutoConnect, setFormRnsBridgeUrl, setFormRnsConfigDir, setFormRnsMode, setFormRnsPeerHost,
     setFormRnsPeerPort, setFormRnsToken, setFormType, setFormVnAllowAdmin, setFormVnAllowPkiExport,
-    setFormVnAllowPkiImport, setFormVnEnabled, setFormVnPort,
+    setFormVnAllowPkiImport, setFormVnReplayMessages, setFormVnEnabled, setFormVnPort,
   } = sourceForm;
 
   // DashboardPage renders outside any SourceProvider, so there is no single
@@ -1127,6 +1127,18 @@ function DashboardInner() {
                       </label>
                       <p style={{ fontSize: 11, color: 'var(--color-warning)', margin: '4px 0 0' }}>
                         {t('meshcore.form.allow_pki_import_help', 'Danger: lets any connected client permanently replace your node\'s identity with a key it chooses. The virtual node port has no client authentication, so anyone who can reach it could take over your node\'s identity, and the old identity is lost unless you exported it first. Leave off unless you are restoring a backed-up key right now, then turn it off again. Requires node firmware built with ENABLE_PRIVATE_KEY_IMPORT.')}
+                      </p>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 8 }}>
+                        <input
+                          type="checkbox"
+                          checked={formVnReplayMessages}
+                          onChange={(e) => setFormVnReplayMessages(e.target.checked)}
+                          data-testid="meshcore-vn-replay-messages"
+                        />
+                        {t('meshcore.form.replay_messages', 'Replay missed messages on reconnect')}
+                      </label>
+                      <p style={{ fontSize: 11, color: 'var(--color-text-subtle)', margin: '4px 0 0' }}>
+                        {t('meshcore.form.replay_messages_help', 'When the MeshCore app reconnects, hand it the channel messages and DMs MeshMonitor stored while it was away. Each client IP keeps its own place, so a phone catching up does not affect a tablet that is still offline. The first connection from a new IP only starts tracking. Travels over the network link to the app only, no LoRa airtime. Off by default.')}
                       </p>
                     </>
                   )}
