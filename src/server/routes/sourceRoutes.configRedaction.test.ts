@@ -102,6 +102,7 @@ const FIXTURES: Record<Source['type'], Record<string, unknown>> = {
       allowAdminCommands: true,
       allowPkiExport: true,
       allowPkiImport: true,
+      replayMessages: true,
     },
     observer: {
       enabled: true,

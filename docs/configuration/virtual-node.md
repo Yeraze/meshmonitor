@@ -704,7 +704,8 @@ stay visible in MeshMonitor's own message history.
 3. In the **Virtual Node** section, toggle **Enable Virtual Node**.
 4. Enter the **TCP port** the MeshCore app should connect to. Leave it blank to use the default `5000`. It must not collide with another source's virtual-node port.
 5. Optionally enable **Allow admin commands** — leave this **off** unless you trust every connected client (see [Safety](#safety-admin-commands) below).
-6. Click **Save**. The endpoint hot-swaps without restarting the upstream connection to the device.
+6. Optionally enable **Replay missed messages on reconnect** (see [Missed-message replay](#missed-message-replay-meshcore) below).
+7. Click **Save**. The endpoint hot-swaps without restarting the upstream connection to the device.
 
 Configuration lives in the source's `config.virtualNode` JSON:
 
@@ -738,6 +739,40 @@ volumes:
 ### MeshCore App Setup
 
 In the MeshCore mobile app, add a new device using the **TCP / network** connection option and point it at your MeshMonitor server's IP/hostname on the port you configured (default `5000`). MeshMonitor must already be connected to the physical MeshCore device.
+
+### Missed-message replay (MeshCore) {#missed-message-replay-meshcore}
+
+A phone app that is closed, asleep or out of range misses the messages that
+arrive meanwhile. With **Replay missed messages on reconnect**
+(`virtualNode.replayMessages`, per source, default **off**), MeshMonitor hands
+the app the messages it stored while the app was away, the next time it
+connects. This switch is separate from the global **Virtual Node message
+replay** setting, which applies to Meshtastic sources only.
+
+- **What is replayed:** received channel messages and DMs, and channel
+  messages sent from MeshMonitor (the same messages a connected app gets live).
+  DMs you sent are not replayed, for the reason in the note above. Room-server
+  posts are not replayed either, because a room server re-sends its own posts
+  when you log in. Senders on your ignore or block lists are skipped.
+- **How:** through the app's normal message queue. MeshMonitor pushes "message
+  waiting" and the app pulls the backlog one message at a time, oldest first,
+  with the original sender, channel and time.
+- **No duplicates, no gaps:** MeshCore message frames carry no message id, so
+  the app cannot discard repeats on its own. MeshMonitor counts a message as
+  delivered only when the app asks for the next one, so a connection that drops
+  mid-replay re-sends at most one message and skips none.
+- **One place per device:** each client IP keeps its own place, so a phone
+  catching up does not affect a tablet or desktop that is still offline.
+  Devices on a VPN such as Tailscale keep a stable IP, which suits this well.
+  The **first** connection from an IP only starts tracking and replays
+  nothing, since MeshMonitor cannot know what that app already holds. An IP not
+  seen for 30 days is forgotten.
+- **Limits:** at most the newest 2,000 messages per connection. Localhost and
+  the IPs in **Settings → Virtual Node message replay → Never replay to these
+  IPs** (or `VN_REPLAY_EXCLUDE_IPS`) never receive a replay, which keeps
+  loggers and scripts out of it.
+- **No airtime:** replay only travels the network link to the app. Nothing is
+  sent over LoRa.
 
 ### Safety: admin commands
 

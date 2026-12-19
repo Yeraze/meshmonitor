@@ -87,6 +87,16 @@ import {
   type SendBinaryReqCmd,
 } from './meshcoreCompanionCodec.js';
 import { OUT_PATH_UNKNOWN, encodeOutPathLen } from './meshcoreNativeBackend.js';
+import {
+  VnReplayCursorStore,
+  VN_REPLAY_MAX_MESSAGES,
+  cursorOf,
+  defaultVnReplayDeps,
+  selectReplayMessages,
+  type VnReplayCursor,
+  type VnReplayDeps,
+} from './meshcoreVnReplay.js';
+import { getVnReplayExcludedIps, isVnReplayTarget, normalizeClientIp } from './utils/vnReplayTargets.js';
 
 /**
  * Minimal surface the virtual node server needs from a MeshCoreManager. Kept as
@@ -326,6 +336,13 @@ export interface MeshCoreVirtualNodeServerOptions {
   allowPkiImport?: boolean;
   /** Injectable channels source; defaults to the real DatabaseService facade. */
   databaseService?: ChannelsDb;
+  /**
+   * Replay messages stored while the app was away when it reconnects (#6868).
+   * Per source, default false. See meshcoreVnReplay.ts.
+   */
+  replayMessages?: boolean;
+  /** Injectable replay storage (tests); defaults to the real database. */
+  replayDeps?: VnReplayDeps;
 }
 
 /**
@@ -338,6 +355,8 @@ export interface MeshCoreVirtualNodeConfig {
   allowAdminCommands: boolean;
   allowPkiExport: boolean;
   allowPkiImport: boolean;
+  /** Replay missed messages to a reconnecting app (#6868). Default false. */
+  replayMessages?: boolean;
 }
 
 interface ConnectedClient {
@@ -353,6 +372,14 @@ interface ConnectedClient {
    * at a time by SyncNextMessage.
    */
   pendingMessages: MeshCoreMessage[];
+  /** Replay (#6868): the client IP whose cursor this client advances, or null when untracked. */
+  replayIp: string | null;
+  /** Replay runs at most once per connection (first AppStart). */
+  replayStarted: boolean;
+  /** True while the backlog is being read; SyncNextMessage answers "empty" until it is queued. */
+  replayLoading: boolean;
+  /** Cursor of the message last handed out; confirmed when the app asks for the next one. */
+  inFlight: VnReplayCursor | null;
 }
 
 /**
@@ -381,6 +408,9 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
   private readonly allowAdminCommands: boolean;
   private readonly allowPkiExport: boolean;
   private readonly allowPkiImport: boolean;
+  private readonly replayMessages: boolean;
+  private readonly replayDeps: VnReplayDeps;
+  private readonly replayCursors: VnReplayCursorStore;
   private readonly db: ChannelsDb;
   private server: Server | null = null;
   private clients: Map<string, ConnectedClient> = new Map();
@@ -443,6 +473,9 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
     this.allowPkiExport = options.allowPkiExport ?? false;
     this.allowPkiImport = options.allowPkiImport ?? false;
     this.db = options.databaseService ?? (databaseService as unknown as ChannelsDb);
+    this.replayMessages = options.replayMessages ?? false;
+    this.replayDeps = options.replayDeps ?? defaultVnReplayDeps;
+    this.replayCursors = new VnReplayCursorStore(options.manager.sourceId, this.replayDeps);
   }
 
   get sourceId(): string {
@@ -498,6 +531,8 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
       client.socket.destroy();
     }
     this.clients.clear();
+    // Clearing the map first means the close handlers find no client to flush for.
+    if (this.replayMessages) await this.replayCursors.flush();
 
     return new Promise((resolve) => {
       this.server?.close(() => {
@@ -585,6 +620,10 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
       connectedAt: now,
       lastActivity: now,
       pendingMessages: [],
+      replayIp: null,
+      replayStarted: false,
+      replayLoading: false,
+      inFlight: null,
     });
     logger.info(`📱 [MeshCore VN ${this.sourceId}] client connected: ${clientId} (${this.clients.size} total)`);
 
@@ -623,6 +662,9 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
         this.recentClientChannelSends.splice(i, 1);
       }
     }
+    // Persist the replay cursor now rather than on the next throttled write. The
+    // message still in flight was never confirmed, so it is re-sent next time.
+    if (client.replayIp) void this.replayCursors.flush();
     logger.info(`📱 [MeshCore VN ${this.sourceId}] client disconnected: ${clientId} (${this.clients.size} remaining)`);
 
     databaseService.auditLogAsync(
@@ -1661,6 +1703,72 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
         `${command.appName ? ` (app "${command.appName}")` : ''} → SelfInfo for "${localNode.name}"`,
     );
     this.send(clientId, encodeSelfInfo(this.buildSelfInfo(localNode)));
+
+    const client = this.clients.get(clientId);
+    if (this.replayMessages && client && !client.replayStarted) {
+      client.replayStarted = true;
+      client.replayLoading = true;
+      void this.startReplay(clientId).finally(() => {
+        const c = this.clients.get(clientId);
+        if (!c) return;
+        c.replayLoading = false;
+        if (c.pendingMessages.length > 0) this.send(clientId, encodeMsgWaitingPush());
+      });
+    }
+  }
+
+  /** Replay status for the status route. */
+  isReplayEnabled(): boolean {
+    return this.replayMessages;
+  }
+
+  /**
+   * Queue the messages stored since this client's IP last confirmed one
+   * (#6868). Runs once per connection, after AppStart. While it reads, the
+   * client's SyncNextMessage is answered "empty" so nothing newer is handed
+   * out first; the backlog then goes to the FRONT of the queue, ahead of any
+   * live messages that arrived meanwhile, which keeps delivery in cursor order.
+   */
+  private async startReplay(clientId: string): Promise<void> {
+    const client = this.clients.get(clientId);
+    if (!client) return;
+    try {
+      const excluded = await getVnReplayExcludedIps();
+      if (!isVnReplayTarget(client.socket.remoteAddress, excluded)) {
+        logger.debug(`[MeshCore VN ${this.sourceId}] replay: ${clientId} is localhost or excluded, skipping`);
+        return;
+      }
+      const ip = normalizeClientIp(client.socket.remoteAddress);
+      const cursor = await this.replayCursors.get(ip);
+      if (!this.clients.has(clientId)) return;
+      client.replayIp = ip;
+      if (!cursor) {
+        // First time this IP is seen: its history is unknown, so replaying would
+        // only duplicate. Start its cursor now; later reconnects catch up.
+        await this.replayCursors.advance(ip, { at: Date.now(), id: '' }, true);
+        logger.info(`📬 [MeshCore VN ${this.sourceId}] replay: first connection from ${ip}, cursor started (nothing replayed)`);
+        return;
+      }
+      const rows = await this.replayDeps.getMessagesForVnReplay(this.sourceId, cursor.at, cursor.id, VN_REPLAY_MAX_MESSAGES);
+      if (!this.clients.has(clientId)) return;
+      const local = this.options.manager.getLocalNode();
+      const backlog = selectReplayMessages(rows, {
+        sourceId: this.sourceId,
+        selfKey: local?.publicKey ?? null,
+        selfName: local?.name ?? null,
+        pathHashSize: this.options.manager.getSendPathHashSize?.() ?? null,
+        annotate: this.replayDeps.annotate,
+      });
+      const queued = new Set(client.pendingMessages.map((m) => m.id));
+      const fresh = backlog.filter((m) => !queued.has(m.id));
+      client.pendingMessages.unshift(...fresh);
+      logger.info(
+        `📬 [MeshCore VN ${this.sourceId}] replay: ${fresh.length} message(s) queued for ${clientId} (${ip})` +
+          `${rows.length >= VN_REPLAY_MAX_MESSAGES ? ` — capped at the newest ${VN_REPLAY_MAX_MESSAGES}` : ''}`,
+      );
+    } catch (err) {
+      logger.warn(`[MeshCore VN ${this.sourceId}] replay for ${clientId} failed: ${(err as Error).message}`);
+    }
   }
 
   private async handleDeviceQuery(clientId: string): Promise<void> {
@@ -1775,11 +1883,19 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
   /** SyncNextMessage → next queued incoming message, or NoMoreMessages. */
   private handleSyncNextMessage(clientId: string): void {
     const client = this.clients.get(clientId);
-    const msg = client?.pendingMessages.shift();
+    // The app asking again means it took the previous message: confirm it.
+    if (client?.inFlight) {
+      if (client.replayIp) void this.replayCursors.advance(client.replayIp, client.inFlight);
+      client.inFlight = null;
+    }
+    // While the replay backlog loads, nothing is handed out; a MsgWaiting push
+    // follows once it is queued.
+    const msg = client && !client.replayLoading ? client.pendingMessages.shift() : undefined;
     if (!msg) {
       this.send(clientId, encodeNoMoreMessages());
       return;
     }
+    if (client?.replayIp) client.inFlight = cursorOf(msg);
     this.send(clientId, this.encodeIncomingMessage(msg));
   }
 
