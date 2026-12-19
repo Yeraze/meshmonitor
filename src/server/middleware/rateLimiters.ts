@@ -78,6 +78,7 @@ logger.info('   - API private/local network addresses: always exempt (RFC 1918 +
 logger.info(`   - Auth: ${env.rateLimitAuth === 0 ? 'unlimited (disabled)' : `${env.rateLimitAuth} attempts per 15 minutes`}${env.rateLimitAuthProvided ? ' (custom)' : ' (default)'}`);
 logger.info(`   - Messages: ${env.rateLimitMessages === 0 ? 'unlimited (disabled)' : `${env.rateLimitMessages} messages per minute`}${env.rateLimitMessagesProvided ? ' (custom)' : ' (default)'}`);
 logger.info(`   - Translate: ${env.rateLimitTranslate === 0 ? 'unlimited (disabled)' : `${env.rateLimitTranslate} requests per minute`}${env.rateLimitTranslateProvided ? ' (custom)' : ' (default)'}`);
+logger.info(`   - MeshCore device: ${env.rateLimitMeshcoreDevice} operations per minute${env.rateLimitMeshcoreDeviceProvided ? ' (custom)' : ' (default)'}`);
 
 // Log reverse proxy configuration warnings
 if (!env.trustProxyProvided && env.isProduction) {
@@ -181,12 +182,14 @@ export const mcpLimiter = rateLimit({
   ...(env.rateLimitMcp === 0 ? { skip: () => true } : {}),
 });
 
-// Rate limiting for MeshCore device operations (connect, disconnect, config changes)
-// More restrictive than general API to prevent device abuse
-// Default: 10 operations per minute in production, 60 in development
+// Rate limiting for MeshCore device operations (remote console, ping, telemetry,
+// login, config changes). Many of these transmit over RF, so this cap is also
+// the airtime limit for console commands and pings.
+// Configurable via RATE_LIMIT_MESHCORE_DEVICE (never unlimited).
+// Default: 10 operations per minute in production, 60 otherwise.
 export const meshcoreDeviceLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
-  max: env.isProduction ? 10 : 60,
+  max: env.rateLimitMeshcoreDevice,
   message: 'Too many device operations, please slow down',
   handler: (req, res) => {
     const ip = req.ip || 'unknown';
