@@ -2877,6 +2877,41 @@ export class MeshCoreRepository extends BaseRepository {
   }
 
   /**
+   * Virtual Node replay backlog (#6868): one source's messages stored after
+   * the keyset cursor `(afterCreatedAt, afterId)`, ordered by server arrival
+   * time then id. When more than `limit` rows qualify, the NEWEST `limit` are
+   * kept; the result is returned oldest-first, the order the app pulls them.
+   * Room posts and CLI replies are left out (a room server re-sends its own
+   * posts on login; CLI replies belong to the console that asked).
+   */
+  async getMessagesForVnReplay(
+    sourceId: string,
+    afterCreatedAt: number,
+    afterId: string,
+    limit: number,
+  ): Promise<DbMeshCoreMessage[]> {
+    if (!sourceId || limit <= 0) return [];
+    const { meshcoreMessages } = this.tables;
+    const rows = await this.db
+      .select()
+      .from(meshcoreMessages)
+      .where(and(
+        eq(meshcoreMessages.sourceId, sourceId),
+        or(
+          gt(meshcoreMessages.createdAt, afterCreatedAt),
+          and(eq(meshcoreMessages.createdAt, afterCreatedAt), gt(meshcoreMessages.id, afterId)),
+        ),
+        or(
+          isNull(meshcoreMessages.messageType),
+          sql`${meshcoreMessages.messageType} NOT IN ('room_post', 'cli_reply')`,
+        ),
+      ))
+      .orderBy(desc(meshcoreMessages.createdAt), desc(meshcoreMessages.id))
+      .limit(limit);
+    return (this.normalizeBigInts(rows) as unknown as DbMeshCoreMessage[]).reverse();
+  }
+
+  /**
    * One page of a filtered MeshCore message export for ONE source (#5517).
    * Oldest-first by timestamp then id, keyset-paged by `after`. Filters match
    * the Meshtastic `getMessagesForExport`; `sender` matches the sender's

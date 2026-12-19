@@ -2,6 +2,7 @@ import { Server, Socket } from 'net';
 import { EventEmitter } from 'events';
 import { createRequire } from 'module';
 import { logger } from '../utils/logger.js';
+import { getVnReplayExcludedIps, isVnReplayTarget } from './utils/vnReplayTargets.js';
 import meshtasticProtobufService from './meshtasticProtobufService.js';
 import protobufService from './protobufService.js';
 import { MeshtasticManager } from './meshtasticManager.js';
@@ -145,10 +146,6 @@ export class VirtualNodeServer extends EventEmitter {
   private readonly REPLAY_SETTLE_MS = 3000;                    // wait for a follow-up want_config
   private readonly REPLAY_GAP_MS = 50;                         // pacing between messages
   private readonly REPLAY_SAVE_EVERY_MS = 60000;               // throttle the persisted mark write
-  // Env-var fallback for the exclude list (scripts, loggers). The typed
-  // `virtualNodeReplayExcludeIps` setting overrides it when non-empty.
-  private readonly REPLAY_ENV_EXCLUDE_IPS = (process.env.VN_REPLAY_EXCLUDE_IPS ?? '')
-    .split(',').map((s) => s.trim()).filter(Boolean);
   // Shared across all target clients (same phone shows up on LAN/VPN with
   // different IPs). ms; null until the first replay completes. Persisted per
   // source so it survives restarts.
@@ -1331,28 +1328,6 @@ export class VirtualNodeServer extends EventEmitter {
     }
   }
 
-  /** Excluded IPs (scripts, loggers). The typed setting wins over the env var
-   *  when it has any entry; otherwise the env var fallback applies. */
-  private async getReplayExcludedIps(): Promise<string[]> {
-    try {
-      const raw = await databaseService.settings.getSetting('virtualNodeReplayExcludeIps');
-      const fromSetting = (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-      return fromSetting.length > 0 ? fromSetting : this.REPLAY_ENV_EXCLUDE_IPS;
-    } catch (error) {
-      logger.warn('Virtual node replay: could not read the exclude list:', error);
-      return this.REPLAY_ENV_EXCLUDE_IPS;
-    }
-  }
-
-  /** Any client except localhost and the excluded IPs (scripts, loggers). */
-  private isReplayTarget(remoteAddress: string | undefined, excludedIps: string[]): boolean {
-    const ip = (remoteAddress || '').replace(/^::ffff:/, '');
-    if (!ip || ip === '127.0.0.1' || ip === '::1') {
-      return false;
-    }
-    return !excludedIps.includes(ip);
-  }
-
   private replayMarkKey(): string {
     return `virtualNode.replayLastSeen.${this.config.meshtasticManager.sourceId}`;
   }
@@ -1519,8 +1494,8 @@ export class VirtualNodeServer extends EventEmitter {
     }
 
     // Loopback and excluded IPs are never replay targets and never move the mark.
-    const excludedIps = await this.getReplayExcludedIps();
-    client.replayTarget = this.isReplayTarget(client.socket.remoteAddress, excludedIps);
+    const excludedIps = await getVnReplayExcludedIps();
+    client.replayTarget = isVnReplayTarget(client.socket.remoteAddress, excludedIps);
     if (!client.replayTarget) {
       return;
     }

@@ -109,7 +109,7 @@ MeshMonitor automatically detects the device type on connection:
 
 ## Virtual Node
 
-A Companion source can share its radio with the MeshCore phone app. Tick **Expose this node to the MeshCore app over WiFi** in the source form and pick a port (default `5000`), then point the app at the MeshMonitor host and that port. **Allow admin commands**, **Allow PKI export** and **Allow PKI import** stay off unless you trust every client that can reach the port: it has no login. See [Virtual Node → MeshCore Virtual Node](/configuration/virtual-node#meshcore-virtual-node).
+A Companion source can share its radio with the MeshCore phone app. Tick **Expose this node to the MeshCore app over WiFi** in the source form and pick a port (default `5000`), then point the app at the MeshMonitor host and that port. **Allow admin commands**, **Allow PKI export** and **Allow PKI import** stay off unless you trust every client that can reach the port: it has no login. Turn on **Replay missed messages on reconnect** to have the app catch up on messages that arrived while it was away ([details](/configuration/virtual-node#missed-message-replay-meshcore)). See [Virtual Node → MeshCore Virtual Node](/configuration/virtual-node#meshcore-virtual-node).
 
 ## Troubleshooting
 

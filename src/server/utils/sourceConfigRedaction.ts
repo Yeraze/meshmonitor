@@ -491,6 +491,7 @@ const MESHCORE: Spec<MeshCoreSourceConfig> = {
     allowAdminCommands: withheld,
     allowPkiExport: withheld,
     allowPkiImport: withheld,
+    replayMessages: withheld,
   }),
   observer: observerRule(),
 };

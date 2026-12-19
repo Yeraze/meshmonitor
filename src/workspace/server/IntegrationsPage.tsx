@@ -591,7 +591,7 @@ function VnReplayRows() {
         help={
           <>
             {t('settings.vn_replay_section_description', 'When a phone app reconnects to a Virtual Node, re-send the text messages stored while it was asleep (since its last sign of life, minus a 10-minute overlap). The app drops duplicates by packet id, so no gaps and no duplicates. No LoRa airtime — this only travels the local link to the app. Paced 50 ms apart, up to 2000 newest messages; the first connection sends the last 24 hours.')}{' '}
-            {t('settings.vn_replay_enabled_description', 'Opt-in; off by default. Applies to every Virtual Node source.')}
+            {t('settings.vn_replay_enabled_description', 'Opt-in; off by default. Applies to every Meshtastic Virtual Node source. MeshCore Virtual Nodes have their own per-source switch in the source settings.')}
           </>
         }
         {...oneZero}
