@@ -220,8 +220,13 @@ If you're running multiple MeshMonitor instances on the same host (different por
 | `RATE_LIMIT_API` | Max API requests per 15 minutes | `1000` (~1 req/sec) | `10000` |
 | `RATE_LIMIT_AUTH` | Max auth attempts per 15 minutes | `5` | `100` |
 | `RATE_LIMIT_MESSAGES` | Max messages per minute, per client IP. One bucket covers every send route, including `POST /api/messages/send` | `30` | `100` |
+| `RATE_LIMIT_MESHCORE_DEVICE` | Max MeshCore device operations per minute, per client IP. One bucket covers the remote admin console (login and each command), ping, telemetry/neighbour requests and device config changes. Cannot be `unlimited` or `0` | `10` | `60` |
 
 **Note**: Rate limit violations are logged with IP address and path for troubleshooting. Adjust these values based on your usage patterns.
+
+::: warning RATE_LIMIT_MESHCORE_DEVICE uses airtime
+Most MeshCore device operations send packets over RF. Remote console commands are encrypted DMs that every repeater on the path relays, and this limit is the only cap on how often they go out. Raise it modestly (for example `20`–`30`) when a quiet mesh makes the default feel slow. It does not change the separate 60-second gap between telemetry, neighbour and time-sync requests, which stays fixed to protect shared meshes.
+:::
 
 ### Access Logging Variables (for fail2ban)
 
