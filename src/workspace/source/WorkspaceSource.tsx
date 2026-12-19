@@ -32,8 +32,8 @@
  *   Configuration URLs (`configuration[#<section>]`, `#configuration`) open
  *   the page that holds them. Info (`info`), the packet monitor (`packets`) and
  *   Automations (`automations[/<built-in>]`) are native too (Task 7.5), and so
- *   is the Dashboard (today's `telemetry` view, Task 8.1). Every other view
- *   stays re-hosted.
+ *   is the Dashboard (today's `telemetry` view, Task 8.1), and Activity
+ *   (`activity`) is the shared ActivityFeed. Every other view stays re-hosted.
  * - Reticulum (Task 7.6): every view is the Workspace's ReticulumScreen (the
  *   phone's bare device URL its Home; desktop's goes to Destinations, as
  *   today), and device settings (`settings[/…]`, and today's `configuration`,
@@ -194,6 +194,14 @@ export default function WorkspaceSource() {
   if (source?.type === 'meshcore') {
     // The access rules need the grants; wait for them rather than redirect on an empty set.
     if (authLoading) return <StateView kind="loading" page />;
+    // Activity (`activity`): the shared Workspace feed, which holds its own read gate.
+    if (ACTIVITY_PATH.test(splat)) {
+      return (
+        <Rehost>
+          <ActivityFeed key={sourceId} sourceId={sourceId} source={source} />
+        </Rehost>
+      );
+    }
     const requested = meshcoreViewForPath(splat, location.hash);
     const visible = visibleMeshCoreViews({
       canRead: (resource) => hasPermission(resource, 'read', { sourceId }),

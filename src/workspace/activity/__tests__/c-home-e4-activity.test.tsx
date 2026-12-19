@@ -131,13 +131,6 @@ describe('c-home-e4-activity', () => {
     await waitFor(() => expect(document.querySelector(`[data-message-id="${glyfada.id}"]`)?.className).toMatch(/searchHighlight/));
   });
 
-  it('MeshCore keeps today’s page: no Activity tab (MeshCore chat is Phase 7)', async () => {
-    renderChat(`/source/${SOURCE_IDS.heltec}/channels`, { phone: true });
-    const bar = within(await tabBar());
-    expect(bar.getByRole('link', { name: /^Activity/ })).toHaveAttribute('aria-disabled', 'true');
-    expect(bar.getByRole('link', { name: /^Activity/ })).not.toHaveAttribute('href');
-  });
-
   it('without read access to the device, the tab is disabled and the page says so', async () => {
     const permissions = { bySource: { [SOURCE_IDS.g2]: { nodes: { read: true, write: false } } } };
     renderChat(`${g2}/activity`, { phone: true, permissions });
