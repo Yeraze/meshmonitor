@@ -6,7 +6,7 @@
 # rns's only compiled dependency (cryptography, via cffi) ships musllinux_1_2 wheels,
 # so `pip install` resolves entirely from prebuilt wheels on Alpine -- no compiler
 # toolchain needed at build time, keeping the image small.
-FROM python:3.12-alpine
+FROM python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
 
 # Reticulum needs a writable home for its default config/storage state even when a
 # configDir is supplied explicitly at runtime (attach mode still touches
