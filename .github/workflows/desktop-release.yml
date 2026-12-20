@@ -161,7 +161,7 @@ jobs:
 
       - name: Upload EXE to release
         if: steps.rename_artifacts.outputs.EXE_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.EXE_PATH }}
@@ -169,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}
@@ -534,7 +534,7 @@ jobs:
 
       - name: Upload DMG to release
         if: steps.rename_artifacts.outputs.DMG_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.DMG_PATH }}
@@ -542,7 +542,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}
@@ -931,7 +931,7 @@ jobs:
 
       - name: Upload DMG to release
         if: steps.rename_artifacts.outputs.DMG_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.DMG_PATH }}
@@ -939,7 +939,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}
