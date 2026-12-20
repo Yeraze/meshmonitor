@@ -286,6 +286,9 @@ jobs:
           # v1 only posts a comment in automation mode when told to; this keeps
           # the beta behaviour of replying in a tracking comment.
           track_progress: true
+          # v1 skips a labeled event unless the label matches label_trigger
+          # (default 'claude'), even when a prompt is set.
+          label_trigger: needs-triage
 
           prompt: |
             🤖 **Automated Issue Triage** (Manual Trigger)
