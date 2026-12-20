@@ -50,7 +50,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@noble/curves": "2.4.0",
     "@photostructure/tz-lookup": "11.8.0",
-    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/browser": "14.2.0",
     "@simplewebauthn/server": "14.2.0",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.34",
