@@ -48,7 +48,7 @@
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@michaelhart/meshcore-decoder": "^0.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@noble/curves": "2.4.0",
+    "@noble/curves": "2.5.0",
     "@photostructure/tz-lookup": "11.8.0",
     "@simplewebauthn/browser": "14.2.0",
     "@simplewebauthn/server": "14.2.0",
