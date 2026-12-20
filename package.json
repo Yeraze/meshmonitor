@@ -163,7 +163,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
     "gray-matter": "^4.0.3",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "prismjs": "^1.30.0",
     "puppeteer": "^26.1.0",
     "supertest": "^7.3.2",
