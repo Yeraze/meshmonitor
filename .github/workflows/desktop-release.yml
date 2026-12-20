@@ -10,6 +10,10 @@ on:
         required: true
         type: string
 
+# Least privilege by default; jobs that need more ask for it.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -24,23 +28,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version: '24'
-          cache: 'npm'
+          # No cache: release builds must not restore a cache another
+          # workflow wrote (cache poisoning).
+          package-manager-cache: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4  # stable
+        # master + explicit toolchain: the `stable` branch is rebuilt on every
+        # release, which orphans the commit a SHA pin points at.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master
         with:
+          toolchain: stable
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
-        with:
-          workspaces: 'desktop/src-tauri'
 
       - name: Install main project dependencies
         run: npm install --legacy-peer-deps
@@ -115,8 +121,10 @@ jobs:
 
       - name: Get version from tag
         id: get_version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          $tag = "${{ github.event.release.tag_name || inputs.tag }}"
+          $tag = $env:RELEASE_TAG
           $version = $tag -replace '^v', ''
           echo "VERSION=$version" >> $env:GITHUB_OUTPUT
           echo "TAG=$tag" >> $env:GITHUB_OUTPUT
@@ -153,7 +161,7 @@ jobs:
 
       - name: Upload EXE to release
         if: steps.rename_artifacts.outputs.EXE_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.EXE_PATH }}
@@ -161,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}
@@ -185,23 +193,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version: '24'
-          cache: 'npm'
+          # No cache: release builds must not restore a cache another
+          # workflow wrote (cache poisoning).
+          package-manager-cache: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4  # stable
+        # master + explicit toolchain: the `stable` branch is rebuilt on every
+        # release, which orphans the commit a SHA pin points at.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
-        with:
-          workspaces: 'desktop/src-tauri'
 
       # Import Apple signing certificate into a temporary keychain
       # This step is skipped if APPLE_CERTIFICATE is not set (unsigned build)
@@ -487,8 +497,10 @@ jobs:
 
       - name: Get version from tag
         id: get_version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "TAG=$TAG" >> $GITHUB_OUTPUT
@@ -522,7 +534,7 @@ jobs:
 
       - name: Upload DMG to release
         if: steps.rename_artifacts.outputs.DMG_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.DMG_PATH }}
@@ -530,7 +542,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}
@@ -558,23 +570,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with:
           node-version: '24'
-          cache: 'npm'
+          # No cache: release builds must not restore a cache another
+          # workflow wrote (cache poisoning).
+          package-manager-cache: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4  # stable
+        # master + explicit toolchain: the `stable` branch is rebuilt on every
+        # release, which orphans the commit a SHA pin points at.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master
         with:
+          toolchain: stable
           targets: x86_64-apple-darwin
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
-        with:
-          workspaces: 'desktop/src-tauri'
 
       # Import Apple signing certificate into a temporary keychain
       # This step is skipped if APPLE_CERTIFICATE is not set (unsigned build)
@@ -880,8 +894,10 @@ jobs:
 
       - name: Get version from tag
         id: get_version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "TAG=$TAG" >> $GITHUB_OUTPUT
@@ -915,7 +931,7 @@ jobs:
 
       - name: Upload DMG to release
         if: steps.rename_artifacts.outputs.DMG_PATH
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.rename_artifacts.outputs.DMG_PATH }}
@@ -923,7 +939,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums to release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: ${{ steps.get_version.outputs.TAG }}
           files: ${{ steps.checksums.outputs.CHECKSUM_FILE }}

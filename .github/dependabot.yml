@@ -102,6 +102,8 @@ updates:
           - "@testing-library/*"
         update-types:
           - "patch"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -126,10 +128,15 @@ updates:
       codeql-action:
         patterns:
           - "github/codeql-action*"
+    cooldown:
+      default-days: 7
 
   # Enable security updates for Docker
+  # Base images are pinned by digest; this keeps the digests current.
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/"
+      - "/bridge"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -140,6 +147,8 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for the Reticulum bridge sidecar's Python deps
   # (bridge/requirements.txt). rns and lxmf must move together -- lxmf pins a
@@ -164,3 +173,5 @@ updates:
         patterns:
           - "rns"
           - "lxmf"
+    cooldown:
+      default-days: 7

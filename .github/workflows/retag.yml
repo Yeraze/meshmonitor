@@ -26,8 +26,15 @@ on:
         required: true
         default: 'dev'
 
+# Least privilege by default; jobs that need more ask for it.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
+  # Passed through env, never expanded into scripts (template injection).
+  VERSION: ${{ inputs.version }}
+  ALIAS: ${{ inputs.alias }}
 
 jobs:
   retag:
@@ -46,8 +53,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Resolve image name
-        id: meta
-        run: echo "image=$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+        run: echo "IMAGE=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
 
       - name: Verify the source tags exist
         # Fail here with a clear message rather than let `imagetools create`
@@ -55,8 +61,8 @@ jobs:
         # all unless BOTH platforms are present — a half-populated `:dev` that
         # silently drops armv7 would be worse than leaving it where it was.
         run: |
-          MAIN="${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.version }}-main"
-          ARMV7="${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.version }}-armv7"
+          MAIN="${REGISTRY}/${IMAGE}:${VERSION}-main"
+          ARMV7="${REGISTRY}/${IMAGE}:${VERSION}-armv7"
           missing=0
           for ref in "$MAIN" "$ARMV7"; do
             if docker buildx imagetools inspect "$ref" > /dev/null 2>&1; then
@@ -67,7 +73,7 @@ jobs:
             fi
           done
           if [ "$missing" -ne 0 ]; then
-            echo "::error::Cannot retag ${{ inputs.alias }} — version ${{ inputs.version }} has not been fully built."
+            echo "::error::Cannot retag ${ALIAS} — version ${VERSION} has not been fully built."
             exit 1
           fi
 
@@ -76,18 +82,18 @@ jobs:
         run: |
           echo "Before:"
           docker buildx imagetools inspect \
-            "${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.alias }}" || echo "  (alias does not exist yet)"
+            "${REGISTRY}/${IMAGE}:${ALIAS}" || echo "  (alias does not exist yet)"
 
       - name: Move the alias
         run: |
           docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.alias }} \
-            ${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.version }}-main \
-            ${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.version }}-armv7
+            -t "${REGISTRY}/${IMAGE}:${ALIAS}" \
+            "${REGISTRY}/${IMAGE}:${VERSION}-main" \
+            "${REGISTRY}/${IMAGE}:${VERSION}-armv7"
 
       - name: Confirm the result
         run: |
           echo "After:"
           docker buildx imagetools inspect \
-            "${{ env.REGISTRY }}/${{ steps.meta.outputs.image }}:${{ inputs.alias }}"
-          echo "::notice::${{ inputs.alias }} now points at ${{ inputs.version }}"
+            "${REGISTRY}/${IMAGE}:${ALIAS}"
+          echo "::notice::${ALIAS} now points at ${VERSION}"

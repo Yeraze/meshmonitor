@@ -38,6 +38,10 @@ on:
         required: false
         default: 'test'
 
+# Least privilege by default; jobs that need more ask for it.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -51,9 +55,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7  # zizmor: ignore[cache-poisoning] test job; publishes nothing
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -132,6 +138,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4
@@ -155,17 +163,20 @@ jobs:
       # touches the tag users pull by default.
       - name: Compute image tags
         id: tags
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" == "release" ]; then
+          if [ "$GITHUB_EVENT_NAME" == "release" ]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
-            VERSION="${{ github.event.inputs.version }}"
+            VERSION="$INPUT_VERSION"
           fi
           {
             echo "tags<<EOF"
             echo "ghcr.io/yeraze/meshmonitor-rns-bridge:${VERSION}"
-            if [ "${{ github.event_name }}" == "release" ] && [ "${{ github.event.release.prerelease }}" != "true" ]; then
+            if [ "$GITHUB_EVENT_NAME" == "release" ] && [ "$IS_PRERELEASE" != "true" ]; then
               echo "ghcr.io/yeraze/meshmonitor-rns-bridge:latest"
             fi
             echo "EOF"
