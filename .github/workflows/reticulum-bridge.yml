@@ -165,6 +165,7 @@ jobs:
         id: tags
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" == "release" ]; then
@@ -175,7 +176,7 @@ jobs:
           {
             echo "tags<<EOF"
             echo "ghcr.io/yeraze/meshmonitor-rns-bridge:${VERSION}"
-            if [ "$GITHUB_EVENT_NAME" == "release" ] && [ "${{ github.event.release.prerelease }}" != "true" ]; then
+            if [ "$GITHUB_EVENT_NAME" == "release" ] && [ "$IS_PRERELEASE" != "true" ]; then
               echo "ghcr.io/yeraze/meshmonitor-rns-bridge:latest"
             fi
             echo "EOF"

@@ -43,8 +43,10 @@ jobs:
           echo "Release version: ${VERSION}"
 
       - name: Validate version format
+        env:
+          # Not yet validated, so it must not be expanded into the script.
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           if ! [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
             echo "❌ Invalid version format: $VERSION"
             echo "Version should be in format: v1.2.3 or v1.2.3-beta.1"
