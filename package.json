@@ -74,7 +74,7 @@
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.19.0",
     "h3-js": "4.5.0",
-    "helmet": "^8.3.0",
+    "helmet": "^9.0.0",
     "i18next": "^27.2.12",
     "i18next-browser-languagedetector": "^8.3.1",
     "i18next-http-backend": "^4.1.3",
