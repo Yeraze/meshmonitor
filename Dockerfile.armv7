@@ -29,7 +29,7 @@
 # $BUILDPLATFORM is the host buildx runs on, not the target — that is the whole
 # point of this stage. Do NOT let this inherit TARGETPLATFORM.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22.23.3-bookworm-slim AS jsbuilder
+FROM --platform=$BUILDPLATFORM node:22.23.3-bookworm-slim@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9 AS jsbuilder
 
 WORKDIR /app
 
@@ -86,7 +86,7 @@ RUN --mount=type=cache,target=/app/.tsc-cache \
 # target, and spelling it as `--platform=$TARGETPLATFORM` makes BuildKit emit
 # `RedundantTargetPlatform`. The emulation this stage needs is the default; it
 # is `jsbuilder` above that has to opt out of it.
-FROM node:22.23.3-bookworm-slim AS deps
+FROM node:22.23.3-bookworm-slim@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9 AS deps
 
 WORKDIR /app
 
@@ -110,7 +110,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # ---------------------------------------------------------------------------
 # Production stage for ARMv7
 # ---------------------------------------------------------------------------
-FROM node:22.23.3-bookworm-slim
+FROM node:22.23.3-bookworm-slim@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9
 
 WORKDIR /app
 
