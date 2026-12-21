@@ -90,6 +90,15 @@ describe('Unified picker: MeshCore keyed channels (#6908)', () => {
     expect(groups.flatMap((g) => g.sources).some((r) => r.sourceId === MC1)).toBe(false);
   });
 
+  it('hides the keyed channel from a viewer with messages:read but no key access', async () => {
+    await harness.grant(harness.limited.id, 'messages', 'read', MC1);
+    await harness.grant(harness.limited.id, 'messages', 'read', MC2);
+    const refs = (await channels(harness.limited)).flatMap((g) => g.sources);
+    // The real slot on MC2 is readable, so the gate is the key check, not the source grant.
+    expect(refs.some((r) => r.sourceId === MC2 && r.channelNumber === 2)).toBe(true);
+    expect(refs.some((r) => r.sourceId === MC1 && r.channelNumber === IDX)).toBe(false);
+  });
+
   it('marks the keyed ref not sendable', async () => {
     const res = await (await harness.loginAs(harness.admin)).get('/api/unified/senders');
     expect(res.status).toBe(200);
