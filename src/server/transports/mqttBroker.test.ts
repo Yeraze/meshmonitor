@@ -18,7 +18,7 @@ vi.mock('../../utils/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { MqttBroker } from './mqttBroker.js';
+import { MqttBroker, MAX_SUBSCRIPTIONS_PER_CLIENT } from './mqttBroker.js';
 
 const AUTH = { username: 'mm', password: 's3cret' };
 
@@ -156,5 +156,28 @@ describe('MqttBroker.stop() with connected clients (#5264)', () => {
 
     await broker.start();
     expect(broker.getStatus().listening).toBe(true);
+  });
+});
+
+describe('MqttBroker subscription cap (GHSA-7rcr-g932-x8pv)', () => {
+  it('refuses topics past the cap and keeps the client connected', async () => {
+    const port = await ephemeralPort();
+    const broker = new MqttBroker({ port, host: '127.0.0.1', auth: AUTH, brokerId: `cap-${port}` });
+    await broker.start();
+    const client = await connectClient(port, 'greedy');
+    try {
+      const subscribe = (topics: string[]) =>
+        new Promise<void>((resolve, reject) => {
+          client.subscribe(topics, (err) => (err ? reject(err) : resolve()));
+        });
+      const topics = Array.from({ length: MAX_SUBSCRIPTIONS_PER_CLIENT }, (_, i) => `msh/t/${i}`);
+      await subscribe(topics);
+      // mqtt.js turns a refused topic (SUBACK failure code) into an error.
+      await expect(subscribe(['msh/t/one-too-many'])).rejects.toThrow(/Subscribe error/);
+      expect(client.connected).toBe(true);
+    } finally {
+      client.end(true);
+      await within(broker.stop(), 2000);
+    }
   });
 });
