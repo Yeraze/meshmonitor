@@ -4,8 +4,11 @@
  * newest first, a dot on each unseen one, the e5 empty state through
  * StateView, and Load More while `hasMore` (Ruling AT). A row opens its
  * conversation at that message (a reaction at our message it reacted to), as
- * message search does (`state.focusMessageId`). Names come from the poll the
- * open screen already holds, read without fetching.
+ * message search does (`state.focusMessageId`). Both protocols share the
+ * conversation URLs (`channel/<n>`, `dm/<peer>`). Meshtastic names come from
+ * the poll the open screen already holds, read without fetching; MeshCore
+ * channel names from today's channel list, the request (and cache) its
+ * sidebar already shares.
  */
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +24,10 @@ import { avatarToken, channelLabel } from '../chat/channelLabel';
 import StateView from '../patterns/StateView';
 import TwoLineRow from '../patterns/TwoLineRow';
 import { abbrevOf } from '../shell/useWorkspaceSources';
+import { useShellDevices } from '../shell/shellDevices';
+import type { ActivityProtocol } from '../shell/deviceTabs';
+import { channelName } from '../meshcore/meshcoreLabels';
+import { channelsQuery } from '../meshcore/meshcoreQueries';
 import type { Activity } from './useActivity';
 import rowStyles from '../chat/MessageRowD.module.css';
 import styles from './ActivityFeed.module.css';
@@ -43,6 +50,8 @@ const KIND_ICON: Record<ActivityItem['kind'], UiIconName> = { reply: 'reply', re
 interface ActivityListProps {
   sourceId: string;
   deviceName: string;
+  /** Which protocol's names the rows read (the server builds the items for both). */
+  protocol: ActivityProtocol;
   activity: Activity;
   phone: boolean;
   /** False: no "what pushes to this phone" link (a guest). */
@@ -51,7 +60,7 @@ interface ActivityListProps {
   onNavigate?: () => void;
 }
 
-export function ActivityList({ sourceId, deviceName, activity, phone, push = true, onNavigate }: ActivityListProps) {
+export function ActivityList({ sourceId, deviceName, protocol, activity, phone, push = true, onNavigate }: ActivityListProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const settings = useSettingsOptional();
@@ -59,6 +68,9 @@ export function ActivityList({ sourceId, deviceName, activity, phone, push = tru
   const dateFormat = settings?.dateFormat ?? 'MM/DD/YYYY';
   // The poll the open screen already holds (names), read without fetching.
   const { data: poll } = useQuery<PollData>({ queryKey: sourcePollQueryKey(sourceId), queryFn: skipToken });
+  const meshcore = protocol === 'meshcore';
+  const connected = useShellDevices().sources.find((s) => s.id === sourceId)?.status === 'connected';
+  const { data: mcChannels } = useQuery({ ...channelsQuery(sourceId, connected), enabled: meshcore });
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const { items, lastSeen } = activity;
 
@@ -95,10 +107,12 @@ export function ActivityList({ sourceId, deviceName, activity, phone, push = tru
   const nodeName = (id: string) => poll?.nodes?.find((n) => n.user?.id?.toLowerCase() === id.toLowerCase())?.user?.longName;
   // `@!<id>` reads as `@<name>`, as the thread renders it.
   const readable = (text: string) => text.replace(mentionTokenRegex(), (_token, id: string) => `@${nodeName(id) ?? id}`);
+  const channelOf = (idx: number) =>
+    meshcore
+      ? channelName(t, mcChannels?.find((ch) => ch.id === idx) ?? { id: idx, name: '' })
+      : channelLabel(t, poll?.channels?.find((ch) => ch.id === idx), idx);
   const where = ({ kind, conversation: c }: ActivityItem) =>
-    c.type === 'dm'
-      ? t(`workspace.activity.${kind}_dm`)
-      : t(`workspace.activity.${kind}_channel`, { channel: channelLabel(t, poll?.channels?.find((ch) => ch.id === c.channel), c.channel) });
+    c.type === 'dm' ? t(`workspace.activity.${kind}_dm`) : t(`workspace.activity.${kind}_channel`, { channel: channelOf(c.channel) });
   const open = (item: ActivityItem) => {
     const c = item.conversation;
     const to = c.type === 'dm' ? `${base}/dm/${encodeURIComponent(c.peerId)}` : `${base}/channel/${c.channel}`;

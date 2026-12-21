@@ -2480,6 +2480,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         allowAdminCommands: vn.allowAdminCommands,
         allowPkiExport: vn.allowPkiExport,
         allowPkiImport: vn.allowPkiImport,
+        replayMessages: vn.replayMessages === true,
       });
       await this.virtualNodeServer.start();
     } catch (err) {

@@ -3,14 +3,11 @@ name: Automated Issue Triage
 on:
   issues:
     types: [opened, labeled]
+  # zizmor: ignore[dangerous-triggers] every job checks the actor has write access first
   issue_comment:
     types: [created]
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-  id-token: write  # Required for Claude Code Action OIDC authentication
+permissions: {}
 
 concurrency:
   group: issue-triage-${{ github.event.issue.number }}
@@ -19,6 +16,8 @@ concurrency:
 jobs:
   # Quick auto-labeling based on keywords (runs immediately, no API cost)
   auto-label:
+    permissions:
+      issues: write
     runs-on: ubuntu-latest
     if: github.event_name == 'issues' && github.event.action == 'opened'
 
@@ -68,6 +67,11 @@ jobs:
 
   # AI-powered triage for new issues
   triage-new-issue:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write  # Claude Code Action OIDC
     runs-on: ubuntu-latest
 
     # Only run on new issues, skip bots
@@ -105,17 +109,21 @@ jobs:
         if: steps.check-permissions.outputs.has_write_access == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       - name: Triage with Claude
         if: steps.check-permissions.outputs.has_write_access == 'true'
-        uses: anthropics/claude-code-action@beta
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CLAUDE_GITHUB_TOKEN }}
-          model: "claude-sonnet-4-6"
+          claude_args: --model claude-sonnet-4-6
+          # v1 only posts a comment in automation mode when told to; this keeps
+          # the beta behaviour of replying in a tracking comment.
+          track_progress: true
 
-          direct_prompt: |
+          prompt: |
             🤖 **Automated Issue Triage**
 
             A new issue has been submitted. Your job is to provide an initial response following these STRICT guidelines:
@@ -249,6 +257,11 @@ jobs:
 
   # Manual triage trigger via label (for external contributors)
   triage-on-label:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write  # Claude Code Action OIDC
     runs-on: ubuntu-latest
 
     # Only run when needs-triage label is added
@@ -261,16 +274,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       - name: Triage with Claude
-        uses: anthropics/claude-code-action@beta
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CLAUDE_GITHUB_TOKEN }}
-          model: "claude-sonnet-4-6"
+          claude_args: --model claude-sonnet-4-6
+          # v1 only posts a comment in automation mode when told to; this keeps
+          # the beta behaviour of replying in a tracking comment.
+          track_progress: true
+          # v1 skips a labeled event unless the label matches label_trigger
+          # (default 'claude'), even when a prompt is set.
+          label_trigger: needs-triage
 
-          direct_prompt: |
+          prompt: |
             🤖 **Automated Issue Triage** (Manual Trigger)
 
             A maintainer has requested AI triage for this issue. Your job is to provide an initial response following these STRICT guidelines:
@@ -421,6 +441,11 @@ jobs:
 
   # Follow-up analysis when users respond to bug diagnostic requests
   triage-followup:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write  # Claude Code Action OIDC
     runs-on: ubuntu-latest
 
     # Only run on issue comments, skip bots, skip PR comments
@@ -460,6 +485,7 @@ jobs:
         if: steps.check-permissions.outputs.has_write_access == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       - name: Check if this is a bug issue needing follow-up
@@ -480,13 +506,19 @@ jobs:
 
       - name: Follow-up Analysis with Claude
         if: steps.check-permissions.outputs.has_write_access == 'true' && steps.check-bug.outputs.should_analyze == 'true'
-        uses: anthropics/claude-code-action@beta
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.CLAUDE_GITHUB_TOKEN }}
-          model: "claude-sonnet-4-6"
+          # track_progress does not cover issue_comment events, so Claude posts
+          # its reply itself with gh.
+          claude_args: >-
+            --model claude-sonnet-4-6
+            --allowedTools "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search issues:*),Bash(gh issue comment:*),Bash(gh issue edit:*)"
 
-          direct_prompt: |
+          prompt: |
+            Post your reply as one comment on issue #${{ github.event.issue.number }} with `gh issue comment`.
+
             🤖 **Automated Follow-up Analysis**
 
             The user has responded to a bug report with additional information. Your job is to analyze their response and determine next steps.

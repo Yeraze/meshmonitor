@@ -13,11 +13,38 @@ on:
 # Inherited from the retired pr-tests.yml: without this, every push to a PR
 # branch starts a full run and the superseded ones keep burning runners to
 # completion.
+# Least privilege by default; jobs that need more ask for it.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Static security audit of .github/ (workflows + dependabot.yml): unpinned
+  # or impostor action refs, template injection, broad token permissions,
+  # persisted checkout credentials, cache poisoning in release jobs.
+  # Suppress a finding only with an inline `# zizmor: ignore[<audit>] <reason>`.
+  zizmor:
+    name: Workflow Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1  # v0.9.2
+        with:
+          inputs: .github
+          version: 1.33.1
+          min-severity: medium
+          # Fail in the job log instead of uploading SARIF (no security-events grant).
+          advanced-security: false
+
   # Lint + type checks run once, on one Node version, in parallel with the test
   # matrix. They used to run before the tests on every Node leg, which tripled
   # their cost and delayed each leg's test start by several minutes; their
@@ -31,6 +58,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive  # protobufs are part of the type-checked tree
 
       - name: Setup Node.js
@@ -81,7 +109,7 @@ jobs:
 
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:16
+        image: mirror.gcr.io/library/postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
         env:
           POSTGRES_USER: test
           POSTGRES_PASSWORD: test
@@ -94,7 +122,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       mysql:
-        image: mirror.gcr.io/library/mysql:8
+        image: mirror.gcr.io/library/mysql:8@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_USER: test
@@ -125,6 +153,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive  # Initialize protobufs submodule for tests
 
       - name: Setup Node.js ${{ matrix.node-version }}
@@ -191,6 +220,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive  # Initialize protobufs submodule
 
       - name: Setup Node.js
@@ -246,6 +276,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
@@ -269,6 +301,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          persist-credentials: false
           submodules: recursive
 
       - name: Set up Docker Buildx
@@ -319,6 +352,9 @@ jobs:
           docker rm -f mm-smoke
 
   security:
+    permissions:
+      contents: read
+      security-events: write  # SARIF upload
     name: Security Scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -327,6 +363,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       - name: Install Trivy
         run: |
@@ -348,7 +386,7 @@ jobs:
         run: trivy fs --scanners vuln --format sarif --output trivy-results.sarif --severity HIGH,CRITICAL .
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
@@ -366,6 +404,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
 
       # Every network call in this step is bounded and retried. On PR #5665
       # (run 37674527179) `apt-get update` stalled on the runner's Azure Ubuntu
@@ -467,6 +507,8 @@ jobs:
           path: clamav.log
 
   pr-comment:
+    permissions:
+      pull-requests: write
     name: PR Comment
     runs-on: ubuntu-latest
     timeout-minutes: 10

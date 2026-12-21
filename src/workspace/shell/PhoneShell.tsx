@@ -77,6 +77,8 @@ export default function PhoneShell({ sources, openId, home, mode, phone, childre
     ((/^\/source\/[^/]+\/?$/.test(pathname) && !hash) ||
       !!matchPath('/source/:id/channel/:idx', pathname) ||
       !!matchPath('/source/:id/room/:key', pathname) ||
+      // Activity, the feed shared with the Meshtastic family (c-home-e4).
+      !!matchPath('/source/:id/activity', pathname) ||
       !!matchPath('/source/:id/nodes', pathname) ||
       !!matchPath('/source/:id/node/*', pathname) ||
       // The settings list and pages have Back, a remote target's too (8-21, 8-22, 8-25, Tasks 7.3, 7.4).

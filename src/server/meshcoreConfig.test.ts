@@ -128,7 +128,7 @@ describe('virtualNodeConfigFromSource', () => {
 
   it('returns the config when enabled is true', () => {
     const vn = virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001, allowAdminCommands: true } });
-    expect(vn).toEqual({ enabled: true, port: 5001, allowAdminCommands: true, allowPkiExport: false, allowPkiImport: false });
+    expect(vn).toEqual({ enabled: true, port: 5001, allowAdminCommands: true, allowPkiExport: false, allowPkiImport: false, replayMessages: false });
   });
 
   it(`falls back to DEFAULT_VIRTUAL_NODE_PORT (${DEFAULT_VIRTUAL_NODE_PORT}) when port is missing`, () => {
@@ -180,6 +180,14 @@ describe('virtualNodeConfigFromSource', () => {
   });
 
   // #5350: import replaces the node identity, so it has its own switch.
+  it('passes replayMessages through only when explicitly true (#6868)', () => {
+    expect(virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001 } })?.replayMessages).toBe(false);
+    expect(
+      virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001, replayMessages: 'true' as unknown as boolean } })?.replayMessages,
+    ).toBe(false);
+    expect(virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001, replayMessages: true } })?.replayMessages).toBe(true);
+  });
+
   it('passes allowPkiImport through only when explicitly true, independent of the other gates', () => {
     expect(virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001 } })?.allowPkiImport).toBe(false);
     expect(
@@ -189,7 +197,7 @@ describe('virtualNodeConfigFromSource', () => {
     ).toBe(false);
     const importOnly = virtualNodeConfigFromSource({ virtualNode: { enabled: true, port: 5001, allowPkiImport: true } });
     expect(importOnly).toEqual({
-      enabled: true, port: 5001, allowAdminCommands: false, allowPkiExport: false, allowPkiImport: true,
+      enabled: true, port: 5001, allowAdminCommands: false, allowPkiExport: false, allowPkiImport: true, replayMessages: false,
     });
     const exportAndAdmin = virtualNodeConfigFromSource({
       virtualNode: { enabled: true, port: 5001, allowPkiExport: true, allowAdminCommands: true },

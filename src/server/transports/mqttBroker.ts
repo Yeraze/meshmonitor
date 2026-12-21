@@ -14,6 +14,14 @@ import { createServer, type Server, type Socket } from 'net';
 import { Aedes, type AedesPublishPacket, type Client } from 'aedes';
 import { logger } from '../../utils/logger.js';
 
+/**
+ * Subscriptions one client may hold (GHSA-7rcr-g932-x8pv). Aedes keeps each in
+ * memory, so without a cap one client could exhaust the server. A node uses
+ * about one per channel; the broker refuses topics past the cap in SUBACK and
+ * keeps the client connected.
+ */
+export const MAX_SUBSCRIPTIONS_PER_CLIENT = 100;
+
 export interface MqttBrokerOptions {
   port: number;
   host?: string;
@@ -88,6 +96,7 @@ export class MqttBroker extends EventEmitter {
 
     this.aedes = await Aedes.createBroker({
       id: this.options.brokerId ?? 'meshmonitor-broker',
+      maxSubscriptions: MAX_SUBSCRIPTIONS_PER_CLIENT,
     });
 
     if (this.options.forwardTransform) {

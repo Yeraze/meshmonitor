@@ -106,6 +106,8 @@ export interface SourceFormValues {
   // switching a form between source types.
   formVnAllowPkiExport: boolean;
   formVnAllowPkiImport: boolean;
+  // MeshCore-only: replay stored messages to a reconnecting app (#6868). Off by default.
+  formVnReplayMessages: boolean;
   // MeshCore Analyzer Observer (#4457). Edited on the source's MeshCore
   // Configuration page since #5831; this form only carries the stored block
   // through a save unchanged, so editing the source never drops it.
@@ -189,6 +191,7 @@ const ADD_RESET: Omit<SourceFormValues, 'formMcBroker' | 'formMcMqttBrokerUrl' |
   formVnAnnounce: null,
   formVnAllowPkiExport: false,
   formVnAllowPkiImport: false,
+  formVnReplayMessages: false,
   formObserverStored: undefined,
   formHeartbeat: '60',
   formHeartbeatTouched: false,
@@ -347,6 +350,7 @@ function buildSourceBody(v: SourceFormValues, editingSourceId: string | null, so
         allowAdminCommands: v.formVnAllowAdmin,
         allowPkiExport: v.formVnAllowPkiExport,
         allowPkiImport: v.formVnAllowPkiImport,
+        replayMessages: v.formVnReplayMessages,
       };
     }
 
@@ -566,7 +570,7 @@ function editValues(source: DashboardSource, sources: DashboardSource[]): Partia
     };
   }
   const vn = cfg?.virtualNode as
-    | { enabled?: boolean; port?: number; allowAdminCommands?: boolean; allowPkiExport?: boolean; allowPkiImport?: boolean; announce?: boolean }
+    | { enabled?: boolean; port?: number; allowAdminCommands?: boolean; allowPkiExport?: boolean; allowPkiImport?: boolean; replayMessages?: boolean; announce?: boolean }
     | undefined;
   // Stored as ms; the UI works in whole hours for operator ergonomics.
   // Anything not a positive number leaves the field blank → server default.
@@ -583,6 +587,7 @@ function editValues(source: DashboardSource, sources: DashboardSource[]): Partia
     formVnAnnounce: typeof vn?.announce === 'boolean' ? vn.announce : null,
     formVnAllowPkiExport: vn?.allowPkiExport === true,
     formVnAllowPkiImport: vn?.allowPkiImport === true,
+    formVnReplayMessages: vn?.replayMessages === true,
     formObserverStored: cfg?.observer,
     formHeartbeat: String(cfg?.heartbeatIntervalSeconds ?? 0),
     formHeartbeatTouched: true,

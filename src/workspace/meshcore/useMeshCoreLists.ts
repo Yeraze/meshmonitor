@@ -19,7 +19,8 @@ import { useMeshCoreUnread } from '../../components/MeshCore/hooks/useMeshCoreUn
 import { loadChannelLastRead, loadDmLastRead, subscribeUnreadChanged } from '../../components/MeshCore/meshcoreUnreadStore';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
-import { toChannelRow, type McChannelRow } from './meshcoreLabels';
+import type { McChannelRow } from './meshcoreLabels';
+import { mcKeys, channelsQuery } from './meshcoreQueries';
 
 const NO_MESSAGES: MeshCoreMessage[] = [];
 
@@ -32,26 +33,7 @@ interface MuteRule {
 /** A mute rule in force (no end, or an end still ahead): SettingsContext's test. */
 const active = (r: MuteRule | undefined) => !!r && (r.muteUntil === null || (r.muteUntil ?? 0) > Date.now());
 
-export const mcKeys = {
-  channels: (id: string) => ['workspace', 'meshcore', 'channels', id] as const,
-  contacts: (id: string) => ['workspace', 'meshcore', 'contacts', id] as const,
-  dmPeers: (id: string) => ['workspace', 'meshcore', 'dm-peers', id] as const,
-  roomCreds: (id: string) => ['workspace', 'meshcore', 'room-creds', id] as const,
-  mutes: (id: string) => ['workspace', 'meshcore', 'mutes', id] as const,
-};
-
-/** Today's channel list for a device (the Channels view's request), shared by the sidebar and the thread. */
-export function channelsQuery(sourceId: string, connected: boolean) {
-  return {
-    queryKey: [...mcKeys.channels(sourceId), connected],
-    queryFn: async (): Promise<McChannelRow[]> => {
-      const raw = await apiService.get<unknown>(`/api/channels/all?sourceId=${encodeURIComponent(sourceId)}`);
-      return Array.isArray(raw)
-        ? raw.filter((c) => typeof c?.id === 'number').map(toChannelRow).sort((a, b) => a.id - b.id)
-        : [];
-    },
-  };
-}
+export { mcKeys, channelsQuery } from './meshcoreQueries';
 
 export function useMeshCoreLists(sourceId: string, connected: boolean) {
   const { authStatus, hasPermission } = useAuth();

@@ -28,9 +28,9 @@ describe('Server › General in settings search', () => {
     expect(hit).toHaveAttribute('href', '/server/general#setting-general.defaultLandingPage');
     fireEvent.click(hit);
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/server/general#setting-general.defaultLandingPage'));
-    // General loads lazily and waits for the settings read: allow for a busy run.
-    await waitFor(() => expect(document.querySelector('[data-setting-id="general.defaultLandingPage"]')).toHaveAttribute('data-pulse', 'true'), { timeout: 4000 });
-  });
+    // General loads lazily and waits for the settings read; a loaded CI runner (Node 25) has taken over 4 s.
+    await waitFor(() => expect(document.querySelector('[data-setting-id="general.defaultLandingPage"]')).toHaveAttribute('data-pulse', 'true'), { timeout: 10000 });
+  }, 20000);
 
   it('a section hit for a page that moved lands on its Workspace page', async () => {
     renderServer('/server/backup');

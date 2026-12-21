@@ -19,8 +19,8 @@
  * neither gates or drives the accept.
  */
 import {
+  getPresetIllegalReason,
   getRegionComplianceWarning,
-  isPresetLegalForRegion,
   MODEM_PRESET_OPTIONS,
   REGION_OPTIONS,
 } from '../configuration/constants';
@@ -108,7 +108,7 @@ function hasPreset(offer: BeaconOfferLike): boolean {
 /**
  * Warning for a (region, preset) pair that fits the band but that the region's
  * regulator does not permit (#5103). Independent of `isPresetLegalForRegion`,
- * which only answers the firmware's bandwidth-fits-the-span question — Long
+ * which only answers the firmware's preset-list and span questions — Long
  * Fast in the US passes that and is still non-compliant.
  *
  * Only produced when the offer carries BOTH a region and a preset: a rule is
@@ -125,8 +125,14 @@ function buildPresetNote(offer: BeaconOfferLike): string | undefined {
   if (!hasRegion(offer) && !hasPreset(offer)) return undefined;
 
   if (hasRegion(offer) && hasPreset(offer)) {
-    if (!isPresetLegalForRegion(offer.offerRegion!, offer.offerPreset!)) {
-      return `Advertises ${presetName(offer.offerPreset)} on ${regionName(offer.offerRegion)}, which is not a legal combination — that preset's bandwidth exceeds the region's frequency span.`;
+    const reason = getPresetIllegalReason(offer.offerRegion!, offer.offerPreset!);
+    if (reason) {
+      // #6873: say why. On firmware 2.8 a preset can fit the band and still be
+      // missing from the region's preset list (LITE_FAST on JP).
+      const why = reason === 'bandwidth'
+        ? "that preset's bandwidth exceeds the region's frequency span"
+        : `${presetName(offer.offerPreset)} isn't in ${regionName(offer.offerRegion)}'s preset list on firmware 2.8 and later`;
+      return `Advertises ${presetName(offer.offerPreset)} on ${regionName(offer.offerRegion)}, which is not a legal combination — ${why}.`;
     }
     return `Advertises a mesh on ${presetName(offer.offerPreset)} / ${regionName(offer.offerRegion)}.`;
   }
