@@ -170,11 +170,12 @@ describe('GET /api/unified/senders (#3045)', () => {
     expect(getManager).not.toHaveBeenCalled();
   });
 
-  it('virtual refs are never sendable on Meshtastic TCP or MeshCore', async () => {
+  it('virtual refs are never sendable on Meshtastic TCP; MeshCore gets no Meshtastic virtual refs', async () => {
     const refs = await fetchRefs(harness.admin);
     const vnum = CHANNEL_DB_OFFSET + vcId;
     expect(find(refs, harness.sourceA, vnum)).toMatchObject({ canSend: false, sendBlockedReason: 'VIRTUAL_CHANNEL' });
-    expect(find(refs, MC, vnum)).toMatchObject({ canSend: false, sendBlockedReason: 'VIRTUAL_CHANNEL' });
+    // #6908: Meshtastic Channel Database rows never decrypt MeshCore traffic.
+    expect(refs.some((r) => r.sourceId === MC && r.channelNumber === vnum)).toBe(false);
     expect(find(refs, harness.sourceA, 1)).toMatchObject({ canSend: true, sendKind: 'meshtastic' });
     expect(find(refs, MC, 1)).toMatchObject({ canSend: true, sendKind: 'meshcore' });
   });
@@ -202,8 +203,6 @@ describe('GET /api/unified/senders (#3045)', () => {
     // Meshtastic and MQTT refs never carry it.
     expect(find(refs, harness.sourceA, 1).reactionsOutbound).toBeNull();
     expect(refs.filter((r) => r.sendKind !== 'meshcore').every((r) => r.reactionsOutbound === null)).toBe(true);
-    // A MeshCore ref blocked before the live-state step (virtual) stays null.
-    expect(refs.find((r) => r.sourceId === MC && r.sendBlockedReason === 'VIRTUAL_CHANNEL')?.reactionsOutbound).toBeNull();
   });
 
   it('scopes permissions per source', async () => {

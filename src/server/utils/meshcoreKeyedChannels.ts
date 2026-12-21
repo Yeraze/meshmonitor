@@ -126,9 +126,10 @@ export async function keyedChannelNameFor(sourceId: string, idx: number): Promis
 export async function listKeyedChannelsForViewer(
   user: KeyAccessUser | null | undefined,
   sourceId: string,
+  rows?: ChannelKeyRow[],
 ): Promise<KeyedChannelEntry[]> {
   if (!user) return [];
-  const all = (await databaseService.channels.getAllChannels(ALL_SOURCES)) as ChannelKeyRow[];
+  const all = rows ?? ((await databaseService.channels.getAllChannels(ALL_SOURCES)) as ChannelKeyRow[]);
   const entries = await listKeyedChannels(sourceId, all);
   if (entries.length === 0 || user.isAdmin) return entries;
   if (!(await databaseService.checkPermissionAsync(user.id, 'messages', 'read', sourceId))) return [];

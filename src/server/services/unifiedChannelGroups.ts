@@ -6,6 +6,10 @@
  * indexes run to 255).
  */
 import { excludeLookupOnlySources } from '../utils/lookupOnlySources.js';
+import { listKeyedChannelsForViewer } from '../utils/meshcoreKeyedChannels.js';
+import { isAnyMeshCoreSourceType } from '../../utils/nodeTypeCategory.js';
+import { ALL_SOURCES } from '../../db/repositories/base.js';
+import type { ChannelKeyRow } from './meshcoreFrameIngest.js';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
@@ -53,6 +57,10 @@ export async function buildUnifiedChannelGroups(
   // so TCP and MQTT-side rows for the same logical channel collapse to one
   // picker entry.
   const sourcePresets = await loadSourcePresetNames(sources.map((s) => s.id));
+  // Every channel row, read once for all MeshCore sources' keyed lookups.
+  let keyRows: Promise<ChannelKeyRow[]> | null = null;
+  const allKeyRows = () =>
+    (keyRows ??= databaseService.channels.getAllChannels(ALL_SOURCES) as Promise<ChannelKeyRow[]>);
 
   // Group case-insensitively so cross-device casing drift (e.g. one source
   // stores "primary", another stores "" -> "Primary") doesn't split the
@@ -110,6 +118,30 @@ export async function buildUnifiedChannelGroups(
         }
       } catch (err) {
         logger.warn(`Failed to load channels for source ${source.id}:`, err);
+      }
+
+      if (isAnyMeshCoreSourceType(source.type)) {
+        // #6908: keyed MeshCore channels (a Channel Database key or another
+        // source's slot key, #5551/#5552) have no slot here. Same-name groups
+        // merge with real slots, so `/messages` unions both. No slot means no
+        // send, so every keyed ref is virtual. Meshtastic Channel Database
+        // rows never decrypt MeshCore traffic, so they are skipped below.
+        try {
+          for (const e of await listKeyedChannelsForViewer(user, source.id, await allKeyRows())) {
+            const name = e.name.trim();
+            if (!name || e.legacy) continue;
+            upsert(name, {
+              sourceId: source.id,
+              sourceName: source.name,
+              sourceType: source.type,
+              channelNumber: e.id,
+              isVirtual: true,
+            });
+          }
+        } catch (err) {
+          logger.warn(`Failed to load keyed MeshCore channels for source ${source.id}:`, err);
+        }
+        return;
       }
 
       // Virtual channels are global: every channel-database entry decrypts
