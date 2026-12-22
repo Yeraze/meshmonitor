@@ -4,6 +4,7 @@ import { MODEM_PRESET_OPTIONS, REGION_OPTIONS } from './constants';
 import styles from './BroadcastTargetsEditor.module.css';
 import { MESH_BEACON_MAX_TARGETS, type BroadcastTarget } from '../admin-commands/useAdminCommandsState';
 import type { Channel } from '../../types/device';
+import { NumberInput } from '../common/NumberInput';
 
 /**
  * Editor for the MeshBeacon repeated `broadcast_targets` list. Since firmware
@@ -15,7 +16,8 @@ import type { Channel } from '../../types/device';
  *
  * Field semantics (all "fall back to the running config" when left at the
  * neutral choice): preset null = running config preset; region 0/UNSET =
- * running config region; channelIndex null = the preset's default channel.
+ * running config region; channelIndex null = the preset's default channel;
+ * frequencySlot null = derived from the region and channel name.
  *
  * Two firmware limits are enforced here because both fail *silently*: nanopb
  * caps the list at `max_count:4`, and a `channel_index` the node has no channel
@@ -73,7 +75,7 @@ const BroadcastTargetsEditor: React.FC<BroadcastTargetsEditorProps> = ({
 
   const addTarget = () => {
     if (atMaxTargets) return;
-    onChange([...targets, { preset: null, region: 0, channelIndex: null }]);
+    onChange([...targets, { preset: null, region: 0, channelIndex: null, frequencySlot: null }]);
   };
 
   const removeTarget = (index: number) => {
@@ -166,6 +168,23 @@ const BroadcastTargetsEditor: React.FC<BroadcastTargetsEditorProps> = ({
               </select>
             </div>
 
+            <div className={styles.field}>
+              <label htmlFor={`beaconTargetSlot-${index}`} className={styles.fieldLabel}>
+                {t('meshbeacon_config.target_frequency_slot', 'Frequency slot')}
+              </label>
+              <NumberInput
+                id={`beaconTargetSlot-${index}`}
+                allowEmpty
+                integer
+                min={1}
+                value={target.frequencySlot}
+                onChange={(frequencySlot) => updateTarget(index, { frequencySlot })}
+                disabled={disabled}
+                className="setting-input"
+                placeholder={t('meshbeacon_config.frequency_slot_auto', 'Automatic')}
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => removeTarget(index)}
@@ -178,6 +197,12 @@ const BroadcastTargetsEditor: React.FC<BroadcastTargetsEditorProps> = ({
           </div>
         );
       })}
+
+      {targets.length > 0 && (
+        <span className={styles.notice}>
+          {t('meshbeacon_config.frequency_slot_desc', 'Frequency slot, counting from 1. Leave blank to let nodes work it out from the region, channel name and preset. The radio ignores a slot that does not fit the region and preset. Needs firmware 2.8.2 or newer.')}
+        </span>
+      )}
 
       {!hasChannels && (
         <span className={styles.notice}>

@@ -3131,6 +3131,7 @@ const AdminCommandsTab: React.FC<AdminCommandsTabProps> = ({ nodes, currentNodeI
         meshBeaconBroadcastOfferChannelPsk={configState.meshBeacon.broadcastOfferChannelPsk}
         meshBeaconBroadcastOfferRegion={configState.meshBeacon.broadcastOfferRegion}
         meshBeaconBroadcastOfferPreset={configState.meshBeacon.broadcastOfferPreset}
+        meshBeaconBroadcastOfferFrequencySlot={configState.meshBeacon.broadcastOfferFrequencySlot}
         meshBeaconBroadcastIntervalSecs={configState.meshBeacon.broadcastIntervalSecs}
         meshBeaconBroadcastTargets={configState.meshBeacon.broadcastTargets}
         meshBeaconChannels={remoteNodeChannels}

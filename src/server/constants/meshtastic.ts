@@ -159,10 +159,17 @@ export const MeshBeaconFlags = {
 export type MeshBeaconFlagsType = typeof MeshBeaconFlags[keyof typeof MeshBeaconFlags];
 
 /**
- * Maximum size of `MeshBeacon.message` / `MeshBeaconConfig.broadcast_message`.
- * Enforced by firmware on send; documented in mesh_beacon.proto.
+ * Maximum UTF-8 size of `MeshBeaconConfig.broadcast_message` (nanopb
+ * `max_size:61`, which counts the NUL). Firmware 2.8.1 took 100 bytes; 2.8.2 cut
+ * it to 60 (#6911). We hold every node to 60 rather than gate on the version.
  */
-export const MESH_BEACON_MESSAGE_MAX_BYTES = 100;
+export const MESH_BEACON_MESSAGE_MAX_BYTES = 60;
+
+/** `ChannelSettings.name` in the offer: nanopb `max_size:12`, counting the NUL. */
+export const MESH_BEACON_OFFER_NAME_MAX_BYTES = 11;
+
+/** `ChannelSettings.psk` in the offer, decoded: nanopb `max_size:32`. */
+export const MESH_BEACON_OFFER_PSK_MAX_BYTES = 32;
 
 /**
  * Maximum number of `MeshBeaconConfig.broadcast_targets` entries.
@@ -176,6 +183,11 @@ export const MESH_BEACON_MAX_TARGETS = 4;
 
 /** Highest valid channel-table index (MAX_NUM_CHANNELS - 1). */
 export const MAX_CHANNEL_INDEX = 7;
+
+/** Absent is fine; 0 is not: the proto forbids it, and it reads as a pinned slot that never fits. */
+function isValidBeaconSlot(slot: unknown): boolean {
+  return slot === undefined || slot === null || (Number.isInteger(slot) && (slot as number) >= 1);
+}
 
 /**
  * Validate a MeshBeacon module-config payload against the limits the device
@@ -195,6 +207,21 @@ export function validateMeshBeaconConfigPayload(config: unknown): string | null 
     return `broadcastMessage exceeds ${MESH_BEACON_MESSAGE_MAX_BYTES} bytes (firmware limit)`;
   }
 
+  // Over either size nanopb drops the whole config, as it does for the message (#6911).
+  const offer = (beacon.broadcastOfferChannel ?? {}) as Record<string, unknown>;
+  if (typeof offer.name === 'string'
+    && Buffer.byteLength(offer.name, 'utf8') > MESH_BEACON_OFFER_NAME_MAX_BYTES) {
+    return `broadcastOfferChannel name exceeds ${MESH_BEACON_OFFER_NAME_MAX_BYTES} bytes (firmware limit)`;
+  }
+  if (typeof offer.psk === 'string'
+    && Buffer.from(offer.psk, 'base64').length > MESH_BEACON_OFFER_PSK_MAX_BYTES) {
+    return `broadcastOfferChannel psk exceeds ${MESH_BEACON_OFFER_PSK_MAX_BYTES} bytes (firmware limit)`;
+  }
+
+  if (!isValidBeaconSlot(beacon.broadcastOfferFrequencySlot)) {
+    return 'broadcastOfferFrequencySlot must be a whole number of 1 or more, or absent';
+  }
+
   // Firmware enforces a 3600s (1h) minimum on broadcast_interval_secs and
   // silently rejects lower values (#4802). 0 is allowed — the device falls back
   // to the firmware default.
@@ -210,6 +237,9 @@ export function validateMeshBeaconConfigPayload(config: unknown): string | null 
     }
     for (const raw of beacon.broadcastTargets) {
       const target = (raw ?? {}) as Record<string, unknown>;
+      if (!isValidBeaconSlot(target.frequencySlot)) {
+        return 'broadcastTargets frequencySlot must be a whole number of 1 or more, or absent';
+      }
       const channelIndex = target.channelIndex;
       if (channelIndex === undefined || channelIndex === null) continue;
       if (typeof channelIndex !== 'number'

@@ -112,6 +112,19 @@ describe('normalizeBroadcastTargets (#5030)', () => {
     expect(targets).toEqual([{ preset: PRESET_LONG_FAST, region: REGION_US, channelIndex: 0 }]);
   });
 
+  it('keeps a frequency slot and omits an absent one (#6910)', () => {
+    const decoded = decodedMeshBeaconConfig({
+      broadcastOfferFrequencySlot: 20,
+      broadcastTargets: [{ region: REGION_US, frequencySlot: 3 }, { region: REGION_US }],
+    });
+    expect(normalizeBroadcastTargets(decoded.meshBeacon.broadcastTargets)).toEqual([
+      { region: REGION_US, frequencySlot: 3 },
+      { region: REGION_US },
+    ]);
+    const sent = JSON.parse(JSON.stringify(makeManager(decoded).getCurrentConfig()));
+    expect(sent.moduleConfig.meshBeacon.broadcastOfferFrequencySlot).toBe(20);
+  });
+
   it('returns an empty list for an absent or non-array value', () => {
     expect(normalizeBroadcastTargets(undefined)).toEqual([]);
     expect(normalizeBroadcastTargets(null)).toEqual([]);

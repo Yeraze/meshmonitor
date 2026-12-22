@@ -260,6 +260,7 @@ export interface NormalizedBroadcastTarget {
   region: number;
   preset?: number;
   channelIndex?: number;
+  frequencySlot?: number;
 }
 
 /**
@@ -290,6 +291,7 @@ export function normalizeBroadcastTargets(targets: unknown): NormalizedBroadcast
       region: typeof target.region === 'number' ? target.region : 0,
       ...(present('preset') ? { preset: target.preset as number } : {}),
       ...(present('channelIndex') ? { channelIndex: target.channelIndex as number } : {}),
+      ...(present('frequencySlot') ? { frequencySlot: target.frequencySlot as number } : {}),
     };
   });
 }

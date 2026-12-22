@@ -171,7 +171,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
     meshBeaconBroadcastMessage, setMeshBeaconBroadcastMessage, meshBeaconBroadcastOfferChannelName,
     setMeshBeaconBroadcastOfferChannelName, meshBeaconBroadcastOfferChannelPsk,
     setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
-    meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastIntervalSecs,
+    meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastOfferFrequencySlot,
+    setMeshBeaconBroadcastOfferFrequencySlot, meshBeaconBroadcastIntervalSecs,
     setMeshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets, setMeshBeaconBroadcastTargets,
     supportedModules, serialEnabled, setSerialEnabled, serialEcho, setSerialEcho, serialRxd, setSerialRxd,
     serialTxd, setSerialTxd, serialBaud, setSerialBaud, serialTimeout, setSerialTimeout, serialMode,
@@ -1003,6 +1004,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
             setBroadcastOfferRegion={setMeshBeaconBroadcastOfferRegion}
             broadcastOfferPreset={meshBeaconBroadcastOfferPreset}
             setBroadcastOfferPreset={setMeshBeaconBroadcastOfferPreset}
+            broadcastOfferFrequencySlot={meshBeaconBroadcastOfferFrequencySlot}
+            setBroadcastOfferFrequencySlot={setMeshBeaconBroadcastOfferFrequencySlot}
             broadcastIntervalSecs={meshBeaconBroadcastIntervalSecs}
             setBroadcastIntervalSecs={setMeshBeaconBroadcastIntervalSecs}
             broadcastTargets={meshBeaconBroadcastTargets}

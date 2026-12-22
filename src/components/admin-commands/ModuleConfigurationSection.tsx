@@ -9,10 +9,14 @@ import BroadcastTargetsEditor from '../configuration/BroadcastTargetsEditor';
 import statusMessageStyles from '../configuration/StatusMessageConfigSection.module.css';
 import takStyles from '../configuration/TAKConfigSection.module.css';
 import TAKConfigFields from '../configuration/TAKConfigFields';
+import { MeshBeaconByteHint, MeshBeaconNotes } from '../configuration/MeshBeaconHints';
 import { NODE_STATUS_MAX_BYTES, truncateToUtf8Bytes, utf8ByteLength } from '../../utils/statusMessage';
 import {
   MESH_BEACON_MIN_INTERVAL_SECS,
   MESH_BEACON_MESSAGE_MAX_BYTES,
+  MESH_BEACON_OFFER_NAME_MAX_BYTES,
+  MESH_BEACON_OFFER_PSK_MAX_BYTES,
+  measureMeshBeacon,
   type BroadcastTarget,
 } from './useAdminCommandsState';
 import type { Channel } from '../../types/device';
@@ -111,6 +115,7 @@ interface ModuleConfigurationSectionProps {
   meshBeaconBroadcastOfferChannelPsk: string;
   meshBeaconBroadcastOfferRegion: number;
   meshBeaconBroadcastOfferPreset: number | null;
+  meshBeaconBroadcastOfferFrequencySlot: number | null;
   // Interval + broadcast targets (issue #4802). The single `broadcast_on_*`
   // transmit fields were removed from the firmware and their tags reserved
   // (issue #5062) — the targets list is now the only transmit destination.
@@ -207,6 +212,7 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
   meshBeaconBroadcastOfferChannelPsk,
   meshBeaconBroadcastOfferRegion,
   meshBeaconBroadcastOfferPreset,
+  meshBeaconBroadcastOfferFrequencySlot,
   meshBeaconBroadcastIntervalSecs,
   meshBeaconBroadcastTargets,
   meshBeaconChannels,
@@ -234,12 +240,15 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
   // The server refuses a changed root that breaks the root rules (#6338).
   const mqttRootBlocksSave = isChangedInvalidMqttRoot(mqttRoot, mqttSavedRoot);
 
-  // nanopb caps `broadcast_message` at 100 bytes + NUL. One byte over and the
+  // nanopb caps the message, offer name and offer key. One byte over and the
   // device drops the entire MeshBeacon config with no error and no log line, so
   // the save button is blocked rather than letting the user find out by the
   // settings silently not sticking (#5062).
-  const meshBeaconMessageBytes = new TextEncoder().encode(meshBeaconBroadcastMessage).length;
-  const meshBeaconMessageTooLong = meshBeaconMessageBytes > MESH_BEACON_MESSAGE_MAX_BYTES;
+  const meshBeaconSizes = measureMeshBeacon({
+    broadcastMessage: meshBeaconBroadcastMessage,
+    broadcastOfferChannelName: meshBeaconBroadcastOfferChannelName,
+    broadcastOfferChannelPsk: meshBeaconBroadcastOfferChannelPsk,
+  });
 
   // #5649: one scope per independently-saved group. A blank or out-of-range
   // number field blocks only its own Save, so nothing invalid goes to the node.
@@ -1137,9 +1146,11 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
             </label>
           </div>
 
-          {(meshBeaconBroadcastEnabled || meshBeaconIsDisabled) && (
+          {/* An over-length field blocks Save, so keep it in view even with broadcast off. */}
+          {(meshBeaconBroadcastEnabled || meshBeaconIsDisabled || meshBeaconSizes.tooLong) && (
             <div style={{ marginLeft: '1rem', paddingLeft: '1rem', borderLeft: '2px solid var(--color-surface-hover)', marginBottom: '0.5rem' }}>
               <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text)', marginBottom: '0.5rem' }}>{t('meshbeacon_config.broadcast_section', 'Broadcast Content')}</div>
+              <MeshBeaconNotes />
 
               <div className="setting-item">
                 <label>{t('meshbeacon_config.broadcast_message', 'Beacon Message')}</label>
@@ -1151,22 +1162,10 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
                   className="setting-input"
                   placeholder={t('meshbeacon_config.broadcast_message_placeholder', 'e.g. Welcome to the local mesh')}
                 />
-                <span
-                  className="setting-description"
-                  style={meshBeaconMessageTooLong ? { color: 'var(--color-danger)' } : undefined}
-                >
-                  {t('meshbeacon_config.broadcast_message_desc', 'Human-readable text sent with each beacon. Firmware caps this at 100 bytes.')}
+                <span className="setting-description">
+                  {t('meshbeacon_config.broadcast_message_desc', 'Human-readable text sent with each beacon.')}
                   {' '}
-                  {t('meshbeacon_config.broadcast_message_count', '{{used}}/{{max}} bytes used', {
-                    used: meshBeaconMessageBytes,
-                    max: MESH_BEACON_MESSAGE_MAX_BYTES
-                  })}
-                  {meshBeaconMessageTooLong && (
-                    <>
-                      {' '}
-                      {t('meshbeacon_config.broadcast_message_too_long', 'Over the limit. The device rejects the whole MeshBeacon config without reporting an error, so nothing would save.')}
-                    </>
-                  )}
+                  <MeshBeaconByteHint used={meshBeaconSizes.messageBytes} max={MESH_BEACON_MESSAGE_MAX_BYTES} />
                 </span>
               </div>
 
@@ -1197,7 +1196,7 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
                   disabled={isExecuting || meshBeaconIsDisabled}
                   className="setting-input"
                 />
-                <span className="setting-description">{t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.')}</span>
+                <span className="setting-description">{t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.')}{' '}<MeshBeaconByteHint used={meshBeaconSizes.nameBytes} max={MESH_BEACON_OFFER_NAME_MAX_BYTES} /></span>
               </div>
 
               {meshBeaconBroadcastOfferChannelName.trim().length > 0 && (
@@ -1211,7 +1210,7 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
                     className="setting-input"
                     placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
                   />
-                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}</span>
+                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={meshBeaconSizes.pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
                 </div>
               )}
 
@@ -1251,6 +1250,22 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
                 <span className="setting-description">{t('meshbeacon_config.offer_preset_desc', 'Modem preset advertised with the region — tells listeners "there is a mesh on this preset".')}</span>
               </div>
 
+              <div className="setting-item">
+                <label htmlFor="adminMeshBeaconOfferFrequencySlot">{t('meshbeacon_config.offer_frequency_slot', 'Offer Frequency Slot')}</label>
+                <NumberInput
+                  id="adminMeshBeaconOfferFrequencySlot"
+                  allowEmpty
+                  integer
+                  min={1}
+                  value={meshBeaconBroadcastOfferFrequencySlot}
+                  onChange={(v) => onMeshBeaconConfigChange('broadcastOfferFrequencySlot', v)}
+                  disabled={isExecuting || meshBeaconIsDisabled}
+                  className="setting-input"
+                  placeholder={t('meshbeacon_config.frequency_slot_auto', 'Automatic')}
+                />
+                <span className="setting-description">{t('meshbeacon_config.frequency_slot_desc', 'Frequency slot, counting from 1. Leave blank to let nodes work it out from the region, channel name and preset. The radio ignores a slot that does not fit the region and preset. Needs firmware 2.8.2 or newer.')}</span>
+              </div>
+
               <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text)', margin: '0.75rem 0 0.5rem' }}>{t('meshbeacon_config.transmit_section', 'Transmit Settings')}</div>
 
               <div className="setting-item">
@@ -1278,11 +1293,11 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
           <button
             className="save-button"
             onClick={meshBeaconNumbers.invalid ? undefined : onSaveMeshBeaconConfig}
-            disabled={isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconMessageTooLong || meshBeaconNumbers.invalid}
+            disabled={isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconSizes.tooLong || meshBeaconNumbers.invalid}
             style={{
               marginTop: '1rem',
-              opacity: (isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconMessageTooLong || meshBeaconNumbers.invalid) ? 0.5 : 1,
-              cursor: (isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconMessageTooLong || meshBeaconNumbers.invalid) ? 'not-allowed' : 'pointer'
+              opacity: (isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconSizes.tooLong || meshBeaconNumbers.invalid) ? 0.5 : 1,
+              cursor: (isExecuting || selectedNodeNum === null || meshBeaconIsDisabled || meshBeaconSizes.tooLong || meshBeaconNumbers.invalid) ? 'not-allowed' : 'pointer'
             }}
           >
             {isExecuting ? t('common.saving') : t('meshbeacon_config.save_button', 'Save MeshBeacon Config')}
