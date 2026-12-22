@@ -52,10 +52,12 @@ export interface DeviceMapInputs {
   agedOutAircraftNodes?: DeviceInfo[];
   tracerouteNodeNums?: Set<number> | null;
   visibleNodeNums?: Set<number>;
+  /** A node drawn whatever the map's filters say (the node page's own node); it still needs a position. */
+  alwaysShowNodeNum?: number;
   onLinkClick(link: EnrichedNeighborInfo): void;
 }
 
-export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteNodeNums, visibleNodeNums, onLinkClick }: DeviceMapInputs) {
+export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteNodeNums, visibleNodeNums, alwaysShowNodeNum, onLinkClick }: DeviceMapInputs) {
   const map = useMapContext();
   const publicView = usePublicInstanceView();
   const settings = useSettings();
@@ -117,7 +119,7 @@ export function useDeviceMap({ processedNodes, agedOutAircraftNodes, tracerouteN
     currentNodeId,
     publicViewActive: publicView.active,
   };
-  const passesMapFilters = (node: DeviceInfo): boolean => passesDeviceMapFilters(node, mapNodeFilter);
+  const passesMapFilters = (node: DeviceInfo): boolean => node.nodeNum === alwaysShowNodeNum || passesDeviceMapFilters(node, mapNodeFilter);
   const visibleMapNodes = nodesWithPosition.filter(passesMapFilters);
 
   const nodeMarkers: NodeMarkerDescriptor[] = visibleMapNodes.map((node) => {

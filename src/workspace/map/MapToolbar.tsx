@@ -27,6 +27,13 @@ export function MapSearch({ className = styles.search }: { className?: string })
         type="search"
         value={nodesNodeFilter}
         onChange={(e) => setNodesNodeFilter(e.target.value)}
+        // Escape belongs to the field: it clears the filter, then leaves the field; it never closes the map's panel.
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          if (nodesNodeFilter) setNodesNodeFilter('');
+          else e.currentTarget.blur();
+        }}
         placeholder={t('nodes.filter_placeholder')}
         aria-label={t('nodes.filter_title')}
       />

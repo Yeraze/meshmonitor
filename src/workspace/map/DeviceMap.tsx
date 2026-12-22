@@ -91,6 +91,14 @@ export interface DeviceMapRouteProps {
   source: DashboardSource;
 }
 
+/** A field that takes typing (not a switch or button): Escape there is the field's. */
+function isTextEntry(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  if (el.closest('textarea, [contenteditable="true"]')) return true;
+  return el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type);
+}
+
 export default function DeviceMapRoute({ sourceId, source }: DeviceMapRouteProps) {
   // The real location: under ChatProviders the location is Classic's `/nodes`.
   const location = useLocation();
@@ -254,12 +262,13 @@ function DeviceMap({ sourceId, source, focusNodeId, onFocusHandled }: DeviceMapP
     if (panel?.kind === 'node') setSelectedNodeId(null);
     setPanel(null);
   }, [panel, setSelectedNodeId]);
-  // Desktop: Escape closes the side panel. On window, so a node menu or sheet above (document, stopPropagation) wins.
+  // Desktop: Escape closes the side panel. On window, so a node menu or sheet above (document, stopPropagation) wins,
+  // and a text field (the toolbar search) keeps its own Escape.
   const sidePanelOpen = !isPhone && panel !== null;
   useEffect(() => {
     if (!sidePanelOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) closePanel();
+      if (e.key === 'Escape' && !e.defaultPrevented && !isTextEntry(e.target)) closePanel();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

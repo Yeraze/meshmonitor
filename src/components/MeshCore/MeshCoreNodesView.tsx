@@ -226,7 +226,7 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
 
   const handleImportToken = useCallback(async (token: string) => {
     if (!onImportContactToken) {
-      setImportError(t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'));
+      setImportError(t('meshcore.contact_token.import_unavailable', 'Importing needs a Companion radio, and this source is not known to be one yet. Its status may still be loading.'));
       return;
     }
     setImporting(true);

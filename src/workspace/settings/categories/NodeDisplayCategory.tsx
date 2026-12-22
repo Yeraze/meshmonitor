@@ -233,6 +233,7 @@ function NodeDisplayRows() {
             return Math.round(miles ? kmToMiles(km) : km);
           }}
           serialize={(v) => String(clampSignFlipRangeKm(miles ? v * KM_PER_MILE : v))}
+          compareShown
         />
         <AutoText
           k="signFlipReferenceLatitude"

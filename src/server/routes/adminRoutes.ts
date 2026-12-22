@@ -855,11 +855,12 @@ router.post('/get-channel', extendRequestTimeout(GET_CHANNEL_TIMEOUT_MS), requir
         const psk = settings.psk;
         const pskString = psk ? (Buffer.isBuffer(psk) ? Buffer.from(psk).toString('base64') : (typeof psk === 'string' ? psk : Buffer.from(psk).toString('base64'))) : '';
         
-        // Handle both camelCase and snake_case for boolean fields
-        const uplinkEnabled = settings.uplinkEnabled !== undefined ? settings.uplinkEnabled : 
-                             (settings.uplink_enabled !== undefined ? settings.uplink_enabled : true);
-        const downlinkEnabled = settings.downlinkEnabled !== undefined ? settings.downlinkEnabled : 
-                               (settings.downlink_enabled !== undefined ? settings.downlink_enabled : true);
+        // Handle both camelCase and snake_case for boolean fields. A missing flag is off, as in
+        // protobuf: reading it as on made the next save turn MQTT on at the remote node (#6365).
+        const uplinkEnabled = settings.uplinkEnabled !== undefined ? settings.uplinkEnabled :
+                             (settings.uplink_enabled !== undefined ? settings.uplink_enabled : false);
+        const downlinkEnabled = settings.downlinkEnabled !== undefined ? settings.downlinkEnabled :
+                               (settings.downlink_enabled !== undefined ? settings.downlink_enabled : false);
         
         // Handle module settings (may be moduleSettings or module_settings)
         const moduleSettings = settings.moduleSettings || settings.module_settings || {};
@@ -1229,10 +1230,11 @@ router.post('/export-config', extendRequestTimeout(EXPORT_CONFIG_TIMEOUT_MS), re
           channels.push({
             psk: pskString && pskString !== 'AQ==' ? pskString : 'none',
             name: name,
-            uplinkEnabled: settings.uplinkEnabled !== undefined ? settings.uplinkEnabled : 
-                          (settings.uplink_enabled !== undefined ? settings.uplink_enabled : true),
-            downlinkEnabled: settings.downlinkEnabled !== undefined ? settings.downlinkEnabled : 
-                            (settings.downlink_enabled !== undefined ? settings.downlink_enabled : true),
+            // A missing flag is off, as on get-channel (#6365).
+            uplinkEnabled: settings.uplinkEnabled !== undefined ? settings.uplinkEnabled :
+                          (settings.uplink_enabled !== undefined ? settings.uplink_enabled : false),
+            downlinkEnabled: settings.downlinkEnabled !== undefined ? settings.downlinkEnabled :
+                            (settings.downlink_enabled !== undefined ? settings.downlink_enabled : false),
             // No module settings means precision 0 (location off), as on get-channel.
             positionPrecision: moduleSettings.positionPrecision !== undefined ? moduleSettings.positionPrecision :
                               (moduleSettings.position_precision !== undefined ? moduleSettings.position_precision : 0),

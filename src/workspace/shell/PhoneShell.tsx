@@ -62,11 +62,12 @@ export default function PhoneShell({ sources, openId, home, mode, phone, childre
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const shell = useShellDevices();
-  // Following a row (or any link) closes the switcher and the Connection card.
+  // Following a row (or any link) closes the switcher and the Connection card, and so does leaving the
+  // phone layout: the shell stays mounted on a desktop, so an open sheet would come back on the way down.
   useEffect(() => {
     setSwitcherOpen(false);
     setCardOpen(false);
-  }, [pathname]);
+  }, [pathname, phone]);
 
   const source = sources.find((s) => s.id === openId);
   // A Meshtastic conversation draws its own header (boards 10-06, 10-14; DMs 10-07), and so do the inbox (c-home-e3), Activity (c-home-e4), the full-screen map (g1-map), Nodes (g3-nodes), the node page (g4-node), an MQTT device's packet monitor (18-04) and device settings (b-set-p1-list).
@@ -103,6 +104,8 @@ export default function PhoneShell({ sources, openId, home, mode, phone, childre
       !!matchPath('/source/:id/dms', pathname) ||
       !!matchPath('/source/:id/activity', pathname) ||
       !!matchPath('/source/:id/map', pathname) ||
+      // The device dashboard has Back, and its own edit header (Task 8.2).
+      !!matchPath('/source/:id/dashboard', pathname) ||
       !!matchPath('/source/:id/nodes', pathname) ||
       !!matchPath('/source/:id/node/*', pathname) ||
       // Automations and each built-in have Back (n1, n4, 14-12 … 14-16, Task 8.3).
@@ -114,11 +117,14 @@ export default function PhoneShell({ sources, openId, home, mode, phone, childre
       !!matchPath('/source/:id/security/*', pathname) ||
       // Device settings (b-set-p1-list, 12-22): the list and each page have Back, on a remote target too (Task 5.9).
       !!matchPath('/source/:id/settings/*', pathname)));
-  // The all-devices map is full screen with its own Back, as the device map (5-08); Reports (6-08 … 6-10), Messages (7-06, 7-09), Users (13-18, q4) and the Audit log (16-03) draw their own header.
-  const overviewMap = mode === 'overview' && (pathname === '/' || !!matchPath('/overview/map', pathname));
-  // The Automation Engine's rules, Variables, Templates and each rule (14-09 … 14-13, n2, Task 8.4) too.
-  const ownPageHeader = /^\/((overview\/)?(reports|users|automations)|overview\/audit|(overview|unified)\/(messages|telemetry|packets))(\/|$)/.test(pathname);
-  const quick = source ? sources.filter((s) => s.id !== source.id).slice(0, QUICK_SQUARES) : [];
+  // The all-devices map is full screen with its own Back, as the device map (5-08), and so are its Analysis URLs (the same
+  // map, Task 4.2); Reports (6-08 … 6-10), Messages (7-06, 7-09), Users (13-18, q4) and the Audit log (16-03) draw their own header.
+  const overviewMap =
+    mode === 'overview' && (pathname === '/' || ['/overview/map', '/analysis', '/overview/analysis'].some((p) => !!matchPath(p, pathname)));
+  // The Automation Engine's rules, Variables, Templates and each rule (14-09 … 14-13, n2, Task 8.4) too, and the Overview dashboard (Task 8.2).
+  const ownPageHeader = /^\/((overview\/)?(reports|users|automations)|overview\/(audit|dashboard)|(overview|unified)\/(messages|telemetry|packets))(\/|$)/.test(pathname);
+  // Disabled devices sit at the end of the list and are not a quick hop (the switcher drops them too).
+  const quick = source ? sources.filter((s) => s.id !== source.id && s.status !== 'disabled').slice(0, QUICK_SQUARES) : [];
   const showHeader = mode !== 'you' && mode !== 'server' && !ownHeader && !overviewMap && !ownPageHeader;
   const title = source?.name ?? t('workspace.shell.overview');
   const active = source?.live?.activeNodeCount;

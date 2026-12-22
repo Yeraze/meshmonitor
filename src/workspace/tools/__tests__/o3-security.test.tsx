@@ -129,6 +129,8 @@ describe('o3-security', () => {
     expect(sheet).toHaveTextContent('Low-Entropy Keys (1)');
     expect(sheet).toHaveTextContent('Duplicate Keys (2 nodes affected)');
     expect(sheet).toHaveTextContent('This node is using a known weak encryption key');
+    // A Meshtastic finding names the node by its hex id through en.json.
+    expect(sheet.textContent).toMatch(/Node #[0-9A-F]+ /);
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Key problems' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /^Noisy senders/ }));

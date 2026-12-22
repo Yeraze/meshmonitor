@@ -34,10 +34,10 @@ import { useFavorites, useToggleFavorite } from '../../hooks/useFavorites';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../ToastContainer';
 import { getTelemetryLabel } from '../TelemetryChart';
-import { UiIcon } from '../icons';
 import { logger } from '../../utils/logger';
 import { MAX_MARKER_POINTS } from '../../utils/telemetryChartDensity';
 import styles from './MeshCoreInfoView.module.css';
+import FavoriteStarButton from '../FavoriteStarButton';
 
 const HOURS_OPTIONS = [1, 6, 24, 72, 168] as const;
 type HoursOption = typeof HOURS_OPTIONS[number];
@@ -442,16 +442,12 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
                     <div className={`meshcore-info-graph-title ${styles.graphHeader}`}>
                       <span>{labelWithUnit(type, unit)}</span>
                       {canFavorite && favoriteNodeId && (
-                        <button
-                          type="button"
-                          className={`${styles.favoriteBtn} ${isFavorite ? styles.favorited : ''}`}
+                        <FavoriteStarButton
+                          graphName={label}
+                          favorited={isFavorite}
                           onClick={() => toggleFavorite(type)}
-                          aria-label={isFavorite ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-                          aria-pressed={isFavorite}
-                          title={isFavorite ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-                        >
-                          <UiIcon name={isFavorite ? 'favorite' : 'favoriteOff'} size={15} />
-                        </button>
+                          className={`${styles.favoriteBtn} ${isFavorite ? styles.favorited : ''}`}
+                        />
                       )}
                     </div>
                     <ResponsiveContainer width="100%" height={180}>

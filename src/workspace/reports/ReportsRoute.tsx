@@ -1,7 +1,8 @@
 /**
  * `/reports[/<report>]` and `/overview/reports[/<report>]` (Task 4.4): the
  * Reports list, or one report by its registry slug. `/reports?report=coverage&…`
- * (today's Coverage deep link, `parseCoverageDeepLink`) opens Coverage. The
+ * (today's Coverage deep link, `parseCoverageDeepLink`) opens Coverage, and
+ * `?report=walkabout` opens Walkabout, as Classic's Reports tab does. The
  * Traceroute Explorer, Solar, ok_to_mqtt and NodeInfo Enrichment pages (Task
  * 4.5) load as their own chunks. An unknown slug goes back to the list.
  */
@@ -45,7 +46,10 @@ export default function ReportsRoute() {
   const [searchParams] = useSearchParams();
   const base = useReportsBase();
   const defs = useReportDefs();
-  const slug = report ?? (parseCoverageDeepLink(searchParams) ? 'coverage' : undefined);
+  // Today's deep links on the list's URL: Coverage's, and Walkabout's `?report=walkabout` (AnalysisTab).
+  const slug =
+    report ??
+    (parseCoverageDeepLink(searchParams) ? 'coverage' : searchParams.get('report') === 'walkabout' ? 'walkabout' : undefined);
   // A report this viewer may not open (Classic's gate) is not found: back to the list.
   const def = defs.find((r) => r.slug === slug);
 

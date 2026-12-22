@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { point } from 'leaflet';
 import { Popup, useMap } from 'react-leaflet';
 import { useNavigate } from 'react-router-dom';
@@ -18,8 +18,30 @@ import { DEFAULT_AIRCRAFT_DISPLAY_MODE } from '../../../utils/aircraftClassifica
 import { isAgedOutAircraft, AGED_OUT_AIRCRAFT_OPACITY } from '../../map/agedOutAircraft';
 import { applyNodeSourceRing } from '../../Dashboard/nodeSourceRing';
 import { isHiddenByPositionlessAdvert } from '../../../utils/meshcoreAdvertPosition';
-import { useAnalysisSurface } from '../analysisSurface';
+import { useAnalysisSurface, type AnalysisSurface } from '../analysisSurface';
 import '../../../styles/nodes.css'; // `.node-popup-*` classes used by DashboardNodePopup
+
+/** Leaflet's popup maxWidth: the room a popup needs across the map besides its pan padding. */
+const POPUP_WIDTH = 300;
+
+/**
+ * A surface's popup pan padding for a map `width` px wide: as given when the popup fits between the side
+ * paddings, else those two scaled down together (never below 0) to the room left beside the popup. Vertical
+ * padding is kept. No padding (Classic) or no popup stays as it is.
+ */
+function fitPopupPadding(pad: AnalysisSurface['nodePopup'], width: number): AnalysisSurface['nodePopup'] {
+  if (!pad || !pad.autoPanPaddingTopLeft || !pad.autoPanPaddingBottomRight) return pad;
+  const tl = point(pad.autoPanPaddingTopLeft);
+  const br = point(pad.autoPanPaddingBottomRight);
+  const sides = tl.x + br.x;
+  const room = Math.max(0, width - POPUP_WIDTH);
+  if (sides <= room) return pad;
+  const scale = room / sides;
+  return {
+    autoPanPaddingTopLeft: [Math.floor(tl.x * scale), tl.y],
+    autoPanPaddingBottomRight: [Math.floor(br.x * scale), br.y],
+  };
+}
 
 /**
  * Renders one Marker per node that has a position. When `config.sources` is
@@ -94,8 +116,9 @@ export default function NodeMarkersLayer() {
 
   // What the surface adds (analysisSurface): nothing on Classic Map Analysis.
   const surface = useAnalysisSurface();
-  // A padded popup needs its pan padding plus Leaflet's popup width (maxWidth 300) clear across the map; on a
-  // narrower map it would sit under the overlays, so the surface's inspector shows the node alone (as on phone).
+  // A padded popup needs its pan padding plus Leaflet's popup width (maxWidth 300) clear across the map. On a
+  // narrower map the side paddings shrink, in the surface's proportion, to what is left, so the popup still opens
+  // (it may then sit partly under an overlay; the surface's inspector shows the node too).
   const map = useMap() as ReturnType<typeof useMap> | null; // null under some test stubs
   const [mapWidth, setMapWidth] = useState(() => map?.getSize().x ?? Infinity);
   useEffect(() => {
@@ -112,9 +135,8 @@ export default function NodeMarkersLayer() {
       observer?.disconnect();
     };
   }, [map]);
-  const pad = surface.nodePopup;
-  const showPopup = pad !== false && (!pad?.autoPanPaddingTopLeft || !pad.autoPanPaddingBottomRight
-    || mapWidth >= point(pad.autoPanPaddingTopLeft).x + point(pad.autoPanPaddingBottomRight).x + 300);
+  const showPopup = surface.nodePopup !== false;
+  const popupPadding = useMemo(() => fitPopupPadding(surface.nodePopup, mapWidth), [surface.nodePopup, mapWidth]);
   // #5578 (Workspace Overview): the marker only; the node keeps its place in every other list.
   const markerNodes = filteredNodes.filter(({ node }) =>
     !(surface.hidePositionlessAdverts && node.isMeshCore && isHiddenByPositionlessAdvert(node as Parameters<typeof isHiddenByPositionlessAdvert>[0], true))
@@ -203,7 +225,7 @@ export default function NodeMarkersLayer() {
         // surrounding <Pane name="markers"> (z600) from MapAnalysisCanvas
         // and the markers paint over it. Inject the hop count computed from
         // /api/analysis/hopCounts so the popup shows it.
-        <Popup pane="popupPane" {...surface.nodePopup}>
+        <Popup pane="popupPane" {...popupPadding}>
           <DashboardNodePopup
             node={hopVal !== undefined ? { ...n, hopsAway: hopVal } : n}
             pos={{ lat, lng: lon }}

@@ -217,3 +217,29 @@ describe('SectionNav groups', () => {
     expect(sequence()).toEqual(['Beta', 'B1']);
   });
 });
+
+describe('SectionNav hash jump', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  // `#%E0` is not valid percent-encoding; decodeURIComponent throws URIError.
+  it('ignores a malformed hash on mount instead of throwing', () => {
+    window.history.replaceState(null, '', `${window.location.pathname}#%E0`);
+    expect(() => render(<SectionNav items={[{ id: 'sec-a', label: 'A' }]} />)).not.toThrow();
+  });
+
+  it('ignores a malformed hash on hashchange instead of throwing', () => {
+    render(<SectionNav items={[{ id: 'sec-a', label: 'A' }]} />);
+    window.history.replaceState(null, '', `${window.location.pathname}#%E0`);
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => { errors.push(e.error); e.preventDefault(); };
+    window.addEventListener('error', onError);
+    try {
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+    expect(errors).toEqual([]);
+  });
+});

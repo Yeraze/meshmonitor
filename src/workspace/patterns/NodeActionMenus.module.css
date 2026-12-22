@@ -262,9 +262,9 @@
   border-top: 1px solid var(--color-surface);
 }
 
-.gatesList code {
+.gatesList strong {
   color: var(--color-text);
-  font-family: var(--font-mono, monospace);
+  font-weight: 600;
 }
 
 /* Phone targets (useIsPhone): rows ≥52 px, buttons ≥44 px. */

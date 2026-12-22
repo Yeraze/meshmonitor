@@ -47,6 +47,12 @@ export interface AutosaveOptions<T> {
   serialize?(value: T): string;
   /** Write to `?sourceId=`. Default: SettingsTab's split. */
   scoped?: boolean;
+  /**
+   * The row shows a converted, rounded value (km shown in miles): committing
+   * the value it already shows writes nothing, so a km → mi → km round trip
+   * never moves the stored value.
+   */
+  compareShown?: boolean;
   /** After a successful write: today's fan-out to SettingsContext. */
   onSaved?(value: T): void;
 }
@@ -54,8 +60,12 @@ export interface AutosaveOptions<T> {
 export interface AutosaveStatus {
   saved: boolean;
   error?: string;
+  /** A blur row holds a typed value that differs from the stored one and is not written yet. */
+  staged?: boolean;
   /** Writes the staged value of a blur row (a no-op when nothing changed). */
   commit(): void;
+  /** Drops the staged value of a blur row: the row shows the stored value again, nothing is written. */
+  discard?(): void;
 }
 
 export function useAutosaveSetting<T>(key: string, opts: AutosaveOptions<T>): [T, (value: T) => void, AutosaveStatus] {
@@ -69,7 +79,7 @@ export function useAutosaveSetting<T>(key: string, opts: AutosaveOptions<T>): [T
   const url = `/api/settings${scoped ? query(opts.sourceId) : ''}`;
   return useAutosaveValue<T>(opts.parse(stored), {
     commit: opts.commit,
-    same: (v) => serialize(v) === stored,
+    same: (v) => serialize(v) === stored || (opts.compareShown === true && Object.is(v, opts.parse(stored))),
     write: async (v) => {
       const text = serialize(v);
       await apiService.post(url, { [key]: text });
@@ -108,6 +118,8 @@ export function useAutosaveValue<T>(
   const [local, setLocal] = useState<{ v: T } | null>(null);
   const [state, setState] = useState<{ saved: boolean; error?: string }>({ saved: false });
   const staged = useRef<{ v: T } | null>(null);
+  // Whether `staged` holds a change, for the leave guard (a ref does not re-render).
+  const [isStaged, setIsStaged] = useState(false);
   const waiting = useRef<{ v: T } | null>(null);
   const busy = useRef(false);
   const io = useRef({ write, settled });
@@ -133,6 +145,7 @@ export function useAutosaveValue<T>(
     } finally {
       busy.current = false;
       staged.current = null;
+      setIsStaged(false);
       setLocal(null);
       io.current.settled?.();
     }
@@ -142,16 +155,27 @@ export function useAutosaveValue<T>(
     setLocal({ v });
     setState({ saved: false });
     if (mode === 'change') void send({ v });
-    else staged.current = { v };
+    else {
+      staged.current = { v };
+      setIsStaged(!same(v));
+    }
   };
 
   const commit = () => {
     const pending = staged.current;
     if (!pending) return;
     staged.current = null;
+    setIsStaged(false);
     if (same(pending.v)) setLocal(null);
     else void send(pending);
   };
 
-  return [local ? local.v : current, set, { ...state, commit }];
+  const discard = () => {
+    if (!staged.current) return;
+    staged.current = null;
+    setIsStaged(false);
+    setLocal(null);
+  };
+
+  return [local ? local.v : current, set, { ...state, staged: isStaged, commit, discard }];
 }

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { UiIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 import {
   ComposedChart,
@@ -17,6 +16,7 @@ import { formatChartAxisTimestamp, formatInTimeZone } from '../utils/datetime';
 import { useNodeTimezone } from '../hooks/useNodeTimezone';
 import { useFavorites, useToggleFavorite } from '../hooks/useFavorites';
 import { useToast } from './ToastContainer';
+import FavoriteStarButton from './FavoriteStarButton';
 
 // Telemetry type constant for favorites
 export const SMART_HOPS_TYPE = 'smartHops';
@@ -194,13 +194,7 @@ const SmartHopsGraphs: React.FC<SmartHopsGraphsProps> = React.memo(
               <h4 className="graph-title">{t('info.smart_hops_title')}</h4>
               <div className="graph-actions">
                 {allowFavorite && (
-                  <button
-                    className={`favorite-btn ${isFavorited ? 'favorited' : ''}`}
-                    onClick={createToggleFavorite(SMART_HOPS_TYPE)}
-                    aria-label={isFavorited ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-                  >
-                    <UiIcon name={isFavorited ? 'favorite' : 'favoriteOff'} size={15} />
-                  </button>
+                  <FavoriteStarButton graphName={t('info.smart_hops_title')} favorited={isFavorited} onClick={createToggleFavorite(SMART_HOPS_TYPE)} />
                 )}
               </div>
             </div>

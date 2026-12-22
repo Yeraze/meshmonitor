@@ -28,6 +28,7 @@ import type { DashboardSource } from '../../hooks/useDashboardData';
 import { appBasename } from '../../init';
 import { useReticulum } from '../../components/Reticulum/hooks/useReticulum';
 import { useIsPhone } from '../shell/useIsPhone';
+import { useShellDevices } from '../shell/shellDevices';
 import PhoneDeviceHeader from '../meshcore/PhoneDeviceHeader';
 import { RnsRuntimeContext, rnsKeys, useRnsPicker, type RnsLists } from './runtime';
 import ReticulumStatusLine from './ReticulumStatusLine';
@@ -107,6 +108,7 @@ function Runtime({ sourceId, deviceName, screen }: { sourceId: string; deviceNam
   const navigate = useNavigate();
   const [picking, setPicking] = useRnsPicker(sourceId);
   useEffect(() => () => setPicking(false), [setPicking]);
+  const { closeDrawer } = useShellDevices();
 
   // The phone's pages draw their own bar; Home carries the status in its header.
   const statusLine = !isPhone && <ReticulumStatusLine />;
@@ -141,6 +143,8 @@ function Runtime({ sourceId, deviceName, screen }: { sourceId: string; deviceNam
             onClose={() => setPicking(false)}
             onPick={(hash) => {
               setPicking(false);
+              // The drawer closes on a path change; the open conversation picked again does not change it.
+              closeDrawer?.();
               void navigate(`/source/${encodeURIComponent(sourceId)}/dm/${encodeURIComponent(hash)}`);
             }}
           />

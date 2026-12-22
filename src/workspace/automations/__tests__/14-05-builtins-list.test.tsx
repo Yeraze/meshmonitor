@@ -93,19 +93,28 @@ describe('14-05-builtins-list', () => {
   });
 
   it('turning Auto Traceroute on here opens the flood confirm; Enable stages the change, Cancel clears it', async () => {
-    renderAutomations(LIST);
+    const { log } = renderAutomations(LIST);
     await loaded();
     const sw = screen.getByRole('switch', { name: 'Auto Traceroute' });
     expect(sw).not.toBeChecked();
     fireEvent.click(sw);
     const dlg = await screen.findByRole('dialog', { name: /Enable Auto Traceroute/ });
+    // Nothing is staged while the confirm is open.
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     fireEvent.click(within(dlg).getByRole('button', { name: /cancel/i }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Enable Auto Traceroute/ })).toBeNull());
     expect(screen.getByRole('switch', { name: 'Auto Traceroute' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: 'Auto Traceroute' }));
     const again = await screen.findByRole('dialog', { name: /Enable Auto Traceroute/ });
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     fireEvent.click(within(again).getByRole('button', { name: /enable|confirm|yes/i }));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Auto Traceroute' })).toBeChecked());
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes(log, '/api/settings/traceroute-interval')).toHaveLength(1));
+    const settings = writes(log, '/api/settings');
+    expect(settings).toHaveLength(1);
+    expect(settings[0].body).toMatchObject({ tracerouteIntervalMinutes: 15 });
+    expect(writes(log, '/api/settings/traceroute-interval')[0].body).toEqual({ intervalMinutes: 15, sourceId: 'src-g2' });
   });
 });

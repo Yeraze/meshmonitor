@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Upgrade notes
+- **No migrations and no settings reset.**
+- **Copy NodeInfo with push** queues the NodeInfo request on the 30-second NodeInfo chain instead of sending it at once. The response from `POST /api/nodes/:nodeNum/copy-nodeinfo` and `POST /api/v1/nodes/:nodeNum/copy-nodeinfo` adds `pushQueued` and, when scheduling fails, `pushError`. `pushedToDevice` is kept but is always `false`, so scripts that checked it should check `pushQueued`.
+- **Remote Admin Scanner:** the expiry is read per source. A source with no expiry of its own uses the 168-hour default instead of the global value.
+- **Key repair** sends NodeInfo exchanges only for nodes on its own source.
+- **Delete by Distance:** a reconnect no longer runs an overdue check early; the wait already under way continues. A restart still catches up, 2 minutes later.
+- **Channel Database messages:** a non-admin can delete them with `channel_database:write`, `messages:write` on the source, and read access to the entry.
+
 ## [4.18.3] - 2026-12-18
 
 Adds the opt-in Workspace layout, lookup-only MQTT bridges, longer telemetry retention, and MeshCore passive path learning. Removes MeshCore Auto-Pathfinding and switches Auto Traceroute off on upgrade. See the [v4.18.3 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.3) and the [release post](https://meshmonitor.org/blog/2026-12-18-v4.18.3-release) for the full list.

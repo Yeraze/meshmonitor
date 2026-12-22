@@ -12,7 +12,7 @@
  * PIN as today's section does (configuration:write, connected); it sends
  * nothing on the mesh.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { COMPANION_CMD_FIRMWARE_MIN } from '../../../components/MeshCore/MeshCoreMultiAcksSection';
@@ -28,7 +28,7 @@ import SettingRow from '../../settings/kit/SettingRow';
 import SettingSegmented from '../../settings/kit/SettingSegmented';
 import SettingSelect from '../../settings/kit/SettingSelect';
 import SettingToggle from '../../settings/kit/SettingToggle';
-import { useReadOnly, useSettingRow } from '../../settings/kit/useFieldRegistry';
+import { SettingRowContext, useReadOnly, useSettingRow } from '../../settings/kit/useFieldRegistry';
 import { Warn } from '../../settings/categories/RowParts';
 import { useSettingsHeader } from '../../settings/settingsDock';
 import { useIsPhone } from '../../shell/useIsPhone';
@@ -236,6 +236,10 @@ function BlePinValue({ value, off, onChange }: { value: number | null; off: bool
   const fixed = value !== null && value !== 0;
   const [typed, setTyped] = useState<number>(PIN_RANGE.min);
   const shown = useMemo(() => (fixed ? value! : typed), [fixed, value, typed]);
+  // The sheet's PIN field is its own row: without this it would take the trigger button's id (a duplicate in the DOM).
+  const pinId = useId();
+  const pinLabel = t('meshcore.ble_pin.fixed_description');
+  const pinRow = useMemo(() => ({ inputId: pinId, label: pinLabel }), [pinId, pinLabel]);
   return (
     <>
       <button type="button" className={styles.value} id={row?.inputId} aria-haspopup="dialog" disabled={readOnly} onClick={() => setOpen(true)}>
@@ -256,17 +260,19 @@ function BlePinValue({ value, off, onChange }: { value: number | null; off: bool
           />
           {fixed && (
             <NumberInputScope scope={numbers}>
-              <label className={styles.field}>
-                <span>{t('meshcore.ble_pin.fixed_description')}</span>
-                <SettingNumber
-                  value={shown}
-                  min={PIN_RANGE.min}
-                  max={PIN_RANGE.max}
-                  onChange={(n) => {
-                    setTyped(n);
-                    onChange(n);
-                  }}
-                />
+              <label className={styles.field} htmlFor={pinId}>
+                <span>{pinLabel}</span>
+                <SettingRowContext.Provider value={pinRow}>
+                  <SettingNumber
+                    value={shown}
+                    min={PIN_RANGE.min}
+                    max={PIN_RANGE.max}
+                    onChange={(n) => {
+                      setTyped(n);
+                      onChange(n);
+                    }}
+                  />
+                </SettingRowContext.Provider>
               </label>
             </NumberInputScope>
           )}

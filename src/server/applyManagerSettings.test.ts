@@ -348,4 +348,46 @@ describe('per-source key repair and remote admin scanner settings (#6365)', () =
     expect(a.setKeyRepairSettings).not.toHaveBeenCalled();
     expect(mqtt.setKeyRepairSettings).not.toHaveBeenCalled();
   });
+
+  it('a global re-apply keeps going when one source throws', async () => {
+    const base = makeRepoLikeDbStub({
+      autoKeyManagementEnabled: 'true',
+      'source:SRC-B:remoteAdminScannerIntervalMinutes': '25',
+    });
+    // Reading SRC-A's rows fails (e.g. a DB error); SRC-B must still be applied.
+    const db = {
+      settings: {
+        getSetting: base.settings.getSetting,
+        async getSettingForSource(sourceId: string | null | undefined, key: string) {
+          if (sourceId === 'SRC-A') throw new Error('db down');
+          return base.settings.getSettingForSource(sourceId, key);
+        },
+      },
+    } as any;
+    const a = makeSchedulerManager('SRC-A');
+    const b = makeSchedulerManager('SRC-B');
+    const registry = makeRegistryStub([a, b]);
+
+    await expect(reapplyKeyRepairSettings(registry, db, null)).resolves.toBeUndefined();
+    await expect(reapplyRemoteAdminScannerInterval(registry, db, null)).resolves.toBeUndefined();
+
+    expect(a.setKeyRepairSettings).not.toHaveBeenCalled();
+    expect(b.setKeyRepairSettings.mock.calls[0][0]).toMatchObject({ enabled: true });
+    expect(b.setRemoteAdminScannerInterval).toHaveBeenCalledWith(25);
+  });
+
+  it('a global re-apply keeps going when one manager setter throws', async () => {
+    const db = makeRepoLikeDbStub({ autoKeyManagementEnabled: 'true' });
+    const a = makeSchedulerManager('SRC-A');
+    a.setKeyRepairSettings.mockImplementation(() => { throw new Error('bad'); });
+    a.setRemoteAdminScannerInterval.mockImplementation(() => { throw new Error('bad'); });
+    const b = makeSchedulerManager('SRC-B');
+    const registry = makeRegistryStub([a, b]);
+
+    await reapplyKeyRepairSettings(registry, db, null);
+    await reapplyRemoteAdminScannerInterval(registry, db, null);
+
+    expect(b.setKeyRepairSettings).toHaveBeenCalledTimes(1);
+    expect(b.setRemoteAdminScannerInterval).toHaveBeenCalledWith(0);
+  });
 });

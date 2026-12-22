@@ -5,12 +5,12 @@
  * LocalStats interval) keep a draft until Save: a link or Back that leaves
  * the page with that draft asks first, on a radio (the frame's guard) and on
  * a broker (no radio frame: the page holds its own). After Save, nothing asks.
- * A save-as-you-go number typed and left by Back (no blur) is still saved.
+ * A save-as-you-go number typed and left without a blur or Enter is held the
+ * same way: leaving asks, and it is never saved silently as the page unmounts.
  */
 import type { ReactNode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { g2, goBack, goTo, mqtt, realUrl, renderSettings } from './renderSettings';
 import { meshmonitorFixtures } from './meshmonitorFixtures';
 
@@ -113,15 +113,63 @@ describe('inline-Save rows and the leave guard', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a save-as-you-go number typed and left by Back without a blur is still saved', async () => {
+  // A save-as-you-go number saves on blur or Enter. Typed and left without either, it is held like
+  // a draft: leaving asks, and nothing is saved behind the user's back when the page unmounts.
+  const WINDOW = 'Node list & map window (hours)';
+  const typeWindow = async () => {
+    fireEvent.change(await screen.findByLabelText(WINDOW, {}, T), { target: { value: '48' } });
+  };
+  const windowPosts = () => settingsPosts().filter((p) => 'maxNodeAgeHours' in p.body);
+
+  it('a save-as-you-go number typed and left by Back without a blur asks; Discard drops it, unsaved', async () => {
     renderSettings(`${g2}/settings/telemetry`, { fixtures: meshmonitorFixtures() });
     await screen.findByRole('navigation', { name: 'Settings' }, T);
     goTo(`${g2}/settings/node-display`);
-    fireEvent.change(await screen.findByLabelText('Node list & map window (hours)', {}, T), { target: { value: '48' } });
+    await typeWindow();
     goBack();
+    const s = await sheet();
+    expect(s).toHaveTextContent(WINDOW);
+    expect(realUrl()).toBe(`${g2}/settings/node-display`);
+    fireEvent.click(within(s).getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/telemetry`));
-    await waitFor(() =>
-      expect(settingsPosts()).toContainEqual({ url: expect.stringContaining(`sourceId=${SOURCE_IDS.g2}`), body: { maxNodeAgeHours: '48' } }),
-    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(windowPosts()).toEqual([]);
+  });
+
+  for (const [name, device] of [['a radio', g2], ['a broker', mqtt]] as const) {
+    it(`on ${name}, a link out with a typed save-as-you-go number asks; Keep editing keeps it, unsaved`, async () => {
+      renderSettings(`${device}/settings/node-display`, { fixtures: meshmonitorFixtures() });
+      await typeWindow();
+      fireEvent.click(sidebarLink('Telemetry'));
+      const s = await sheet();
+      expect(s).toHaveTextContent(WINDOW);
+      fireEvent.click(within(s).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(realUrl()).toBe(`${device}/settings/node-display`);
+      expect(screen.getByLabelText(WINDOW)).toHaveValue(48);
+      expect(windowPosts()).toEqual([]);
+    });
+  }
+
+  it('switching device with a typed save-as-you-go number asks, and Discard saves nothing to either device', async () => {
+    renderSettings(`${g2}/settings/node-display`, { fixtures: meshmonitorFixtures() });
+    await typeWindow();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Devices' })).getByRole('link', { name: /^Athens MQTT/ }));
+    const s = await sheet();
+    fireEvent.click(within(s).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(realUrl()).toMatch(new RegExp(`^${mqtt}`)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(windowPosts()).toEqual([]);
+  });
+
+  it('a typed save-as-you-go number still saves on Enter, and then nothing asks', async () => {
+    renderSettings(`${g2}/settings/node-display`, { fixtures: meshmonitorFixtures() });
+    await typeWindow();
+    fireEvent.keyDown(screen.getByLabelText(WINDOW), { key: 'Enter' });
+    await waitFor(() => expect(windowPosts()).toHaveLength(1));
+    await screen.findByText('Saved', {}, T);
+    fireEvent.click(sidebarLink('Telemetry'));
+    await waitFor(() => expect(realUrl()).toBe(`${g2}/settings/telemetry`));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

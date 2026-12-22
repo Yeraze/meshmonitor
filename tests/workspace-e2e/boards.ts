@@ -883,6 +883,8 @@ export const BOARDS: Board[] = [
     path: '/overview/analysis',
     setup: async (page) => {
       await presetAnalysis(page, { traceroutes: ON_24H, neighbors: ON_24H });
+      // Analysis opens with Layers closed (#6365): open it as a user does.
+      await page.getByRole('button', { name: /^Layers/ }).click();
       const drawer = page.getByTestId('layers-drawer');
       await drawer.getByRole('button', { name: /^Traceroute filters/ }).click();
       await drawer.getByText('Min occurrences').waitFor();

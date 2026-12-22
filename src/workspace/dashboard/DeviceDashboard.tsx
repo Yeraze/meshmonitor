@@ -36,7 +36,7 @@ import { getTelemetryLabel } from '../../components/TelemetryChart';
 import { useAuth } from '../../contexts/AuthContext';
 import { SettingsProvider, useSettings } from '../../contexts/SettingsContext';
 import { SourceProvider } from '../../contexts/SourceContext';
-import { useCsrfFetch } from '../../hooks/useCsrfFetch';
+import { removeTelemetryFavorites } from '../../services/telemetryFavorites';
 import { useCachedSourceStatus, type DashboardSource } from '../../hooks/useDashboardData';
 import { useDashboardFilters } from '../../components/Dashboard/hooks/useDashboardFilters';
 import type { DeviceInfo } from '../../types/device';
@@ -59,6 +59,7 @@ import { renderChart, renderWidget, type ChartEnv, type WidgetEnv } from './boar
 import { DEFAULT_TILES, healthValues, type HealthNode, type HealthTileId } from './healthTiles';
 import { boardItems, chartKey, useUserBoard, type BoardItem } from './useUserBoard';
 import styles from './Dashboard.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const WIDGET_TITLE: Record<CustomWidget['type'], string> = {
   nodeStatus: 'dashboard.widget.node_status.title',
@@ -129,11 +130,9 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const csrfFetch = useCsrfFetch();
   const { authStatus, hasPermission } = useAuth();
   const { temperatureUnit, favoriteTelemetryStorageDays, solarMonitoringEnabled, distanceUnit, nodeHopsCalculation } = useSettings();
   const base = `/source/${encodeURIComponent(sourceId)}`;
-  const sourceQuery = `?sourceId=${encodeURIComponent(sourceId)}`;
 
   const data = useDashboardData({ dataSource });
   const { favorites, setFavorites, nodes } = data;
@@ -251,13 +250,9 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
     try {
       // The user's board first: a failed board write must not leave stars removed install-wide.
       await board.setBoard({ widgets, order, tiles: draft.tiles });
-      if (remaining.length !== favorites.length) {
-        const res = await csrfFetch(`${appBasename}/api/settings${sourceQuery}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ telemetryFavorites: JSON.stringify(remaining) }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (removed.size > 0) {
+        // Re-read the source's list first: a star added elsewhere since the last poll stays.
+        await removeTelemetryFavorites(sourceId, (f) => removed.has(chartKey(f)));
         setFavorites(remaining);
         removed.forEach(forgetChart);
       }
@@ -278,7 +273,7 @@ function Board({ sourceId, deviceName, dataSource, currentNodeId, contained, isP
       className={isPhone ? styles.textButton : styles.button}
       onClick={startEdit}
       disabled={!canEditBoard}
-      title={canEdit ? undefined : t('workspace.node_menu.needs', { permission: 'dashboard:write' })}
+      title={canEdit ? undefined : needsPermission(t, 'dashboard')}
     >
       {!isPhone && <UiIcon name="edit" size={18} />}
       {editLabel}

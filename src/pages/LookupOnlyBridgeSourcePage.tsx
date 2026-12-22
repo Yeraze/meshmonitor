@@ -34,6 +34,7 @@ import { MQTT_BRIDGE_SETTINGS_HASH } from '../utils/tabHashRedirect';
 import '../components/AppHeader/AppHeader.css';
 import topbarStyles from './SourcePageTopbar.module.css';
 import styles from './LookupOnlyBridgeSourcePage.module.css';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 /** The one page a lookup-only source has: `/source/<id>/settings`. */
 const SETTINGS_PATH = /^settings\/?$/;
@@ -97,6 +98,7 @@ function LookupOnlyBridgeInner() {
           </div>
         </header>
       )}
+      <WorkspaceBanner inline />
 
       <div className={styles.scroller}>
         <main className={styles.page}>

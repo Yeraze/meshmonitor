@@ -126,6 +126,7 @@ describe('AutoAnnounceService', () => {
     vi.clearAllMocks();
     mockValidateCron.mockReturnValue(true);
     stubSettings();
+    // Each test is a fresh process for Announce on Start.
   });
 
   afterEach(() => {
@@ -305,6 +306,151 @@ describe('AutoAnnounceService', () => {
       await vi.advanceTimersByTimeAsync(30_000);
 
       expect(sendSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Announce on Start: process start only (#6365) ─────────────────────
+
+  describe('announce on start (each connect, persisted 1 h guard)', () => {
+    const HOUR = 60 * 60 * 1000;
+
+    function makeSvc(sourceId = 'test-source') {
+      const svc = new AutoAnnounceService(makeFakeManager({ sourceId, deviceConnected: true }) as any);
+      const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);
+      return { svc, sendSpy };
+    }
+
+    it('a connect with the last announcement over 1 h ago sends once after 30 s', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 2 * HOUR) });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(sendSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('two connects within 30 s send one announcement', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(10_000);
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a flap inside the 30 s window (stop, connect) still sends only one', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(10_000);
+      svc.stop(); // disconnect clears the pending start timer
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sendSpy).not.toHaveBeenCalled();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reconnect inside the hour after the start announcement sends nothing', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      // The send persisted its time (mocked here); a reconnect 10 min later is inside the guard.
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now()) });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      svc.stop();
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reconnect after the 1 h guard has expired sends again', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 5 * 60_000) });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(2 * HOUR); // inside the guard at connect; it has long expired now
+      expect(sendSpy).not.toHaveBeenCalled();
+      svc.stop();
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reconnect sends once auto-announce has been turned on since the first connect', async () => {
+      stubSettings({ autoAnnounceEnabled: 'false', autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+      await svc.startAnnounceScheduler('startup');
+
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      svc.stop();
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('a manager re-created for the same source follows the persisted guard', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 10 * 60_000) });
+      const again = makeSvc('src-a');
+      await again.svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(again.sendSpy).not.toHaveBeenCalled();
+
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now() - 2 * HOUR) });
+      const later = makeSvc('src-a');
+      await later.svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(later.sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-checks the 1 h guard when the timer fires', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      // An announcement went out between arming and firing.
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: String(Date.now()) });
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(sendSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not send when Announce on Start was turned off before the timer fired', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      stubSettings({ autoAnnounceOnStart: 'false', lastAnnouncementTime: null });
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(sendSpy).not.toHaveBeenCalled();
+    });
+
+    it('a save inside the 30 s window neither cancels nor duplicates the start announcement', async () => {
+      stubSettings({ autoAnnounceOnStart: 'true', lastAnnouncementTime: null });
+      const { svc, sendSpy } = makeSvc();
+
+      await svc.startAnnounceScheduler('startup');
+      await vi.advanceTimersByTimeAsync(10_000);
+      await svc.startAnnounceScheduler('settingsSaved');
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -494,10 +640,13 @@ describe('AutoAnnounceService', () => {
       expect(sendSpy).toHaveBeenCalledTimes(2);
     });
 
+    // The last-announcement time is an offset from "now", computed inside the
+    // test (after the fake clock is installed), not when the table is built.
     it.each([
-      ['overdue', String(Date.now() - 8 * 60 * 60 * 1000)],
+      ['overdue', 8 * HOUR],
       ['never announced', null],
-    ])('interval mode, %s: the next announcement is one interval after the save', async (_label, last) => {
+    ])('interval mode, %s: the next announcement is one interval after the save', async (_label, agoMs) => {
+      const last = agoMs === null ? null : String(Date.now() - agoMs);
       stubSettings({ autoAnnounceIntervalHours: '6', autoAnnounceOnStart: 'true', lastAnnouncementTime: last });
       const svc = new AutoAnnounceService(makeFakeManager() as any);
       const sendSpy = vi.spyOn(svc, 'sendAutoAnnouncement').mockResolvedValue(undefined);

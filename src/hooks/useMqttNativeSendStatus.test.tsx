@@ -74,3 +74,32 @@ describe('send-over-MQTT status read refused with 403', () => {
     }
   });
 });
+
+// A new reader (the composer opening) asks again over a cached failure that is not a refusal:
+// a 500 or a network error may be over. A 403 stays cached, as above (#6365).
+describe('send-over-MQTT status read that failed without a refusal', () => {
+  beforeEach(() => get.mockReset());
+
+  it('a cached 500 is read again when a new reader mounts', async () => {
+    get.mockRejectedValueOnce(new ApiError('Server error', 500));
+    const { read } = setup();
+    read();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+
+    get.mockResolvedValueOnce({ success: true, data: { enabled: true } });
+    const second = read();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(second.result.current).toEqual({ enabled: true }));
+  });
+
+  it('a cached network error is read again when a new reader mounts', async () => {
+    get.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { read } = setup();
+    read();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+
+    get.mockResolvedValueOnce({ success: true, data: { enabled: true } });
+    read();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+});

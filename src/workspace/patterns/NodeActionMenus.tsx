@@ -17,7 +17,7 @@
  *   node page builds its own items (`groups`, Task 7.2); elsewhere (the map
  *   peek) MeshCore's asks are listed, off.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -48,6 +48,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import SendsLine from './SendsLine';
 import Sheet from './Sheet';
 import styles from './NodeActionMenus.module.css';
+import { needsPermission, permissionName } from './permissionNeeds';
 
 export type NodeProtocol = 'meshtastic' | 'meshcore' | 'reticulum' | 'mqtt';
 export type NodeMenusVariant = 'menus' | 'tiles' | 'sheet' | 'buttons';
@@ -157,7 +158,7 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
   const scope = { sourceId };
   const can = (resource: ResourceType, action: 'read' | 'write' = 'write') => hasPermission(resource, action, scope);
   const needs = (resource: ResourceType, action: 'read' | 'write' = 'write') =>
-    can(resource, action) ? undefined : t('workspace.node_menu.needs', { permission: `${resource}:${action}` });
+    can(resource, action) ? undefined : needsPermission(t, resource, action);
   const isAdmin = authStatus?.user?.isAdmin === true;
   const nodeId = node.user?.id ?? '';
   const name = node.user?.longName || node.user?.shortName || nodeId;
@@ -320,10 +321,10 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
   const groups: Groups = { ...(protocol !== 'mqtt' && { ask }), organise, data };
   // Board 15-01: today's gates in words, under Data in the desktop menu.
   const gates: Array<[string, string]> = [
-    ['traceroute:write', [t('messages.traceroute_button'), t('messages.request_neighbor_info')].join(', ')],
-    ['messages:write', [t('messages.exchange_node_info'), t('messages.exchange_position'), t('messages.request_telemetry'), t('messages.purge_data')].join(', ')],
-    ['settings:write', t('messages.scan_for_admin')],
-    ['nodes:write', t('workspace.node_menu.gates_nodes', {
+    [permissionName(t, 'traceroute'), [t('messages.traceroute_button'), t('messages.request_neighbor_info')].join(', ')],
+    [permissionName(t, 'messages'), [t('messages.exchange_node_info'), t('messages.exchange_position'), t('messages.request_telemetry'), t('messages.purge_data')].join(', ')],
+    [permissionName(t, 'settings'), t('messages.scan_for_admin')],
+    [permissionName(t, 'nodes'), t('workspace.node_menu.gates_nodes', {
       organise: t('workspace.node_menu.organise'), override: t('messages.override_position'), copy: t('nodes.copy_nodeinfo_title'),
     })],
     [t('workspace.node_menu.gates_admins'), t('nodes.identity_change_merge_button')],
@@ -334,7 +335,7 @@ function MeshtasticMenus(props: NodeActionMenusProps) {
       <p className={styles.hint}>{t('workspace.node_menu.gates_intro')}</p>
       <ul className={styles.gatesList}>
         {gates.map(([perm, what]) => (
-          <li key={perm}><code>{perm}</code> · {what}</li>
+          <li key={perm}><strong>{perm}</strong> · {what}</li>
         ))}
       </ul>
     </section>
@@ -424,13 +425,29 @@ function MenusView({ variant, node, groups, extras, onOpenNodePage }: MenusViewP
   );
 }
 
+type MenuPos = { top?: number; bottom?: number; right: number; room: number };
+const samePos = (a: MenuPos | null, b: MenuPos) =>
+  !!a && a.top === b.top && a.bottom === b.bottom && a.right === b.right && a.room === b.room;
+
+/** The popover's enabled buttons, in order: the items Arrow / Home / End move between (RowMenu's keys). */
+const menuButtons = (pop: HTMLElement | null) => Array.from(pop?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+
+/**
+ * One group behind its header button. Opening moves focus to the first enabled item (or the popover when every
+ * item is off); ArrowUp / ArrowDown / Home / End move between the items, wrapping, as RowMenu; Escape closes it
+ * and returns focus to the trigger; Shift+Tab from the first item, or Tab from the last, leaves it the same way.
+ * The popover holds pickers and a checkbox too, so it is a labelled group rather than a role="menu".
+ */
 function HeaderMenu({ label, children }: { label: string; children(close: () => void): ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+  const popId = useId();
   // The popover goes to <body> at fixed coordinates, so a scrolling parent (the map peek) cannot clip it.
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; room: number } | null>(null);
+  const [pos, setPos] = useState<MenuPos | null>(null);
+  // A scroll that leaves the trigger where it was keeps the same object, so the menu does not re-render.
+  const placeAt = useCallback((next: MenuPos) => setPos((prev) => (samePos(prev, next) ? prev : next)), []);
   // Focus goes back to the trigger before the popover unmounts, so a sheet opened from an item restores to it.
   const close = useCallback(() => {
     setOpen(false);
@@ -450,17 +467,41 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
     const edge = (room: number) => window.innerHeight - 16 - room;
     if (need > below && above > below) {
       const room = Math.max(floor, above);
-      setPos({ bottom: Math.min(window.innerHeight - r.top + 6, edge(room)), right, room });
+      placeAt({ bottom: Math.min(window.innerHeight - r.top + 6, edge(room)), right, room });
     } else {
       const room = Math.max(floor, below);
-      setPos({ top: Math.min(r.bottom + 6, edge(room)), right, room });
+      placeAt({ top: Math.min(r.bottom + 6, edge(room)), right, room });
     }
-  }, []);
+  }, [placeAt]);
   // Once the popover exists, place again with its real height.
   const mounted = open && pos !== null;
   useLayoutEffect(() => {
     if (mounted) place();
   }, [mounted, place]);
+  // The popover sits at the end of <body>: bring focus into it once it exists.
+  useEffect(() => {
+    if (!mounted) return;
+    const pop = popRef.current;
+    if (pop && !pop.contains(document.activeElement)) (menuButtons(pop)[0] ?? pop).focus();
+  }, [mounted]);
+  const onPopKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const list = menuButtons(popRef.current);
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Tab') {
+      // Leaving past either end closes the menu onto its trigger; Tab then carries on from there.
+      const edgeOut = e.shiftKey ? at === 0 || document.activeElement === popRef.current : at === list.length - 1 || list.length === 0;
+      if (!edgeOut) return;
+      if (e.shiftKey) e.preventDefault();
+      close();
+      return;
+    }
+    // A picker keeps its own arrows.
+    if (at < 0 || list.length === 0) return;
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    list[(to + list.length) % list.length].focus();
+  };
   useEffect(() => {
     if (!open) {
       setPos(null);
@@ -490,13 +531,27 @@ function HeaderMenu({ label, children }: { label: string; children(close: () => 
   }, [open, place, close]);
   return (
     <div className={styles.wrap} ref={wrapRef}>
-      <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={styles.trigger}
+        aria-expanded={open}
+        aria-controls={open && pos ? popId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
         {label} <UiIcon name="chevronDown" size={14} />
       </button>
       {open &&
         pos &&
         createPortal(
-          <div ref={popRef} className={styles.popover} style={{ top: pos.top, bottom: pos.bottom, right: pos.right, maxHeight: `min(70vh, ${pos.room}px)` }}>
+          <div
+            ref={popRef}
+            id={popId}
+            tabIndex={-1}
+            className={styles.popover}
+            style={{ top: pos.top, bottom: pos.bottom, right: pos.right, maxHeight: `min(70vh, ${pos.room}px)` }}
+            onKeyDown={onPopKeyDown}
+          >
             {children(close)}
           </div>,
           document.body,

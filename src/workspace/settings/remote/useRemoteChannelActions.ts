@@ -6,7 +6,8 @@
  * no name and no key, an empty key field keeps the node's key, and AEAD goes
  * back as the node reported it (set_channel replaces the whole slot). The slot
  * shows what was sent; it is not read back. Export writes the file from the
- * slot as read, with no request (Ruling 5.9 Channels).
+ * slot as read, with no request (Ruling 5.9 Channels). A missing MQTT uplink or
+ * downlink, in the slot or a file, is off, as on the server (#6365).
  */
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../../../components/ToastContainer';
@@ -79,8 +80,8 @@ export function useRemoteChannelActions(): ReturnType<typeof useChannelActions> 
         name: ch.name || '',
         psk: ch.psk || '',
         role: ch.role,
-        uplinkEnabled: flag(ch.uplinkEnabled, true),
-        downlinkEnabled: flag(ch.downlinkEnabled, true),
+        uplinkEnabled: flag(ch.uplinkEnabled, false),
+        downlinkEnabled: flag(ch.downlinkEnabled, false),
         positionPrecision: ch.positionPrecision,
         useAead: flag(ch.useAead, false),
       },
@@ -115,8 +116,10 @@ export function useRemoteChannelActions(): ReturnType<typeof useChannelActions> 
       name: typeof channel.name === 'string' ? channel.name : '',
       psk: typeof channel.psk === 'string' && channel.psk ? channel.psk : undefined,
       role: typeof channel.role === 'number' ? channel.role : slotId === 0 ? 1 : 0,
-      uplinkEnabled: flag(channel.uplinkEnabled, true),
-      downlinkEnabled: flag(channel.downlinkEnabled, true),
+      // A missing MQTT flag is off (protobuf's default): reading it as on sent a set_channel that
+      // turned MQTT on at the remote node (#6365).
+      uplinkEnabled: flag(channel.uplinkEnabled, false),
+      downlinkEnabled: flag(channel.downlinkEnabled, false),
       positionPrecision: typeof channel.positionPrecision === 'number' ? channel.positionPrecision : 32,
       // An older file has no flag, and a remote node has no stored row to fall back on (#5248).
       useAead: channel.useAead !== undefined ? flag(channel.useAead, false) : undefined,

@@ -795,6 +795,28 @@ describe('settingsRoutes', () => {
       expect(stopSpy).not.toHaveBeenCalled();
     });
 
+    it('a save that turns it on restarts like any other save, with no start option (#6365)', async () => {
+      // Off before the write; the mocked write stores the new flag.
+      let stored: string | null = 'false';
+      const mockDb = databaseService as any;
+      mockDb.settings.getSettingForSource.mockImplementation(async (_id: string, key: string) =>
+        key === 'autoDeleteByDistanceEnabled' ? stored : null);
+      mockDb.settings.setSourceSettings.mockImplementation(async (_id: string, values: Record<string, string>) => {
+        if ('autoDeleteByDistanceEnabled' in values) stored = values.autoDeleteByDistanceEnabled;
+      });
+      const app = createApp(adminUser);
+
+      const res = await request(app)
+        .post('/api/settings?sourceId=mqtt-broker-1')
+        .send({ autoDeleteByDistanceEnabled: 'true' });
+
+      expect(res.status).toBe(200);
+      // Saving does not start a run: the scheduler re-arms from the persisted
+      // last run, exactly as for a save that keeps it on.
+      expect(restartSpy).toHaveBeenCalledTimes(1);
+      expect(restartSpy).toHaveBeenCalledWith('mqtt-broker-1');
+    });
+
     it('stops the per-source scheduler when distance settings are saved with the feature disabled', async () => {
       (databaseService as any).settings.getSettingForSource.mockResolvedValue('false');
       const app = createApp(adminUser);

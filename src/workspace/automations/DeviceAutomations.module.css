@@ -87,6 +87,13 @@
   margin: 0;
 }
 
+/* Why Convert is disabled: its own line under the banner's text and button. */
+.convert p.convertReason {
+  flex-basis: 100%;
+  color: var(--color-text-subtle);
+  font-size: 0.875rem;
+}
+
 .matrix {
   width: 100%;
   border-collapse: collapse;

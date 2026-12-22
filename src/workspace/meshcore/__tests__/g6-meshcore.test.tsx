@@ -42,7 +42,7 @@ describe('g6-meshcore', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Lycabettus Repeater' });
     expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull();
-    expect(screen.getByText('Log in').closest('[aria-disabled]')).toHaveAttribute('title', 'Needs remote_admin:write');
+    expect(screen.getByText('Log in').closest('[aria-disabled]')).toHaveAttribute('title', 'Needs write access to Remote admin');
   });
 
   it('Ask the node holds Ping, Trace path and Discover path, each with its line; Trace sends once', async () => {

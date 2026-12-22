@@ -18,7 +18,6 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../components/icons';
@@ -42,7 +41,11 @@ export interface AddDeviceFlowProps {
   sources: DashboardSource[];
   /** Edit this saved device instead of adding one. */
   editId?: string | null;
-  onClose(): void;
+  /**
+   * Closes the flow. After a save, `after` names the saved device and whether the user chose to open it
+   * (Open) or not (Save anyway); the host decides where to go, in one navigation.
+   */
+  onClose(after?: { savedId: string; open: boolean }): void;
 }
 
 export default function AddDeviceFlow(props: AddDeviceFlowProps) {
@@ -52,7 +55,6 @@ export default function AddDeviceFlow(props: AddDeviceFlowProps) {
 function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   // An edit starts filled from the saved device, before the first render.
   const form = useSourceForm(sources, editId);
@@ -207,11 +209,8 @@ function Flow({ sources, editId, onClose }: AddDeviceFlowProps) {
             onSave={() => void save()}
             onTryAgain={() => void tryAgain()}
             onAddAnother={addAnother}
-            onOpen={() => {
-              onClose();
-              if (saved) void navigate(`/source/${saved.id}`);
-            }}
-            onDone={onClose}
+            onOpen={() => onClose(saved ? { savedId: saved.id, open: true } : undefined)}
+            onDone={() => onClose(saved ? { savedId: saved.id, open: false } : undefined)}
           />
         </NumberInputScope>
       </div>

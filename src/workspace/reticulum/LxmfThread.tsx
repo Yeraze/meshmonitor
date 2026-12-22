@@ -57,6 +57,7 @@ import { peerMark, peerTone, peerName, routeLine, shortHash, useRnsRuntime } fro
 import threadStyles from '../meshcore/MeshCoreThread.module.css';
 import headStyles from '../chat/ChannelThread.module.css';
 import styles from './Reticulum.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 const READ_ONLY: MessageActionContext = { canSend: false, canTranslate: false, translateHint: '', sendsTapback: '', sendsResend: '' };
 const MENTIONS = { resolveNodeName: () => undefined, selfNodeId: '' };
@@ -133,7 +134,7 @@ export default function LxmfThread({ peer }: { peer: string }) {
   const composer = !signedIn ? (
     <ReadOnlyNote kind="guest" />
   ) : !canWrite ? (
-    <ReadOnlyNote kind="reason" text={t('workspace.node_menu.needs', { permission: 'messages:write' })} />
+    <ReadOnlyNote kind="reason" text={needsPermission(t, 'messages')} />
   ) : gate.show ? (
     <ComposeDraftContext.Provider value={draft}>
       <Composer

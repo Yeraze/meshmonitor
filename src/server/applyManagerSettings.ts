@@ -29,6 +29,7 @@ import { isMeshtasticManager } from './sourceManagerTypes.js';
 import { getLocalStatsIntervalMinutes } from './services/nodeDisplaySettings.js';
 import { normalizeTracerouteIntervalMinutes } from './utils/tracerouteInterval.js';
 import { clampIntervalSetting, REMOTE_ADMIN_SCANNER_MINUTES } from './utils/schedulerInterval.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Structural subset of DatabaseService that applyManagerSettings needs.
@@ -136,6 +137,18 @@ export async function resolveKeyRepairSettings(
 }
 
 /**
+ * Whether Auto Key Management is on for one source, resolved exactly as
+ * {@link resolveKeyRepairSettings} resolves it (source row, else global row).
+ * The `{FEATURES}` token reads this so its 🔑 shows when key repair runs.
+ */
+export async function resolveKeyRepairEnabled(
+  db: ManagerSettingsDb,
+  sourceId: string
+): Promise<boolean> {
+  return (await resolveSourceSetting(db, sourceId, 'autoKeyManagementEnabled')) === 'true';
+}
+
+/**
  * Remote Admin Scanner interval for one source in minutes: the source's own
  * row, else 0 (off). No global fallback, on purpose: the scanner transmits,
  * and upgraded installs can still hold a legacy global interval (migration 050
@@ -181,7 +194,13 @@ export async function reapplyKeyRepairSettings(
   sourceId: string | null
 ): Promise<void> {
   for (const manager of meshtasticManagersFor(registry, sourceId)) {
-    manager.setKeyRepairSettings(await resolveKeyRepairSettings(db, manager.sourceId));
+    // One source's failure (a DB read, a setter) must not leave the remaining
+    // sources on stale settings until restart.
+    try {
+      manager.setKeyRepairSettings(await resolveKeyRepairSettings(db, manager.sourceId));
+    } catch (err) {
+      logger.warn(`Failed to re-apply auto key repair settings for source ${manager.sourceId}:`, err);
+    }
   }
 }
 
@@ -196,6 +215,10 @@ export async function reapplyRemoteAdminScannerInterval(
   sourceId: string | null
 ): Promise<void> {
   for (const manager of meshtasticManagersFor(registry, sourceId)) {
-    manager.setRemoteAdminScannerInterval(await resolveRemoteAdminScannerIntervalMinutes(db, manager.sourceId));
+    try {
+      manager.setRemoteAdminScannerInterval(await resolveRemoteAdminScannerIntervalMinutes(db, manager.sourceId));
+    } catch (err) {
+      logger.warn(`Failed to re-apply remote admin scanner interval for source ${manager.sourceId}:`, err);
+    }
   }
 }

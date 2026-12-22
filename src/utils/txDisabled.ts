@@ -30,3 +30,14 @@ export function isTxDisabledError(err: unknown): boolean {
     (err as { code?: unknown }).code === TX_DISABLED_CODE
   );
 }
+
+/**
+ * Whether Classic's text composer is gated (#6365). An MQTT source has no
+ * radio: its text goes to the MQTT-native route, so it is open exactly when
+ * Send over MQTT is on (the server caps those sends). Any other source
+ * follows its TX state. The bell, position and other radio-route controls
+ * stay on the plain TX gate, as the server refuses them for MQTT sources.
+ */
+export function isTextComposerTxGated(state: { isTxDisabled: boolean; isMqtt: boolean; mqttNativeEnabled: boolean }): boolean {
+  return state.isMqtt ? !state.mqttNativeEnabled : state.isTxDisabled;
+}

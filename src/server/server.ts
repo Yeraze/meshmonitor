@@ -15,6 +15,7 @@ import { getPrimaryMeshtasticManager } from './sourceManagerTypes.js';
 import { reapplyKeyRepairSettings, reapplyRemoteAdminScannerInterval } from './applyManagerSettings.js';
 import { createRequire } from 'module';
 import { logger } from '../utils/logger.js';
+import { restartDistanceDeleteAfterSave, stopDistanceDeleteAfterSave } from './utils/distanceDeleteSaveCallbacks.js';
 import { setDiscardInvalidPositions, parseDiscardInvalidPositions } from '../utils/positionIngestConfig.js';
 import { setNoIndexEnabled, parseNoIndexEnabled } from '../utils/robotsConfig.js';
 import { startTelemetryPurgeSchedule } from './services/telemetryPurgeSchedule.js';
@@ -921,19 +922,12 @@ setSettingsCallbacks({
   setNoIndexEnabled: (enabled) => setNoIndexEnabled(enabled),
   // Auto-delete-by-distance is per-source (#3901): route the restart/stop to
   // the owning source manager so each source schedules against its own settings.
-  // There is no global singleton — a null sourceId is a no-op.
-  restartAutoDeleteByDistanceService: (sourceId?: string | null) => {
-    if (!sourceId) return;
-    const mgr = sourceManagerRegistry.getManager(sourceId);
-    // A save re-arms from the persisted last run; it never triggers a run (#6365).
-    mgr?.startDistanceDeleteScheduler('settingsSaved').catch((err: unknown) =>
-      logger.error(`Failed to restart auto-delete-by-distance scheduler for source ${sourceId}:`, err));
-  },
-  stopAutoDeleteByDistanceService: (sourceId?: string | null) => {
-    if (!sourceId) return;
-    const mgr = sourceManagerRegistry.getManager(sourceId);
-    mgr?.stopDistanceDeleteScheduler();
-  },
+  // There is no global singleton — a null sourceId is a no-op. A save re-arms
+  // from the persisted last run; it never triggers a run (#6365).
+  restartAutoDeleteByDistanceService: (sourceId?: string | null) =>
+    restartDistanceDeleteAfterSave(sourceManagerRegistry, sourceId),
+  stopAutoDeleteByDistanceService: (sourceId?: string | null) =>
+    stopDistanceDeleteAfterSave(sourceManagerRegistry, sourceId),
   // MeshCore receive-only (#4547): push the freshly-saved flag into the
   // manager's sync cache immediately, rather than waiting for a reconnect.
   refreshMeshcoreReceiveOnly: (sourceId: string) => {

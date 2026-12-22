@@ -122,6 +122,13 @@ Use dot-notation to organize strings by feature area:
 - `messages.*` - Message-related strings
 - `settings.*` - Settings page strings
 - `errors.*` - Error messages
+- `workspace.*` - Strings shown only in the opt-in Workspace layout
+
+### Classic, Workspace or Both
+
+Keys under `workspace.*` appear only in the Workspace layout. Every other key belongs to the Classic layout, and many are shared by both layouts, such as packet times, the map source picker and the telemetry graphs. While Workspace is in preview, `workspace.*` keys don't count towards a language's coverage, so translate the other keys first.
+
+When you add a string for a component that both layouts use, give it a key outside `workspace.*`.
 
 ## Questions or Issues?
 

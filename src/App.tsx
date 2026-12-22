@@ -51,6 +51,8 @@ import { type TemperatureUnit } from './utils/temperature';
 import { DeviceInfo, Channel } from './types/device';
 import { MeshMessage } from './types/message';
 import { isMqttBridgeMessage } from './utils/messageFilters';
+import { isTextComposerTxGated } from './utils/txDisabled';
+import { canReadChannel, CHANNEL_DB_OFFSET } from './utils/channelReadAccess';
 import { usePersistedNodeFilters } from './hooks/usePersistedNodeFilters';
 import { getHashTabRedirectTarget, getRetiredTabRedirectTarget } from './utils/tabHashRedirect';
 import { ResourceType } from './types/permission';
@@ -236,11 +238,12 @@ function App() {
   // with TX off but UDP Broadcast on can still send, and reports isUdpRelay
   // instead so the banner stays honest about how packets leave (#4394).
   const { isTxDisabled, isUdpRelay, isTransparentMode } = useTxStatus({ baseUrl, sourceId });
-  // MQTT-bridge sources are never gated (different transport, not affected by radio TX state)
-  // MQTT broker/bridge sources have no local radio, so every send is gated.
-  // The server refuses them with SOURCE_NOT_MESHTASTIC rather than sending
-  // through the primary TCP radio (#5375); disabling the controls here says
-  // why up front instead of failing on click.
+  // MQTT broker/bridge sources have no local radio, so every radio-route send
+  // (bell, position, traceroute, requests, reactions) is gated: the server
+  // refuses them with SOURCE_NOT_MESHTASTIC rather than sending through the
+  // primary TCP radio (#5375), and disabling the controls here says why up
+  // front instead of failing on click. Text is the exception: with Send over
+  // MQTT on, the text composer opens (composerTxGated, below, #6365).
   const txGated = isTxDisabled || isMqtt;
 
   // MeshCore has no LoRa Configuration screen, so the Meshtastic-worded
@@ -361,12 +364,16 @@ function App() {
     setNodeAddress,
   } = useData();
 
-  // MQTT-native send (#4305): an MQTT source with the feature on may send with
-  // no radio, as its own generated node. It then gets the normal composer, its
-  // sends go to the MQTT-native route, and its node id is "our" node id so DM
-  // conversations line up.
+  // MQTT-native send (#4305): an MQTT source with the feature on may send
+  // text with no radio, as its own generated node. Its text composer opens
+  // (composerTxGated), its text goes to the MQTT-native route, and its node id
+  // is "our" node id so DM conversations line up. Bell, position and the other
+  // radio-route controls stay on txGated.
   const mqttNative = useMqttNativeSendStatus(sourceId, isMqtt);
   const mqttNativeEnabled = isMqtt && !!mqttNative?.enabled;
+  // The text composer's gate, as the Workspace's chat (#6365). Sends stay
+  // user-initiated and under the server's MQTT-native caps and messageLimiter.
+  const composerTxGated = isTextComposerTxGated({ isTxDisabled, isMqtt, mqttNativeEnabled });
   const mqttNativeNodeId = mqttNativeEnabled ? mqttNative?.identity?.nodeId ?? null : null;
   useEffect(() => {
     if (!mqttNativeNodeId) return;
@@ -953,6 +960,7 @@ function App() {
     channelMessagesContainerRef,
     dmMessagesContainerRef,
     applyPollMessages,
+    markChannelReadOnSelect,
   } = useMessagingView();
 
   // Per-request spinners for the node requests (#6365 Task 2.2: the state
@@ -1365,6 +1373,15 @@ function App() {
   // — see src/hooks/useMessagingView.ts.
 
   // Handle push notification navigation (click on notification -> navigate to channel/DM and scroll to message)
+  // A notification or URL may name any channel: select only one this viewer can read, by the
+  // channel list's rule (null while auth or the Channel Database list is still loading).
+  const notificationChannelReadable = useCallback((channelId: number): boolean | null => {
+    if (authLoading) return null;
+    const mqttReadOnly = isMqttBridge && !mqttNativeEnabled;
+    if (channelId >= CHANNEL_DB_OFFSET && !mqttReadOnly && !channelDatabaseLoaded) return null;
+    return canReadChannel(channelId, { mqttReadOnly, channelDatabaseEntries, hasPermission });
+  }, [authLoading, isMqttBridge, mqttNativeEnabled, channelDatabaseLoaded, channelDatabaseEntries, hasPermission]);
+
   useNotificationNavigationHandler(
     {
       setActiveTab,
@@ -1378,6 +1395,7 @@ function App() {
       activeTab,
       selectedChannel,
       selectedDMNode,
+      channelReadable: notificationChannelReadable,
     }
   );
 
@@ -2776,6 +2794,7 @@ function App() {
             unreadCounts={unreadCounts}
             setUnreadCounts={setUnreadCounts}
             markMessagesAsRead={markMessagesAsRead}
+            markChannelReadOnSelect={markChannelReadOnSelect}
             channelInfoModal={channelInfoModal}
             setChannelInfoModal={setChannelInfoModal}
             showPsk={showPsk}
@@ -2801,6 +2820,7 @@ function App() {
             onFocusMessageHandled={() => setFocusMessageId(null)}
             mqttReadOnly={isMqttBridge && !mqttNativeEnabled}
             txDisabled={txGated}
+            composerTxDisabled={composerTxGated}
             txDisabledTooltip={txDisabledTooltip}
           />
               </ErrorBoundary>
@@ -2873,6 +2893,7 @@ function App() {
             onFocusMessageHandled={() => setFocusMessageId(null)}
             mqttReadOnly={isMqttBridge && !mqttNativeEnabled}
             txDisabled={txGated}
+            composerTxDisabled={composerTxGated}
             txDisabledTooltip={txDisabledTooltip}
             toggleIgnored={toggleIgnored}
             toggleHideFromMap={toggleHideFromMap}

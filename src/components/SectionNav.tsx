@@ -307,7 +307,13 @@ const SectionNav: React.FC<SectionNavProps> = ({
 
     let timer = 0;
     const jumpToHash = () => {
-      const target = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+      let target: string;
+      try {
+        target = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+      } catch {
+        // Malformed percent-encoding (e.g. `#%E0`) names no section.
+        return;
+      }
       if (!target || !ids.includes(target)) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => scrollToSection(target), 80);

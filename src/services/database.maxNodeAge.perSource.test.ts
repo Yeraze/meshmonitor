@@ -287,4 +287,28 @@ describe('DatabaseService - TX-target window when maxNodeAgeHours is 0 (#5376)',
     const wider = await dbService.getNodesNeedingRemoteLocalStatsAsync(LOCAL_NODE_NUM, SOURCE_A);
     expect(wider.map((n) => n.nodeNum).sort((a, b) => a - b)).toEqual([REMOTE_NODE_NUM_A, REMOTE_NODE_NUM_B]);
   });
+
+  // #6365: the scanner's recheck window is read from the source's own row,
+  // like its interval. A global row never applies to a source, so what the
+  // per-source settings page shows (its own value, or the 168 h default) is
+  // what the scanner uses.
+  it('getNodeNeedingRemoteAdminCheckAsync reads remoteAdminScannerExpirationHours per source', async () => {
+    const recent = Math.floor(Date.now() / 1000) - 60 * 60;
+    const checked48hAgoMs = Date.now() - 48 * 60 * 60 * 1000;
+    insertNode(dbService.db, REMOTE_NODE_NUM_A, '!0000006f', SOURCE_A, {
+      lastHeard: recent, publicKey: 'pk-a', lastRemoteAdminCheck: checked48hAgoMs,
+    });
+    insertNode(dbService.db, REMOTE_NODE_NUM_B, '!000000de', SOURCE_B, {
+      lastHeard: recent, publicKey: 'pk-b', lastRemoteAdminCheck: checked48hAgoMs,
+    });
+
+    // A global 24 h row must not shorten a source's window.
+    await dbService.settings.setSetting('remoteAdminScannerExpirationHours', '24');
+    await dbService.settings.setSourceSettings(SOURCE_A, { remoteAdminScannerExpirationHours: '24' });
+
+    // Source A: checked 48 h ago, 24 h window → due again.
+    expect((await dbService.getNodeNeedingRemoteAdminCheckAsync(LOCAL_NODE_NUM, SOURCE_A))?.nodeNum).toBe(REMOTE_NODE_NUM_A);
+    // Source B: no row of its own → 168 h default → not due.
+    expect(await dbService.getNodeNeedingRemoteAdminCheckAsync(LOCAL_NODE_NUM, SOURCE_B)).toBeNull();
+  });
 });

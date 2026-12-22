@@ -26,7 +26,7 @@ export default function FirstRun() {
       {/* No rail on the phone, so no "square on the left". */}
       <p className={styles.body}>{t(isPhone ? 'workspace.first_run.body_phone' : 'workspace.first_run.body')}</p>
       <div className={styles.actions}>
-        <Link className={`${styles.button} ${styles.primary}`} to="/server/devices?add=1" state={{ from: pathname }}>
+        <Link className={`${styles.button} ${styles.primary}`} to="/server/devices?add=1" state={{ from: pathname, firstRun: true }}>
           <UiIcon name="plus" size={18} />
           {t('workspace.first_run.add')}
         </Link>

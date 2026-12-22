@@ -12,7 +12,8 @@ export default function SidebarSection({ title, children }: { title: string; chi
         type="button"
         className={styles.header}
         aria-expanded={open}
-        aria-controls={id}
+        // Collapsed, the region is unmounted: point at it only while it exists.
+        aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />

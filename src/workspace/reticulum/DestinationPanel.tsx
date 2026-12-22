@@ -22,6 +22,7 @@ import type { ReticulumDestinationRow } from '../../types/reticulum';
 import { formatRelativeTime, formatTimeOrDate } from '../../utils/datetime';
 import { peerMark, peerTone, peerName, useRnsRuntime } from './runtime';
 import styles from './Reticulum.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 export interface DestinationPanelProps {
   destination: ReticulumDestinationRow;
@@ -123,7 +124,7 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
           data-on={d.isFavorite || undefined}
           aria-pressed={d.isFavorite}
           disabled={!canFavorite}
-          title={canFavorite ? undefined : t('workspace.node_menu.needs', { permission: 'nodes:write' })}
+          title={canFavorite ? undefined : needsPermission(t, 'nodes')}
           aria-label={d.isFavorite ? t('reticulum.favorite.remove', 'Remove from favorites') : t('reticulum.favorite.add', 'Add to favorites')}
           onClick={() => void rns.toggleFavorite(d.destinationHash, !d.isFavorite)}
         >

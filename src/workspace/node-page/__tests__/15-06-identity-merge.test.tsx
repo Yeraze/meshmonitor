@@ -98,6 +98,6 @@ describe('15-06-identity-merge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
     const item = within(screen.getByRole('group', { name: 'Data' })).getByRole('button', { name: /^Merge history…/ });
     expect(item).toBeDisabled();
-    expect(item).toHaveAttribute('title', 'Admins only, with nodes:write');
+    expect(item).toHaveAttribute('title', 'Admins only, with write access to Nodes & map');
   });
 });

@@ -111,7 +111,19 @@ export async function loadLookupOnlyKeysDisagree(nodeNum: number): Promise<boole
 
 export interface CopyNodeInfoResult {
   copiedFields: string[];
+  /**
+   * Kept for API compatibility; always false since #6365. A push is no longer
+   * sent inline: see `pushQueued`.
+   */
   pushedToDevice: boolean;
+  /**
+   * True when Push to NodeDB was asked for and its one NodeInfo request joined
+   * the global enrichment push chain (#6365): it goes out PUSH_SPACING_MS
+   * after the previous push, not necessarily at once.
+   */
+  pushQueued: boolean;
+  /** Set when the push could not be scheduled; the fields were still copied. */
+  pushError?: 'PUSH_SCHEDULING_FAILED';
   /**
    * Fields left alone on purpose, with the reason (#6800). Absent when none
    * were. `publicKey` (and its derived `hasPKC`) from a lookup-only donor is
@@ -366,7 +378,7 @@ export async function copyNodeInfo(
 
   const skipped = skippedFields.length > 0 ? { skippedFields } : {};
   if (copiedFields.length === 0) {
-    return { copiedFields: [], pushedToDevice: false, ...skipped };
+    return { copiedFields: [], pushedToDevice: false, pushQueued: false, ...skipped };
   }
 
   await databaseService.nodes.upsertNode(
@@ -397,12 +409,37 @@ export async function copyNodeInfo(
     }
   }
 
-  let pushedToDevice = false;
+  // #6365: the push joins the one global enrichment chain instead of going
+  // out inline, so repeated clicks are paced PUSH_SPACING_MS apart like every
+  // other enrichment push.
+  let pushQueued = false;
+  let pushError: CopyNodeInfoResult['pushError'];
   if (pushToNodeDb) {
-    pushedToDevice = await pushNodeInfoToDevice(nodeNum, toSourceId, targetNode);
+    if (!canSendNodeInfoRequest(toSourceId)) {
+      logger.warn(
+        `Cannot push NodeInfo to device: source ${toSourceId} does not support sendNodeInfoRequest`,
+      );
+    } else {
+      try {
+        // Imported lazily: the scheduler imports this module for its sends.
+        const { autoEnrichmentScheduler } = await import('./autoEnrichmentScheduler.js');
+        const paced = await autoEnrichmentScheduler.sendPacedPushes([
+          { nodeNum, targetSourceId: toSourceId, origin: 'manual' },
+        ]);
+        pushQueued = paced.sentNow > 0;
+      } catch (error) {
+        logger.error(`Failed to schedule the NodeInfo push for node ${nodeNum}:`, error);
+        pushError = 'PUSH_SCHEDULING_FAILED';
+      }
+    }
   }
 
-  return { copiedFields, pushedToDevice, ...skipped };
+  return { copiedFields, pushedToDevice: false, pushQueued, ...(pushError ? { pushError } : {}), ...skipped };
+}
+
+function canSendNodeInfoRequest(sourceId: string): boolean {
+  const manager = sourceManagerRegistry.getManager(sourceId) as { sendNodeInfoRequest?: unknown } | undefined;
+  return !!manager && typeof manager.sendNodeInfoRequest === 'function';
 }
 
 /**
@@ -429,7 +466,7 @@ async function pushNodeInfoToDevice(
   nodeNum: number,
   targetSourceId: string,
   targetNode: DbNode,
-  origin: SendOrigin = 'manual',
+  origin: SendOrigin,
 ): Promise<boolean> {
   const manager = sourceManagerRegistry.getManager(targetSourceId) as any;
   if (!manager || typeof manager.sendNodeInfoRequest !== 'function') {
@@ -456,9 +493,10 @@ async function pushNodeInfoToDevice(
  * Send one NodeInfo request for a node, on the channel its row says it lives
  * on (#5287). Exposed for the Auto-Enrichment scheduler, which fills the
  * database in one pass and then pushes to the radio separately — capped and
- * spaced — rather than letting `copyNodeInfo` push inline for every node. A
- * manual enrichment Fix All is paced through the same scheduler (#6365) and
- * passes `origin: 'manual'`; scheduled runs are automation traffic (#5414).
+ * spaced. A manual enrichment Fix All and a single-node Copy NodeInfo are
+ * paced through the same scheduler (#6365) and pass `origin: 'manual'`;
+ * scheduled runs are automation traffic (#5414). This is the only path that
+ * sends one.
  *
  * Returns false (never throws) when the row is gone, the source cannot send,
  * or the send fails, so a scheduler can drop the entry instead of retrying it
@@ -469,7 +507,14 @@ export async function pushNodeInfoRequestForNode(
   targetSourceId: string,
   origin: SendOrigin = 'automation',
 ): Promise<boolean> {
-  const targetNode = await databaseService.nodes.getNode(nodeNum, targetSourceId);
+  let targetNode: DbNode | null;
+  try {
+    targetNode = await databaseService.nodes.getNode(nodeNum, targetSourceId);
+  } catch (error) {
+    // A throw here would abort the rest of the caller's batch.
+    logger.error(`Failed to read node ${nodeNum} on source ${targetSourceId} for a NodeInfo push:`, error);
+    return false;
+  }
   if (!targetNode) return false;
   return pushNodeInfoToDevice(nodeNum, targetSourceId, targetNode, origin);
 }

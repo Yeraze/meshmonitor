@@ -10,6 +10,7 @@ import { useShellEmbedded } from '../contexts/ShellContext';
 import { useTranslation } from 'react-i18next';
 import { ToastProvider } from '../components/ToastContainer';
 import UsersTab from '../components/UsersTab';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 function UsersPageInner() {
   const navigate = useNavigate();
@@ -19,6 +20,7 @@ function UsersPageInner() {
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto', padding: '1rem' }}>
+      <WorkspaceBanner inline />
       {!embedded && (
       <button
         onClick={() => navigate('/', { state: { showList: true } })}

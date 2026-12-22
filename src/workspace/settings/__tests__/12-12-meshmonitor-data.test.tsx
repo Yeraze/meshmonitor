@@ -17,7 +17,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expectBoard } from '../../test/boardChecks';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { g2, renderSettings } from './renderSettings';
-import { isAppReload } from '../appReload';
+import { isAppReload } from '../../../utils/appReload';
 import { meshmonitorFixtures, meshmonitorServer } from './meshmonitorFixtures';
 import { posted } from './settingsPosts';
 
