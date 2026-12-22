@@ -576,6 +576,22 @@ describe('buildLegHopLinks (Mesh Issues #4964 Phase 2 WP1 — position-free extr
   });
 });
 
+describe('unfinished return leg (#6813)', () => {
+  const pairs = (snr: number[], leg: 'forward' | 'return' = 'return') =>
+    buildLegHopLinks(leg, 200, [150], 100, snr).map((l) => [l.fromNodeNum, l.toNodeNum]);
+
+  it('does not link the last relay heard to the requester', () => {
+    expect(pairs([36])).toEqual([[200, 150]]);
+  });
+
+  it('keeps the last link when the leg is finished, has no samples, or is the forward leg', () => {
+    const whole = [[200, 150], [150, 100]];
+    expect(pairs([36, 24])).toEqual(whole);
+    expect(pairs([])).toEqual(whole);
+    expect(pairs([36], 'forward')).toEqual(whole);
+  });
+});
+
 describe('decomposeTracerouteLinks (Mesh Issues #4964 Phase 2 WP1)', () => {
   it('gates the forward leg on hasRouteData independently of the return leg', () => {
     const tr: TracerouteDecomposeInput = {

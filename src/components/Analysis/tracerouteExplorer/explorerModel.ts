@@ -6,12 +6,14 @@
  * drawer show is derived here, so it stays testable without a DOM.
  */
 import {
-  buildLegHopLinks,
   type TracerouteRenderSegment,
   hasReturnPath,
   hasRouteData,
+  isUnfinishedReturnLeg,
+  isUnknownSnr,
   parseHopArray,
 } from '../../../utils/tracerouteSegments';
+import { filterHops } from '../../../utils/tracerouteStrip';
 import { classifyNodeTransport, type NodeTransportClass } from '../../../utils/nodeTransport';
 
 // ---------------------------------------------------------------------------
@@ -104,6 +106,13 @@ export function nodeKeyOf(n: ExplorerNodeWire): string {
 
 const hex8 = (nodeNum: number): string => `!${(nodeNum >>> 0).toString(16).padStart(8, '0')}`;
 
+/**
+ * A relay that hid its number (the firmware's 0xffffffff placeholder). It keeps
+ * its place in the path, so its neighbours are not shown as directly linked,
+ * but it is not an identity: two of them are not the same node (#6813).
+ */
+export const HIDDEN_RELAY_KEY = 'hidden';
+
 /** True for a key that names a real node (not an unresolved hash or unknown radio). */
 export const isNodeKey = (key: string): boolean => key.startsWith('mt:') || key.startsWith('mc:');
 
@@ -134,6 +143,8 @@ export interface ExplorerRun {
   /** Full return sequence (destination → origin); null when absent. */
   back: string[] | null;
   backSnr: Array<number | null>;
+  /** The return leg was recorded mid-flight: `back` stops at the last relay heard. */
+  backUnfinished: boolean;
   /** Relay count on the forward path; null when unanswered. */
   hops: number | null;
   transport: NodeTransportClass;
@@ -148,18 +159,27 @@ export interface ExplorerRun {
 }
 
 function legSequence(
-  leg: 'forward' | 'return',
   start: number,
   hops: number[],
   end: number,
   snrRaw: number[],
 ): { nodes: string[]; snr: Array<number | null> } {
-  const links = buildLegHopLinks(leg, start, hops, end, snrRaw);
-  if (links.length === 0) return { nodes: [mtKey(start), mtKey(end)], snr: [null] };
+  // `snrRaw[i]` was measured arriving at the i-th hop; the last one at `end`.
+  const seq = filterHops([
+    { nodeNum: start },
+    ...[...hops, end].map((nodeNum, i) => ({ nodeNum, snr: snrRaw[i] })),
+  ]);
   return {
-    nodes: [mtKey(links[0].fromNodeNum), ...links.map(l => mtKey(l.toNodeNum))],
-    snr: links.map(l => l.snrDb),
+    nodes: seq.map(h => (h.isUnknown ? HIDDEN_RELAY_KEY : mtKey(h.nodeNum))),
+    snr: seq.slice(1).map(h => (h.snr === undefined || isUnknownSnr(h.snr / 4) ? null : h.snr / 4)),
   };
+}
+
+/** How much of a traceroute a copy recorded; higher is more complete. */
+function completeness(run: ExplorerRun): number {
+  if (!run.answered) return 0;
+  if (!run.back) return 1;
+  return run.backUnfinished ? 1 + run.back.length : Infinity;
 }
 
 export function pathKey(nodes: string[] | null): string {
@@ -181,7 +201,8 @@ function meshcoreSnrSlice(json: string | null, count: number, from: 'start' | 'e
 /**
  * Build display runs from wire rows. Meshtastic rows that share a packet id
  * and endpoints are one traceroute stored by several sources; they collapse
- * into one run that lists every source. A MeshCore run is one trace on one
+ * into one run that lists every source and keeps the most complete copy (a
+ * gateway may have stored the reply before it got home). A MeshCore run is one trace on one
  * source and never merges. Output is newest first.
  */
 export function buildRuns(wire: ExplorerRunWire[]): ExplorerRun[] {
@@ -202,16 +223,13 @@ export function buildRuns(wire: ExplorerRunWire[]): ExplorerRun[] {
       ? (w.status ? w.status === 'answered' : true) && (w.routeKeys?.length ?? 0) >= 2
       : hasRouteData(w.route);
 
-    if (existing) {
-      if (!existing.sourceIds.includes(w.sourceId)) existing.sourceIds.push(w.sourceId);
-      // Prefer the copy that carries a route.
-      if (existing.answered || !answered) continue;
-    }
+    if (existing && !existing.sourceIds.includes(w.sourceId)) existing.sourceIds.push(w.sourceId);
 
     let forward: string[] | null = null;
     let forwardSnr: Array<number | null> = [];
     let back: string[] | null = null;
     let backSnr: Array<number | null> = [];
+    let backUnfinished = false;
     if (isMc) {
       if (answered && w.routeKeys) {
         forward = w.routeKeys;
@@ -224,15 +242,17 @@ export function buildRuns(wire: ExplorerRunWire[]): ExplorerRun[] {
       }
     } else {
       if (answered) {
-        const seq = legSequence('forward', w.fromNodeNum, parseHopArray(w.route), w.toNodeNum, parseHopArray(w.snrTowards));
+        const seq = legSequence(w.fromNodeNum, parseHopArray(w.route), w.toNodeNum, parseHopArray(w.snrTowards));
         forward = seq.nodes;
         forwardSnr = seq.snr;
       }
       const routeBack = parseHopArray(w.routeBack);
       if (hasReturnPath(routeBack, w.snrBack)) {
-        const seq = legSequence('return', w.toNodeNum, routeBack, w.fromNodeNum, parseHopArray(w.snrBack));
-        back = seq.nodes;
-        backSnr = seq.snr;
+        const snrBack = parseHopArray(w.snrBack);
+        const seq = legSequence(w.toNodeNum, routeBack, w.fromNodeNum, snrBack);
+        backUnfinished = isUnfinishedReturnLeg(routeBack, snrBack);
+        back = backUnfinished ? seq.nodes.slice(0, -1) : seq.nodes;
+        backSnr = backUnfinished ? seq.snr.slice(0, -1) : seq.snr;
       }
     }
 
@@ -254,15 +274,17 @@ export function buildRuns(wire: ExplorerRunWire[]): ExplorerRun[] {
       forwardSnr,
       back,
       backSnr,
+      backUnfinished,
       hops: forward ? forward.length - 2 : null,
       transport: isMc ? 'rf' : classifyNodeTransport({ transportMechanism: w.transportMechanism }),
       routeChanged: false,
-      asymmetric: !!forward && !!back && pathKey([...back].reverse()) !== pathKey(forward),
+      asymmetric: !!forward && !!back && !backUnfinished && pathKey([...back].reverse()) !== pathKey(forward),
       reachedTarget: isMc ? w.reachedTarget !== false : true,
       turnaroundKey: isMc ? (w.turnaroundKey ?? null) : null,
     };
 
     if (existing) {
+      if (completeness(run) <= completeness(existing)) continue;
       order[indexOf.get(dedupeKey)!] = run;
     } else {
       indexOf.set(dedupeKey, order.length);

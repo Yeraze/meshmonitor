@@ -973,6 +973,23 @@ describe('ingestServiceEnvelope — TRACEROUTE_APP route segments (#5101)', () =
       expect(call[1]).toBe('bridge-1');
     }
   });
+
+  it('stores no segment from the last relay to the requester when the reply was still in flight (#6813)', async () => {
+    const { default: protobuf } = await import('./meshtasticProtobufService.js');
+    (protobuf.processPayload as any).mockImplementationOnce(() => ({
+      route: [HOP],
+      routeBack: [HOP],
+      snrTowards: [40, 20],
+      snrBack: [40],
+    }));
+    const envelope = tracerouteReplyEnvFor(RESPONDER);
+    envelope.packet!.to = REQUESTER;
+    await ingestServiceEnvelope({ sourceId: 'bridge-1', envelope });
+
+    const inserted = (databaseService.insertRouteSegmentAsync as any).mock.calls
+      .map((c: any[]) => [c[0].fromNodeNum, c[0].toNodeNum]);
+    expect(inserted).toEqual([[REQUESTER, HOP], [HOP, RESPONDER], [RESPONDER, HOP]]);
+  });
 });
 
 describe('ingestServiceEnvelope — NEIGHBORINFO_APP', () => {

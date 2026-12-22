@@ -208,6 +208,21 @@ export function hasReturnPath(
   return snrBack.length > 0;
 }
 
+/**
+ * True when a return leg was recorded while the reply was still travelling
+ * (#6813). Each relay adds its own number AND an arrival SNR; the requester
+ * then adds one last SNR. So a finished leg has one more SNR sample than it
+ * has relays. With fewer, the last relay listed is only the last one HEARD
+ * (typically an MQTT gateway uplinking mid-flight), and nothing links it to
+ * the requester.
+ *
+ * No samples at all is not treated as unfinished: a relay always adds one, so
+ * their absence says nothing about how far the reply got.
+ */
+export function isUnfinishedReturnLeg(routeBack: number[], snrBack: number[]): boolean {
+  return snrBack.length > 0 && snrBack.length <= routeBack.length;
+}
+
 // ---------------------------------------------------------------------------
 // Per-traceroute decomposition
 // ---------------------------------------------------------------------------
@@ -381,6 +396,9 @@ export interface TracerouteHopLink {
  * positions map the result through `resolvePosition` (see `buildLegSegments`
  * below); callers needing RF-graph edges (Mesh Issues B-tier) consume the
  * link directly.
+ *
+ * An unfinished return leg (`isUnfinishedReturnLeg`) stops at the last relay
+ * heard: there is no link from it to `endNum`.
  */
 export function buildLegHopLinks(
   leg: 'forward' | 'return',
@@ -431,6 +449,7 @@ export function buildLegHopLinks(
       snrUnknown,
     });
   }
+  if (leg === 'return' && isUnfinishedReturnLeg(intermediateHops, snrRaw)) links.pop();
   return links;
 }
 
