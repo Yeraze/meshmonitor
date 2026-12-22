@@ -81,6 +81,9 @@ jobs:
         # workflow_dispatch there is no PR context — results are still in
         # the artifact and job logs.
         if: always() && github.event_name == 'pull_request'
+        # Fork PRs get a read-only token, so the comment is refused there. The
+        # tests' own step decides the job's result.
+        continue-on-error: true
         run: |
           if [ -f test-results.md ]; then
             {

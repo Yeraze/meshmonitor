@@ -398,3 +398,38 @@ describe('message actions on a channel (desktop hover bar)', () => {
     }
   });
 });
+
+describe('Delete on a Channel Database channel (100+)', () => {
+  // These channels have no channel_N grant: the server takes channel_database:write and messages:write.
+  const TEXT = 'Decrypted by the server';
+  const entry = { id: 4, name: 'Athens Secret', pskLength: 32, pskPreview: 'ab…', description: null, isEnabled: true, enforceNameValidation: false };
+  async function deleteItem(messagesWrite: boolean) {
+    renderChat(`${g2}/channel/104`, {
+      phone: true,
+      permissions: {
+        global: { channel_database: { read: true, write: true } },
+        bySource: { [SOURCE_IDS.g2]: { messages: { read: true, write: messagesWrite } } },
+      } as never,
+      fixtures: {
+        'GET /api/poll': () => ({
+          ...athensFixture.poll,
+          messages: [{ ...athensFixture.poll.messages![0], id: `${SOURCE_IDS.g2}_${0xa1b2c303}_9`, channel: 104, text: TEXT }],
+        }),
+        'GET /api/channel-database': () => ({ success: true, count: 1, data: [entry] }),
+      },
+    });
+    await screen.findByText(TEXT);
+    fireEvent.contextMenu(rowOf(TEXT));
+    return within(await screen.findByRole('dialog')).getByRole('button', { name: /^Delete/ });
+  }
+
+  it('is on with both grants', async () => {
+    expect(await deleteItem(true)).toBeEnabled();
+  });
+
+  it('is off without messages:write, with that reason', async () => {
+    const item = await deleteItem(false);
+    expect(item).toBeDisabled();
+    expect(item).toHaveAttribute('title', 'Needs write access to Node Details & DM');
+  });
+});

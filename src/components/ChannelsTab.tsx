@@ -41,7 +41,7 @@ import { useViewTranslations } from '../hooks/useViewTranslations';
 // definition lives in utils/publicChannel.ts (#4705).
 import { pskEncryptionStatus } from '../utils/publicChannel';
 // Device channels use indices 0-7, Channel Database channels start at CHANNEL_DB_OFFSET (100).
-import { canReadChannel, CHANNEL_DB_OFFSET } from '../utils/channelReadAccess';
+import { canReadChannel, CHANNEL_DB_OFFSET, missingChannelDeletePermission } from '../utils/channelReadAccess';
 import { useSource } from '../contexts/SourceContext';
 import { sourceTypeMeshProtocol } from '../utils/meshProtocol';
 import { ChannelMessageRow } from './messages/ChannelMessageRow';
@@ -1144,7 +1144,7 @@ export default function ChannelsTab({
                           // via messageRowSupport.
                           const responseIndex = buildResponseIndex(channelMessages[messageChannel] || []);
                           const today = new Date().toDateString();
-                          const canWrite = hasPermission(`channel_${selectedChannel}` as ResourceType, 'write');
+                          const canWrite = !missingChannelDeletePermission(selectedChannel, hasPermission);
                           const isDeviceChannel = selectedChannel >= 0 && selectedChannel < CHANNEL_DB_OFFSET;
                           return messagesForChannel.map((msg, index) => {
                             // Hide reactions (tapbacks) from main message list
@@ -1536,7 +1536,7 @@ export default function ChannelsTab({
                   </div>
                 )}
               </div>
-              {hasPermission(`channel_${CHANNEL_DB_OFFSET + virtualChannelInfoModal.id}` as ResourceType, 'write') && (
+              {!missingChannelDeletePermission(CHANNEL_DB_OFFSET + virtualChannelInfoModal.id, hasPermission) && (
                 <div
                   style={{
                     marginTop: '1.5rem',
