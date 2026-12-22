@@ -57,6 +57,7 @@ import {
   hasRouteData,
   hasReturnPath,
   isValidRouteNode,
+  isUnfinishedReturnLeg,
   isUnknownSnr,
   BROADCAST_ADDR,
 } from './tracerouteSegments.js';
@@ -574,6 +575,8 @@ export function buildTracerouteStripGraph(input: TracerouteStripInput): Tracerou
   const routeBack = parseHopArray(input.routeBack);
   const returnPresent = hasReturnPath(routeBack, input.snrBack);
   const returnHops = returnPresent ? filterHops(buildReturnRawHops(input, routeBack)) : null;
+  // Recorded mid-flight: the return leg ends at the last relay heard (#6813).
+  if (returnHops && isUnfinishedReturnLeg(routeBack, parseHopArray(input.snrBack))) returnHops.pop();
 
   const hasForward = forwardHops !== null;
   const hasReturn = returnHops !== null;

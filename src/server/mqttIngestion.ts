@@ -101,6 +101,7 @@ import {
 } from './constants/meshtastic.js';
 import { calculateDistance } from '../utils/distance.js';
 import { buildRoutePositionsSnapshot } from './utils/tracerouteSnapshot.js';
+import { isUnfinishedReturnLeg } from '../utils/tracerouteSegments.js';
 import { canonicalTelemetryType, canonicalTelemetryUnit } from './utils/telemetryKeys.js';
 import { resolveLastHeardSec, resolvePositionObservedAtMs, isLiveReception, isFirmwareReplayPacket } from './utils/replayGuard.js';
 import { plausibleRxTime } from './utils/messageTime.js';
@@ -1415,7 +1416,11 @@ async function ingestTraceroute(
     const fullForward = [toNum, ...route, fromNum];
     await persistRouteSegments(sourceId, fullForward, nowMs);
     if (routeBack.length > 0) {
-      const fullReturn = [fromNum, ...routeBack, toNum];
+      // A gateway can uplink the reply mid-flight; the last relay heard then
+      // has no link to the requester (#6813).
+      const fullReturn = isUnfinishedReturnLeg(routeBack, snrBack)
+        ? [fromNum, ...routeBack]
+        : [fromNum, ...routeBack, toNum];
       await persistRouteSegments(sourceId, fullReturn, nowMs);
     }
   }
