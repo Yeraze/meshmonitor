@@ -1,12 +1,16 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSaveBar } from '../../hooks/useSaveBar';
 import { useSectionBaseline } from '../../hooks/useSectionBaseline';
 import { MODEM_PRESET_OPTIONS, REGION_OPTIONS } from './constants';
 import BroadcastTargetsEditor from './BroadcastTargetsEditor';
+import { MeshBeaconByteHint, MeshBeaconNotes } from './MeshBeaconHints';
 import {
   MESH_BEACON_MIN_INTERVAL_SECS,
   MESH_BEACON_MESSAGE_MAX_BYTES,
+  MESH_BEACON_OFFER_NAME_MAX_BYTES,
+  MESH_BEACON_OFFER_PSK_MAX_BYTES,
+  measureMeshBeacon,
   type BroadcastTarget,
 } from '../admin-commands/useAdminCommandsState';
 import type { Channel } from '../../types/device';
@@ -53,6 +57,9 @@ interface MeshBeaconConfigSectionProps {
   /** null = advertise no preset (the proto field is `optional`). */
   broadcastOfferPreset: number | null;
   setBroadcastOfferPreset: (value: number | null) => void;
+  /** null = receivers derive the slot. */
+  broadcastOfferFrequencySlot: number | null;
+  setBroadcastOfferFrequencySlot: (value: number | null) => void;
   broadcastIntervalSecs: number;
   setBroadcastIntervalSecs: (value: number) => void;
   broadcastTargets: BroadcastTarget[];
@@ -83,6 +90,8 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
   setBroadcastOfferRegion,
   broadcastOfferPreset,
   setBroadcastOfferPreset,
+  broadcastOfferFrequencySlot,
+  setBroadcastOfferFrequencySlot,
   broadcastIntervalSecs,
   setBroadcastIntervalSecs,
   broadcastTargets,
@@ -97,7 +106,7 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
   const values = {
     listenEnabled, broadcastEnabled, legacySplit, broadcastMessage,
     broadcastOfferChannelName, broadcastOfferChannelPsk,
-    broadcastOfferRegion, broadcastOfferPreset, broadcastIntervalSecs,
+    broadcastOfferRegion, broadcastOfferPreset, broadcastOfferFrequencySlot, broadcastIntervalSecs,
     broadcastTargets
   };
   const { baseline, hasChanges, commit } = useSectionBaseline(values);
@@ -111,30 +120,27 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
     setBroadcastOfferChannelPsk(baseline.broadcastOfferChannelPsk);
     setBroadcastOfferRegion(baseline.broadcastOfferRegion);
     setBroadcastOfferPreset(baseline.broadcastOfferPreset);
+    setBroadcastOfferFrequencySlot(baseline.broadcastOfferFrequencySlot);
     setBroadcastIntervalSecs(baseline.broadcastIntervalSecs);
     setBroadcastTargets(baseline.broadcastTargets);
   }, [baseline, setListenEnabled, setBroadcastEnabled, setLegacySplit, setBroadcastMessage,
     setBroadcastOfferChannelName, setBroadcastOfferChannelPsk,
-    setBroadcastOfferRegion, setBroadcastOfferPreset, setBroadcastIntervalSecs,
+    setBroadcastOfferRegion, setBroadcastOfferPreset, setBroadcastOfferFrequencySlot, setBroadcastIntervalSecs,
     setBroadcastTargets]);
 
   const handleSave = async () => {
     if (await onSave()) commit(values);
   };
 
-  const messageBytes = useMemo(
-    () => new TextEncoder().encode(broadcastMessage).length,
-    [broadcastMessage]
-  );
-  const messageTooLong = messageBytes > MESH_BEACON_MESSAGE_MAX_BYTES;
+  const { messageBytes, nameBytes, pskBytes, tooLong } = measureMeshBeacon(values);
 
   const numberScope = useNumberInputScope();
   useSaveBar({
     id: 'meshbeacon-config',
     sectionName: t('meshbeacon_config.title', 'MeshBeacon'),
-    // Block the save bar on an over-length message rather than letting the
+    // Block the save bar on an over-length field rather than letting the
     // server 400 it — the byte count is right next to the field.
-    hasChanges: hasChanges && !isDisabled && !messageTooLong,
+    hasChanges: hasChanges && !isDisabled && !tooLong,
     isSaving,
     onSave: handleSave,
     onDismiss: resetChanges,
@@ -210,10 +216,12 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
           </label>
         </div>
 
-        {(broadcastEnabled || isDisabled) && (
+        {/* An over-length field blocks Save, so keep it in view even with broadcast off. */}
+        {(broadcastEnabled || isDisabled || tooLong) && (
           <>
             <div style={subGroupStyle}>
               <div style={subGroupTitleStyle}>{t('meshbeacon_config.broadcast_section', 'Broadcast Content')}</div>
+              <MeshBeaconNotes />
 
               <div className="setting-item">
                 <label htmlFor="meshBeaconBroadcastMessage">{t('meshbeacon_config.broadcast_message', 'Beacon Message')}</label>
@@ -226,22 +234,10 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
                   className="setting-input"
                   placeholder={t('meshbeacon_config.broadcast_message_placeholder', 'e.g. Welcome to the local mesh')}
                 />
-                <span
-                  className="setting-description"
-                  style={messageTooLong ? { color: 'var(--color-danger)' } : undefined}
-                >
+                <span className="setting-description">
                   {t('meshbeacon_config.broadcast_message_desc', 'Human-readable text sent with each beacon.')}
                   {' '}
-                  {t('meshbeacon_config.broadcast_message_count', '{{used}}/{{max}} bytes used', {
-                    used: messageBytes,
-                    max: MESH_BEACON_MESSAGE_MAX_BYTES
-                  })}
-                  {messageTooLong && (
-                    <>
-                      {' '}
-                      {t('meshbeacon_config.broadcast_message_too_long', 'Over the limit. The device rejects the whole MeshBeacon config without reporting an error, so nothing would save.')}
-                    </>
-                  )}
+                  <MeshBeaconByteHint used={messageBytes} max={MESH_BEACON_MESSAGE_MAX_BYTES} />
                 </span>
               </div>
 
@@ -277,7 +273,7 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
                   disabled={isDisabled}
                   className="setting-input"
                 />
-                <span className="setting-description">{t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.')}</span>
+                <span className="setting-description">{t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.')}{' '}<MeshBeaconByteHint used={nameBytes} max={MESH_BEACON_OFFER_NAME_MAX_BYTES} /></span>
               </div>
 
               {broadcastOfferChannelName.trim().length > 0 && (
@@ -292,7 +288,7 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
                     className="setting-input"
                     placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
                   />
-                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}</span>
+                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
                 </div>
               )}
 
@@ -329,6 +325,22 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
                   ))}
                 </select>
                 <span className="setting-description">{t('meshbeacon_config.offer_preset_desc', 'Modem preset advertised with the region — tells listeners "there is a mesh on this preset".')}</span>
+              </div>
+
+              <div className="setting-item">
+                <label htmlFor="meshBeaconOfferFrequencySlot">{t('meshbeacon_config.offer_frequency_slot', 'Offer Frequency Slot')}</label>
+                <NumberInput
+                  id="meshBeaconOfferFrequencySlot"
+                  allowEmpty
+                  integer
+                  min={1}
+                  value={broadcastOfferFrequencySlot}
+                  onChange={setBroadcastOfferFrequencySlot}
+                  disabled={isDisabled}
+                  className="setting-input"
+                  placeholder={t('meshbeacon_config.frequency_slot_auto', 'Automatic')}
+                />
+                <span className="setting-description">{t('meshbeacon_config.frequency_slot_desc', 'Frequency slot, counting from 1. Leave blank to let nodes work it out from the region, channel name and preset. The radio ignores a slot that does not fit the region and preset. Needs firmware 2.8.2 or newer.')}</span>
               </div>
             </div>
 

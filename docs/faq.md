@@ -198,7 +198,7 @@ On nRF52, 2.8 keeps full detail for about 120 nodes on the device. MeshMonitor k
 MeshMonitor decodes a few 2.8 formats, built on pre-release definitions that may change:
 
 - **Signed packets.** When the node reports a verified signature, a shield shows in the [Packet Monitor](/features/packet-monitor) and on messages. The node checks the signature, not MeshMonitor.
-- **MeshBeacon.** The Packet Monitor shows beacons as `[MeshBeacon: "..."]`, and a beacon can [trigger an automation](/features/automation-engine); beacons are not stored as messages. Set the module up under **Device Configuration → MeshBeacon** or **Admin Commands**. Firmware silently drops a config with more than four targets or 100 bytes of text, so the editor blocks both.
+- **MeshBeacon.** The Packet Monitor shows beacons as `[MeshBeacon: "..."]`, and a beacon can [trigger an automation](/features/automation-engine); beacons are not stored as messages. Set the module up under **Device Configuration → MeshBeacon** or **Admin Commands**. Firmware silently drops a config with more than four targets, 60 bytes of text (100 before firmware 2.8.2), an 11-byte offer channel name or a 32-byte offer key, so the editor blocks all four. The optional frequency slots need firmware 2.8.2 or newer.
 - **MEDIUM_TURBO.** A new 500 kHz [modem preset](/features/device#modem-preset).
 
 ## Notifications

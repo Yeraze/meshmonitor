@@ -575,7 +575,7 @@ describe('adminRoutes — setMeshBeaconConfig firmware-limit guards (#4802, #506
     expect(protobufService.createSetModuleConfigMessageGeneric).not.toHaveBeenCalled();
   });
 
-  it('accepts a beacon message of exactly 100 bytes and rejects 101', async () => {
+  it('accepts a beacon message of exactly 60 bytes and rejects 61', async () => {
     await sourceManagerRegistry.addManager(makeManager());
     const agent = await harness.loginAs(harness.admin);
 
@@ -583,7 +583,7 @@ describe('adminRoutes — setMeshBeaconConfig firmware-limit guards (#4802, #506
       command: 'setMeshBeaconConfig',
       sourceId: harness.sourceA,
       nodeNum: 1,
-      config: { flags: 2, broadcastMessage: 'a'.repeat(100) },
+      config: { flags: 2, broadcastMessage: 'a'.repeat(60) },
     });
     expect(atLimit.status).toBe(200);
 
@@ -591,10 +591,10 @@ describe('adminRoutes — setMeshBeaconConfig firmware-limit guards (#4802, #506
       command: 'setMeshBeaconConfig',
       sourceId: harness.sourceA,
       nodeNum: 1,
-      config: { flags: 2, broadcastMessage: 'a'.repeat(101) },
+      config: { flags: 2, broadcastMessage: 'a'.repeat(61) },
     });
     expect(overLimit.status).toBe(400);
-    expect(overLimit.body.error).toMatch(/100 bytes/);
+    expect(overLimit.body.error).toMatch(/60 bytes/);
   });
 });
 

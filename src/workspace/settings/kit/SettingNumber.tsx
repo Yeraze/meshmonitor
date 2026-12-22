@@ -10,9 +10,7 @@ import { useIsPhone } from '../../shell/useIsPhone';
 import { useReadOnly, useSettingRow } from './useFieldRegistry';
 import styles from './kit.module.css';
 
-export interface SettingNumberProps {
-  value: number;
-  onChange(value: number): void;
+interface SettingNumberBaseProps {
   min?: number;
   max?: number;
   step?: number;
@@ -22,29 +20,46 @@ export interface SettingNumberProps {
   zeroHint?: string;
   /** The − field + stepper on desktop too (a small count, as board 8-07's hop limit). */
   stepper?: boolean;
+  placeholder?: string;
 }
 
-export default function SettingNumber({ value, onChange, min, max, step = 1, readOnly, alsoValid, zeroHint, stepper }: SettingNumberProps) {
+interface RequiredSettingNumberProps extends SettingNumberBaseProps {
+  allowEmpty?: false;
+  value: number;
+  onChange(value: number): void;
+}
+
+interface OptionalSettingNumberProps extends SettingNumberBaseProps {
+  /** Blank is a legal value, given to the parent as `null`. Never a stepper: − and + have no blank. */
+  allowEmpty: true;
+  value: number | null;
+  onChange(value: number | null): void;
+}
+
+export type SettingNumberProps = RequiredSettingNumberProps | OptionalSettingNumberProps;
+
+export default function SettingNumber(props: SettingNumberProps) {
+  const { min, max, step = 1, readOnly, alsoValid, zeroHint, stepper, placeholder } = props;
   const { t } = useTranslation();
   const row = useSettingRow();
   const off = useReadOnly(readOnly);
   const isPhone = useIsPhone();
-  const field = (
-    <NumberInput
-      className={styles.number}
-      id={row?.inputId}
-      aria-describedby={row?.helpId}
-      value={value}
-      min={min}
-      max={max}
-      step={step}
-      integer={Number.isInteger(step)}
-      alsoValid={alsoValid}
-      zeroHint={zeroHint}
-      disabled={off}
-      onChange={onChange}
-    />
-  );
+  const shared = {
+    className: styles.number,
+    id: row?.inputId,
+    'aria-describedby': row?.helpId,
+    min,
+    max,
+    step,
+    integer: Number.isInteger(step),
+    alsoValid,
+    zeroHint,
+    placeholder,
+    disabled: off,
+  };
+  if (props.allowEmpty) return <NumberInput {...shared} allowEmpty value={props.value} onChange={props.onChange} />;
+  const { value, onChange } = props;
+  const field = <NumberInput {...shared} value={value} onChange={onChange} />;
   if (!isPhone && !stepper) return field;
   // Rounded to the step's places, so 0.1 + 0.2 steps to 0.3, not 0.30000000000000004.
   const [mantissa, exponent] = step.toExponential().split('e');

@@ -120,7 +120,7 @@ export function useDeviceConfigSaves(state: DeviceConfigState, opts: DeviceConfi
     trafficManagementRateLimitMaxPackets, trafficManagementUnknownPacketThreshold, meshBeaconListenEnabled,
     meshBeaconBroadcastEnabled, meshBeaconLegacySplit, meshBeaconBroadcastMessage,
     meshBeaconBroadcastOfferChannelName, meshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferRegion,
-    meshBeaconBroadcastOfferPreset, meshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets,
+    meshBeaconBroadcastOfferPreset, meshBeaconBroadcastOfferFrequencySlot, meshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets,
     serialEnabled, serialEcho, serialRxd, serialTxd, serialBaud, serialTimeout, serialMode,
     serialOverrideConsoleSerialPort, ambientLedState, ambientCurrent, ambientRed, ambientGreen, ambientBlue,
     securityPrivateKey, securityAdminKeys, securityIsManaged, securitySerialEnabled,
@@ -832,6 +832,7 @@ export function useDeviceConfigSaves(state: DeviceConfigState, opts: DeviceConfi
         broadcastOfferChannelPsk: meshBeaconBroadcastOfferChannelPsk,
         broadcastOfferRegion: meshBeaconBroadcastOfferRegion,
         broadcastOfferPreset: meshBeaconBroadcastOfferPreset,
+        broadcastOfferFrequencySlot: meshBeaconBroadcastOfferFrequencySlot,
         broadcastIntervalSecs: meshBeaconBroadcastIntervalSecs,
         broadcastTargets: meshBeaconBroadcastTargets,
       });

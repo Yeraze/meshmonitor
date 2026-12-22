@@ -508,8 +508,8 @@ describe('configRoutes', () => {
 
   /**
    * Both MeshBeacon limits fail *silently* on the device: nanopb caps
-   * `broadcast_targets` at max_count:4 and `broadcast_message` at max_size:101
-   * (100 bytes + NUL), and one byte or one entry over makes it discard the
+   * `broadcast_targets` at max_count:4 and `broadcast_message` at max_size:61
+   * (60 bytes + NUL), and one byte or one entry over makes it discard the
    * WHOLE ModuleConfig with no error and no log line. The remote-admin route has
    * guarded this since #3854; this local route had no guard at all until #5062.
    */
@@ -557,23 +557,51 @@ describe('configRoutes', () => {
       expect(setGenericModuleConfig).not.toHaveBeenCalled();
     });
 
-    it('accepts a beacon message of exactly 100 bytes', async () => {
-      const res = await postBeacon({ flags: 2, broadcastMessage: 'a'.repeat(100) });
+    it('accepts a beacon message of exactly 60 bytes', async () => {
+      const res = await postBeacon({ flags: 2, broadcastMessage: 'a'.repeat(60) });
       expect(res.status).toBe(200);
       expect(setGenericModuleConfig).toHaveBeenCalled();
     });
 
-    it('rejects a 101-byte beacon message before touching the device', async () => {
-      const res = await postBeacon({ flags: 2, broadcastMessage: 'a'.repeat(101) });
+    it('rejects a 61-byte beacon message before touching the device', async () => {
+      const res = await postBeacon({ flags: 2, broadcastMessage: 'a'.repeat(61) });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/100 bytes/);
+      expect(res.body.error).toMatch(/60 bytes/);
       expect(setGenericModuleConfig).not.toHaveBeenCalled();
     });
 
     it('counts UTF-8 bytes, not characters', async () => {
-      // 34 * 3 bytes = 102 bytes from 34 characters.
-      const res = await postBeacon({ flags: 2, broadcastMessage: 'éé'.repeat(0) + '中'.repeat(34) });
+      // 21 * 3 bytes = 63 bytes from 21 characters.
+      const res = await postBeacon({ flags: 2, broadcastMessage: '中'.repeat(21) });
       expect(res.status).toBe(400);
+      expect(setGenericModuleConfig).not.toHaveBeenCalled();
+    });
+
+    // At the limit it saves; one byte over, nanopb would drop the whole config (#6911).
+    it.each([
+      ['name', { name: 'a'.repeat(11) }, { name: 'a'.repeat(12) }],
+      ['psk', { name: 'x', psk: Buffer.alloc(32, 1).toString('base64') }, { name: 'x', psk: Buffer.alloc(33, 1).toString('base64') }],
+    ])('caps the offer channel %s', async (field, fits, over) => {
+      expect((await postBeacon({ flags: 2, broadcastOfferChannel: fits })).status).toBe(200);
+      setGenericModuleConfig.mockClear();
+      const res = await postBeacon({ flags: 2, broadcastOfferChannel: over });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain(`broadcastOfferChannel ${field}`);
+      expect(setGenericModuleConfig).not.toHaveBeenCalled();
+    });
+
+    it('passes frequency slots through and rejects 0, fractions and text (#6910)', async () => {
+      const ok = await postBeacon({ flags: 2, broadcastOfferFrequencySlot: 20, broadcastTargets: [{ region: 1, frequencySlot: 3 }] });
+      expect(ok.status).toBe(200);
+      expect(setGenericModuleConfig.mock.calls[0][1]).toMatchObject({
+        broadcastOfferFrequencySlot: 20,
+        broadcastTargets: [{ region: 1, frequencySlot: 3 }],
+      });
+      setGenericModuleConfig.mockClear();
+      for (const slot of [0, 1.5, '20']) {
+        expect((await postBeacon({ flags: 2, broadcastOfferFrequencySlot: slot })).status).toBe(400);
+        expect((await postBeacon({ flags: 2, broadcastTargets: [{ region: 1, frequencySlot: slot }] })).status).toBe(400);
+      }
       expect(setGenericModuleConfig).not.toHaveBeenCalled();
     });
 

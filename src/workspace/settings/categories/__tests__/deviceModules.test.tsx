@@ -268,7 +268,7 @@ describe('module gates and checks', () => {
       fixtures: { ...all(), 'POST /api/config/module/meshbeacon': saved('meshbeacon'), 'POST /api/config/lora': saved('lora') },
     });
     const message = await screen.findByLabelText('Beacon Message', {}, { timeout: 5000 });
-    fireEvent.change(message, { target: { value: 'x'.repeat(101) } });
+    fireEvent.change(message, { target: { value: 'x'.repeat(61) } });
     goTo(`${g2}/settings/lora`);
     const hops = await screen.findByLabelText('Hop Limit', {}, { timeout: 5000 });
     fireEvent.change(hops, { target: { value: '4' } });
@@ -317,12 +317,24 @@ describe('module gates and checks', () => {
     await waitFor(() => expect(toggle).toBeChecked());
   });
 
-  it('a MeshBeacon message over 100 bytes says so and holds the save, as today', async () => {
+  it('a MeshBeacon message over 60 bytes says so and holds the save, as today', async () => {
     renderSettings(`${g2}/settings/modules/meshbeacon`, { fixtures: all() });
     const message = await screen.findByLabelText('Beacon Message', {}, { timeout: 5000 });
-    fireEvent.change(message, { target: { value: 'x'.repeat(101) } });
+    fireEvent.change(message, { target: { value: 'x'.repeat(61) } });
     expect(screen.getByText(/Over the limit/)).toBeInTheDocument();
     await waitFor(async () => expect(within(await bar()).getByRole('button', { name: /Save/ })).toBeDisabled());
+  });
+
+  it('MeshBeacon: the offer frequency slot is blank until set, and is sent (#6910)', async () => {
+    const sent: unknown[] = [];
+    renderSettings(`${g2}/settings/modules/meshbeacon`, {
+      fixtures: { ...all(), 'POST /api/config/module/meshbeacon': (...args: unknown[]) => { sent.push(args); return { success: true }; } },
+    });
+    const slot = await screen.findByLabelText('Offer Frequency Slot', {}, { timeout: 5000 });
+    expect(slot).toHaveDisplayValue('');
+    fireEvent.change(slot, { target: { value: '20' } });
+    fireEvent.click(within(await bar()).getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(JSON.stringify(sent)).toContain('broadcastOfferFrequencySlot'));
   });
 
   it('choosing ROUTER asks first with today\'s words; Cancel keeps the role', async () => {

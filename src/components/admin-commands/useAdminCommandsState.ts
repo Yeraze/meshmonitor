@@ -229,6 +229,8 @@ export interface BroadcastTarget {
   region: number;
   /** Channel-table slot (0..MAX_NUM_CHANNELS-1), or null for the preset default. */
   channelIndex: number | null;
+  /** Frequency slot, 1-based, or null to derive it (firmware 2.8.2+, #6910). */
+  frequencySlot: number | null;
 }
 
 /**
@@ -241,10 +243,36 @@ export interface BroadcastTarget {
 export const MESH_BEACON_MAX_TARGETS = 4;
 
 /**
- * nanopb caps `broadcast_message` at `max_size:101` — 100 bytes of text plus the
- * NUL terminator. Same silent whole-config drop as the target cap above.
+ * nanopb size caps, without the NUL terminator. Same silent whole-config drop as
+ * the target cap above. The message cap was 100 until firmware 2.8.2 (#6911); we
+ * hold every node to 60. Mirrors src/server/constants/meshtastic.ts.
  */
-export const MESH_BEACON_MESSAGE_MAX_BYTES = 100;
+export const MESH_BEACON_MESSAGE_MAX_BYTES = 60;
+export const MESH_BEACON_OFFER_NAME_MAX_BYTES = 11;
+export const MESH_BEACON_OFFER_PSK_MAX_BYTES = 32;
+
+/** Byte sizes of the capped fields as a save would send them, and whether any is over. */
+export function measureMeshBeacon(
+  beacon: Pick<MeshBeaconConfigState, 'broadcastMessage' | 'broadcastOfferChannelName' | 'broadcastOfferChannelPsk'>
+): { messageBytes: number; nameBytes: number; pskBytes: number; tooLong: boolean } {
+  const utf8 = (text: string) => new TextEncoder().encode(text).length;
+  const messageBytes = utf8(beacon.broadcastMessage);
+  // A blank name sends no offer channel at all (buildMeshBeaconConfigPayload).
+  const offered = beacon.broadcastOfferChannelName.trim().length > 0;
+  const nameBytes = offered ? utf8(beacon.broadcastOfferChannelName) : 0;
+  const pskBytes = offered
+    ? Math.floor((beacon.broadcastOfferChannelPsk.replace(/[^A-Za-z0-9+/_-]/g, '').length * 3) / 4)
+    : 0;
+  return {
+    messageBytes,
+    nameBytes,
+    pskBytes,
+    tooLong:
+      messageBytes > MESH_BEACON_MESSAGE_MAX_BYTES
+      || nameBytes > MESH_BEACON_OFFER_NAME_MAX_BYTES
+      || pskBytes > MESH_BEACON_OFFER_PSK_MAX_BYTES,
+  };
+}
 
 // MeshBeacon Config State (firmware 2.8+, #3854).
 //
@@ -268,6 +296,8 @@ export interface MeshBeaconConfigState {
    * field is `optional`, so null and 0 (LONG_FAST) are genuinely different.
    */
   broadcastOfferPreset: number | null;
+  /** Frequency slot to advertise, 1-based, or null so receivers derive it (firmware 2.8.2+, #6910). */
+  broadcastOfferFrequencySlot: number | null;
   /**
    * How often to broadcast, in seconds. Firmware enforces a 3600s (1h) minimum
    * and defaults to 3600; the UI mirrors that floor (see MESH_BEACON_MIN_INTERVAL_SECS).
@@ -366,6 +396,8 @@ export function pskToBase64(psk: unknown): string {
  *   preset", which differs from sending 0 (LONG_FAST).
  * - a target's `preset` / `channelIndex` are `optional`: null is dropped so the
  *   device falls back to the running config for that field.
+ * - both frequency slots are `optional` and 1-based: null and 0 are dropped, since
+ *   the proto forbids sending 0.
  * - `broadcast_targets` is always included (even when empty) so removing every
  *   target actually clears the list on the device rather than leaving stale rows.
  */
@@ -382,6 +414,7 @@ export function buildMeshBeaconConfigPayload(
       const entry: Record<string, unknown> = { region: target.region };
       if (target.preset !== null) entry.preset = target.preset;
       if (target.channelIndex !== null) entry.channelIndex = target.channelIndex;
+      if (target.frequencySlot) entry.frequencySlot = target.frequencySlot;
       return entry;
     }),
   };
@@ -397,6 +430,10 @@ export function buildMeshBeaconConfigPayload(
   // LONG_FAST, a different statement.
   if (beacon.broadcastOfferPreset !== null) {
     config.broadcastOfferPreset = beacon.broadcastOfferPreset;
+  }
+
+  if (beacon.broadcastOfferFrequencySlot) {
+    config.broadcastOfferFrequencySlot = beacon.broadcastOfferFrequencySlot;
   }
 
   return config;
@@ -433,6 +470,7 @@ export function parseMeshBeaconConfig(
     broadcastOfferRegion: num(config.broadcastOfferRegion, 0),
     // `optional` — absent means "advertise no preset", not LONG_FAST.
     broadcastOfferPreset: numOrNull(config.broadcastOfferPreset),
+    broadcastOfferFrequencySlot: numOrNull(config.broadcastOfferFrequencySlot) || null,
     // Firmware default/minimum is 3600; absence reads as that rather than 0.
     broadcastIntervalSecs: num(config.broadcastIntervalSecs, 0) || MESH_BEACON_MIN_INTERVAL_SECS,
     broadcastTargets: rawTargets.map((raw) => {
@@ -441,6 +479,7 @@ export function parseMeshBeaconConfig(
         preset: numOrNull(target.preset),
         region: num(target.region, 0),
         channelIndex: numOrNull(target.channelIndex),
+        frequencySlot: numOrNull(target.frequencySlot) || null,
       };
     }),
   };
@@ -640,6 +679,7 @@ const initialState: AdminCommandsState = {
     broadcastOfferChannelPsk: '',
     broadcastOfferRegion: 0,
     broadcastOfferPreset: null,
+    broadcastOfferFrequencySlot: null,
     broadcastIntervalSecs: MESH_BEACON_MIN_INTERVAL_SECS,
     broadcastTargets: [],
   },

@@ -55,7 +55,7 @@ import { setDirtyCategories } from './dirtyCategoriesStore';
 import RadioSaveBar from './RadioSaveBar';
 import LeaveGuard from './LeaveGuard';
 import { useSecuritySaveGuard } from './securitySaveGuard';
-import { meshBeaconTooLong } from './moduleChecks';
+import { meshBeaconSizes } from './moduleChecks';
 import { PendingEditContext, SettingsDockContext, usePendingEdits } from './settingsDock';
 import { isQueued } from './radioSections';
 import { useTargetNode } from './remote/useTargetNode';
@@ -205,11 +205,11 @@ function RadioConfig({ sourceId, deviceName, base, compact, remote, nodes, remot
     setDirtyCategories(sourceId, dirtyIds ? dirtyIds.split('\n') : []);
     return () => setDirtyCategories(sourceId, []);
   }, [sourceId, dirtyIds]);
-  // Today's MeshBeacon section never saved an over-long message (the device drops the whole config
+  // Today's MeshBeacon section never saved an over-long field (the device drops the whole config
   // silently): while MeshBeacon is queued on firmware that has it, that holds Save on every page as
   // an invalid field does, with the same words, so nothing is skipped without a reason on screen.
   const beaconTooLong =
-    !!state.supportedModules?.meshBeacon && queue.queue.some((e) => e.section === 'meshbeacon') && meshBeaconTooLong(state);
+    !!state.supportedModules?.meshBeacon && queue.queue.some((e) => e.section === 'meshbeacon') && meshBeaconSizes(state).tooLong;
   const { report } = numbers.context;
   useEffect(() => report('meshbeacon.message', beaconTooLong), [report, beaconTooLong]);
   // Today's SaveBar, drawn for MQTT and the rest: one bar at a time.
