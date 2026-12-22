@@ -19,7 +19,7 @@ export interface ContactTokenImportConfig {
 
 export function useContactTokenImport(
   status: ConnectionStatus | null | undefined,
-  importContactToken: ((token: string, confirmFull?: boolean) => Promise<AddContactToDeviceResponse>) | undefined,
+  importContactToken: (token: string, confirmFull?: boolean) => Promise<AddContactToDeviceResponse>,
 ): ContactTokenImportConfig {
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
@@ -38,13 +38,9 @@ export function useContactTokenImport(
       disabledReason = t('meshcore.contact_token.not_connected', 'Connect the Companion radio to import contacts.');
     } else if (!canWriteNodes) {
       disabledReason = t('meshcore.contact_token.no_permission', 'You do not have permission to edit nodes on this source.');
-    } else if (!importContactToken) {
-      disabledReason = t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.');
     }
     return {
-      onImport: importContactToken
-        ? (raw: string, confirmFull: boolean) => importContactToken(raw, confirmFull)
-        : undefined,
+      onImport: (raw: string, confirmFull: boolean) => importContactToken(raw, confirmFull),
       canImport: disabledReason === undefined,
       disabledReason,
     };

@@ -243,6 +243,8 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
     setDrawerOpen(false);
     if (refocus) toggleRef.current?.focus();
   };
+  // For a page action that lands where it already is: like a followed link, it leaves focus with the page.
+  const closeDrawerQuietly = useCallback(() => setDrawerOpen(false), []);
   useEffect(() => {
     if (!drawerOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer(true);
@@ -277,7 +279,7 @@ export default function WorkspaceShell({ children }: { children: ReactNode }) {
   const frame = { '--ws-frame-width': `calc(${narrow ? RAIL : RAIL + SIDEBAR}px + env(safe-area-inset-left, 0px))` } as CSSProperties;
 
   return (
-    <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, overviewDrafts: overviewDrafts.current }}>
+    <ShellDevicesContext.Provider value={{ sources, loading: sourcesLoading, home, openSearch, openSettingsSearch, closeDrawer: closeDrawerQuietly, overviewDrafts: overviewDrafts.current }}>
       {/* One tree for both layouts: only the chrome changes at 768 px, so the open page stays mounted. */}
       <div className={styles.shell} data-workspace-shell="" style={isPhone ? undefined : frame}>
         {!isPhone && (

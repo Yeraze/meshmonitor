@@ -14,6 +14,7 @@ import { renderWorkspace } from '../../test/renderWorkspace';
 import { useAutosaveSetting, type AutosaveOptions } from '../useAutosaveSetting';
 import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { CommitOnBlur } from '../categories/autosave';
+import { SettingsDockContext, type PendingEdit, type SettingsDock } from '../settingsDock';
 
 const SRC = SOURCE_IDS.g2;
 
@@ -152,7 +153,7 @@ function renderBlurRow(fixtures: Fixtures = {}) {
   });
 }
 
-describe('CommitOnBlur on unmount (#6840 review)', () => {
+describe('CommitOnBlur on unmount with no leave guard (#6840 review)', () => {
   it('sends nothing on the StrictMode remount or an unmount with nothing staged', async () => {
     const view = renderBlurRow();
     await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
@@ -181,5 +182,64 @@ describe('CommitOnBlur on unmount (#6840 review)', () => {
     view.unmount();
     await act(async () => {});
     expect(posts()).toHaveLength(1);
+  });
+});
+
+describe('CommitOnBlur under a leave guard (#6365)', () => {
+  function renderGuarded() {
+    const held: PendingEdit[] = [];
+    const dock: SettingsDock = {
+      claim: () => () => {},
+      addPending: (e) => {
+        held.push(e);
+        return () => held.splice(held.indexOf(e), 1);
+      },
+    };
+    function GuardedRow() {
+      const [value, set, status] = useAutosaveSetting<number>('maxNodeAgeHours', { sourceId: SRC, commit: 'blur', parse: num });
+      return (
+        <div>
+          <output data-testid="value">{String(value)}</output>
+          <button type="button" onClick={() => set(77)}>set77</button>
+          <button type="button" onClick={() => set(24)}>set24</button>
+          <CommitOnBlur status={status} label="Window"><span>field</span></CommitOnBlur>
+        </div>
+      );
+    }
+    const view = renderWorkspace(<SettingsDockContext.Provider value={dock}><GuardedRow /></SettingsDockContext.Provider>, {
+      route: `/source/${SRC}/settings/node-display`,
+      fixtures: { 'GET /api/settings': () => ({ maxNodeAgeHours: '24' }), 'POST /api/settings': () => ({ success: true }) },
+    });
+    return { view, held };
+  }
+
+  it('holds a staged value as a pending edit, and typing the stored value back releases it', async () => {
+    const { held } = renderGuarded();
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    expect(held).toHaveLength(0);
+    fireEvent.click(screen.getByText('set77'));
+    await waitFor(() => expect(held.map((e) => e.changes)).toEqual([['Window']]));
+    fireEvent.click(screen.getByText('set24'));
+    await waitFor(() => expect(held).toHaveLength(0));
+  });
+
+  it('Discard puts the stored value back and writes nothing', async () => {
+    const { held } = renderGuarded();
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    fireEvent.click(screen.getByText('set77'));
+    await waitFor(() => expect(held).toHaveLength(1));
+    act(() => held[0].discard());
+    expect(screen.getByTestId('value')).toHaveTextContent('24');
+    await waitFor(() => expect(held).toHaveLength(0));
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('never saves a staged value silently when the row unmounts', async () => {
+    const { view } = renderGuarded();
+    await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('24'));
+    fireEvent.click(screen.getByText('set77'));
+    view.unmount();
+    await act(async () => {});
+    expect(posts()).toHaveLength(0);
   });
 });

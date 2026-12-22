@@ -6,9 +6,9 @@
     "Copy NodeInfo",
     "Merge history…",
     "Purge Data",
-    "Needs nodes:write",
+    "Needs write access to Nodes & map",
     "Admins only",
-    "Needs messages:write"
+    "Needs write access to Node Details & DM"
   ],
   "absent": [],
   "source": "checks/s15.json"

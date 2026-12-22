@@ -6,17 +6,20 @@
  *
  * The side columns stay equal while there is room, which centres the title,
  * and never go under 44 px: a long title or back label ends in an ellipsis
- * instead of drawing over the other.
+ * instead of drawing over the other. The back column keeps its label whole up
+ * to 40% of the screen (.label's cap): a long title is the one that gives way
+ * (#6365; "Cutoff Airtime Utilization Threshold" squeezed "Built-ins" to its
+ * arrow), and only then does the title sit off centre.
  */
 .bar {
   display: grid;
-  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(44px, 1fr);
   align-items: center;
 }
 
 /* An end slot wider than 44 px (two buttons) keeps its width; the title gives way. */
 .bar:has(> .end) {
-  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
 }
 
 .back {
@@ -38,6 +41,8 @@
 
 .label {
   min-width: 0;
+  /* The back column's floor (min-content, above): a longer label ends in an ellipsis. */
+  max-width: 40vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

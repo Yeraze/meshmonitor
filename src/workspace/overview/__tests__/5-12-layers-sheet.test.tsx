@@ -37,9 +37,12 @@ describe('5-12-layers-sheet', () => {
     expect(storedConfig().layers.heatmap.lookbackHours).toBe(168);
   });
 
-  it.each(['/analysis', '/overview/analysis'])('%s opens with the Layers sheet', async (route) => {
+  it.each(['/analysis', '/overview/analysis'])('%s opens with the Layers sheet closed', async (route) => {
     renderOverview(route, { phone: true });
-    expect(await screen.findByRole('dialog', { name: 'Layers' }, { timeout: 5000 })).toBeInTheDocument();
+    await screen.findByRole('toolbar', { name: 'Map tools' }, { timeout: 5000 });
+    expect(screen.queryByRole('dialog', { name: 'Layers' })).toBeNull();
+    const sheet = within(await openPhoneSheet('Layers'));
+    expect(sheet.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Analysis');
   });
 
   it('Filters holds the desktop bar\'s filters: devices, node types, transports and the node picker', async () => {

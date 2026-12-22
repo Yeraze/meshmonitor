@@ -1217,7 +1217,9 @@ describe('TelemetryGraphs Component', () => {
       const [widget] = estimateWidgets();
       const star = widget.querySelector('.favorite-btn');
       expect(star).not.toBeNull();
-      expect(star!.getAttribute('aria-label')).toBe('telemetry.add_favorite');
+      // A toggle named for its graph (#6365); the key's English is "Favorite {{name}}".
+      expect(star!.getAttribute('aria-label')).toBe('telemetry.favorite_graph');
+      expect(star!.getAttribute('aria-pressed')).toBe('false');
       // No stored rows to purge or clean.
       expect(widget.querySelector('.graph-menu-btn')).toBeNull();
     });

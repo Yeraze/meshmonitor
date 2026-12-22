@@ -19,7 +19,6 @@ import { useTelemetry } from '../hooks/useTelemetry';
 import { useFavorites, useToggleFavorite } from '../hooks/useFavorites';
 import { useToast } from './ToastContainer';
 import { useSource } from '../contexts/SourceContext';
-import { UiIcon } from './icons';
 import TransportSeriesPlot from './TransportSeriesPlot';
 import { useNodeTimezone } from '../hooks/useNodeTimezone';
 import {
@@ -29,6 +28,7 @@ import {
   type TransportChartRow,
 } from '../utils/transportSeries';
 import styles from './TransportSeries.module.css';
+import FavoriteStarButton from './FavoriteStarButton';
 
 interface TransportSeriesGraphsProps {
   nodeId: string;
@@ -123,18 +123,9 @@ const TransportSeriesGraphs: React.FC<TransportSeriesGraphsProps> = ({
     );
   }
 
-  const renderStar = (telemetryType: string) => {
-    const isFavorited = favorites.has(telemetryType);
-    return (
-      <button
-        className={`favorite-btn ${isFavorited ? 'favorited' : ''}`}
-        onClick={createToggleFavorite(telemetryType)}
-        aria-label={isFavorited ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-      >
-        <UiIcon name={isFavorited ? 'favorite' : 'favoriteOff'} size={15} />
-      </button>
-    );
-  };
+  const renderStar = (telemetryType: string, graphName: string) => (
+    <FavoriteStarButton graphName={graphName} favorited={favorites.has(telemetryType)} onClick={createToggleFavorite(telemetryType)} />
+  );
 
   return (
     <div className="telemetry-graphs" data-testid="transport-series-section">
@@ -145,7 +136,7 @@ const TransportSeriesGraphs: React.FC<TransportSeriesGraphsProps> = ({
           <div className="graph-container" data-testid="transport-series-nodes">
             <div className="graph-header">
               <h4 className="graph-title">{t('info.transport_nodes_heard')}</h4>
-              <div className="graph-actions">{renderStar(TRANSPORT_NODES_HEARD_TYPE)}</div>
+              <div className="graph-actions">{renderStar(TRANSPORT_NODES_HEARD_TYPE, t('info.transport_nodes_heard'))}</div>
             </div>
             <p className={styles.caption}>{t('info.transport_nodes_note')}</p>
             <TransportSeriesPlot
@@ -161,7 +152,7 @@ const TransportSeriesGraphs: React.FC<TransportSeriesGraphsProps> = ({
           <div className="graph-container" data-testid="transport-series-packets">
             <div className="graph-header">
               <h4 className="graph-title">{t('info.transport_packets_rx')}</h4>
-              <div className="graph-actions">{renderStar(TRANSPORT_PACKETS_RX_TYPE)}</div>
+              <div className="graph-actions">{renderStar(TRANSPORT_PACKETS_RX_TYPE, t('info.transport_packets_rx'))}</div>
             </div>
             <p className={styles.caption}>{t('info.transport_packets_note')}</p>
             <TransportSeriesPlot

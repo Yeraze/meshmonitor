@@ -56,11 +56,13 @@ const SQLITE_DDL = `
     sourceId TEXT
   );
   CREATE TABLE IF NOT EXISTS nodes (
-    nodeNum INTEGER PRIMARY KEY,
+    nodeNum INTEGER NOT NULL,
     nodeId TEXT NOT NULL,
     longName TEXT,
     shortName TEXT,
-    keyMismatchDetected INTEGER DEFAULT 0
+    keyMismatchDetected INTEGER DEFAULT 0,
+    sourceId TEXT NOT NULL DEFAULT 'default',
+    PRIMARY KEY (nodeNum, sourceId)
   );
 `;
 
@@ -69,11 +71,13 @@ const POSTGRES_DDL = `
   DROP TABLE IF EXISTS auto_key_repair_state;
   DROP TABLE IF EXISTS nodes;
   CREATE TABLE nodes (
-    "nodeNum" BIGINT PRIMARY KEY,
+    "nodeNum" BIGINT NOT NULL,
     "nodeId" TEXT NOT NULL,
     "longName" TEXT,
     "shortName" TEXT,
-    "keyMismatchDetected" BOOLEAN DEFAULT false
+    "keyMismatchDetected" BOOLEAN DEFAULT false,
+    "sourceId" TEXT NOT NULL DEFAULT 'default',
+    PRIMARY KEY ("nodeNum", "sourceId")
   );
   CREATE TABLE auto_key_repair_state (
     "nodeNum" BIGINT PRIMARY KEY,
@@ -101,11 +105,13 @@ const MYSQL_DDL = `
   DROP TABLE IF EXISTS auto_key_repair_state;
   DROP TABLE IF EXISTS nodes;
   CREATE TABLE nodes (
-    nodeNum BIGINT PRIMARY KEY,
+    nodeNum BIGINT NOT NULL,
     nodeId VARCHAR(32) NOT NULL,
     longName TEXT,
     shortName TEXT,
-    keyMismatchDetected BOOLEAN DEFAULT false
+    keyMismatchDetected BOOLEAN DEFAULT false,
+    sourceId VARCHAR(36) NOT NULL DEFAULT 'default',
+    PRIMARY KEY (nodeNum, sourceId)
   );
   CREATE TABLE auto_key_repair_state (
     nodeNum BIGINT PRIMARY KEY,
@@ -280,6 +286,40 @@ function runSuite(getBackend: () => TestBackend) {
     expect(typeof resultA!.nodeNum).toBe('number');
     expect(resultA!.nodeNum).toBe(LARGE_NODE_NUM);
     expect(resultA!.attemptCount).toBe(2);
+  });
+
+  // -----------------------------------------------------------------------
+  // 5b. getNodesNeedingKeyRepairAsync(sourceId) — one source's rows only
+  // -----------------------------------------------------------------------
+  it('getNodesNeedingKeyRepairAsync(sourceId) returns only that source\'s rows, once per node', async () => {
+    const b = getBackend();
+    if (!b.available) return;
+
+    const shared = LARGE_NODE_NUM;      // mismatched on both sources
+    const onlyB = LARGE_NODE_NUM + 1;   // mismatched on source B only
+    const t = b.dbType === 'postgres' ? 'TRUE' : '1';
+    const cols = b.dbType === 'postgres'
+      ? '("nodeNum", "nodeId", "longName", "shortName", "keyMismatchDetected", "sourceId")'
+      : '(nodeNum, nodeId, longName, shortName, keyMismatchDetected, sourceId)';
+    await b.exec(`INSERT INTO nodes ${cols} VALUES
+      (${shared}, '!aabbccdd', 'Shared', 'S', ${t}, 'src-a'),
+      (${shared}, '!aabbccdd', 'Shared', 'S', ${t}, 'src-b'),
+      (${onlyB}, '!aabbccde', 'Only B', 'B', ${t}, 'src-b')`);
+    // Repair state is per nodeNum: the shared node's attempts show on both sources.
+    await repo.setKeyRepairStateAsync(shared, { attemptCount: 1, startedAt: Date.now() });
+
+    const a = await repo.getNodesNeedingKeyRepairAsync('src-a');
+    expect(a.map(r => r.nodeNum)).toEqual([shared]);
+    expect(a[0].attemptCount).toBe(1);
+
+    const bRows = await repo.getNodesNeedingKeyRepairAsync('src-b');
+    expect(bRows.map(r => r.nodeNum).sort()).toEqual([shared, onlyB].sort());
+
+    expect(await repo.getNodesNeedingKeyRepairAsync('src-none')).toEqual([]);
+
+    // Unscoped (no caller passes this today) still reads every source's rows.
+    const all = await repo.getNodesNeedingKeyRepairAsync();
+    expect(all).toHaveLength(3);
   });
 
   // -----------------------------------------------------------------------

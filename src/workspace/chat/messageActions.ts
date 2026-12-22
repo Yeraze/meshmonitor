@@ -17,7 +17,7 @@ export type MessageActionKind = 'reply' | 'react' | 'translate' | 'resend' | 'de
 export interface MessageActionContext {
   /** Reply, react and resend apply (a device channel or a DM, not an MQTT mirror). */
   canSend: boolean;
-  /** Missing write grant for the channel or DM ("Needs channel_0:write"). */
+  /** Missing write grant for the channel or DM ("Needs write access to Channel 0 (Primary)"). */
   writeReason?: string;
   /** Why a send is off: the write grant, TX disabled, or the device disconnected. */
   sendReason?: string;

@@ -17,6 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import AssetTrackingSection from '../../components/AssetTrackingSection';
 import { UiIcon } from '../../components/icons';
 import { MeshtasticContactShare } from '../../components/MeshtasticContactShare';
+import { contactShareRefused } from '../../components/meshtasticContactShareAccess';
 import NodeChannelEditor from '../../components/NodeChannelEditor';
 import { NodeIdentityChangeNotice } from '../../components/NodeIdentityChangeNotice';
 import NodeNameHistory from '../../components/NodeNameHistory';
@@ -51,7 +52,8 @@ export interface AdminTabProps {
 
 export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
   const { t } = useTranslation();
-  const { coarseTime } = usePublicInstanceView();
+  const publicView = usePublicInstanceView();
+  const { coarseTime } = publicView;
   const isPhone = useIsPhone();
   const notesId = useId();
   const { showToast } = useToast();
@@ -165,7 +167,7 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
             {authStatus?.user?.isAdmin === true && node.hasRemoteAdmin && <UiIcon name="chevronRight" size={18} />}
           </div>
         </RemoteAdminLink>
-        {node.user && node.nodeNum > 0 && node.nodeNum < 0xffffffff && (
+        {node.user && node.nodeNum > 0 && node.nodeNum < 0xffffffff && !contactShareRefused(publicView) && (
           <div className={styles.classic}>
             <MeshtasticContactShare nodeNum={node.nodeNum} sourceId={sourceId} nodeName={name} />
           </div>

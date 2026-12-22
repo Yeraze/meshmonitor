@@ -65,3 +65,21 @@ describe('Escape on the desktop map', () => {
     expect(screen.getByTestId('layers-drawer')).toBeInTheDocument();
   });
 });
+
+describe('Escape in the toolbar search', () => {
+  it('clears the search and leaves the open panel alone; a second Escape leaves the field', async () => {
+    renderChat(route);
+    fireEvent.click(await screen.findByRole('button', { name: /^Layers/ }, { timeout: 5000 }));
+    await screen.findByTestId('layers-drawer');
+    const search = screen.getAllByRole('searchbox', { name: 'Filter nodes' })[0] as HTMLInputElement;
+    search.focus();
+    fireEvent.change(search, { target: { value: 'kif' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+    expect(screen.getByTestId('layers-drawer')).toBeInTheDocument();
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).not.toHaveFocus();
+    expect(screen.getByTestId('layers-drawer')).toBeInTheDocument();
+  });
+});

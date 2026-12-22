@@ -33,6 +33,7 @@ import MeshCoreThread, { type McRow } from './MeshCoreThread';
 import type { useMeshCoreRoom } from './useMeshCoreRoom';
 import threadStyles from '../chat/ChannelThread.module.css';
 import styles from './Room.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 type Room = ReturnType<typeof useMeshCoreRoom>;
 
@@ -108,7 +109,7 @@ export default function RoomPosts({ room, name, roomKey, readOnly = false }: { r
   ) : authStatus?.authenticated !== true ? (
     <ReadOnlyNote kind="guest" />
   ) : !room.canSend ? (
-    <ReadOnlyNote kind="reason" text={t('workspace.node_menu.needs', { permission: 'messages:write' })} />
+    <ReadOnlyNote kind="reason" text={needsPermission(t, 'messages')} />
   ) : gate.show ? (
     <ComposeDraftContext.Provider value={draft}>
       <Composer

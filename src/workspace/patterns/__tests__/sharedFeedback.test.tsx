@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * Task 9.1: ToastHost (today's toast queue, drawn for the Workspace),
- * ConfigBanner (today's config issues: one read, no interval, no dismiss) and
+ * ConfigBanner (today's config issues: one read, no interval; Classic's per-message dismissal) and
  * RebootWait (RebootModal's polling, verbatim: same endpoints, same waits,
  * same limits), plus the Maintenance reboot that opens it. None of the toasts
  * or banners sends anything; the reboot sends one command per press.
@@ -17,6 +17,7 @@ import { SOURCE_IDS } from '../../__fixtures__/athens';
 import { g2, renderSettings } from '../../settings/__tests__/renderSettings';
 import ToastHost from '../ToastHost';
 import ConfigBanner from '../ConfigBanner';
+import { DISMISSED_CONFIG_ISSUE_KEY_PREFIX } from '../../../components/AppBanners/useConfigIssueDismissal';
 import RebootWait from '../RebootWait';
 
 vi.mock('../../../contexts/WebSocketContext', async (orig) => ({
@@ -87,8 +88,8 @@ describe('ConfigBanner', () => {
     const link = within(banner).getByRole('link', { name: /Learn more/ });
     expect(link).toHaveAttribute('href', 'https://meshmonitor.org/faq.html#cookies');
     expect(link).toHaveAttribute('target', '_blank');
-    // No dismiss, as today.
-    expect(within(banner).queryByRole('button')).toBeNull();
+    // One button: Hide this warning (Classic's dismissal).
+    expect(within(banner).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Hide this warning']);
     view.rerenderWorkspace();
     await new Promise((r) => setTimeout(r, 50));
     expect(calls().filter((c) => c === 'GET /api/auth/check-config-issues')).toHaveLength(1);
@@ -98,6 +99,33 @@ describe('ConfigBanner', () => {
   it('the HTTPS warning is a warning; no issues, no banner', async () => {
     renderWorkspace(<ConfigBanner />, { fixtures: { 'GET /api/auth/check-config-issues': () => ISSUE('warning', 'You are accessing via HTTPS but secure cookies are disabled.') } });
     expect(await screen.findByRole('alert')).toHaveAttribute('data-severity', 'warning');
+  });
+
+  it("Hide this warning hides it in both layouts, with Classic's storage key, until the message changes", async () => {
+    localStorage.clear();
+    const msg = 'Secure cookies are enabled but you are accessing via HTTP.';
+    const first = renderWorkspace(<ConfigBanner />, { fixtures: { 'GET /api/auth/check-config-issues': () => ISSUE('error', msg) } });
+    const banner = await screen.findByRole('alert');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Hide this warning' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Classic's key (#6642): the value is the message, so Classic hides it too.
+    expect(localStorage.getItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + 'cookie_secure')).toBe(msg);
+    expect(nonGets()).toEqual([]);
+    first.unmount();
+
+    // A dismissal made in Classic holds here.
+    renderWorkspace(<ConfigBanner />, { fixtures: { 'GET /api/auth/check-config-issues': () => ISSUE('error', msg) } });
+    await waitFor(() => expect(calls()).toContain('GET /api/auth/check-config-issues'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('alert')).toBeNull();
+    localStorage.clear();
+  });
+
+  it('a changed message shows again', async () => {
+    localStorage.setItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + 'cookie_secure', 'an older message');
+    renderWorkspace(<ConfigBanner />, { fixtures: { 'GET /api/auth/check-config-issues': () => ISSUE('warning', 'New wording') } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('New wording');
+    localStorage.clear();
   });
 
   it('nothing to say draws nothing', async () => {

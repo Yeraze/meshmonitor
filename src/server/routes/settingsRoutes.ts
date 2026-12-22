@@ -30,7 +30,7 @@ import {
   parseWalkaboutSnrBandsText,
   validateWalkaboutSnrBands,
 } from '../../utils/walkabout.js';
-import { VALID_SETTINGS_KEYS, GLOBAL_ONLY_SETTINGS_KEYS, ADMIN_ONLY_SETTINGS_KEYS, VIEWER_PER_SOURCE_SETTINGS_KEYS, stripSecretSettings, isSecretSettingKey, isValidSecurityDeadNodeDays, SECURITY_DEAD_NODE_DAYS_RANGE } from '../constants/settings.js';
+import { VALID_SETTINGS_KEYS, GLOBAL_ONLY_SETTINGS_KEYS, ADMIN_ONLY_SETTINGS_KEYS, VIEWER_PER_SOURCE_SETTINGS_KEYS, NO_GLOBAL_BACKFILL_SETTINGS_KEYS, stripSecretSettings, isSecretSettingKey, isValidSecurityDeadNodeDays, SECURITY_DEAD_NODE_DAYS_RANGE } from '../constants/settings.js';
 import { TRANSLATION_PROVIDER_URL_SETTING_KEYS } from '../../types/translationProviders.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { assertSafeUrl, SsrfBlockedError } from '../utils/ssrfGuard.js';
@@ -73,7 +73,7 @@ import {
   normalizeBaseUrl as normalizeMeshWarsBaseUrl,
 } from '../services/meshwarsForwarder.js';
 import { autoDeleteByDistanceService } from '../services/autoDeleteByDistanceService.js';
-import { NODE_DISPLAY_RANGES, SETTINGS_TAB_PER_SOURCE_KEYS, MAX_INFRA_NODE_AGE_HOURS_RANGE, NODE_DETAILS_MAX_AGE_HOURS_RANGE, TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE } from '../../constants/nodeDisplayDefaults.js';
+import { NODE_DISPLAY_RANGES, MAX_INFRA_NODE_AGE_HOURS_RANGE, NODE_DETAILS_MAX_AGE_HOURS_RANGE, TX_TARGET_MAX_AGE_HOURS_WHEN_UNLIMITED_RANGE } from '../../constants/nodeDisplayDefaults.js';
 import { resolveAppriseServerUrl } from '../services/appriseNotificationService.js';
 import {
   AIRCRAFT_AGL_RANGE,
@@ -402,14 +402,12 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
       // otherwise display the legacy global value while behaving as the hardcoded
       // default. Exclude them from the global back-fill; they end up present only
       // when the per-source row exists. Same for the later standalone per-source
-      // keys in SETTINGS_TAB_PER_SOURCE_KEYS (#5376). Same for the Remote Admin
-      // Scanner interval: the scanner reads only the source's own row (#6365),
-      // so a global value would show it on for a source that is not scanning.
+      // keys in SETTINGS_TAB_PER_SOURCE_KEYS (#5376), and the remote admin
+      // scanner keys (#6365). NO_GLOBAL_BACKFILL_SETTINGS_KEYS holds them all.
       const cleaned: Record<string, string> = {};
       for (const [k, v] of Object.entries(globalSettings)) {
         if (k.startsWith('source:')) continue;
-        if ((SETTINGS_TAB_PER_SOURCE_KEYS as readonly string[]).includes(k)) continue;
-        if (k === 'remoteAdminScannerIntervalMinutes') continue;
+        if (NO_GLOBAL_BACKFILL_SETTINGS_KEYS.has(k)) continue;
         cleaned[k] = v;
       }
       const sourceSettings = await databaseService.settings.getSourceSettings(sourceId);

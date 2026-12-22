@@ -22,6 +22,7 @@ import { Redirect } from '../../rehost/pages';
 import StateView from '../../patterns/StateView';
 import { useIsPhone } from '../../shell/useIsPhone';
 import CategoryPage from '../../settings/CategoryPage';
+import SettingsDenied from '../../settings/SettingsDenied';
 import SettingsList from '../../settings/SettingsList';
 import { useQuery } from '@tanstack/react-query';
 import { RADIO_PRESETS, findPresetId } from '../../../components/MeshCore/radioPresets';
@@ -36,6 +37,7 @@ import { MeshCoreTargetProvider } from './MeshCoreRemoteTarget';
 import { contactLabel, isRemoteTarget } from './remoteTarget';
 import MeshCoreTargetPicker from './MeshCoreTargetPicker';
 import styles from './McRemote.module.css';
+import { needsPermission } from '../../patterns/permissionNeeds';
 
 // A MeshCore node has no node number: its pages read the target from useMeshCoreTarget().
 const TARGET: CategoryTarget = { kind: 'remote', nodeNum: 0 };
@@ -136,7 +138,7 @@ export default function MeshCoreSettingsFrame({ path }: { path: string }) {
       <section className={styles.page}>
         <StateView
           kind={allowed ? 'notFound' : 'noPermission'}
-          detail={allowed ? t('workspace.meshcore.remote.not_a_target') : t('workspace.node_menu.needs', { permission: 'remote_admin:write' })}
+          detail={allowed ? t('workspace.meshcore.remote.not_a_target') : needsPermission(t, 'remote_admin')}
         />
         <Link className={styles.button} to={`/source/${encodeURIComponent(sourceId)}/node/${encodeURIComponent(pick.asked)}`}>
           {t('workspace.meshcore.remote.open_node_page')}
@@ -160,7 +162,7 @@ export default function MeshCoreSettingsFrame({ path }: { path: string }) {
   } else if (categories.length > 0) {
     page = <Navigate replace to={`${base}/${categories[0].id}`} />;
   } else {
-    page = <StateView kind="noPermission" />;
+    page = <SettingsDenied sourceId={sourceId} />;
   }
   return (
     <Redirect to={pick.fix}>

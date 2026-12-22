@@ -44,7 +44,7 @@ vi.mock('../../utils/logger.js', () => ({
   logger: { info: vi.fn(), warn: h.warnMock, error: vi.fn(), debug: vi.fn() },
 }));
 
-import { copyNodeInfo, isNodeInfoFieldBlank, countFilledNodeInfoFields } from './nodeInfoCopyService.js';
+import { copyNodeInfo, isNodeInfoFieldBlank, countFilledNodeInfoFields, pushNodeInfoRequestForNode } from './nodeInfoCopyService.js';
 import { analyzeEnrichment } from './nodeInfoEnrichmentService.js';
 
 const sources = [
@@ -180,38 +180,32 @@ describe('pushNodeInfoToDevice channel selection (#5193)', () => {
     h.getManagerMock.mockReturnValue({ sendNodeInfoRequest });
   });
 
+  // Since #6365 every push goes through the enrichment scheduler, which calls
+  // pushNodeInfoRequestForNode with the TARGET source; it reads that row.
   it("addresses the target device on the TARGET row's slot, not the donor's", async () => {
-    h.getNodeMock
-      .mockResolvedValueOnce(makeRow('mqtt', { role: 2, channel: 107 })) // donor: virtual MQTT channel
-      .mockResolvedValueOnce(makeRow('tcp', { channel: 3 })) // target: real slot
-      .mockResolvedValueOnce(makeRow('tcp', { role: 2, channel: 3 }));
+    h.getNodeMock.mockResolvedValueOnce(makeRow('tcp', { channel: 3 })); // target: real slot
 
-    const result = await copyNodeInfo(181032536, 'mqtt', 'tcp', true);
+    const ok = await pushNodeInfoRequestForNode(181032536, 'tcp', 'manual');
 
-    expect(result.pushedToDevice).toBe(true);
+    expect(ok).toBe(true);
+    expect(h.getNodeMock).toHaveBeenCalledWith(181032536, 'tcp');
     expect(sendNodeInfoRequest).toHaveBeenCalledWith(181032536, 3, { origin: 'manual' });
   });
 
   it('falls back to the primary channel rather than sending a virtual channel number', async () => {
     // CHANNEL_DB_OFFSET + channelDatabaseId lands on the node row of any
     // MQTT-ingested source. Handed to a radio it produced NO_CHANNEL (6).
-    h.getNodeMock
-      .mockResolvedValueOnce(makeRow('tcp', { role: 2, channel: 0 })) // donor
-      .mockResolvedValueOnce(makeRow('mqtt', { channel: 107 })) // target: virtual channel
-      .mockResolvedValueOnce(makeRow('mqtt', { role: 2, channel: 107 }));
+    h.getNodeMock.mockResolvedValueOnce(makeRow('mqtt', { channel: 107 })); // target: virtual channel
 
-    await copyNodeInfo(181032536, 'tcp', 'mqtt', true);
+    await pushNodeInfoRequestForNode(181032536, 'mqtt', 'manual');
 
     expect(sendNodeInfoRequest).toHaveBeenCalledWith(181032536, 0, { origin: 'manual' });
   });
 
   it('falls back to the primary channel when the target row has no channel', async () => {
-    h.getNodeMock
-      .mockResolvedValueOnce(makeRow('mqtt', { role: 2, channel: 5 }))
-      .mockResolvedValueOnce(makeRow('tcp', { channel: null }))
-      .mockResolvedValueOnce(makeRow('tcp', { role: 2 }));
+    h.getNodeMock.mockResolvedValueOnce(makeRow('tcp', { channel: null }));
 
-    await copyNodeInfo(181032536, 'mqtt', 'tcp', true);
+    await pushNodeInfoRequestForNode(181032536, 'tcp', 'manual');
 
     expect(sendNodeInfoRequest).toHaveBeenCalledWith(181032536, 0, { origin: 'manual' });
   });

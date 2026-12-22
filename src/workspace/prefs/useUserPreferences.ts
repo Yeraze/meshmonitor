@@ -28,16 +28,34 @@ export function useUserPreferences({ enabled = true }: { enabled?: boolean } = {
     staleTime: 5 * 60_000,
   });
 
-  // Optimistic: apply locally, send, roll back to the previous map on failure.
+  // Optimistic: apply this key locally, send, and on failure put back only this key, and only while
+  // it still holds the value this save set. A concurrent save of another key (or a later save of this
+  // one) keeps its value; the refetch after a failure reconciles with the server.
   const mutate = useCallback(
-    async (change: (p: Prefs) => Prefs, send: () => Promise<unknown>) => {
+    async (key: string, next: { present: true; value: unknown } | { present: false }, send: () => Promise<unknown>) => {
       await queryClient.cancelQueries({ queryKey: PREFERENCES_KEY });
-      const prev = queryClient.getQueryData<Prefs>(PREFERENCES_KEY);
-      queryClient.setQueryData<Prefs>(PREFERENCES_KEY, change(prev ?? {}));
+      const prev = queryClient.getQueryData<Prefs>(PREFERENCES_KEY) ?? {};
+      const hadKey = Object.prototype.hasOwnProperty.call(prev, key);
+      const before = prev[key];
+      queryClient.setQueryData<Prefs>(PREFERENCES_KEY, (cur = {}) => {
+        if (next.present) return { ...cur, [key]: next.value };
+        const { [key]: _dropped, ...rest } = cur;
+        return rest;
+      });
       try {
         await send();
       } catch (err) {
-        queryClient.setQueryData<Prefs>(PREFERENCES_KEY, prev);
+        queryClient.setQueryData<Prefs>(PREFERENCES_KEY, (cur) => {
+          if (!cur) return cur;
+          const holdsOurs = next.present
+            ? Object.prototype.hasOwnProperty.call(cur, key) && Object.is(cur[key], next.value)
+            : !Object.prototype.hasOwnProperty.call(cur, key);
+          if (!holdsOurs) return cur;
+          if (hadKey) return { ...cur, [key]: before };
+          const { [key]: _optimistic, ...rest } = cur;
+          return rest;
+        });
+        void queryClient.invalidateQueries({ queryKey: PREFERENCES_KEY });
         throw err;
       }
       // A write before the first load landed leaves only that key in the cache.
@@ -47,15 +65,12 @@ export function useUserPreferences({ enabled = true }: { enabled?: boolean } = {
   );
 
   const setPref = useCallback(
-    (key: string, value: unknown) => mutate((p) => ({ ...p, [key]: value }), () => apiService.put(prefPath(key), { value })),
+    (key: string, value: unknown) =>
+      mutate(key, { present: true, value }, () => apiService.put(prefPath(key), { value })),
     [mutate],
   );
   const deletePref = useCallback(
-    (key: string) =>
-      mutate(
-        (p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== key)),
-        () => apiService.delete(prefPath(key)),
-      ),
+    (key: string) => mutate(key, { present: false }, () => apiService.delete(prefPath(key))),
     [mutate],
   );
 

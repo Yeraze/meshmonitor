@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MapAnalysisProvider } from '../../MapAnalysis/MapAnalysisContext';
+import { AnalysisSurfaceContext } from '../../MapAnalysis/analysisSurface';
 
 // Stub leaflet primitives so the tests don't need a real DOM map context.
 vi.mock('react-leaflet', () => ({
@@ -13,7 +14,14 @@ vi.mock('react-leaflet', () => ({
       {children}
     </div>
   ),
-  Popup: ({ children }: any) => <div data-testid="waypoint-popup">{children}</div>,
+  Popup: ({ children, autoPanPaddingTopLeft, autoPanPaddingBottomRight }: any) => (
+    <div
+      data-testid="waypoint-popup"
+      data-pad={JSON.stringify({ tl: autoPanPaddingTopLeft ?? null, br: autoPanPaddingBottomRight ?? null })}
+    >
+      {children}
+    </div>
+  ),
 }));
 
 vi.mock('leaflet', () => ({
@@ -226,5 +234,38 @@ describe('WaypointsLayer — per-source popup actions (#5685)', () => {
     del.click();
     expect(onEdit).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  // The Workspace Overview map floats its bar and chips over the map (above Leaflet's popup pane):
+  // a waypoint popup pans clear of them with the surface's padding, as a node popup does.
+  it('pans its popup clear of the surface\'s floating controls', () => {
+    const qc = new QueryClient();
+    const { getByTestId } = render(
+      <QueryClientProvider client={qc}>
+        <AnalysisSurfaceContext.Provider value={{ nodePopup: { autoPanPaddingTopLeft: [272, 172], autoPanPaddingBottomRight: [364, 12] } }}>
+          <MapAnalysisProvider>
+            <WaypointsLayer />
+          </MapAnalysisProvider>
+        </AnalysisSurfaceContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(JSON.parse(getByTestId('waypoint-popup').getAttribute('data-pad')!)).toEqual({ tl: [272, 172], br: [364, 12] });
+  });
+
+  it('keeps Leaflet\'s own padding on Classic Map Analysis and where node popups are off', () => {
+    for (const surface of [{}, { nodePopup: false as const }]) {
+      const qc = new QueryClient();
+      const { getByTestId, unmount } = render(
+        <QueryClientProvider client={qc}>
+          <AnalysisSurfaceContext.Provider value={surface}>
+            <MapAnalysisProvider>
+              <WaypointsLayer />
+            </MapAnalysisProvider>
+          </AnalysisSurfaceContext.Provider>
+        </QueryClientProvider>,
+      );
+      expect(JSON.parse(getByTestId('waypoint-popup').getAttribute('data-pad')!)).toEqual({ tl: null, br: null });
+      unmount();
+    }
   });
 });

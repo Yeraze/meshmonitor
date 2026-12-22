@@ -29,6 +29,7 @@ import {
   triggerLabel, validateForm, variableConfig, type Automation, type Run, type Variable,
 } from './automationsPageLogic';
 import './AutomationsPage.css';
+import WorkspaceBanner from '../WorkspaceBanner/WorkspaceBanner';
 
 export default function AutomationsPage() {
   const [view, setView] = useState<'automations' | 'variables'>('automations');
@@ -37,6 +38,7 @@ export default function AutomationsPage() {
   const embedded = useShellEmbedded();
   return (
     <div className="ae-page">
+      <WorkspaceBanner inline />
       <div className="ae-container">
         {!embedded && <div className="ae-topbar">
           {/* Router navigation, not window.location: only a client-side navigate

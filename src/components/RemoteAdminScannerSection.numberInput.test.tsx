@@ -63,6 +63,22 @@ beforeEach(() => {
 });
 
 describe('RemoteAdminScannerSection number fields (#5649)', () => {
+  // #6365: a source with no scanner rows of its own now gets no back-filled
+  // global value, and the server treats that as off. The section must agree.
+  it('shows the scanner off, with the 168 h default expiry, when the source has no scanner rows', async () => {
+    h.csrfFetch.mockImplementation(async (url: string) => (url.includes('/api/settings') ? json({}) : json([])));
+    render(
+      <SaveBarProvider>
+        <RemoteAdminScannerSection baseUrl="" />
+        <SaveBar />
+      </SaveBarProvider>,
+    );
+    await waitFor(() => expect((document.getElementById('scannerExpiration') as HTMLInputElement | null)?.value).toBe('168'));
+    const interval = document.getElementById('scannerInterval') as HTMLInputElement;
+    expect(interval).toBeDisabled();
+    expect(screen.getAllByRole('checkbox')[0]).not.toBeChecked();
+  });
+
   it('lets the interval be cleared and retyped, and saves the typed whole number', async () => {
     const { interval, expiry } = await renderSection();
 

@@ -27,6 +27,26 @@ const safeJsonParse = <T,>(value: string | null, fallback: T): T => {
   }
 };
 
+// Storage can throw (private mode, blocked site data); the filters then start
+// empty and are simply not remembered.
+const readStored = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const writeStored = (key: string, value: string): void => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not remembered this time.
+  }
+};
+
+/** The gateway choice before it was kept per source (one key for every source). */
+const LEGACY_GATEWAYS_KEY = 'mqttPacketMonitor.selectedGateways';
+
 export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
   const { t } = useTranslation();
   const csrfFetch = useCsrfFetch();
@@ -62,12 +82,16 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
   const [error, setError] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [showFilters, setShowFilters] = useState(() =>
-    safeJsonParse(localStorage.getItem('mqttPacketMonitor.showFilters'), false)
+    safeJsonParse(readStored('mqttPacketMonitor.showFilters'), false)
   );
   // The gateway filter is per source (gateway ids differ by broker). A source
-  // with no saved selection starts with none; the old shared key is not read.
-  const readGateways = (id: string) =>
-    safeJsonParse<string[]>(localStorage.getItem(`mqttPacketMonitor.selectedGateways:${id}`), []);
+  // with no saved selection starts from the old shared key, if there is one,
+  // so a choice made before the split is not lost (#6365). The old key is
+  // kept; the source's own key is written as soon as the hook mounts.
+  const readGateways = (id: string) => {
+    const own = readStored(`${LEGACY_GATEWAYS_KEY}:${id}`);
+    return safeJsonParse<string[]>(own ?? readStored(LEGACY_GATEWAYS_KEY), []);
+  };
   const [selectedGateways, setSelectedGateways] = useState<string[]>(() => readGateways(sourceId));
   const [gatewaysSourceId, setGatewaysSourceId] = useState(sourceId);
   if (gatewaysSourceId !== sourceId) {
@@ -77,10 +101,10 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
     setSelectedGateways(readGateways(sourceId));
   }
   const [encryptedFilter, setEncryptedFilter] = useState<'' | '1' | '0'>(() =>
-    safeJsonParse<'' | '1' | '0'>(localStorage.getItem('mqttPacketMonitor.encryptedFilter'), '')
+    safeJsonParse<'' | '1' | '0'>(readStored('mqttPacketMonitor.encryptedFilter'), '')
   );
   const [portnumFilter, setPortnumFilter] = useState<number | ''>(() =>
-    safeJsonParse<number | ''>(localStorage.getItem('mqttPacketMonitor.portnumFilter'), '')
+    safeJsonParse<number | ''>(readStored('mqttPacketMonitor.portnumFilter'), '')
   );
 
   const [enabled, setEnabled] = useState(false);
@@ -98,16 +122,16 @@ export function useMqttPacketMonitor(baseUrl: string, sourceId: string) {
   const hasLoadedOnceRef = useRef(false);
   // Persist filter/UI state to localStorage.
   useEffect(() => {
-    localStorage.setItem('mqttPacketMonitor.showFilters', JSON.stringify(showFilters));
+    writeStored('mqttPacketMonitor.showFilters', JSON.stringify(showFilters));
   }, [showFilters]);
   useEffect(() => {
-    localStorage.setItem(`mqttPacketMonitor.selectedGateways:${gatewaysSourceId}`, JSON.stringify(selectedGateways));
+    writeStored(`${LEGACY_GATEWAYS_KEY}:${gatewaysSourceId}`, JSON.stringify(selectedGateways));
   }, [gatewaysSourceId, selectedGateways]);
   useEffect(() => {
-    localStorage.setItem('mqttPacketMonitor.encryptedFilter', JSON.stringify(encryptedFilter));
+    writeStored('mqttPacketMonitor.encryptedFilter', JSON.stringify(encryptedFilter));
   }, [encryptedFilter]);
   useEffect(() => {
-    localStorage.setItem('mqttPacketMonitor.portnumFilter', JSON.stringify(portnumFilter));
+    writeStored('mqttPacketMonitor.portnumFilter', JSON.stringify(portnumFilter));
   }, [portnumFilter]);
 
   const load = useCallback(async () => {

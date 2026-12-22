@@ -16,12 +16,16 @@ import { useTranslation } from 'react-i18next';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { sourcePollQueryKey } from '../../hooks/pollQueryKey';
 import type { PollData } from '../../hooks/usePoll';
+import { useMqttNativeSendStatus } from '../../hooks/useMqttNativeSendStatus';
 import { useOpenDeviceUnread } from '../shell/shellUnread';
 import { isHeardRecently } from './channelLabel';
+import { chatLocalNodeId } from './chatLocalNodeId';
 import styles from './ChannelList.module.css';
 
 interface DmListProps {
   sourceId: string;
+  /** The device's type: an MQTT source with Send over MQTT on is its generated node. */
+  sourceType: string;
   onNavigate?: () => void;
   /** Phone rows (52 px, board c-home-e1) on the device Home. */
   large?: boolean;
@@ -29,13 +33,17 @@ interface DmListProps {
   limit?: number;
 }
 
-export default function DmList({ sourceId, onNavigate, large, limit }: DmListProps) {
+export default function DmList({ sourceId, sourceType, onNavigate, large, limit }: DmListProps) {
   const { t } = useTranslation();
   const { data: poll } = useQuery<PollData>({ queryKey: sourcePollQueryKey(sourceId), queryFn: skipToken });
   const { data: unread } = useOpenDeviceUnread(sourceId);
+  // The chat's status read (one shared cache entry per source), for our generated node.
+  const isMqtt = sourceType === 'mqtt_bridge' || sourceType === 'mqtt_broker';
+  const mqttNative = useMqttNativeSendStatus(sourceId, isMqtt);
+  const mqttNativeNodeId = mqttNative?.enabled ? mqttNative.identity?.nodeId : undefined;
 
   const peers = useMemo(() => {
-    const local = (poll?.deviceConfig?.basic?.nodeId as string | undefined) || poll?.config?.localNodeInfo?.nodeId;
+    const local = chatLocalNodeId(poll, mqttNativeNodeId);
     const latest = new Map<string, number>();
     for (const m of poll?.messages ?? []) {
       if (m.channel !== -1) continue;
@@ -44,7 +52,7 @@ export default function DmList({ sourceId, onNavigate, large, limit }: DmListPro
       latest.set(peer, Math.max(latest.get(peer) ?? 0, new Date(m.receivedAt ?? m.timestamp).getTime()));
     }
     return [...latest].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, limit);
-  }, [poll, limit]);
+  }, [poll, mqttNativeNodeId, limit]);
 
   const nodeOf = (id: string) => poll?.nodes?.find((n) => n.user?.id === id);
   const nameOf = (id: string) => nodeOf(id)?.user?.longName || nodeOf(id)?.user?.shortName || id;

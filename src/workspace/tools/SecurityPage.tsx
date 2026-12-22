@@ -291,7 +291,7 @@ export default function SecurityPage({ sourceId, deviceName, sourceType, deviceT
           {value && <span className={mc.muted}>{value}</span>}
         </div>
         <p className={styles.findingText}>
-          {n.protocol === 'meshcore' ? keyPrefix(n.nodeKey.slice(3)) : `Node #${n.nodeNum.toString(16).toUpperCase()}`}
+          {n.protocol === 'meshcore' ? keyPrefix(n.nodeKey.slice(3)) : t('workspace.security.node_hex', { id: n.nodeNum.toString(16).toUpperCase() })}
           {n.hwModel ? ` · ${getHardwareModelName(n.hwModel)}` : ''} · {t('security.last_seen', { time: formatRelativeTime(n.lastHeard) })}
         </p>
         {issueDetails(n, rows, recs)}

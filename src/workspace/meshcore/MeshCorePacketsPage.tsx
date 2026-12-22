@@ -22,7 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { useSettings } from '../../contexts/SettingsContext';
+import { useSettings, useSettingsOptional } from '../../contexts/SettingsContext';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
@@ -83,6 +83,7 @@ export interface MeshCorePacketsPageProps {
 
 export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, embedded = false }: MeshCorePacketsPageProps) {
   const { t } = useTranslation();
+  const timeFormat = useSettingsOptional()?.timeFormat ?? '24';
   // A public instance refuses exports to signed-out viewers; Classic hides the button.
   const canExport = !usePublicInstanceView().active;
   const isPhone = useIsPhone();
@@ -345,7 +346,7 @@ export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, 
                 grouped ? `${obs(p)} ${t('workspace.meshcore.obs')}` : null].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <span className={`${styles.muted} ${styles.mono}`}>{formatTime(p.timestamp).slice(0, 5)}</span>
+          <span className={`${styles.muted} ${styles.mono}`}>{formatTime(p.timestamp, timeFormat, { precision: 'minute' })}</span>
         </button>
       ))}
     </div>
@@ -375,7 +376,7 @@ export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, 
               <tr key={k} className={styles.clickRow} data-testid="mc-packet-row" data-selected={k === selectedKey || undefined} tabIndex={0}
                 title={t('meshcore.packets.clickToDecode', 'Click to decode this packet')}
                 onClick={() => setSelectedKey(k)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedKey(k); } }}>
-                <td className={styles.mono}>{formatTime(p.timestamp)}</td>
+                <td className={styles.mono}>{formatTime(p.timestamp, timeFormat)}</td>
                 <td><span className={styles.badge} data-family={family(p)}>{payloadLabel(p)}</span></td>
                 <td>{fromCell(p)}</td>
                 <td>{routeLabel(p)}</td>

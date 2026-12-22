@@ -36,6 +36,12 @@ interface NavigationState {
   selectedChannel: number;
   /** Currently selected DM node */
   selectedDMNode: string | null;
+  /**
+   * Whether the viewer may read a channel, by the channel list's rule (utils/channelReadAccess.ts);
+   * null while that is not known yet (auth or the Channel Database list still loading). A push
+   * payload or a URL can name any channel, so only a readable one is selected.
+   */
+  channelReadable: (channelId: number) => boolean | null;
 }
 
 /**
@@ -57,7 +63,7 @@ export function useNotificationNavigationHandler(
   const scrollToMessageIdRef = useRef<string | null>(null);
 
   const { setActiveTab, setSelectedChannel, setSelectedDMNode, selectedChannelRef } = callbacks;
-  const { connectionStatus, channels, activeTab, selectedChannel, selectedDMNode } = state;
+  const { connectionStatus, channels, activeTab, selectedChannel, selectedDMNode, channelReadable } = state;
 
   // Sync ref with state
   useEffect(() => {
@@ -105,9 +111,20 @@ export function useNotificationNavigationHandler(
       return; // Will retry when connectionStatus changes
     }
 
+    // A channel the viewer can't read gets the unknown-target treatment: nothing is selected and the
+    // navigation is dropped (the view would be empty and its mark-read refused). Wait while unknown.
+    const channelTarget = pendingNavigation.type === 'channel' ? pendingNavigation.channelId : undefined;
+    const readable = channelTarget !== undefined ? channelReadable(channelTarget) : true;
+    if (readable === null) {
+      logger.debug('📬 Waiting for channel access before navigating...');
+      return;
+    }
+
     logger.info('📬 Handling push notification navigation:', pendingNavigation);
 
-    if (pendingNavigation.type === 'channel' && pendingNavigation.channelId !== undefined) {
+    if (channelTarget !== undefined && !readable) {
+      logger.info(`📬 Not navigating to channel ${channelTarget}: not readable by this viewer`);
+    } else if (pendingNavigation.type === 'channel' && pendingNavigation.channelId !== undefined) {
       // Navigate to channel
       setActiveTab('channels');
       setSelectedChannel(pendingNavigation.channelId);
@@ -145,6 +162,7 @@ export function useNotificationNavigationHandler(
     selectedChannelRef,
     connectionStatus,
     channels,
+    channelReadable,
     routeSourceId,
     navigate,
   ]);

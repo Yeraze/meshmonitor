@@ -220,3 +220,28 @@ describe('ChannelsTab txDisabledTooltip prop (#4547 Phase 2 WP5)', () => {
     expect(textarea?.getAttribute('title')).toBe('tx_disabled.control_tooltip');
   });
 });
+
+// An MQTT source with Send over MQTT on: App opens the text composer only
+// (composerTxDisabled=false) while txDisabled stays on, because bell, position
+// and reactions go to the radio route, which refuses MQTT sources (#6365).
+describe('ChannelsTab composerTxDisabled (Send over MQTT)', () => {
+  it('enables the textarea and send button while bell, position and react stay disabled', () => {
+    render(
+      <ComposeDraftContext.Provider value={createComposeDraftStore('hi')}>
+        <ChannelsTab {...makeProps({ txDisabled: true, composerTxDisabled: false })} />
+      </ComposeDraftContext.Provider>
+    );
+    expect(document.querySelector('textarea.message-input')).not.toBeDisabled();
+    expect(document.querySelector('button.send-btn:not(.channel-action-btn)')).not.toBeDisabled();
+    const actionBtns = document.querySelectorAll('button.send-btn.channel-action-btn');
+    expect(actionBtns.length).toBe(2);
+    actionBtns.forEach(btn => expect(btn).toBeDisabled());
+    expect(document.querySelector('button.emoji-picker-button')).toBeDisabled();
+  });
+
+  it('follows txDisabled when composerTxDisabled is not given', () => {
+    render(<ChannelsTab {...makeProps({ txDisabled: true })} />);
+    expect(document.querySelector('textarea.message-input')).toBeDisabled();
+  });
+});
+

@@ -1038,8 +1038,9 @@ router.post(
         }
       }
 
-      // Re-arm the scheduler so the new settings take effect immediately.
-      await managerFor(req, res).startAutoAnnounce().catch((err: Error) =>
+      // Re-arm the scheduler so the new settings take effect immediately. A
+      // save sends nothing and never moves the next tick earlier (#6365).
+      await managerFor(req, res).startAutoAnnounce('settingsSaved').catch((err: Error) =>
         logger.warn(`[API] auto-announce restart after save failed: ${err.message}`));
 
       const lastRunRaw = await settings.getSettingForSource(sourceId, 'meshcoreAutoAnnounceLastRunAt');

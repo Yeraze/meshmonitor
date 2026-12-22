@@ -51,6 +51,8 @@ vi.mock('../services/packetApi', () => ({
 }));
 vi.mock('../services/api', () => ({ default: { post: vi.fn() } }));
 vi.mock('../components/CrossSource/CrossSourcePacketTag', () => ({ default: () => null }));
+// The Workspace opt-in banner needs a QueryClient; it has its own tests.
+vi.mock('../components/WorkspaceBanner/WorkspaceBanner', () => ({ default: () => null }));
 
 function renderPage() {
   localStorage.setItem('unifiedPacketMonitor.showFilters', 'true');

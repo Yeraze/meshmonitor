@@ -56,7 +56,7 @@ describe('9-02-destinations', () => {
     const row = screen.getByText('Marousi Sideband', { selector: 'strong' }).closest('tr')!;
     const star = within(row).getByRole('button', { name: 'Add to favorites' });
     expect(star).toBeDisabled();
-    expect(star).toHaveAttribute('title', 'Needs nodes:write');
+    expect(star).toHaveAttribute('title', 'Needs write access to Nodes & map');
   });
 
   it('9-11-destinations shows the board', async () => {

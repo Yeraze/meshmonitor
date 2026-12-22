@@ -4,7 +4,7 @@
  * existing message composer on an MQTT source and to route its sends.
  */
 import { useQuery } from '@tanstack/react-query';
-import apiService from '../services/api';
+import apiService, { ApiError } from '../services/api';
 
 export interface MqttNativeStatus {
   sourceId: string;
@@ -47,6 +47,14 @@ export function mqttNativeStatusQueryKey(sourceId: string | null | undefined) {
 /** Refetch on focus / reconnect, except a read that was refused. */
 const unlessRefused = (query: { state: { status: string } }) => query.state.status !== 'error';
 
+/** A real refusal: the server said 403 (no messages:read on this source). */
+export function isMqttNativeStatusRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403;
+}
+
+/** A new reader (the composer opening) asks again over a cached 500 or network error, never a 403. */
+const unlessForbidden = (query: { state: { error: unknown } }) => !isMqttNativeStatusRefusal(query.state.error);
+
 /** The status read, shared by every reader of one source's status (one cache entry, no polling, no retry). */
 export function mqttNativeStatusQueryOptions(sourceId: string | null | undefined) {
   return {
@@ -61,8 +69,10 @@ export function mqttNativeStatusQueryOptions(sourceId: string | null | undefined
     retry: false,
     // A refused read (403 without messages:read) has no data, so it would count as stale and be
     // asked again by every new reader and window focus; a save's invalidation still re-reads it.
-    // A good status keeps refreshing on focus and reconnect, as before.
-    retryOnMount: false,
+    // Any other failure (a 500, a network error) may be over, so a new reader, such as the
+    // composer opening, asks again (#6365). A good status keeps refreshing on focus and
+    // reconnect, as before.
+    retryOnMount: unlessForbidden,
     refetchOnWindowFocus: unlessRefused,
     refetchOnReconnect: unlessRefused,
   };

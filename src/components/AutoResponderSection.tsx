@@ -264,9 +264,10 @@ const AutoResponderSection: React.FC<AutoResponderSectionProps> = ({
   };
 
   const handleExportScripts = async () => {
-    const scriptsToExport = selectedScripts.size > 0 
+    // The export route takes path strings; `availableScripts` holds metadata.
+    const scriptsToExport: string[] = selectedScripts.size > 0
       ? Array.from(selectedScripts)
-      : availableScripts;
+      : availableScripts.map((s) => s.path);
 
     if (scriptsToExport.length === 0) {
       showToast(t('auto_responder.no_scripts_to_export'), 'warning');

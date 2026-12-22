@@ -28,6 +28,18 @@ export function usePositionHistory({ selectedNodeId, nodes, baseUrl, sourceId, a
   // node poll that returns the same (cached) track doesn't redraw 2,000 points.
   const assetTrackSignatureRef = useRef<string | null>(null);
 
+  // The reload is keyed on what it reads from the selected node, not on `nodes`: the list is a new
+  // array on every poll, and restarting the paged load each time shrank the trail to its first page
+  // and refilled it. A new fix (position or its time) still reloads, so the trail picks it up.
+  const selectedNode = selectedNodeId ? nodes.find(n => n.user?.id === selectedNodeId) : undefined;
+  const found = selectedNode !== undefined;
+  const nodeNum = selectedNode?.nodeNum;
+  const isMobile = !!selectedNode?.isMobile;
+  const isAsset = !!selectedNode?.asset;
+  const fixLat = selectedNode?.position?.latitude;
+  const fixLon = selectedNode?.position?.longitude;
+  const fixTime = selectedNode?.positionTimestamp;
+
   // Fetch position history when a mobile node is selected
   useEffect(() => {
     if (!selectedNodeId) {
@@ -37,8 +49,7 @@ export function usePositionHistory({ selectedNodeId, nodes, baseUrl, sourceId, a
       return;
     }
 
-    const selectedNode = nodes.find(n => n.user?.id === selectedNodeId);
-    if (!selectedNode || !selectedNode.isMobile) {
+    if (!found || !isMobile || nodeNum === undefined) {
       assetTrackSignatureRef.current = null;
       setPositionHistoryTotalFixes(null);
       setPositionHistory([]);
@@ -50,8 +61,7 @@ export function usePositionHistory({ selectedNodeId, nodes, baseUrl, sourceId, a
     // Tracked asset (#5354 Phase 2): one request for the server-thinned trail
     // across the whole retention window, instead of the paged loop and its
     // 5,000-fix cap. The server returns at most 2,000 points in gap segments.
-    if (selectedNode.asset) {
-      const nodeNum = selectedNode.nodeNum;
+    if (isAsset) {
       const fetchAssetTrail = async () => {
         try {
           const track = await fetchAssetTrack(nodeNum);
@@ -126,6 +136,6 @@ export function usePositionHistory({ selectedNodeId, nodes, baseUrl, sourceId, a
 
     void fetchAllPositionHistory();
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 App's deps, moved unchanged: authFetch and the setters are stable
-  }, [selectedNodeId, nodes, baseUrl, sourceId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- #6365 authFetch and the setters are stable; the fix fields only re-key the reload
+  }, [selectedNodeId, found, nodeNum, isMobile, isAsset, fixLat, fixLon, fixTime, baseUrl, sourceId]);
 }

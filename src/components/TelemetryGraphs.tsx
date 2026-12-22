@@ -45,6 +45,7 @@ import { isTransportSeriesComponentType } from '../utils/transportSeries';
 import type { TranslateFn } from '../types/translate';
 import { chemistryFor, useBatteryChemistryMap } from '../hooks/useBatteryChemistry';
 import { deriveEstimatedBatteryRows, ESTIMATED_BATTERY_TELEMETRY_TYPE } from '../utils/batteryChemistry';
+import FavoriteStarButton from './FavoriteStarButton';
 
 /** Chart tooltip time label, as `toLocaleString([], …)` drew it before #6523. */
 const TOOLTIP_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -478,13 +479,7 @@ const TelemetryGraphWidget: React.FC<TelemetryGraphWidgetProps> = ({
           >
             <UiIcon name="downloadData" size={15} />
           </button>
-          <button
-            className={`favorite-btn ${favorites.has(type) ? 'favorited' : ''}`}
-            onClick={createToggleFavorite(type)}
-            aria-label={favorites.has(type) ? t('telemetry.remove_favorite') : t('telemetry.add_favorite')}
-          >
-            <UiIcon name={favorites.has(type) ? 'favorite' : 'favoriteOff'} size={15} />
-          </button>
+          <FavoriteStarButton graphName={label} favorited={favorites.has(type)} onClick={createToggleFavorite(type)} />
           {/* The estimate (#6674) has no stored rows, so there is nothing to purge or clean. */}
           {type !== ESTIMATED_BATTERY_TELEMETRY_TYPE && (<>
           <button

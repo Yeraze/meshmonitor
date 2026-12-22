@@ -70,6 +70,7 @@ import { mcKeys } from './useMeshCoreLists';
 import { useMeshCoreChannel } from './useMeshCoreChannel';
 import threadStyles from '../chat/ChannelThread.module.css';
 import styles from './MeshCoreChannelThread.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 /** Today's resend clock (MeshCoreMessageStream): only while something could change. */
 const RESEND_TICK_MS = 5_000;
@@ -126,7 +127,7 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
   // Who may send what (today's MeshCoreChannelsView gates), and why not.
   const status = sources.find((s) => s.id === sourceId)?.status;
   const gate = composerGate(t, status, deviceName, false);
-  const writeReason = ch.canSend ? undefined : t('workspace.node_menu.needs', { permission: 'messages:write' });
+  const writeReason = ch.canSend ? undefined : needsPermission(t, 'messages');
   const noteText = channel?.virtual
     ? t('meshcore.channels.virtual_title')
     : channel?.readOnly

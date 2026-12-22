@@ -13,6 +13,7 @@ import AnalysisTab from '../components/Analysis/AnalysisTab';
 import { useShellEmbedded } from '../contexts/ShellContext';
 import '../styles/analysis-reports.css';
 import { UiIcon } from '../components/icons';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 export default function ReportsPage() {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ export default function ReportsPage() {
     <ToastProvider>
       <SettingsProvider>
         <div className="reports-page">
+          <WorkspaceBanner inline />
           {!embedded && (
           <header className="reports-header">
             <button

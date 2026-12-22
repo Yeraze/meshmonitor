@@ -317,7 +317,8 @@ describe('manual Fix All pushes are paced like the scheduled path', () => {
 
     const pending = JSON.parse(store.get('autoEnrichmentPendingPushes')!);
     expect(pending).toHaveLength(60 - PUSH_CAP_PER_RUN);
-    expect(pending[0]).toEqual({ nodeNum: 5000 + PUSH_CAP_PER_RUN, targetSourceId: 'A' });
+    // The remainder keeps its origin (#6365), so a later run still sends it as manual.
+    expect(pending[0]).toEqual({ nodeNum: 5000 + PUSH_CAP_PER_RUN, targetSourceId: 'A', origin: 'manual' });
   });
 
   it(`drops the oldest queue entries past ${PENDING_PUSH_CAP} and says how many`, async () => {
@@ -332,8 +333,8 @@ describe('manual Fix All pushes are paced like the scheduled path', () => {
     const pending = JSON.parse(store.get('autoEnrichmentPendingPushes')!);
     expect(pending).toHaveLength(PENDING_PUSH_CAP);
     // Oldest first out, as the scheduler drops them.
-    expect(pending[0]).toEqual({ nodeNum: 1 + overflow, targetSourceId: 'B' });
-    expect(pending[pending.length - 1]).toEqual({ nodeNum: 5059, targetSourceId: 'A' });
+    expect(pending[0]).toEqual({ nodeNum: 1 + overflow, targetSourceId: 'B', origin: 'automation' });
+    expect(pending[pending.length - 1]).toEqual({ nodeNum: 5059, targetSourceId: 'A', origin: 'manual' });
     await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
   });
 
@@ -359,6 +360,21 @@ describe('manual Fix All pushes are paced like the scheduled path', () => {
     expect(result).toEqual({ sentNow: 1, queued: 0, dropped: 0, notSent: 0 });
     expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
     await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS);
+  });
+
+  it('a node already waiting is not added again, and can be asked for again once sent', async () => {
+    const s = new AutoEnrichmentScheduler();
+    await s.sendPacedPushes(pushesFor(2, 'A')); // 5000 goes out at once, 5001 waits
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 10; i++) {
+      expect((await s.sendPacedPushes(pushesFor(1, 'A', 5001))).sentNow).toBe(1);
+    }
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 20);
+    expect(pushNodeInfoRequestForNode.mock.calls.map(c => c[0])).toEqual([5000, 5001]);
+
+    await s.sendPacedPushes(pushesFor(1, 'A', 5001));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 2);
+    expect(pushNodeInfoRequestForNode.mock.calls.map(c => c[0])).toEqual([5000, 5001, 5001]);
   });
 
   it('two Fix Alls back to back keep the spacing between them', async () => {
@@ -501,5 +517,151 @@ describe('a scheduled run picks its batch when its turn to send comes', () => {
 
     expect(pushNodeInfoRequestForNode.mock.calls.filter(c => c[0] === 7)).toHaveLength(1);
     expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
+  });
+});
+
+// ---- restart safety (#6365) ------------------------------------------------
+//
+// A restart (no stop(): the process just dies) must neither lose nor repeat a
+// push. Each entry leaves its persisted list as it is sent: a scheduled run's
+// from the pending queue, a manual push's from the persisted "sending" list,
+// which the next process start resumes, still paced.
+
+describe('a restart neither loses nor repeats a push', () => {
+  /** A sleep on the fake clock that never returns after `n` calls: the process "dies" there. */
+  function dyingSleep(n: number) {
+    let calls = 0;
+    return (ms: number) => {
+      calls++;
+      if (calls > n) return new Promise<void>(() => {});
+      return new Promise<void>(resolve => setTimeout(resolve, ms));
+    };
+  }
+
+  const pushesFor = (count: number, targetSourceId: string, start = 5000) =>
+    Array.from({ length: count }, (_, i) => ({ nodeNum: start + i, targetSourceId }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 1, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a manual batch cut short by a restart is resumed on the next start, paced, without repeats', async () => {
+    const times: number[] = [];
+    pushNodeInfoRequestForNode.mockImplementation(async () => { times.push(Date.now()); return true; });
+
+    const before = new AutoEnrichmentScheduler(dyingSleep(1)); // sends 2, then dies
+    await before.sendPacedPushes(pushesFor(5, 'A'));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS + 1_000);
+    expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(2);
+
+    // The new process starts 1 s after the last send: it must still wait out
+    // the spacing (the last push time is persisted).
+    const after = new AutoEnrichmentScheduler();
+    after.start();
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 10);
+    after.stop();
+
+    const sent = pushNodeInfoRequestForNode.mock.calls.map(c => c[0]);
+    expect(sent).toEqual([5000, 5001, 5002, 5003, 5004]);
+    for (const call of pushNodeInfoRequestForNode.mock.calls) expect(call[2]).toBe('manual');
+    // The 30 s spacing holds across the restart too.
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(PUSH_SPACING_MS);
+    expect(JSON.parse(store.get('autoEnrichmentSendingPushes')!)).toEqual([]);
+  });
+
+  it('a start with nothing left over sends nothing', async () => {
+    const s = new AutoEnrichmentScheduler();
+    s.start();
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 4);
+    s.stop();
+    expect(pushNodeInfoRequestForNode).not.toHaveBeenCalled();
+  });
+
+  it('a scheduled batch cut short by a restart leaves only the unsent entries queued', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    const before = new AutoEnrichmentScheduler(dyingSleep(2)); // sends 3, then dies
+    stageFill(10);
+    await before.runNow('schedule');
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 20);
+    expect(pushNodeInfoRequestForNode).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toHaveLength(7);
+
+    // The next run (after the restart) sends the rest, and nothing twice.
+    const after = new AutoEnrichmentScheduler();
+    after.start();
+    stageFill(0);
+    await after.runNow('schedule');
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 20);
+    await settle(after);
+    after.stop();
+
+    const sent = pushNodeInfoRequestForNode.mock.calls.map(c => c[0]);
+    expect(sent).toHaveLength(10);
+    expect(new Set(sent).size).toBe(10);
+    expect(JSON.parse(store.get('autoEnrichmentPendingPushes')!)).toEqual([]);
+  });
+
+  it('a manual push leaves the sending list as it goes out', async () => {
+    pushNodeInfoRequestForNode.mockResolvedValue(true);
+    const s = new AutoEnrichmentScheduler();
+    await s.sendPacedPushes(pushesFor(3, 'A'));
+    // Persisted before anything is sent, so a restart cannot lose it.
+    expect(JSON.parse(store.get('autoEnrichmentSendingPushes')!).map((p: { nodeNum: number }) => p.nodeNum))
+      .toEqual(expect.arrayContaining([5001, 5002]));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 4);
+    expect(JSON.parse(store.get('autoEnrichmentSendingPushes')!)).toEqual([]);
+  });
+});
+
+// ---- origin travels with a queued push (#6365) -----------------------------
+
+describe('a queued push keeps who asked for it', () => {
+  const pushesFor = (count: number, targetSourceId: string, start = 5000) =>
+    Array.from({ length: count }, (_, i) => ({ nodeNum: start + i, targetSourceId }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 1, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a Fix All remainder is drained by a scheduled run as manual, the run\'s own fills as automation', async () => {
+    enable({ autoEnrichmentPushToNodeDb: 'true' });
+    const s = new AutoEnrichmentScheduler();
+    await s.sendPacedPushes(pushesFor(PUSH_CAP_PER_RUN + 2, 'A'));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * PUSH_CAP_PER_RUN * 2);
+    pushNodeInfoRequestForNode.mockClear();
+
+    stageFill(1, 9000);
+    await s.runNow('schedule');
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 10);
+    await settle(s);
+
+    expect(pushNodeInfoRequestForNode.mock.calls).toEqual([
+      [5000 + PUSH_CAP_PER_RUN, 'A', 'manual'],
+      [5001 + PUSH_CAP_PER_RUN, 'A', 'manual'],
+      [9000, 'B', 'automation'],
+    ]);
+  });
+
+  it('an entry persisted before origin was stored is drained as automation', async () => {
+    enable({
+      autoEnrichmentPushToNodeDb: 'true',
+      autoEnrichmentPendingPushes: JSON.stringify([{ nodeNum: 7, targetSourceId: 'A' }]),
+    });
+    const s = new AutoEnrichmentScheduler();
+    stageFill(0);
+    await s.runNow('schedule');
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 2);
+    await settle(s);
+    expect(pushNodeInfoRequestForNode.mock.calls).toEqual([[7, 'A', 'automation']]);
   });
 });

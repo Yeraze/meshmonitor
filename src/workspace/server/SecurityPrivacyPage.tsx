@@ -205,7 +205,7 @@ function PublicInstanceRows() {
           {subs.map(([key, label]) => (
             <AutoToggle key={key} k={key} id={`security.${key}`} label={label} parse={notOff} serialize={to01} disabled={!on} />
           ))}
-          {on && cotOn && <Warn>{t('settings.public_instance_cot_warning')}</Warn>}
+          {on && cotOn && <div className={pages.groupNote}><Warn>{t('settings.public_instance_cot_warning')}</Warn></div>}
         </>
       )}
     />

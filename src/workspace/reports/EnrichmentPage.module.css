@@ -100,6 +100,25 @@
   font-weight: 600;
 }
 
+/* The node cell: a real button, so the keyboard reaches each row's preview. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preview:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .meta {
   font-size: 13px;
   color: var(--color-text-subtle);

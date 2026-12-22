@@ -5,6 +5,7 @@ import './AppBanners.css';
 import styles from './AppBanners.module.css';
 import { UiIcon } from '../icons';
 import { txBannerTextKeys } from './useTxBannerDismissal';
+import { useConfigIssueDismissal } from './useConfigIssueDismissal';
 
 /** Matches the server's `detectDeploymentMethod()` (src/server/utils/deployment.ts). */
 export type DeploymentMethod = 'docker' | 'lxc' | 'kubernetes' | 'manual';
@@ -14,11 +15,8 @@ const UPDATING_DOCS_URL = 'https://yeraze.github.io/meshmonitor/configuration/up
 /** localStorage key for the per-version dismissal of the update banner. */
 export const DISMISSED_UPDATE_VERSION_KEY = 'meshmonitor_dismissed_update_version';
 
-/**
- * localStorage key prefix for a dismissed config-issue banner (#6642). The
- * value is the message that was dismissed, so a changed message shows again.
- */
-export const DISMISSED_CONFIG_ISSUE_KEY_PREFIX = 'meshmonitor_dismissed_config_issue:';
+// The config-issue dismissal (#6642) is shared with the Workspace's ConfigBanner.
+export { DISMISSED_CONFIG_ISSUE_KEY_PREFIX } from './useConfigIssueDismissal';
 
 interface AppBannersProps {
   isTxDisabled: boolean;
@@ -59,14 +57,6 @@ function readDismissedVersion(): string | null {
   }
 }
 
-function readDismissedIssue(type: string): string | null {
-  try {
-    return localStorage.getItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + type);
-  } catch {
-    return null;
-  }
-}
-
 export const AppBanners: React.FC<AppBannersProps> = ({
   isTxDisabled,
   isUdpRelay = false,
@@ -83,20 +73,7 @@ export const AppBanners: React.FC<AppBannersProps> = ({
   const { t } = useTranslation();
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(readDismissedVersion);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
-  // Dismissals made this session, by issue type; storage covers earlier ones.
-  const [dismissedIssues, setDismissedIssues] = useState<Record<string, string>>({});
-  const visibleIssues = configIssues.filter(
-    issue => (dismissedIssues[issue.type] ?? readDismissedIssue(issue.type)) !== issue.message
-  );
-
-  const handleDismissIssue = (issue: ConfigIssue) => {
-    try {
-      localStorage.setItem(DISMISSED_CONFIG_ISSUE_KEY_PREFIX + issue.type, issue.message);
-    } catch {
-      // Storage unavailable: hidden for this session only.
-    }
-    setDismissedIssues(prev => ({ ...prev, [issue.type]: issue.message }));
-  };
+  const { visible: visibleIssues, dismiss: handleDismissIssue } = useConfigIssueDismissal(configIssues);
 
   // Re-sync from storage if another tab dismissed/cleared it.
   useEffect(() => {

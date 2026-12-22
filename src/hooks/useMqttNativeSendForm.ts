@@ -12,7 +12,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../services/api';
 import { useCsrfFetch } from './useCsrfFetch';
 import { useToast } from '../components/ToastContainer';
-import { mqttNativeStatusQueryKey, mqttNativeStatusQueryOptions, type MqttNativeStatus } from './useMqttNativeSendStatus';
+import { isMqttNativeStatusRefusal, mqttNativeStatusQueryKey, mqttNativeStatusQueryOptions, type MqttNativeStatus } from './useMqttNativeSendStatus';
 
 export interface MqttNativeSendDraft {
   hopLimit: number;
@@ -69,12 +69,13 @@ export function useMqttNativeSendForm({ baseUrl, sourceId }: { baseUrl: string; 
     setStatus(null);
     setLoadError(null);
     const options = mqttNativeStatusQueryOptions(sourceId);
-    // Through the shared cache entry (the shell's chip reads it too): a refused or failed read already
-    // there is shown as is, and only Try again asks again; otherwise read it fresh.
+    // Through the shared cache entry (the shell's chip reads it too): a refusal (403) already there
+    // is shown as is, and only Try again asks again. Anything else, a cached 500 or network error
+    // included, is read fresh (#6365).
     const cached = queryClient?.getQueryState(options.queryKey);
     const load = (): Promise<MqttNativeStatus | null> =>
       !queryClient ? options.queryFn()
-        : attempt === 0 && cached?.status === 'error' ? Promise.reject(cached.error)
+        : attempt === 0 && cached?.status === 'error' && isMqttNativeStatusRefusal(cached.error) ? Promise.reject(cached.error)
           : queryClient.fetchQuery({ ...options, staleTime: 0 });
     void (async () => {
       try {

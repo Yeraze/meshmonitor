@@ -23,6 +23,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import { useMeshCoreRuntime } from './runtime';
 import { SYNC_INTERVALS, type useMeshCoreRoom } from './useMeshCoreRoom';
 import styles from './Room.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 type Room = ReturnType<typeof useMeshCoreRoom>;
 
@@ -36,7 +37,7 @@ export default function RoomLogin({ room, name }: { room: Room; name: string }) 
   const offReason = receiveOnly
     ? t('meshcore.receive_only.control_tooltip')
     : !room.canSend
-      ? t('workspace.node_menu.needs', { permission: 'messages:write' })
+      ? needsPermission(t, 'messages')
       : undefined;
   const waiting = !!login.progress && (login.progress.phase === 'waiting' || login.progress.phase === 'retrying');
   const max = login.progress?.maxAttempts ?? 0;

@@ -136,6 +136,6 @@ describe('f3-nodes', () => {
     await within(await table()).findByText('Kifisia Rooftop');
     const add = screen.getByRole('button', { name: 'Add node from URL' });
     expect(add).toBeDisabled();
-    expect(add).toHaveAttribute('title', 'Needs nodes:write');
+    expect(add).toHaveAttribute('title', 'Needs write access to Nodes & map');
   });
 });

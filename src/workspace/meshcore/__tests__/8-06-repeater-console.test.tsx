@@ -261,7 +261,7 @@ describe('8-06-repeater-console', () => {
       permissions: { bySource: { 'src-heltec': { connection: { read: true, write: false }, nodes: { read: true, write: true }, messages: { read: true, write: true } } } },
     });
     expect(await screen.findByText("You don't have permission to do this")).toBeInTheDocument();
-    expect(screen.getByText('Needs remote_admin:write')).toBeInTheDocument();
+    expect(screen.getByText('Needs write access to Remote admin')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the node page' })).toHaveAttribute('href', `${HELTEC}/node/${MC.lycabettus}`);
     await settle();
     expect(screen.getByRole('link', { name: 'Open the node page' })).toBeInTheDocument();

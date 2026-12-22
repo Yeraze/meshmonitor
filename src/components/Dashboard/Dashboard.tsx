@@ -15,6 +15,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useSource } from '../../contexts/SourceContext';
 import { SourceNotConnectedNotice } from '../common/SourceNotConnectedNotice';
 import { useAddTelemetryWidget } from './hooks/useAddTelemetryWidget';
+import { removeTelemetryFavorites } from '../../services/telemetryFavorites';
 
 const Dashboard: React.FC<DashboardProps> = React.memo(
   ({
@@ -154,19 +155,15 @@ const Dashboard: React.FC<DashboardProps> = React.memo(
           // Remove from telemetry data map
           forgetChart(`${nodeId}-${telemetryType}`);
 
-          // Save to server
-          await csrfFetch(`${baseUrl}/api/settings${sourceQuery}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ telemetryFavorites: JSON.stringify(newFavorites) }),
-          });
+          // Save to server: re-read first, so a star added elsewhere since the last poll is kept.
+          await removeTelemetryFavorites(sourceId ?? null, (f) => f.nodeId === nodeId && f.telemetryType === telemetryType);
         } catch (err) {
           logger.error('Error removing favorite:', err);
           // Revert on error
           window.location.reload();
         }
       },
-      [favorites, setFavorites, forgetChart, baseUrl, csrfFetch, sourceQuery]
+      [favorites, setFavorites, forgetChart, sourceId]
     );
 
     if (loading) {

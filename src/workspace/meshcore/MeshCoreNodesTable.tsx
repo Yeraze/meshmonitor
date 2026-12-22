@@ -61,6 +61,7 @@ import { isSweeping, runSweep, useSweep } from './settings/sweepStore';
 import { shortMark } from './meshcoreLabels';
 import { useMeshCoreRuntime } from './runtime';
 import styles from './MeshCoreNodesTable.module.css';
+import { needsPermission } from '../patterns/permissionNeeds';
 
 /** Today's filter sections for MeshCore (MeshCoreNodesView). */
 const FEATURES: Partial<Record<NodeFilterFeature, boolean>> = {
@@ -204,14 +205,18 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
     setImportHex('');
     setImportConfirmFull(null);
   };
-  // Classic's token import (MeshCoreNodesView): Companion radios only; a full list asks first.
-  const importToken = async (token: string) => {
+  // Classic's token import (MeshCoreNodesView): Companion radios only, for a token and for advert hex alike
+  // (the server refuses either on another role, with a reason the import would misreport).
+  const requireCompanion = () => {
     if (typeof status?.deviceType === 'number' && status.deviceType !== 1) {
       throw new Error(t('meshcore.contact_token.companion_only', 'Only a Companion source has a contact list to import into.'));
     }
     if (status?.deviceType !== 1) {
-      throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a connected Companion radio and permission to edit nodes.'));
+      throw new Error(t('meshcore.contact_token.import_unavailable', 'Importing needs a Companion radio, and this source is not known to be one yet. Its status may still be loading.'));
     }
+  };
+  // A full list asks first.
+  const importToken = async (token: string) => {
     setImporting(true);
     const result = await actions.importContactToken(token, importConfirmFull !== null).finally(() => setImporting(false));
     if (!result.success && result.code === 'CONTACT_TABLE_FULL_CONFIRM') {
@@ -228,6 +233,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
     );
   };
   const importContact = async () => {
+    requireCompanion();
     // A contact-share token is tried first; anything else is advert hex.
     if (parseMeshCoreContactToken(importHex)) return importToken(importHex.trim());
     const hex = importHex.trim().replace(/^meshcore:\/\//i, '').replace(/\s+/g, '');
@@ -265,7 +271,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const star = (r: MeshCoreNodeRow) => {
     const label = r.isFavorite ? t('meshcore.favorite.remove', 'Remove from favorites') : t('meshcore.favorite.add', 'Add to favorites');
     return (
-      <button type="button" className={styles.star} aria-pressed={r.isFavorite} aria-label={label} title={canFavourite ? label : t('workspace.node_menu.needs', { permission: 'nodes:write' })}
+      <button type="button" className={styles.star} aria-pressed={r.isFavorite} aria-label={label} title={canFavourite ? label : needsPermission(t, 'nodes')}
         disabled={!canFavourite || favBusy === r.publicKey} onClick={() => void toggleFavourite(r)}>
         <UiIcon name={r.isFavorite ? 'favorite' : 'favoriteOff'} size={16} />
       </button>

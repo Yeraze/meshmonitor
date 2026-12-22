@@ -265,6 +265,147 @@ describe('useMessagingView', () => {
     });
   });
 
+  // One click in Classic's channel list or dropdown is exactly one mark-read POST. The click calls
+  // markChannelReadOnSelect with the pre-click selection, then the new selection commits.
+  describe('channel click mark-read', () => {
+    const base = () => mockUseMessaging();
+    const setup = (selected = 0) => {
+      mockUseMessaging.mockReturnValue({ ...base(), selectedChannel: selected });
+      return renderHook(() => useMessagingView());
+    };
+    const click = (
+      hook: ReturnType<typeof setup>,
+      channelId: number,
+    ) => {
+      act(() => {
+        hook.result.current.markChannelReadOnSelect(channelId);
+        mockUseMessaging.mockReturnValue({ ...base(), selectedChannel: channelId });
+      });
+      hook.rerender();
+    };
+
+    it('a click on a different readable channel posts once', () => {
+      const hook = setup(0);
+      markMessagesAsRead.mockClear();
+      click(hook, 2);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 2);
+    });
+
+    it('a click on the open channel posts once', () => {
+      const hook = setup(2);
+      markMessagesAsRead.mockClear();
+      click(hook, 2);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 2);
+    });
+
+    it("a click on a bridge-mirror channel without channel_N:read posts once (the effect can't)", () => {
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: true }, hasPermission: (r: string) => r !== 'channel_9', hasChannelDbPermission: () => false });
+      const hook = setup(0);
+      markMessagesAsRead.mockClear();
+      click(hook, 9);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 9);
+    });
+
+    it('a click on a different Channel Database channel posts once', () => {
+      const hook = setup(0);
+      markMessagesAsRead.mockClear();
+      click(hook, 103);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, 103);
+    });
+
+    it("a guest's click still posts once, as before", () => {
+      mockUseAuth.mockReturnValue({ authStatus: { authenticated: false }, hasPermission: () => true, hasChannelDbPermission: () => true });
+      const hook = setup(0);
+      expect(markMessagesAsRead).not.toHaveBeenCalled();
+      click(hook, 2);
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Classic also reports node-offline, user-disconnected, configuring, connecting and rebooting; the
+  // server has no local node in those states and refuses the DM mark-read.
+  describe('DM mark-read and the connection', () => {
+    const openDmWith = (status: string) => {
+      mockUseUI.mockReturnValue({ activeTab: 'messages' });
+      mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '!bbbbbbbb' });
+      mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: status });
+      return renderHook(() => useMessagingView());
+    };
+
+    it.each(['node-offline', 'user-disconnected', 'configuring', 'connecting', 'rebooting'])(
+      "posts nothing while '%s', then once when the node is connected",
+      (status) => {
+        const { rerender } = openDmWith(status);
+        expect(markMessagesAsRead).not.toHaveBeenCalled();
+        mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: 'connected' });
+        rerender();
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        expect(markMessagesAsRead).toHaveBeenCalledWith(undefined, undefined, '!bbbbbbbb');
+      },
+    );
+
+    it('posts again when the Workspace link comes back', () => {
+      const { rerender } = openDmWith('connected');
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: 'disconnected' });
+      rerender();
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+      mockUseData.mockReturnValue({ currentNodeId: '!aaaaaaaa', connectionStatus: 'connected' });
+      rerender();
+      expect(markMessagesAsRead).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // A row the client first got through a "load older" page, then the poll also returns, is live.
+  describe('a newest row that came in through a page', () => {
+    it('a DM that arrived through the page posts once the poll returns it', async () => {
+      vi.useFakeTimers();
+      try {
+        const x = makeMessage({ id: 'x', from: '!bbbbbbbb', to: '!aaaaaaaa', fromNodeId: '!bbbbbbbb', toNodeId: '!aaaaaaaa',
+          channel: -1, timestamp: new Date(Date.now() - 1_000) });
+        mockGetDirectMessages.mockResolvedValue({ messages: [x], hasMore: false });
+        mockUseUI.mockReturnValue({ activeTab: 'messages' });
+        mockUseMessaging.mockReturnValue({ ...mockUseMessaging(), selectedDMNode: '!bbbbbbbb' });
+        const { result } = renderHook(() => useMessagingView());
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        result.current.dmMessagesContainerRef.current = document.createElement('div');
+        act(() => result.current.setMessages([]));
+        await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+        expect(result.current.messages.map((m) => m.id)).toContain('x');
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        act(() => result.current.applyPollMessages({ messages: [x] } as unknown as PollData, '!aaaaaaaa', 0));
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(2);
+        expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, undefined, '!bbbbbbbb');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a channel row that arrived through the page posts once the poll returns it', async () => {
+      vi.useFakeTimers();
+      try {
+        const x = makeMessage({ id: 'cx', from: '!bbbbbbbb', fromNodeId: '!bbbbbbbb', channel: 0, timestamp: new Date(Date.now() - 1_000) });
+        mockGetChannelMessages.mockResolvedValue({ messages: [x], hasMore: false });
+        const { result } = renderHook(() => useMessagingView());
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        // An empty channel: the container has no scrollbar, so the hook loads a page.
+        result.current.channelMessagesContainerRef.current = document.createElement('div');
+        await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+        expect(result.current.channelMessages[0]?.map((m) => m.id)).toContain('cx');
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(1);
+        act(() => result.current.applyPollMessages({ messages: [x] } as unknown as PollData, '!aaaaaaaa', 0));
+        expect(markMessagesAsRead).toHaveBeenCalledTimes(2);
+        expect(markMessagesAsRead).toHaveBeenLastCalledWith(undefined, 0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('initial state', () => {
     it('starts with empty messages/channelMessages', () => {
       const { result } = renderHook(() => useMessagingView());

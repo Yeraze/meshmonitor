@@ -19,6 +19,7 @@ import ConfigSearchHost from '../components/search/ConfigSearchHost';
 import { appBasename } from '../init';
 import '../styles/settings.css';
 import styles from './GlobalSettingsPage.module.css';
+import WorkspaceBanner from '../components/WorkspaceBanner/WorkspaceBanner';
 
 function GlobalSettingsInner() {
   const navigate = useNavigate();
@@ -72,6 +73,7 @@ function GlobalSettingsInner() {
 
   return (
     <div className={styles.page} data-testid="global-settings-page">
+      <WorkspaceBanner inline />
       {!embedded && (
       <button
         onClick={() => navigate('/', { state: { showList: true } })}

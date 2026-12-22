@@ -27,6 +27,8 @@ import {
   isVirtualChannelNumber,
   virtualChannelDbId,
   hasAnyReadableVirtualChannel,
+  canWriteVirtualChannelNumber,
+  virtualChannelWriteDeniedMessage,
 } from '../utils/virtualChannelPermissions.js';
 import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
@@ -134,6 +136,19 @@ const requireChannelsWrite: RequestHandler = async (req, res, next) => {
   const isAdmin = user?.isAdmin ?? false;
 
   if (isAdmin) {
+    return next();
+  }
+
+  // Virtual (Channel Database) channels have no `channel_${n}` resource; they
+  // follow the Channel Database's own write rule (#6365).
+  if (isVirtualChannelNumber(channelId)) {
+    if (!(await canWriteVirtualChannelNumber(user, false, channelId, sourceId))) {
+      logger.warn(`❌ Permission denied for virtual channel message deletion - channel ${channelId} source=${sourceId}`);
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: virtualChannelWriteDeniedMessage(channelId),
+      });
+    }
     return next();
   }
 
@@ -262,7 +277,15 @@ router.delete('/:id', async (req, res) => {
           message: 'Message has no source association; cannot be deleted by non-admin'
         });
       }
-      if (isChannelMessage) {
+      if (isChannelMessage && isVirtualChannelNumber(message.channel)) {
+        // Channel Database (virtual) channel: no `channel_${n}` resource (#6365).
+        if (!(await canWriteVirtualChannelNumber(user, false, message.channel, messageSourceId))) {
+          return res.status(403).json({
+            error: 'Forbidden',
+            message: virtualChannelWriteDeniedMessage(message.channel),
+          });
+        }
+      } else if (isChannelMessage) {
         const channelResource = `channel_${message.channel}` as import('../../types/permission.js').ResourceType;
         const hasChannelWrite = userId !== null
           ? await databaseService.checkPermissionAsync(userId, channelResource, 'write', messageSourceId)

@@ -591,7 +591,7 @@ function Info({ sourceId, source, group }: { sourceId: string; source: Dashboard
             {d.selectedPortnum === null && <p className={mc.note}>{t('info.select_packet_type')}</p>}
           </div>
         ), 'port')}
-        {card(null, <div className={styles.chartCard}><NetworkSurveyPanel sourceId={sourceId} /></div>, 'survey')}
+        {card(null, <div className={styles.chartCard}><NetworkSurveyPanel sourceId={sourceId} timeFormat={settings.timeFormat} dateFormat={settings.dateFormat} /></div>, 'survey')}
         {card(<h2 className={mc.sectionTitle}>{t('info.recent_activity')}</h2>, (
           <Rows rows={[[label('info.last_message'), lastMessage], [label('info.most_active_node'), mostRecent]]} />
         ), 'recent')}

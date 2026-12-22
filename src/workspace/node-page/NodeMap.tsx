@@ -5,9 +5,10 @@
  * (`useDeviceMap` + `DeviceMapLayers`), centred on the node, which is the
  * map's selection. The selected node's trail is today's (`usePositionTrail`);
  * the full map adds its Oldest → Newest legend and, for a tracked asset,
- * today's playback bar. A pin opens that node's page. Draws only.
+ * today's playback bar. A pin opens that node's page. The page's node is
+ * always drawn, even when the device map's list leaves it out. Draws only.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type L from 'leaflet';
@@ -45,7 +46,13 @@ export default function NodeMap({ node, mapNodes, size }: NodeMapProps) {
   const settings = useSettings();
   const { selectedNodeId } = useMapContext();
   const { nodes } = useNodes();
-  const data = useDeviceMap({ processedNodes: mapNodes, onLinkClick: noop });
+  // The device map's list drops nodes past its age limit or outside the saved filters, and its map filters drop more;
+  // the page's own node is always drawn here, since the map is centred on it.
+  const withNode = useMemo(
+    () => (mapNodes.some((n) => n.nodeNum === node.nodeNum) ? mapNodes : [...mapNodes, node]),
+    [mapNodes, node],
+  );
+  const data = useDeviceMap({ processedNodes: withNode, alwaysShowNodeNum: node.nodeNum, onLinkClick: noop });
   const trail = usePositionTrail(nodes);
   const [leaflet, setLeaflet] = useState<L.Map | null>(null);
   const isPhone = useIsPhone();

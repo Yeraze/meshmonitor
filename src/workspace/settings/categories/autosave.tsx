@@ -7,7 +7,7 @@
  * while typed and save on blur or Enter (a stepper button saves at once);
  * an invalid number is never sent. Toggles and selects save on change.
  */
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,7 +25,7 @@ import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingsCategory } from '../kit/useFieldRegistry';
 import { categoryById } from '../categories';
 import PageLeaveGuard from '../PageLeaveGuard';
-import { usePendingEdit, useSettingsHeader } from '../settingsDock';
+import { SettingsDockContext, usePendingEdit, useSettingsHeader } from '../settingsDock';
 import { serverSettingsKey, useAutosaveSetting, useServerSettings, type AutosaveOptions, type AutosaveStatus, type ServerSettings } from '../useAutosaveSetting';
 import { usePageSource } from './autosaveValues';
 import pages from './SettingsPages.module.css';
@@ -75,20 +75,39 @@ export function SavedLine({ status }: { status: Pick<AutosaveStatus, 'saved' | '
   );
 }
 
-/** Saves a staged blur value on blur, Enter or a stepper button; an invalid field is never sent. */
-export function CommitOnBlur({ status, children }: { status: AutosaveStatus; children: ReactNode }) {
+/**
+ * Saves a staged blur value on blur, Enter or a stepper button; an invalid field is never sent.
+ *
+ * In a device's settings (a leave guard's dock), a value typed and not yet saved is held like a draft:
+ * leaving the page asks first (Discard / Keep editing), and the page never saves it silently on unmount.
+ * `label` names it in the guard's list. Elsewhere (the server pages, no guard) leaving without a blur
+ * still saves it, as before.
+ */
+export function CommitOnBlur({ status, label, children }: { status: AutosaveStatus; label?: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  const dock = useContext(SettingsDockContext);
+  const readOnly = useReadOnly();
+  const { pathname } = useLocation();
+  const title = t(categoryById(useSettingsCategory()?.categoryId ?? '')?.labelKey ?? 'nav.settings');
+  usePendingEdit(
+    status.staged && !readOnly && status.discard
+      ? { scope: pathname, title, changes: [label ?? title], discard: status.discard }
+      : null,
+  );
   const commit = (el: Element) => {
     if (el.querySelector('[aria-invalid="true"]')) return;
     status.commit();
   };
-  // Leaving the page without a blur (browser Back, a route change) still saves a typed value.
+  // With no leave guard, leaving the page without a blur (browser Back, a route change) still saves a typed value.
   const ref = useRef<HTMLSpanElement>(null);
   const latest = useRef(commit);
   latest.current = commit;
+  const guarded = useRef(!!dock);
+  guarded.current = !!dock;
   useEffect(() => {
     const el = ref.current;
     return () => {
-      if (el) latest.current(el);
+      if (el && !guarded.current) latest.current(el);
     };
   }, []);
   return (
@@ -117,6 +136,7 @@ interface RowBase<T> {
   parse: AutosaveOptions<T>['parse'];
   serialize?: AutosaveOptions<T>['serialize'];
   scoped?: boolean;
+  compareShown?: AutosaveOptions<T>['compareShown'];
   onSaved?(v: T): void;
   /** Off for a reason beyond the page's View only (today's dependent fields). */
   disabled?: boolean;
@@ -163,7 +183,7 @@ export function AutoNumber({ k, id, label, help, disabled, min, max, step, zeroH
     <>
       <SettingRow id={id} label={label} help={help}>
         <SavedLine status={status} />
-        <CommitOnBlur status={status}>
+        <CommitOnBlur status={status} label={label}>
           <SettingNumber value={value} onChange={set} min={min} max={max} step={step} zeroHint={zeroHint} readOnly={off(disabled)} />
         </CommitOnBlur>
       </SettingRow>
@@ -177,7 +197,7 @@ export function AutoText({ k, id, label, help, disabled, placeholder, ...opts }:
   return (
     <SettingRow id={id} label={label} help={help}>
       <SavedLine status={status} />
-      <CommitOnBlur status={status}>
+      <CommitOnBlur status={status} label={label}>
         <SettingText value={value} onChange={set} placeholder={placeholder} readOnly={off(disabled)} />
       </CommitOnBlur>
     </SettingRow>

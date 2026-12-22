@@ -20,6 +20,7 @@ import { Filter, Trash2, Pause, Play, RefreshCw, Download, Circle, Square, BarCh
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { useWebSocketContext } from '../../contexts/WebSocketContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSettingsOptional } from '../../contexts/SettingsContext';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
 import { useMeshCorePackets, meshCoreFilterParams, type MeshCorePacketFilters, type MeshCorePacketRow } from '../../hooks/useMeshCorePackets';
 import { useInfiniteVirtualRows } from '../../hooks/useInfiniteVirtualRows';
@@ -87,6 +88,7 @@ interface GroupedPacket extends Packet {
 export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps> = ({ baseUrl, sourceId, isRepeaterSource = false, contacts, standalone = false, onNodeClick }) => {
   const publicView = usePublicInstanceView();
   const { t } = useTranslation();
+  const timeFormat = useSettingsOptional()?.timeFormat ?? '24';
   const csrfFetch = useCsrfFetch();
   const { state: wsState } = useWebSocketContext();
   const socket = wsState.socket;
@@ -633,7 +635,7 @@ export const MeshCorePacketMonitorView: React.FC<MeshCorePacketMonitorViewProps>
                     onClick={() => setSelectedPacket(p)}
                     title={t('meshcore.packets.clickToDecode', 'Click to decode this packet')}
                   >
-                    <div className={`${styles.cell} mcpm-mono`}>{formatTime(p.timestamp)}</div>
+                    <div className={`${styles.cell} mcpm-mono`}>{formatTime(p.timestamp, timeFormat)}</div>
                     <div className={styles.cell}><span className="mcpm-badge">{payloadLabel(p)}</span></div>
                     <div className={styles.cell}>
                       {dir && (
