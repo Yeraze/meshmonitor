@@ -101,7 +101,7 @@ const FIELDS: Partial<Record<LoadConfigType, Record<string, Key>>> = {
   },
   meshbeacon: Object.fromEntries(
     ['ListenEnabled', 'BroadcastEnabled', 'LegacySplit', 'BroadcastMessage', 'BroadcastOfferChannelName', 'BroadcastOfferChannelPsk',
-      'BroadcastOfferRegion', 'BroadcastOfferPreset', 'BroadcastIntervalSecs', 'BroadcastTargets']
+      'BroadcastOfferRegion', 'BroadcastOfferPreset', 'BroadcastOfferFrequencySlot', 'BroadcastIntervalSecs', 'BroadcastTargets']
       .map((k) => [k[0].toLowerCase() + k.slice(1), `meshBeacon${k}` as Key]),
   ),
   tak: { team: 'takTeam', role: 'takRole' },
@@ -301,6 +301,7 @@ export function remoteCommand(section: ConfigSaveSection, s: DeviceConfigState, 
             broadcastOfferChannelPsk: s.meshBeaconBroadcastOfferChannelPsk,
             broadcastOfferRegion: s.meshBeaconBroadcastOfferRegion,
             broadcastOfferPreset: s.meshBeaconBroadcastOfferPreset,
+            broadcastOfferFrequencySlot: s.meshBeaconBroadcastOfferFrequencySlot,
             broadcastIntervalSecs: s.meshBeaconBroadcastIntervalSecs,
             broadcastTargets: s.meshBeaconBroadcastTargets,
           }),

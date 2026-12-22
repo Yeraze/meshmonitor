@@ -5,6 +5,7 @@ import {
   MESH_BEACON_MIN_INTERVAL_SECS,
   MESH_BEACON_MAX_TARGETS,
   MESH_BEACON_MESSAGE_MAX_BYTES,
+  measureMeshBeacon,
   type MeshBeaconConfigState,
 } from './useAdminCommandsState';
 
@@ -30,6 +31,7 @@ const baseState: MeshBeaconConfigState = {
   broadcastOfferChannelPsk: '',
   broadcastOfferRegion: 0,
   broadcastOfferPreset: null,
+  broadcastOfferFrequencySlot: null,
   broadcastIntervalSecs: MESH_BEACON_MIN_INTERVAL_SECS,
   broadcastTargets: [],
 };
@@ -45,7 +47,7 @@ describe('buildMeshBeaconConfigPayload', () => {
     const payload = buildMeshBeaconConfigPayload({
       ...baseState,
       broadcastOfferPreset: 3,
-      broadcastTargets: [{ preset: 3, region: 1, channelIndex: 1 }],
+      broadcastTargets: [{ preset: 3, region: 1, channelIndex: 1, frequencySlot: null }],
     });
     expect(payload).not.toHaveProperty('broadcastSendAsNode');
     expect(payload).not.toHaveProperty('broadcastOnChannel');
@@ -88,9 +90,9 @@ describe('buildMeshBeaconConfigPayload', () => {
     const payload = buildMeshBeaconConfigPayload({
       ...baseState,
       broadcastTargets: [
-        { preset: 6, region: 1, channelIndex: 2 },
-        { preset: null, region: 0, channelIndex: null },
-        { preset: 0, region: 3, channelIndex: null },
+        { preset: 6, region: 1, channelIndex: 2, frequencySlot: null },
+        { preset: null, region: 0, channelIndex: null, frequencySlot: null },
+        { preset: 0, region: 3, channelIndex: null, frequencySlot: null },
       ],
     });
     expect(payload.broadcastTargets).toEqual([
@@ -105,6 +107,7 @@ describe('buildMeshBeaconConfigPayload', () => {
       preset: i,
       region: 1,
       channelIndex: i,
+      frequencySlot: null,
     }));
     const payload = buildMeshBeaconConfigPayload({ ...baseState, broadcastTargets: targets });
     expect(payload.broadcastTargets).toHaveLength(MESH_BEACON_MAX_TARGETS);
@@ -113,10 +116,45 @@ describe('buildMeshBeaconConfigPayload', () => {
 
 describe('MeshBeacon nanopb limits', () => {
   it('exposes the two limits that fail silently on the device', () => {
-    // nanopb: broadcast_targets max_count:4, broadcast_message max_size:101
-    // (100 bytes + NUL). Both drop the whole ModuleConfig when exceeded.
+    // nanopb: broadcast_targets max_count:4, broadcast_message max_size:61
+    // (60 bytes + NUL; 100 before firmware 2.8.2, #6911). Both drop the whole ModuleConfig when exceeded.
     expect(MESH_BEACON_MAX_TARGETS).toBe(4);
-    expect(MESH_BEACON_MESSAGE_MAX_BYTES).toBe(100);
+    expect(MESH_BEACON_MESSAGE_MAX_BYTES).toBe(60);
+  });
+});
+
+describe('measureMeshBeacon (#6911)', () => {
+  const key = (bytes: number) => btoa('k'.repeat(bytes));
+  const measure = (over: Partial<MeshBeaconConfigState>) => measureMeshBeacon({ ...baseState, ...over });
+
+  it('allows each field at its limit and flags one byte over', () => {
+    expect(measure({ broadcastMessage: 'a'.repeat(60) }).tooLong).toBe(false);
+    expect(measure({ broadcastMessage: 'a'.repeat(61) }).tooLong).toBe(true);
+    expect(measure({ broadcastOfferChannelName: 'a'.repeat(11) }).tooLong).toBe(false);
+    expect(measure({ broadcastOfferChannelName: 'a'.repeat(12) }).tooLong).toBe(true);
+    expect(measure({ broadcastOfferChannelName: 'x', broadcastOfferChannelPsk: key(32) })).toMatchObject({ pskBytes: 32, tooLong: false });
+    expect(measure({ broadcastOfferChannelName: 'x', broadcastOfferChannelPsk: key(33) })).toMatchObject({ pskBytes: 33, tooLong: true });
+  });
+
+  it('counts UTF-8 bytes, and skips a key that would not be sent', () => {
+    expect(measure({ broadcastMessage: '中'.repeat(21) }).messageBytes).toBe(63);
+    expect(measure({ broadcastOfferChannelName: ' ', broadcastOfferChannelPsk: key(33) }).tooLong).toBe(false);
+  });
+});
+
+describe('frequency slots (#6910)', () => {
+  it('survive a load and save, so a slot set in another app is kept', () => {
+    const wire = { broadcastOfferFrequencySlot: 20, broadcastTargets: [{ region: 1, frequencySlot: 3 }, { region: 1 }] };
+    const state = { ...baseState, ...parseMeshBeaconConfig(wire) };
+    expect(state.broadcastOfferFrequencySlot).toBe(20);
+    expect(buildMeshBeaconConfigPayload(state)).toMatchObject(wire);
+  });
+
+  it('are left out when unset or 0', () => {
+    const state = { ...baseState, ...parseMeshBeaconConfig({ broadcastOfferFrequencySlot: 0, broadcastTargets: [{ region: 1, frequencySlot: 0 }] }) };
+    const payload = buildMeshBeaconConfigPayload(state);
+    expect(payload).not.toHaveProperty('broadcastOfferFrequencySlot');
+    expect(payload.broadcastTargets).toEqual([{ region: 1 }]);
   });
 });
 
@@ -163,8 +201,8 @@ describe('parseMeshBeaconConfig', () => {
       ],
     });
     expect(parsed.broadcastTargets).toEqual([
-      { preset: 6, region: 1, channelIndex: 2 },
-      { preset: null, region: 3, channelIndex: null },
+      { preset: 6, region: 1, channelIndex: 2, frequencySlot: null },
+      { preset: null, region: 3, channelIndex: null, frequencySlot: null },
     ]);
   });
 
@@ -176,7 +214,7 @@ describe('parseMeshBeaconConfig', () => {
       broadcastOfferRegion: 1,
       broadcastOfferPreset: 6,
       broadcastIntervalSecs: 7200,
-      broadcastTargets: [{ preset: 6, region: 1, channelIndex: 2 }],
+      broadcastTargets: [{ preset: 6, region: 1, channelIndex: 2, frequencySlot: null }],
     };
     const parsed = parseMeshBeaconConfig(buildMeshBeaconConfigPayload(populated));
     expect(parsed.broadcastOfferChannelName).toBe('gauntlet');
@@ -184,6 +222,6 @@ describe('parseMeshBeaconConfig', () => {
     expect(parsed.broadcastOfferRegion).toBe(1);
     expect(parsed.broadcastOfferPreset).toBe(6);
     expect(parsed.broadcastIntervalSecs).toBe(7200);
-    expect(parsed.broadcastTargets).toEqual([{ preset: 6, region: 1, channelIndex: 2 }]);
+    expect(parsed.broadcastTargets).toEqual([{ preset: 6, region: 1, channelIndex: 2, frequencySlot: null }]);
   });
 });

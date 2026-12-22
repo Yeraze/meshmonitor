@@ -21,7 +21,13 @@ import {
 import BroadcastTargetsEditor from '../../../components/configuration/BroadcastTargetsEditor';
 import TrafficManagementReplayPanel from '../../../components/configuration/TrafficManagementReplayPanel';
 import { useStatusMessageReapply } from '../../../components/configuration/useStatusMessageReapply';
-import { MESH_BEACON_MESSAGE_MAX_BYTES, MESH_BEACON_MIN_INTERVAL_SECS } from '../../../components/admin-commands/useAdminCommandsState';
+import { MeshBeaconByteHint, MeshBeaconNotes } from '../../../components/configuration/MeshBeaconHints';
+import {
+  MESH_BEACON_MESSAGE_MAX_BYTES,
+  MESH_BEACON_MIN_INTERVAL_SECS,
+  MESH_BEACON_OFFER_NAME_MAX_BYTES,
+  MESH_BEACON_OFFER_PSK_MAX_BYTES,
+} from '../../../components/admin-commands/useAdminCommandsState';
 import { usePoll } from '../../../hooks/usePoll';
 import type { ConfigSaveSection } from '../../../hooks/deviceConfig/useDeviceConfigSaves';
 import { NODE_STATUS_MAX_BYTES, truncateToUtf8Bytes, utf8ByteLength } from '../../../utils/statusMessage';
@@ -29,13 +35,14 @@ import { TAK_ROLE_OPTIONS, TAK_TEAM_OPTIONS } from '../../../utils/takConfig';
 import StateView from '../../patterns/StateView';
 import AdvancedCard from '../kit/AdvancedCard';
 import SettingGroup from '../kit/SettingGroup';
+import SettingNumber from '../kit/SettingNumber';
 import SettingRow from '../kit/SettingRow';
 import SettingSelect from '../kit/SettingSelect';
 import SettingToggle from '../kit/SettingToggle';
 import { useReadOnly, useSettingsCategory } from '../kit/useFieldRegistry';
 import type { CategoryProps } from '../categories';
 import { useRemoteTarget } from '../remote/useRemoteTarget';
-import { meshBeaconTooLong } from '../moduleChecks';
+import { meshBeaconSizes } from '../moduleChecks';
 import { labelled, named, useDuration, useRows, type Rows } from './rows';
 import { Locked, Warn } from './RowParts';
 import { useWas } from './useWas';
@@ -412,8 +419,7 @@ function MeshBeacon({ r }: { r: Rows }) {
   const readOnly = useReadOnly();
   const channels = usePoll().data?.channels;
   const mb = (key: string, fallback: string) => [`meshbeacon_config.${key}`, fallback] as const;
-  const bytes = new TextEncoder().encode(s.meshBeaconBroadcastMessage).length;
-  const tooLong = meshBeaconTooLong(s);
+  const { messageBytes, nameBytes, pskBytes, tooLong } = meshBeaconSizes(s);
   return (
     <Locked
       locked={disabled}
@@ -430,20 +436,19 @@ function MeshBeacon({ r }: { r: Rows }) {
           help: t('meshbeacon_config.broadcast_enabled_description', "Periodically broadcast this node's beacon to the mesh."),
         })}
       </SettingGroup>
-      {(s.meshBeaconBroadcastEnabled || disabled) && (
+      {/* An over-length field holds Save, so keep it in view even with broadcast off. */}
+      {(s.meshBeaconBroadcastEnabled || disabled || tooLong) && (
         <>
           <SettingGroup title={t('meshbeacon_config.broadcast_section', 'Broadcast Content')}>
+            <div className={styles.embedded}>
+              <MeshBeaconNotes />
+            </div>
             {r.text('meshBeaconBroadcastMessage', mb('broadcast_message', 'Beacon Message'), {
               placeholder: t('meshbeacon_config.broadcast_message_placeholder', 'e.g. Welcome to the local mesh'),
               help: (
                 <>
                   {t('meshbeacon_config.broadcast_message_desc', 'Human-readable text sent with each beacon.')}{' '}
-                  {t('meshbeacon_config.broadcast_message_count', '{{used}}/{{max}} bytes used', { used: bytes, max: MESH_BEACON_MESSAGE_MAX_BYTES })}
-                  {tooLong && (
-                    <Warn tone="danger">
-                      {t('meshbeacon_config.broadcast_message_too_long', 'Over the limit. The device rejects the whole MeshBeacon config without reporting an error, so nothing would save.')}
-                    </Warn>
-                  )}
+                  <MeshBeaconByteHint used={messageBytes} max={MESH_BEACON_MESSAGE_MAX_BYTES} />
                 </>
               ),
             })}
@@ -453,13 +458,23 @@ function MeshBeacon({ r }: { r: Rows }) {
           </SettingGroup>
           <SettingGroup title={t('meshbeacon_config.offer_section', 'Offered Network (optional)')}>
             {r.text('meshBeaconBroadcastOfferChannelName', mb('offer_channel_name', 'Offer Channel Name'), {
-              help: t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.'),
+              help: (
+                <>
+                  {t('meshbeacon_config.offer_channel_name_desc', 'Channel advertised to listeners. Leave blank to advertise no channel.')}{' '}
+                  <MeshBeaconByteHint used={nameBytes} max={MESH_BEACON_OFFER_NAME_MAX_BYTES} />
+                </>
+              ),
             })}
             {s.meshBeaconBroadcastOfferChannelName.trim().length > 0 &&
               r.text('meshBeaconBroadcastOfferChannelPsk', mb('offer_channel_psk', 'Offer Channel PSK'), {
                 mono: true,
                 placeholder: t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ=='),
-                help: t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.'),
+                help: (
+                  <>
+                    {t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}
+                    <MeshBeaconByteHint used={pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} />
+                  </>
+                ),
               })}
             {r.select('meshBeaconBroadcastOfferRegion', mb('offer_region', 'Offer Region'), labelled(REGION_OPTIONS), {
               help: t('meshbeacon_config.offer_region_desc', 'Region advertised alongside the preset.'),
@@ -477,6 +492,20 @@ function MeshBeacon({ r }: { r: Rows }) {
                   { value: '', label: t('meshbeacon_config.offer_preset_none', 'None — advertise no preset') },
                   ...MODEM_PRESET_OPTIONS.map((o) => ({ value: String(o.value), label: `${o.name} — ${o.description}` })),
                 ]}
+              />
+            </SettingRow>
+            <SettingRow
+              id="modules.meshbeacon.meshBeaconBroadcastOfferFrequencySlot"
+              label={t('meshbeacon_config.offer_frequency_slot', 'Offer Frequency Slot')}
+              help={t('meshbeacon_config.frequency_slot_desc', 'Frequency slot, counting from 1. Leave blank to let nodes work it out from the region, channel name and preset. The radio ignores a slot that does not fit the region and preset. Needs firmware 2.8.2 or newer.')}
+              was={was('meshBeaconBroadcastOfferFrequencySlot')}
+            >
+              <SettingNumber
+                allowEmpty
+                min={1}
+                value={s.meshBeaconBroadcastOfferFrequencySlot}
+                onChange={s.setMeshBeaconBroadcastOfferFrequencySlot}
+                placeholder={t('meshbeacon_config.frequency_slot_auto', 'Automatic')}
               />
             </SettingRow>
           </SettingGroup>

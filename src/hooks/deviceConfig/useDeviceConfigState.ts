@@ -303,6 +303,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
   const [meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion] = useState(0);
   // null = advertise no preset; the proto field is `optional`, so this is not 0.
   const [meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset] = useState<number | null>(null);
+  const [meshBeaconBroadcastOfferFrequencySlot, setMeshBeaconBroadcastOfferFrequencySlot] = useState<number | null>(null);
   // Interval + broadcast targets (issue #4802). The single `broadcast_on_*`
   // transmit fields were removed from the firmware and their tags reserved
   // (issue #5062) — the targets list is now the only transmit destination.
@@ -754,6 +755,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
           setMeshBeaconBroadcastOfferRegion(mb.broadcastOfferRegion ?? 0);
           // `optional` — absent means "advertise no preset", not LONG_FAST.
           setMeshBeaconBroadcastOfferPreset(mb.broadcastOfferPreset ?? null);
+          setMeshBeaconBroadcastOfferFrequencySlot(mb.broadcastOfferFrequencySlot || null);
           // Interval + targets (#4802). Interval absence reads as the firmware
           // minimum (3600), not 0.
           setMeshBeaconBroadcastIntervalSecs(mb.broadcastIntervalSecs || MESH_BEACON_MIN_INTERVAL_SECS);
@@ -765,6 +767,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
               preset: typeof target?.preset === 'number' ? target.preset : null,
               region: typeof target?.region === 'number' ? target.region : 0,
               channelIndex: typeof target?.channelIndex === 'number' ? target.channelIndex : null,
+              frequencySlot: typeof target?.frequencySlot === 'number' ? target.frequencySlot || null : null,
             }))
           );
         }
@@ -954,7 +957,8 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
     meshBeaconBroadcastMessage, setMeshBeaconBroadcastMessage, meshBeaconBroadcastOfferChannelName,
     setMeshBeaconBroadcastOfferChannelName, meshBeaconBroadcastOfferChannelPsk,
     setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
-    meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastIntervalSecs,
+    meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastOfferFrequencySlot,
+    setMeshBeaconBroadcastOfferFrequencySlot, meshBeaconBroadcastIntervalSecs,
     setMeshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets, setMeshBeaconBroadcastTargets,
     supportedModules, setSupportedModules, serialEnabled, setSerialEnabled, serialEcho, setSerialEcho,
     serialRxd, setSerialRxd, serialTxd, setSerialTxd, serialBaud, setSerialBaud, serialTimeout,
