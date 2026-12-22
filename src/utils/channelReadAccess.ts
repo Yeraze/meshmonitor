@@ -35,3 +35,19 @@ export function canReadChannel(
   }
   return hasPermission(`channel_${ch}` as ResourceType, 'read');
 }
+
+/**
+ * The write permission the viewer lacks to delete messages on a channel (one
+ * message or a purge), or undefined when they may. Mirrors the delete routes:
+ * device channels take `channel_N`; Channel Database channels have no such
+ * resource and take `channel_database` plus `messages` on the source
+ * (`canWriteVirtualChannelNumber` in src/server/utils/virtualChannelPermissions.ts).
+ */
+export function missingChannelDeletePermission(
+  ch: number,
+  hasPermission: (resource: ResourceType, action: 'write') => boolean,
+): ResourceType | undefined {
+  const needed: ResourceType[] =
+    ch >= CHANNEL_DB_OFFSET ? ['channel_database', 'messages'] : [`channel_${ch}` as ResourceType];
+  return needed.find((resource) => !hasPermission(resource, 'write'));
+}
