@@ -20,34 +20,15 @@
  * Cursors live in one settings row per source as JSON, written at most once a
  * minute and on disconnect, so restarts and settings saves never reset them.
  */
-import { logger } from '../utils/logger.js';
 import databaseService from '../services/database.js';
 import { meshcoreMessageFilter } from './services/meshcoreMessageFilter.js';
 import type { DbMeshCoreMessage } from '../db/repositories/meshcore.js';
 import type { MeshCoreMessage } from './meshcoreManager.js';
 import { encodeOutPathLen } from './meshcoreNativeBackend.js';
+import type { VnReplayCursor } from './vnReplayCursorStore.js';
 
 /** Cap per connection; when more are waiting, the newest are kept. */
 export const VN_REPLAY_MAX_MESSAGES = 2000;
-/** Throttle for the persisted cursor write. */
-export const VN_REPLAY_SAVE_EVERY_MS = 60_000;
-/** An IP not seen for this long is forgotten. */
-export const VN_REPLAY_CURSOR_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** Most IPs remembered per source (oldest-seen dropped first). */
-export const VN_REPLAY_MAX_CURSORS = 100;
-
-export interface VnReplayCursor {
-  /** Server arrival time (ms): `receivedAt` live, `createdAt` in the DB. */
-  at: number;
-  /** Message id; breaks ties between rows stored in the same millisecond. */
-  id: string;
-}
-
-interface StoredCursor extends VnReplayCursor {
-  /** Last time this IP pulled anything (ms), for pruning. */
-  seen: number;
-}
-
 /** The database and filter calls replay needs (injectable for tests). */
 export interface VnReplayDeps {
   getSetting(key: string): Promise<string | null>;
@@ -65,97 +46,9 @@ export const defaultVnReplayDeps: VnReplayDeps = {
   annotate: (sourceId, messages, selfKey) => meshcoreMessageFilter.annotate(sourceId, messages, selfKey),
 };
 
-/** Negative when `a` sorts before `b`. Same order as the repository query. */
-export function compareVnReplayCursor(a: VnReplayCursor, b: VnReplayCursor): number {
-  if (a.at !== b.at) return a.at - b.at;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
 /** The cursor a queued message would move to once delivered, or null when untracked. */
 export function cursorOf(msg: MeshCoreMessage): VnReplayCursor | null {
   return typeof msg.receivedAt === 'number' && msg.id ? { at: msg.receivedAt, id: msg.id } : null;
-}
-
-/** Per-source store of each client IP's replay cursor. */
-export class VnReplayCursorStore {
-  private cursors: Record<string, StoredCursor> | null = null;
-  private loading: Promise<Record<string, StoredCursor>> | null = null;
-  private dirty = false;
-  private lastSavedAt = 0;
-
-  constructor(
-    private readonly sourceId: string,
-    private readonly deps: Pick<VnReplayDeps, 'getSetting' | 'setSetting'>,
-    private readonly now: () => number = Date.now,
-  ) {}
-
-  private get key(): string {
-    return `meshcoreVirtualNode.replayCursors.${this.sourceId}`;
-  }
-
-  private load(): Promise<Record<string, StoredCursor>> {
-    if (this.cursors) return Promise.resolve(this.cursors);
-    this.loading ??= (async () => {
-      let parsed: Record<string, StoredCursor> = {};
-      try {
-        const raw = await this.deps.getSetting(this.key);
-        const value = raw ? JSON.parse(raw) : {};
-        if (value && typeof value === 'object') {
-          for (const [ip, c] of Object.entries(value as Record<string, Partial<StoredCursor>>)) {
-            if (typeof c?.at === 'number' && typeof c.id === 'string') {
-              parsed[ip] = { at: c.at, id: c.id, seen: typeof c.seen === 'number' ? c.seen : c.at };
-            }
-          }
-        }
-      } catch (error) {
-        logger.warn(`[MeshCore VN ${this.sourceId}] replay: could not load cursors:`, error);
-        parsed = {};
-      }
-      this.cursors = parsed;
-      return parsed;
-    })();
-    return this.loading;
-  }
-
-  /** This IP's cursor, or null the first time it is seen. */
-  async get(ip: string): Promise<VnReplayCursor | null> {
-    const c = (await this.load())[ip];
-    return c ? { at: c.at, id: c.id } : null;
-  }
-
-  /** Move this IP's cursor forward (never back). Saved at most once a minute unless forced. */
-  async advance(ip: string, cursor: VnReplayCursor, force = false): Promise<void> {
-    const cursors = await this.load();
-    const now = this.now();
-    const prev = cursors[ip];
-    if (!prev || compareVnReplayCursor(cursor, prev) > 0) {
-      cursors[ip] = { at: cursor.at, id: cursor.id, seen: now };
-      this.dirty = true;
-    } else if (now - prev.seen > VN_REPLAY_SAVE_EVERY_MS) {
-      prev.seen = now;
-      this.dirty = true;
-    }
-    if (force || now - this.lastSavedAt >= VN_REPLAY_SAVE_EVERY_MS) await this.flush();
-  }
-
-  /** Write pending changes now (disconnect, shutdown). */
-  async flush(): Promise<void> {
-    if (!this.dirty || !this.cursors) return;
-    const now = this.now();
-    const kept = Object.entries(this.cursors)
-      .filter(([, c]) => now - c.seen <= VN_REPLAY_CURSOR_TTL_MS)
-      .sort(([, a], [, b]) => b.seen - a.seen)
-      .slice(0, VN_REPLAY_MAX_CURSORS);
-    this.cursors = Object.fromEntries(kept);
-    this.dirty = false;
-    this.lastSavedAt = now;
-    try {
-      await this.deps.setSetting(this.key, JSON.stringify(this.cursors));
-    } catch (error) {
-      this.dirty = true;
-      logger.warn(`[MeshCore VN ${this.sourceId}] replay: could not save cursors:`, error);
-    }
-  }
 }
 
 export interface ReplaySelectContext {

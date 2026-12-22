@@ -132,6 +132,19 @@ function enableReplay(enabled = true, excludeIps = '') {
   settingsStore['virtualNodeReplayExcludeIps'] = excludeIps;
 }
 
+const PHONE_IP = '192.168.1.50';
+const marksKey = (sourceId: string) => `virtualNode.replayCursors.${sourceId}`;
+
+function seedMarks(marks: Record<string, number>, sourceId = 'src-1') {
+  settingsStore[marksKey(sourceId)] = JSON.stringify(
+    Object.fromEntries(Object.entries(marks).map(([ip, at]) => [ip, { at, id: '', seen: at }])),
+  );
+}
+
+function savedMark(ip: string, sourceId = 'src-1'): number | undefined {
+  return JSON.parse(settingsStore[marksKey(sourceId)] ?? '{}')[ip]?.at;
+}
+
 const createFromRadio = meshtasticProtobufService.createFromRadioTextMessage as unknown as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -194,20 +207,18 @@ describe('VirtualNodeServer replay — message filtering (#6160)', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('VirtualNodeServer replay — replay window (#6160)', () => {
-  it('uses the last 24 h on first connect (no mark)', () => {
+  it('uses the last 24 h for an IP with no mark', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-03T12:00:00Z'));
     const vn = makeServer();
-    (vn as any).replayLastSeen = null;
-    const since = (vn as any).computeReplaySince();
-    expect(since).toBe(Date.now() - 24 * 60 * 60 * 1000);
+    expect(await (vn as any).computeReplaySince(PHONE_IP)).toBe(Date.now() - 24 * 60 * 60 * 1000);
   });
 
-  it('uses mark − 10 min once a mark exists', () => {
-    const vn = makeServer();
+  it('uses mark − 10 min once the IP has a mark', async () => {
     const mark = 1_700_000_000_000;
-    (vn as any).replayLastSeen = mark;
-    expect((vn as any).computeReplaySince()).toBe(mark - 10 * 60 * 1000);
+    seedMarks({ [PHONE_IP]: mark });
+    const vn = makeServer();
+    expect(await (vn as any).computeReplaySince(PHONE_IP)).toBe(mark - 10 * 60 * 1000);
   });
 });
 
@@ -225,7 +236,7 @@ describe('VirtualNodeServer replay — replayToClient (#6160)', () => {
     await (vn as any).replayToClient('c1');
 
     expect(writes).toHaveLength(0);
-    expect(client.replayTarget).toBeUndefined();
+    expect(client.replayIp).toBeUndefined();
     expect(dbMock.messages.getMessagesAfterTimestamp).not.toHaveBeenCalled();
   });
 
@@ -238,7 +249,7 @@ describe('VirtualNodeServer replay — replayToClient (#6160)', () => {
     await (vn as any).replayToClient('c1');
 
     expect(writes).toHaveLength(0);
-    expect(client.replayTarget).toBe(false);
+    expect(client.replayIp).toBeUndefined();
     expect(dbMock.settings.setSetting).not.toHaveBeenCalled();
   });
 
@@ -251,7 +262,7 @@ describe('VirtualNodeServer replay — replayToClient (#6160)', () => {
     await (vn as any).replayToClient('c1');
 
     expect(writes).toHaveLength(0);
-    expect(client.replayTarget).toBe(false);
+    expect(client.replayIp).toBeUndefined();
   });
 
   it('replays the backlog, paces 50 ms apart, and advances the mark on completion', async () => {
@@ -278,10 +289,7 @@ describe('VirtualNodeServer replay — replayToClient (#6160)', () => {
     expect(gapCalls).toHaveLength(3);
     expect(client.replayDone).toBe(true);
     // Mark persisted (forced) at the client's last activity.
-    expect(dbMock.settings.setSetting).toHaveBeenCalledWith(
-      `virtualNode.replayLastSeen.src-1`,
-      String(lastActivity.getTime()),
-    );
+    expect(savedMark('192.168.1.50')).toBe(lastActivity.getTime());
   });
 
   it('caps at 2000 messages and keeps the newest', async () => {
@@ -401,50 +409,90 @@ describe('VirtualNodeServer replay — replayToClient (#6160)', () => {
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Mark: persistence, per-source isolation, disconnect
+// Marks: per-IP and per-source isolation, disconnect
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('VirtualNodeServer replay — the shared mark (#6160)', () => {
-  it('keys the mark per source', () => {
-    expect((makeServer('src-A') as any).replayMarkKey()).toBe('virtualNode.replayLastSeen.src-A');
-    expect((makeServer('src-B') as any).replayMarkKey()).toBe('virtualNode.replayLastSeen.src-B');
+describe('VirtualNodeServer replay — per-IP marks (#6160, #6912)', () => {
+  const PROXY_IP = '172.18.0.4';
+  const T0 = new Date('2026-11-03T00:00:00Z').getTime();
+  const HOUR = 60 * 60 * 1000;
+
+  /** Connect a client and run its replay to the end. */
+  async function connect(vn: VirtualNodeServer, id: string, ip: string) {
+    const attached = attachClient(vn, id, ip, new Date());
+    const run = (vn as any).replayToClient(id);
+    await vi.runAllTimersAsync();
+    await run;
+    return attached;
+  }
+
+  beforeEach(() => {
+    enableReplay(true);
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    dbMock.messages.getMessagesAfterTimestamp.mockResolvedValue([]);
   });
 
-  it('loads a persisted mark on start-up', async () => {
-    settingsStore['virtualNode.replayLastSeen.src-1'] = '1700000000000';
-    const vn = makeServer();
-    await (vn as any).loadReplayMark();
-    expect((vn as any).replayLastSeen).toBe(1700000000000);
+  it('keeps marks per source', async () => {
+    seedMarks({ [PHONE_IP]: T0 - HOUR }, 'src-A');
+    expect(await (makeServer('src-A') as any).computeReplaySince(PHONE_IP)).toBe(T0 - HOUR - 10 * 60 * 1000);
+    expect(await (makeServer('src-B') as any).computeReplaySince(PHONE_IP)).toBe(T0 - 24 * HOUR);
   });
 
-  it('throttles the persisted write but forces it on completion', async () => {
+  it('an always-connected MQTT proxy does not move the mark of an offline phone', async () => {
     const vn = makeServer();
-    (vn as any).replayLastSaved = 0;
-    (vn as any).replayLastSeen = 0;
-    // A small advance within the throttle window is not written.
-    await (vn as any).saveReplayMark(1000, false);
-    expect(dbMock.settings.setSetting).not.toHaveBeenCalled();
-    // Forced write persists immediately.
-    await (vn as any).saveReplayMark(2000, true);
-    expect(dbMock.settings.setSetting).toHaveBeenCalledWith('virtualNode.replayLastSeen.src-1', '2000');
+    await connect(vn, 'proxy', `::ffff:${PROXY_IP}`);
+    await connect(vn, 'phone', `::ffff:${PHONE_IP}`);
+    (vn as any).handleClientDisconnect('phone');
+
+    // Eight hours of proxy keep-alives while the phone sleeps.
+    for (let t = T0; t <= T0 + 8 * HOUR; t += 5 * 60 * 1000) {
+      vi.setSystemTime(t);
+      (vn as any).handleClientData('proxy', Buffer.alloc(0));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(savedMark(PROXY_IP)).toBe(T0 + 8 * HOUR);
+
+    const { client } = await connect(vn, 'phone-2', `::ffff:${PHONE_IP}`);
+    expect(client.replaySince).toBe(T0 - 10 * 60 * 1000);
   });
 
-  it('on disconnect advances the mark only if the replay finished', async () => {
+  it('a proxy that restarts does not move the mark of an offline phone', async () => {
+    seedMarks({ [PHONE_IP]: T0 - 8 * HOUR });
     const vn = makeServer();
-    const { client } = attachClient(vn, 'c1');
-    client.replayTarget = true;
-    client.replayDone = false;
+    await connect(vn, 'proxy', PROXY_IP);
+    (vn as any).handleClientDisconnect('proxy');
+    await connect(vn, 'proxy-2', PROXY_IP);
+
+    const { client } = await connect(vn, 'phone', PHONE_IP);
+    expect(client.replaySince).toBe(T0 - 8 * HOUR - 10 * 60 * 1000);
+  });
+
+  it('a phone that moves to a new IP gets the last 24 h there and keeps its old mark', async () => {
+    seedMarks({ [PHONE_IP]: T0 - HOUR });
+    const vn = makeServer();
+    const { client } = await connect(vn, 'vpn', '100.64.0.7');
+    expect(client.replaySince).toBe(T0 - 24 * HOUR);
+    (vn as any).handleClientDisconnect('vpn');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(savedMark(PHONE_IP)).toBe(T0 - HOUR);
+  });
+
+  it('on disconnect advances the mark only if the replay finished, even with the socket address gone', async () => {
+    const vn = makeServer();
+    const { client } = attachClient(vn, 'c1', PHONE_IP);
+    client.replayIp = PHONE_IP;
     (vn as any).handleClientDisconnect('c1');
+    await vi.advanceTimersByTimeAsync(0);
     expect(dbMock.settings.setSetting).not.toHaveBeenCalled();
 
-    const { client: c2 } = attachClient(vn, 'c2');
-    c2.replayTarget = true;
+    const { client: c2, socket } = attachClient(vn, 'c2', PHONE_IP);
+    c2.replayIp = PHONE_IP;
     c2.replayDone = true;
+    socket.remoteAddress = undefined; // what Node reports once a socket closes
     (vn as any).handleClientDisconnect('c2');
-    expect(dbMock.settings.setSetting).toHaveBeenCalledWith(
-      'virtualNode.replayLastSeen.src-1',
-      String(c2.lastActivity.getTime()),
-    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(savedMark(PHONE_IP)).toBe(c2.lastActivity.getTime());
   });
 });
 

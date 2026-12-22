@@ -88,14 +88,13 @@ import {
 } from './meshcoreCompanionCodec.js';
 import { OUT_PATH_UNKNOWN, encodeOutPathLen } from './meshcoreNativeBackend.js';
 import {
-  VnReplayCursorStore,
   VN_REPLAY_MAX_MESSAGES,
   cursorOf,
   defaultVnReplayDeps,
   selectReplayMessages,
-  type VnReplayCursor,
   type VnReplayDeps,
 } from './meshcoreVnReplay.js';
+import { VnReplayCursorStore, type VnReplayCursor } from './vnReplayCursorStore.js';
 import { getVnReplayExcludedIps, isVnReplayTarget, normalizeClientIp } from './utils/vnReplayTargets.js';
 
 /**
@@ -475,7 +474,10 @@ export class MeshCoreVirtualNodeServer extends EventEmitter {
     this.db = options.databaseService ?? (databaseService as unknown as ChannelsDb);
     this.replayMessages = options.replayMessages ?? false;
     this.replayDeps = options.replayDeps ?? defaultVnReplayDeps;
-    this.replayCursors = new VnReplayCursorStore(options.manager.sourceId, this.replayDeps);
+    this.replayCursors = new VnReplayCursorStore(
+      `meshcoreVirtualNode.replayCursors.${options.manager.sourceId}`,
+      this.replayDeps,
+    );
   }
 
   get sourceId(): string {
