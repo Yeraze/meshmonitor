@@ -150,6 +150,18 @@ describe('ChannelsTab virtual channel purge (#6044)', () => {
     expect(handlePurgeChannelMessages).toHaveBeenCalledWith(101);
   });
 
+  it('offers purge with channel_database and messages write, the grants the server checks', () => {
+    const granted = ['channel_database', 'messages'];
+    const { container } = render(
+      <ChannelsTab {...makeProps({ hasPermission: (resource) => granted.includes(resource) })} />
+    );
+
+    openVirtualModal(container);
+
+    const modal = container.querySelector('.channel-info-modal') as HTMLElement;
+    expect(within(modal).getByRole('button', { name: 'channels.purge_all_messages' })).toBeTruthy();
+  });
+
   it('hides the purge button without channel-write permission', () => {
     const { container } = render(
       <ChannelsTab {...makeProps({ hasPermission: () => false })} />

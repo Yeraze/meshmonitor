@@ -44,7 +44,7 @@ import { appBasename } from '../../init';
 import type { MeshMessage } from '../../types/message';
 import type { ResourceType } from '../../types/permission';
 import { STANDARD_LANGUAGES } from '../../types/translation';
-import { CHANNEL_DB_OFFSET, canReadChannel } from '../../utils/channelReadAccess';
+import { CHANNEL_DB_OFFSET, canReadChannel, missingChannelDeletePermission } from '../../utils/channelReadAccess';
 import { buildResponseIndex, repliedMessageFor, tapbacksFor } from '../../components/messages/messageRowSupport';
 import { getMessageDateSeparator, shouldShowDateSeparator } from '../../utils/datetime';
 import { mentionCandidatesFromNodes } from '../../utils/mentionCandidates';
@@ -143,6 +143,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
     hasPermission: (resource, action) => hasPermission(resource, action, scope),
   });
   const canWrite = hasPermission(`channel_${channel}` as ResourceType, 'write', scope);
+  const missingDelete = missingChannelDeletePermission(channel, (resource, action) => hasPermission(resource, action, scope));
   // The native send takes messages:write on the source; channel_N is grantable only for device channels 0-7.
   const nativeDbChannel = isMqtt && mqttNativeEnabled && dbChannel;
   const sendPermission: ResourceType = nativeDbChannel ? 'messages' : (`channel_${channel}` as ResourceType);
@@ -249,8 +250,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       sendReason:
         writeReason ??
         sendReason,
-      // Delete stays on channel_N:write, the delete route's own check.
-      deleteReason: canWrite ? undefined : needsPermission(t, `channel_${channel}` as ResourceType),
+      deleteReason: missingDelete && needsPermission(t, missingDelete),
       canTranslate: translationSettings.canTranslate,
       translateHint: t('workspace.chat.translate_hint', {
         language: STANDARD_LANGUAGES.find((l) => l.code === viewerLang)?.name ?? viewerLang,
@@ -258,7 +258,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
       sendsTapback: t('workspace.chat.sends_tapback_channel', { channel: name }),
       sendsResend: t('workspace.chat.sends_resend_channel', { channel: name }),
     };
-  }, [t, canWrite, canSendWrite, sendPermission, channel, canSend, sendReason, translationSettings.canTranslate, viewerLang, name]);
+  }, [t, missingDelete, canSendWrite, sendPermission, canSend, sendReason, translationSettings.canTranslate, viewerLang, name]);
   const translationActions = useMemo<RowTranslationActions>(
     () => ({ dismiss: dismissTranslation, translate: translationSettings.canTranslate ? translateMessage : undefined }),
     [dismissTranslation, translateMessage, translationSettings.canTranslate],
@@ -490,7 +490,7 @@ function ChannelThread({ channel, view: page, deviceName }: ChannelThreadProps) 
         deviceName={deviceName}
         autoPositionChannelId={autoPositionChannelId}
         distanceUnit={distanceUnit}
-        canPurge={canWrite && channel !== -1}
+        canPurge={!missingDelete && channel !== -1}
         onPurge={async () => {
           // The hook has toasted the reason; failing here keeps the confirm open.
           if (!(await actions.purgeChannelMessages(channel))) throw new Error(t('errors.generic'));
