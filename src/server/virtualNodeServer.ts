@@ -2,7 +2,8 @@ import { Server, Socket } from 'net';
 import { EventEmitter } from 'events';
 import { createRequire } from 'module';
 import { logger } from '../utils/logger.js';
-import { getVnReplayExcludedIps, isVnReplayTarget } from './utils/vnReplayTargets.js';
+import { getVnReplayExcludedIps, isVnReplayTarget, normalizeClientIp } from './utils/vnReplayTargets.js';
+import { VnReplayCursorStore } from './vnReplayCursorStore.js';
 import meshtasticProtobufService from './meshtasticProtobufService.js';
 import protobufService from './protobufService.js';
 import { MeshtasticManager } from './meshtasticManager.js';
@@ -76,9 +77,9 @@ interface ConnectedClient {
    */
   sentMqttProxy?: boolean;
   // ── Message replay (#6160) ────────────────────────────────────────────────
-  /** True once this client qualifies for replay (not loopback/excluded). Set
-   *  when its first replay runs; only then may it advance the shared mark. */
-  replayTarget?: boolean;
+  /** Client IP, set when its replay runs and only if it qualifies (not
+   *  loopback/excluded). Keys its mark; the socket forgets it on close. */
+  replayIp?: string;
   /** Replay window start (ms), captured when the replay for this client runs. */
   replaySince?: number;
   /** This client's replay finished sending. Gates mark advancement. */
@@ -145,17 +146,21 @@ export class VirtualNodeServer extends EventEmitter {
   private readonly REPLAY_MAX_MESSAGES = 2000;                 // cap per connection, keep newest
   private readonly REPLAY_SETTLE_MS = 3000;                    // wait for a follow-up want_config
   private readonly REPLAY_GAP_MS = 50;                         // pacing between messages
-  private readonly REPLAY_SAVE_EVERY_MS = 60000;               // throttle the persisted mark write
-  // Shared across all target clients (same phone shows up on LAN/VPN with
-  // different IPs). ms; null until the first replay completes. Persisted per
-  // source so it survives restarts.
-  private replayLastSeen: number | null = null;
-  private replayLastSaved = 0;
+  // One mark per client IP (#6912): a client that never leaves, such as the
+  // MQTT Proxy sidecar, must not move the mark of a phone that is offline.
+  private readonly replayCursors: VnReplayCursorStore;
 
   constructor(config: VirtualNodeServerOptions) {
     super();
     this.config = config;
     this.allowAdminCommands = config.allowAdminCommands ?? false; // Default to false for security
+    this.replayCursors = new VnReplayCursorStore(
+      `virtualNode.replayCursors.${config.meshtasticManager.sourceId}`,
+      {
+        getSetting: (key) => databaseService.settings.getSetting(key),
+        setSetting: (key, value) => databaseService.settings.setSetting(key, value),
+      },
+    );
   }
 
   /**
@@ -175,16 +180,6 @@ export class VirtualNodeServer extends EventEmitter {
       logger.warn('Virtual node server already started');
       return;
     }
-
-    // #6160: kick off the replay-mark load but do NOT await it here. start()
-    // must create the server synchronously — issue #4000's listen-error
-    // recovery (and its test) relies on `new Server()` running in the same
-    // tick as the start() call. The mark is only read after a client finishes
-    // its config handshake (≥ the settle delay later), so this floating load
-    // always resolves well before the first replay.
-    void this.loadReplayMark().catch((error) => {
-      logger.warn('Virtual node: failed to load replay mark:', error);
-    });
 
     return new Promise((resolve, reject) => {
       this.server = new Server((socket) => this.handleNewClient(socket));
@@ -305,7 +300,7 @@ export class VirtualNodeServer extends EventEmitter {
     const client = this.clients.get(clientId);
     if (client) {
       this.clients.delete(clientId);
-      // #6160: tear down any pending settle timer. Advance the shared mark to
+      // #6160: tear down any pending settle timer. Advance its IP's mark to
       // this client's last activity ONLY if its replay actually finished — a
       // client that left mid-replay keeps the mark put, so the next connect
       // replays the whole set again.
@@ -313,8 +308,8 @@ export class VirtualNodeServer extends EventEmitter {
         clearTimeout(client.replayTimer);
         client.replayTimer = null;
       }
-      if (client.replayTarget && client.replayDone) {
-        void this.saveReplayMark(client.lastActivity.getTime(), true);
+      if (client.replayDone) {
+        void this.saveReplayMark(client, true);
       }
       logger.debug(`📱 Virtual node client disconnected: ${clientId} (${this.clients.size} remaining)`);
 
@@ -345,11 +340,11 @@ export class VirtualNodeServer extends EventEmitter {
     // Update last activity timestamp
     client.lastActivity = new Date();
 
-    // #6160: the app is alive, so keep the shared replay mark current — but
+    // #6160: the app is alive, so keep its IP's replay mark current — but
     // only once this client's own replay has finished. Until then the mark
     // stays put so a mid-replay write cannot skip the rest of the backlog.
-    if (client.replayTarget && client.replayDone) {
-      void this.saveReplayMark(client.lastActivity.getTime());
+    if (client.replayDone) {
+      void this.saveReplayMark(client);
     }
 
     // Append to client's buffer
@@ -1314,8 +1309,9 @@ export class VirtualNodeServer extends EventEmitter {
   // hands it the queue it missed. MeshMonitor stores every text message, so
   // after the config handshake we re-send the ones stored since the app's last
   // sign of life (minus a 10-min margin). Each goes out with its ORIGINAL
-  // packet id and sender, so the app drops duplicates by itself. The mark is
-  // shared across all target clients (one phone, many IPs on LAN/VPN).
+  // packet id and sender, so the app drops duplicates by itself. Each
+  // client IP has its own mark (#6912). A phone that moves between LAN and VPN
+  // may get messages it already has; the same dedup drops those.
 
   /** Opt-in master switch (global setting, default off). */
   private async isReplayEnabled(): Promise<boolean> {
@@ -1328,45 +1324,15 @@ export class VirtualNodeServer extends EventEmitter {
     }
   }
 
-  private replayMarkKey(): string {
-    return `virtualNode.replayLastSeen.${this.config.meshtasticManager.sourceId}`;
+  /** Advance this client's mark to its last activity. */
+  private async saveReplayMark(client: ConnectedClient, force = false): Promise<void> {
+    if (!client.replayIp) return;
+    await this.replayCursors.advance(client.replayIp, { at: client.lastActivity.getTime(), id: '' }, force);
   }
 
-  private async loadReplayMark(): Promise<void> {
-    try {
-      const raw = await databaseService.settings.getSetting(this.replayMarkKey());
-      const n = raw != null ? Number(raw) : NaN;
-      if (Number.isFinite(n) && n > 0) {
-        this.replayLastSeen = n;
-        this.replayLastSaved = n;
-      }
-      logger.info(`📬 Virtual node replay: last sign of life ${this.replayLastSeen ? new Date(this.replayLastSeen).toISOString() : 'none (first replay sends the last 24 h)'}`);
-    } catch (error) {
-      logger.warn('Virtual node replay: could not load the mark:', error);
-    }
-  }
-
-  /** Advance the shared mark; written to the DB at most once a minute unless forced. */
-  private async saveReplayMark(ms: number, force = false): Promise<void> {
-    if (ms > (this.replayLastSeen ?? 0)) {
-      this.replayLastSeen = ms;
-    }
-    const pending = (this.replayLastSeen ?? 0) - this.replayLastSaved;
-    if (pending <= 0 || (!force && pending < this.REPLAY_SAVE_EVERY_MS)) {
-      return;
-    }
-    this.replayLastSaved = this.replayLastSeen ?? 0;
-    try {
-      await databaseService.settings.setSetting(this.replayMarkKey(), String(this.replayLastSeen));
-    } catch (error) {
-      logger.warn('Virtual node replay: could not save the mark:', error);
-    }
-  }
-
-  private computeReplaySince(): number {
-    return this.replayLastSeen
-      ? this.replayLastSeen - this.REPLAY_MARGIN_MS
-      : Date.now() - this.REPLAY_FIRST_TIME_MS;
+  private async computeReplaySince(ip: string): Promise<number> {
+    const mark = await this.replayCursors.get(ip);
+    return mark ? mark.at - this.REPLAY_MARGIN_MS : Date.now() - this.REPLAY_FIRST_TIME_MS;
   }
 
   /**
@@ -1495,10 +1461,11 @@ export class VirtualNodeServer extends EventEmitter {
 
     // Loopback and excluded IPs are never replay targets and never move the mark.
     const excludedIps = await getVnReplayExcludedIps();
-    client.replayTarget = isVnReplayTarget(client.socket.remoteAddress, excludedIps);
-    if (!client.replayTarget) {
+    if (!isVnReplayTarget(client.socket.remoteAddress, excludedIps)) {
       return;
     }
+    const ip = normalizeClientIp(client.socket.remoteAddress);
+    client.replayIp = ip;
 
     client.replayRunning = true;
     try {
@@ -1509,7 +1476,7 @@ export class VirtualNodeServer extends EventEmitter {
         return;
       }
       const localNodeNum = Number(localNodeInfo.nodeNum) >>> 0;
-      const since = this.computeReplaySince();
+      const since = await this.computeReplaySince(ip);
       client.replaySince = since;
 
       const rows = await databaseService.messages.getMessagesAfterTimestamp(since, manager.sourceId);
@@ -1553,7 +1520,7 @@ export class VirtualNodeServer extends EventEmitter {
       }
 
       client.replayDone = true;
-      void this.saveReplayMark(client.lastActivity.getTime(), true);
+      void this.saveReplayMark(client, true);
       logger.info(`📬 Virtual node replay: sent ${sent} message(s) stored since ${new Date(since).toISOString()} to ${clientId} (${client.socket.remoteAddress})`);
     } catch (error) {
       logger.error(`Virtual node replay: failed for ${clientId}:`, error);

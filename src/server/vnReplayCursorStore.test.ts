@@ -3,14 +3,14 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../services/database.js', () => ({ default: {} }));
 
-import { VnReplayCursorStore, VN_REPLAY_CURSOR_TTL_MS, VN_REPLAY_SAVE_EVERY_MS, compareVnReplayCursor } from './meshcoreVnReplay.js';
+import { VnReplayCursorStore, VN_REPLAY_CURSOR_TTL_MS, VN_REPLAY_SAVE_EVERY_MS, compareVnReplayCursor } from './vnReplayCursorStore.js';
 
 function makeStore(initial: Record<string, unknown> | null = null) {
   const settings = new Map<string, string>();
   if (initial) settings.set('meshcoreVirtualNode.replayCursors.s', JSON.stringify(initial));
   let now = 1_000_000_000_000;
   const setSetting = vi.fn(async (k: string, v: string) => { settings.set(k, v); });
-  const store = new VnReplayCursorStore('s', { getSetting: async (k) => settings.get(k) ?? null, setSetting }, () => now);
+  const store = new VnReplayCursorStore('meshcoreVirtualNode.replayCursors.s', { getSetting: async (k) => settings.get(k) ?? null, setSetting }, () => now);
   const saved = () => JSON.parse(settings.get('meshcoreVirtualNode.replayCursors.s') ?? '{}');
   return { store, setSetting, saved, tick: (ms: number) => { now += ms; }, now: () => now };
 }
@@ -59,7 +59,7 @@ describe('VnReplayCursorStore', () => {
 
   it('survives a corrupt stored value', async () => {
     const settings = new Map([['meshcoreVirtualNode.replayCursors.s', '{not json']]);
-    const store = new VnReplayCursorStore('s', { getSetting: async (k) => settings.get(k) ?? null, setSetting: async () => {} });
+    const store = new VnReplayCursorStore('meshcoreVirtualNode.replayCursors.s', { getSetting: async (k) => settings.get(k) ?? null, setSetting: async () => {} });
     expect(await store.get('ip')).toBeNull();
   });
 });

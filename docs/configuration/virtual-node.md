@@ -597,6 +597,27 @@ volumes:
 
 Then in the Dashboard: add two `meshtastic_tcp` sources pointing at each physical node and enable Virtual Node on each with the matching port (4404 for A, 4405 for B). Mobile apps connect to the appropriate port to reach the corresponding node.
 
+### Missed-message replay (Meshtastic) {#missed-message-replay-meshtastic}
+
+A phone app that sleeps misses the messages that arrive meanwhile. Turn on
+**Settings → Virtual Node message replay** (default **off**, applies to every
+Meshtastic source) and MeshMonitor re-sends the stored text messages when the
+app reconnects.
+
+- **One mark per client IP:** MeshMonitor tracks when it last heard from each
+  IP and replays from 10 minutes before that. A client that stays connected,
+  such as the MQTT Proxy sidecar, does not affect a phone that is offline. You
+  do not need to pin or exclude the sidecar's IP.
+- **New IPs:** the first connection from an IP gets the last 24 hours. A phone
+  that moves between LAN and VPN may be sent messages it already has; the app
+  drops those by packet ID. An IP not seen for 30 days counts as new.
+- **Shared IPs:** clients that reach MeshMonitor through the same NAT address
+  share one mark.
+- **Limits:** at most the newest 2,000 messages per connection. Localhost and
+  the IPs in **Never replay to these IPs** (or `VN_REPLAY_EXCLUDE_IPS`) never
+  receive a replay.
+- **No airtime:** replay only uses the network link to the app.
+
 ## Technical Details
 
 ### Connection Flow
