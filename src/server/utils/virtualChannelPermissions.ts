@@ -73,25 +73,28 @@ export function canReadVirtualChannelNumber(
  * `channelNumber` (a purge, or one message). There is no `channel_${n}`
  * resource for these channels, so the write rule is the Channel Database's
  * own: the global `channel_database:write` grant, plus the per-entry read
- * grant for that entry (you may not delete what you may not read). Admins
- * always may; anonymous callers never.
+ * grant for that entry (you may not delete what you may not read). Neither
+ * names a source, so `messages:write` on the messages' own source is needed
+ * too. Admins always may; anonymous callers never.
  */
 export async function canWriteVirtualChannelNumber(
   user: { id: number } | undefined | null,
   isAdmin: boolean,
   channelNumber: number,
+  sourceId: string,
 ): Promise<boolean> {
   if (isAdmin) return true;
   if (!user) return false;
   const hasWrite = await databaseService.checkPermissionAsync(user.id, 'channel_database', 'write');
   if (!hasWrite) return false;
+  if (!(await databaseService.checkPermissionAsync(user.id, 'messages', 'write', sourceId))) return false;
   const readable = await getUserReadableVirtualChannelIds(user, false);
   return canReadVirtualChannelNumber(channelNumber, readable);
 }
 
 /** 403 message for a refused virtual-channel message delete. */
 export function virtualChannelWriteDeniedMessage(channelNumber: number): string {
-  return `You need channel_database:write and read access to Channel Database entry ${virtualChannelDbId(channelNumber)} to delete messages from this channel`;
+  return `You need channel_database:write, messages:write on this source, and read access to Channel Database entry ${virtualChannelDbId(channelNumber)} to delete messages from this channel`;
 }
 
 /** True if the caller can read at least one virtual channel. */

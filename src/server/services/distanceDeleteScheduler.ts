@@ -6,8 +6,9 @@ import { autoDeleteByDistanceService, DISTANCE_DELETE_LAST_RUN_AT_KEY } from './
 /**
  * Why the scheduler is being (re)started (#6365).
  * - `startup`: the source manager starting or the source (re)connecting. Only
- *   the first `startup` of the process for a source may catch up a missed run;
- *   a reconnect places the next run like a save does.
+ *   the first `startup` of the process for a source catches up a missed run at
+ *   once; a reconnect keeps the wait already under way, and catches up only
+ *   when that wait ran out while the source was disconnected.
  * - `settingsSaved`: any save of the feature's settings, including one that
  *   turns it on. Saving does not start a run.
  */
@@ -27,32 +28,36 @@ const CATCH_UP_DELAY_MS = 120_000;
  */
 const processStarted = new Set<string>();
 const owedCatchUp = new Set<string>();
+/**
+ * When each source began waiting out an interval with no last run, or an
+ * overdue one, to count from. A reconnect counts from this time, not from
+ * itself, so a link that drops more often than the interval cannot postpone
+ * the run forever. In memory only: a restarted process catches up anyway.
+ */
+const waitingSince = new Map<string, number>();
 
 /** Test hook: forget every source's process-start state (a fresh process). */
 export function __resetDistanceDeleteProcessStateForTests(): void {
   processStarted.clear();
   owedCatchUp.clear();
+  waitingSince.clear();
 }
 
 /**
  * Delay until the next delete cycle (#6365). An owed process-start catch-up
  * (see `owedCatchUp`) comes 2 minutes after the start. Otherwise the next run
- * is the persisted last run + interval; with no last run, or an overdue one,
- * it waits one interval, so a save or a reconnect never triggers a run by
- * itself. Never more than one interval (a last run stamped in the future).
+ * is one interval after `countFrom`: the persisted last run or, when that is
+ * missing or overdue, the time this wait began (see `waitingSince`), so a save
+ * or a reconnect never triggers a run by itself. Never more than one interval (a last run stamped in the future).
  */
 export function distanceDeleteFirstRunDelayMs(
-  lastRunAt: number | null,
+  countFrom: number,
   intervalMs: number,
   now: number,
   owedCatchUpRun: boolean,
 ): number {
   if (owedCatchUpRun) return CATCH_UP_DELAY_MS;
-  if (lastRunAt !== null) {
-    const dueIn = lastRunAt + intervalMs - now;
-    if (dueIn > 0) return Math.min(dueIn, intervalMs);
-  }
-  return intervalMs;
+  return Math.min(countFrom + intervalMs - now, intervalMs);
 }
 
 /**
@@ -100,6 +105,7 @@ export class DistanceDeleteScheduler {
     );
     if (enabled !== 'true') {
       owedCatchUp.delete(this.sourceId);
+      waitingSince.delete(this.sourceId);
       logger.debug(`🗑️ Auto-delete-by-distance disabled for source ${this.sourceId}`);
       return;
     }
@@ -121,11 +127,20 @@ export class DistanceDeleteScheduler {
     const lastRunNum = Number(lastRunStr);
     const lastRunAt = lastRunStr && Number.isFinite(lastRunNum) && lastRunNum > 0 ? lastRunNum : null;
     const now = Date.now();
-    // Process start catches up a missing or overdue run; a reconnect does not.
-    if (processStart && (lastRunAt === null || lastRunAt + intervalMs <= now)) {
-      owedCatchUp.add(this.sourceId);
+    let countFrom = lastRunAt;
+    if (countFrom === null || countFrom + intervalMs <= now) {
+      countFrom = waitingSince.get(this.sourceId) ?? now;
+      const waitIsOver = countFrom + intervalMs <= now;
+      // Process start catches up a missing or overdue run. A reconnect does so
+      // only when the whole wait ran out while the source was disconnected.
+      if (processStart || (waitIsOver && reason === 'startup')) owedCatchUp.add(this.sourceId);
+      // A save never triggers a run, e.g. one that shortens the interval.
+      else if (waitIsOver) countFrom = now;
+      waitingSince.set(this.sourceId, countFrom);
+    } else {
+      waitingSince.delete(this.sourceId);
     }
-    const firstRunDelayMs = distanceDeleteFirstRunDelayMs(lastRunAt, intervalMs, now, owedCatchUp.has(this.sourceId));
+    const firstRunDelayMs = distanceDeleteFirstRunDelayMs(countFrom, intervalMs, now, owedCatchUp.has(this.sourceId));
 
     logger.info(
       `🗑️ Starting auto-delete-by-distance scheduler for source ${this.sourceId} ` +
@@ -135,6 +150,7 @@ export class DistanceDeleteScheduler {
     this.initialTimeout = setTimeout(() => {
       this.initialTimeout = null;
       owedCatchUp.delete(this.sourceId);
+      waitingSince.delete(this.sourceId);
       this.runCycle();
       this.interval = setInterval(() => this.runCycle(), intervalMs);
     }, firstRunDelayMs);

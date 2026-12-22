@@ -362,6 +362,21 @@ describe('manual Fix All pushes are paced like the scheduled path', () => {
     await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS);
   });
 
+  it('a node already waiting is not added again, and can be asked for again once sent', async () => {
+    const s = new AutoEnrichmentScheduler();
+    await s.sendPacedPushes(pushesFor(2, 'A')); // 5000 goes out at once, 5001 waits
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 10; i++) {
+      expect((await s.sendPacedPushes(pushesFor(1, 'A', 5001))).sentNow).toBe(1);
+    }
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 20);
+    expect(pushNodeInfoRequestForNode.mock.calls.map(c => c[0])).toEqual([5000, 5001]);
+
+    await s.sendPacedPushes(pushesFor(1, 'A', 5001));
+    await vi.advanceTimersByTimeAsync(PUSH_SPACING_MS * 2);
+    expect(pushNodeInfoRequestForNode.mock.calls.map(c => c[0])).toEqual([5000, 5001, 5001]);
+  });
+
   it('two Fix Alls back to back keep the spacing between them', async () => {
     const times = recordSendTimes();
     const s = new AutoEnrichmentScheduler();

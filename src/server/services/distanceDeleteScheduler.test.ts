@@ -11,7 +11,8 @@
  * the first run comes 2 minutes later. Saving does not start a run, including
  * a save that turns the feature on: the next run is one interval after the
  * last one, or one interval after the save if none ran in the last interval.
- * A reconnect is not a process start and never brings a run forward.
+ * A reconnect is not a process start: it neither brings a run forward nor
+ * postpones one.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -337,7 +338,7 @@ describe('DistanceDeleteScheduler (#3901)', () => {
       await vi.advanceTimersByTimeAsync(1 * MIN_MS);
       scheduler.stop(); // TCP flap
       await scheduler.start('startup');
-      await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1000);
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1 * MIN_MS - 1000);
       expect(runSpy).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1000);
       expect(runSpy).toHaveBeenCalledTimes(1);
@@ -372,6 +373,58 @@ describe('DistanceDeleteScheduler (#3901)', () => {
       // restore); the next connect is a reconnect, not a process start.
       settings(ON);
       await scheduler.start('startup');
+      await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('a link that drops more often than the interval does not postpone the run', async () => {
+      settings({ autoDeleteByDistanceEnabled: 'false' });
+      const scheduler = new DistanceDeleteScheduler('src-flaky');
+      await scheduler.start('startup'); // process start, with it off
+      settings(ON);
+      await scheduler.start('settingsSaved');
+
+      // The cycle is mocked, so no last run is ever stored.
+      for (let h = 5; h <= 30; h += 5) {
+        await vi.advanceTimersByTimeAsync(5 * HOUR_MS);
+        scheduler.stop();
+        await scheduler.start('startup');
+      }
+      // Runs at 6, 16 (wait restarted at 10) and 26 h (restarted at 20).
+      expect(runSpy).toHaveBeenCalledTimes(3);
+      scheduler.stop();
+    });
+
+    it('a wait that ran out while disconnected runs 2 minutes after the reconnect', async () => {
+      settings({ autoDeleteByDistanceEnabled: 'false' });
+      const scheduler = new DistanceDeleteScheduler('src-offline');
+      await scheduler.start('startup');
+      settings(ON);
+      await scheduler.start('settingsSaved');
+      scheduler.stop();
+      await vi.advanceTimersByTimeAsync(7 * HOUR_MS);
+
+      await scheduler.start('startup');
+      await vi.advanceTimersByTimeAsync(2 * MIN_MS - 1000);
+      expect(runSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      scheduler.stop();
+    });
+
+    it('a save that shortens the interval below the time waited does not run', async () => {
+      settings({ autoDeleteByDistanceEnabled: 'false' });
+      const scheduler = new DistanceDeleteScheduler('src-shorten');
+      await scheduler.start('startup');
+      settings({ ...ON, autoDeleteByDistanceIntervalHours: '24' });
+      await scheduler.start('settingsSaved');
+      await vi.advanceTimersByTimeAsync(10 * HOUR_MS);
+
+      settings(ON); // 6 h
+      await scheduler.start('settingsSaved');
       await vi.advanceTimersByTimeAsync(6 * HOUR_MS - 1000);
       expect(runSpy).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1000);

@@ -84,8 +84,9 @@ describe('Channel Database (virtual) channel message deletes', () => {
   });
 
   describe('DELETE /channels/:channelId (purge)', () => {
-    it('channel_database:write plus a read grant on the entry may purge it', async () => {
+    it('channel_database:write, messages:write and a read grant on the entry may purge it', async () => {
       await harness.grant(harness.limited.id, 'channel_database', 'write');
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
       await canReadEntry(entryId);
       const id = await seedMessage(harness.sourceA, channel);
       const agent = await harness.loginAs(harness.limited);
@@ -109,12 +110,25 @@ describe('Channel Database (virtual) channel message deletes', () => {
 
     it('channel_database:write without a read grant on that entry is refused', async () => {
       await harness.grant(harness.limited.id, 'channel_database', 'write');
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
       await canReadEntry(otherEntryId);
       const id = await seedMessage(harness.sourceA, channel);
       const agent = await harness.loginAs(harness.limited);
 
       const res = await agent.delete(`/channels/${channel}?sourceId=${harness.sourceA}`);
       expect(res.status).toBe(403);
+      expect(await harness.db.messages.getMessage(id)).toBeTruthy();
+    });
+
+    it('messages:write on another source only is refused', async () => {
+      await harness.grant(harness.limited.id, 'channel_database', 'write');
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceB);
+      await canReadEntry(entryId);
+      const id = await seedMessage(harness.sourceA, channel);
+      const agent = await harness.loginAs(harness.limited);
+
+      expect((await agent.delete(`/channels/${channel}?sourceId=${harness.sourceA}`)).status).toBe(403);
+      expect((await agent.delete(`/${id}`)).status).toBe(403);
       expect(await harness.db.messages.getMessage(id)).toBeTruthy();
     });
 
@@ -140,8 +154,9 @@ describe('Channel Database (virtual) channel message deletes', () => {
   });
 
   describe('DELETE /:id (one message)', () => {
-    it('channel_database:write plus a read grant on the entry may delete one of its messages', async () => {
+    it('channel_database:write, messages:write and a read grant on the entry may delete one of its messages', async () => {
       await harness.grant(harness.limited.id, 'channel_database', 'write');
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
       await canReadEntry(entryId);
       const id = await seedMessage(harness.sourceA, channel);
       const agent = await harness.loginAs(harness.limited);
@@ -166,6 +181,7 @@ describe('Channel Database (virtual) channel message deletes', () => {
 
     it('channel_database:write without a read grant on that entry is refused', async () => {
       await harness.grant(harness.limited.id, 'channel_database', 'write');
+      await harness.grant(harness.limited.id, 'messages', 'write', harness.sourceA);
       await canReadEntry(otherEntryId);
       const id = await seedMessage(harness.sourceA, channel);
       const agent = await harness.loginAs(harness.limited);

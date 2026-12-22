@@ -275,6 +275,11 @@ export class AutoEnrichmentScheduler {
   private lastPushLoaded = false;
   /** Serializes read-modify-write of the persisted pending and sending lists. */
   private queueChain: Promise<unknown> = Promise.resolve();
+  /**
+   * Manual pushes waiting their turn in the chain. One already here is not
+   * added again, so repeated clicks on a node send one request.
+   */
+  private readonly waiting = new Set<PendingPush>();
   /** Marks this instance's entries in the sending list (see SendingPush). */
   private instanceId = randomUUID();
 
@@ -303,6 +308,7 @@ export class AutoEnrichmentScheduler {
     // What the cancelled batches leave in the sending list is resumed by the
     // next start(), as after a restart.
     this.instanceId = randomUUID();
+    this.waiting.clear();
   }
 
   get inProgress(): boolean {
@@ -398,6 +404,7 @@ export class AutoEnrichmentScheduler {
    */
   private claimFromSending(entry: PendingPush): Promise<boolean> {
     return this.withQueueLock(async () => {
+      this.waiting.delete(entry);
       const sending = await this.readSending();
       const i = sending.findIndex(p => pushKey(p) === pushKey(entry));
       if (i >= 0) {
@@ -420,12 +427,20 @@ export class AutoEnrichmentScheduler {
       const sending = await this.readSending();
       const left = sending.filter(p => p.owner !== this.instanceId);
       if (left.length > 0) await this.writeSending(sending.map(p => ({ ...p, owner: this.instanceId })));
+      left.forEach(p => this.waiting.add(p));
       return left;
     });
     if (orphans.length === 0) return;
     logger.info(`🧩 Resuming ${orphans.length} NodeInfo push(es) accepted before a restart`);
-    const outcome = await this.sendBatch(async () => orphans, entry => this.claimFromSending(entry), 'manual');
+    const outcome = await this.sendManual(orphans);
     logger.info(`🧩 Resumed NodeInfo pushes: pushed ${outcome.sent}, failed ${outcome.failed}`);
+  }
+
+  /** Send manual pushes already in the sending list and in `waiting`. */
+  private sendManual(batch: PendingPush[]): Promise<PushBatchOutcome> {
+    return this.sendBatch(async () => batch, entry => this.claimFromSending(entry), 'manual')
+      // Cancelled or failed part-way: a later click may ask for the rest again.
+      .finally(() => batch.forEach(p => this.waiting.delete(p)));
   }
 
   /** Run `fn` with the pending queue to itself (no lost updates between writers). */
@@ -528,7 +543,7 @@ export class AutoEnrichmentScheduler {
     const config = await this.readConfig();
     const queueDrains = config.enabled && config.pushToNodeDb;
 
-    const { queued, dropped } = await this.withQueueLock(async () => {
+    const { queued, dropped, fresh } = await this.withQueueLock(async () => {
       const current = await this.readPending();
       // A node being sent now leaves the queue, so it is not sent twice.
       const next = current.filter(p => !batchKeys.has(pushKey(p)));
@@ -551,15 +566,20 @@ export class AutoEnrichmentScheduler {
       // Persist the batch before anything is sent, so a restart resumes it
       // instead of losing it. Written last: if a write above failed, nothing
       // is left here to be sent later.
-      const sending = await this.readSending();
-      await this.writeSending([...sending, ...batch.map(p => ({ ...p, owner: this.instanceId }))]);
-      return result;
+      const waitingKeys = new Set([...this.waiting].map(pushKey));
+      const fresh = batch.filter(p => !waitingKeys.has(pushKey(p)));
+      if (fresh.length > 0) {
+        const sending = await this.readSending();
+        await this.writeSending([...sending, ...fresh.map(p => ({ ...p, owner: this.instanceId }))]);
+        fresh.forEach(p => this.waiting.add(p));
+      }
+      return { ...result, fresh };
     });
     const notSent = queueDrains ? 0 : rest.length;
 
     // Stopped part-way, what was not sent stays in the sending list and the
     // next start() resumes it.
-    this.sendBatch(async () => batch, entry => this.claimFromSending(entry), 'manual')
+    this.sendManual(fresh)
       .then(outcome => {
         logger.info(
           `🧩 NodeInfo push: pushed ${outcome.sent}, failed ${outcome.failed}, ` +

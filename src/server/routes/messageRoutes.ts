@@ -142,7 +142,7 @@ const requireChannelsWrite: RequestHandler = async (req, res, next) => {
   // Virtual (Channel Database) channels have no `channel_${n}` resource; they
   // follow the Channel Database's own write rule (#6365).
   if (isVirtualChannelNumber(channelId)) {
-    if (!(await canWriteVirtualChannelNumber(user, false, channelId))) {
+    if (!(await canWriteVirtualChannelNumber(user, false, channelId, sourceId))) {
       logger.warn(`❌ Permission denied for virtual channel message deletion - channel ${channelId} source=${sourceId}`);
       return res.status(403).json({
         error: 'Forbidden',
@@ -246,9 +246,7 @@ router.delete('/:id', async (req, res) => {
     const sourceMaps = Object.values(sets.bySource);
     const hasAnyWritePermission = isAdmin
       || sourceMaps.some(m => m.messages?.write === true)
-      || sourceMaps.some(m => Object.keys(m).some(k => k.startsWith('channel_') && m[k as keyof typeof m]?.write === true))
-      // Channel Database (virtual) channel messages: a global grant (#6365).
-      || sets.global?.channel_database?.write === true;
+      || sourceMaps.some(m => Object.keys(m).some(k => k.startsWith('channel_') && m[k as keyof typeof m]?.write === true));
 
     if (!hasAnyWritePermission) {
       return res.status(403).json({
@@ -281,7 +279,7 @@ router.delete('/:id', async (req, res) => {
       }
       if (isChannelMessage && isVirtualChannelNumber(message.channel)) {
         // Channel Database (virtual) channel: no `channel_${n}` resource (#6365).
-        if (!(await canWriteVirtualChannelNumber(user, false, message.channel))) {
+        if (!(await canWriteVirtualChannelNumber(user, false, message.channel, messageSourceId))) {
           return res.status(403).json({
             error: 'Forbidden',
             message: virtualChannelWriteDeniedMessage(message.channel),

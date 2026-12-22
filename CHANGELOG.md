@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Copy NodeInfo with push** queues the NodeInfo request on the 30-second NodeInfo chain instead of sending it at once. The response from `POST /api/nodes/:nodeNum/copy-nodeinfo` and `POST /api/v1/nodes/:nodeNum/copy-nodeinfo` adds `pushQueued` and, when scheduling fails, `pushError`. `pushedToDevice` is kept but is always `false`, so scripts that checked it should check `pushQueued`.
 - **Remote Admin Scanner:** the expiry is read per source. A source with no expiry of its own uses the 168-hour default instead of the global value.
 - **Key repair** sends NodeInfo exchanges only for nodes on its own source.
-- **Delete by Distance:** a reconnect no longer runs an overdue check. Only a restart does, 2 minutes later.
+- **Delete by Distance:** a reconnect no longer runs an overdue check early; the wait already under way continues. A restart still catches up, 2 minutes later.
+- **Channel Database messages:** a non-admin can delete them with `channel_database:write`, `messages:write` on the source, and read access to the entry.
 
 ## [4.18.3] - 2026-12-18
 
