@@ -602,7 +602,7 @@ export const VALID_SETTINGS_KEYS = [
   // a reconnecting app is re-sent the text messages stored since its last sign
   // of life. The exclude list (CSV of IPs for scripts/loggers) overrides the
   // VN_REPLAY_EXCLUDE_IPS env var when non-empty. Read globally via getSetting;
-  // the per-source last-seen mark lives under virtualNode.replayLastSeen.<id>,
+  // the per-source, per-IP marks live under virtualNode.replayCursors.<id>,
   // written directly by the server (not POSTable).
   'virtualNodeReplayEnabled',
   'virtualNodeReplayExcludeIps',
