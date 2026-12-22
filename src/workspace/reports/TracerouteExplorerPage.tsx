@@ -76,14 +76,19 @@ export default function TracerouteExplorerPage() {
           <ExplorerBanners x={x} />
           <ExplorerSummaryBar x={x} />
           <ExplorerToolbar x={x} />
-          <div className={styles.main}>
-            <div className={styles.workColumn}>
-              <ExplorerWork x={x} />
+          {x.prefs.view === 'paths' ? (
+            // No run to select here, so no detail column.
+            <ExplorerWork x={x} />
+          ) : (
+            <div className={styles.main}>
+              <div className={styles.workColumn}>
+                <ExplorerWork x={x} />
+              </div>
+              <aside className={styles.detailColumn} data-testid="explorer-detail-column">
+                <ExplorerDetailPanel x={x} />
+              </aside>
             </div>
-            <aside className={styles.detailColumn} data-testid="explorer-detail-column">
-              <ExplorerDetailPanel x={x} />
-            </aside>
-          </div>
+          )}
         </div>
       </ReportFrame>
     );

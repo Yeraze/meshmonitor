@@ -6,7 +6,7 @@
  * every other filter runs client-side, so map clicks and filter changes
  * re-render without a round trip.
  *
- * Layout: Table | Map + Table | Map. Collapsing the map leaves a thin rail
+ * Layout: Table | Map + Table | Map | Paths (A→B graph, #6813). Collapsing the map leaves a thin rail
  * (the same state as Table view); full screen pins the workspace to the
  * viewport. Read-only — this report sends nothing to any node.
  */
@@ -19,6 +19,7 @@ import { nodeLongLabel, type ProtocolFilter, type ResultFilter } from './explore
 import { ExplorerMap, type LineMode } from './ExplorerMap';
 import { ExplorerTable, type GroupMode } from './ExplorerTable';
 import { ExplorerDetail } from './ExplorerDetail';
+import { ExplorerPaths } from './ExplorerPaths';
 import { useTracerouteExplorer, type TracerouteExplorerState, type ViewMode } from './useTracerouteExplorer';
 import styles from './TracerouteExplorer.module.css';
 
@@ -250,7 +251,7 @@ export function ExplorerSummaryBar({ x }: { x: TracerouteExplorerState }) {
   );
 }
 
-/** Layout (Table / Map + Table / Map), Group by pair / Every run, Filter table by map selection, Full screen. */
+/** Layout (Table / Map + Table / Map / Paths), Group by pair / Every run, Filter table by map selection, Full screen. */
 export function ExplorerToolbar({ x }: { x: TracerouteExplorerState }) {
   const { t } = useTranslation();
   const { syncMap, setSyncMap, prefs, full, setFull, updatePrefs } = x;
@@ -266,23 +267,28 @@ export function ExplorerToolbar({ x }: { x: TracerouteExplorerState }) {
             { id: 'table', label: t('analysis.traceroute_explorer.view_table', 'Table') },
             { id: 'split', label: t('analysis.traceroute_explorer.view_split', 'Map + Table') },
             { id: 'map', label: t('analysis.traceroute_explorer.view_map', 'Map') },
+            { id: 'paths', label: t('analysis.traceroute_explorer.view_paths', 'Paths') },
           ]}
         />
-        <Segmented<GroupMode>
-          label={t('analysis.traceroute_explorer.rows', 'Rows')}
-          value={prefs.group}
-          onChange={v => updatePrefs({ group: v })}
-          options={[
-            { id: 'pair', label: t('analysis.traceroute_explorer.group_pair', 'Group by pair') },
-            { id: 'flat', label: t('analysis.traceroute_explorer.group_flat', 'Every run') },
-          ]}
-        />
+        {prefs.view !== 'paths' && (
+          <Segmented<GroupMode>
+            label={t('analysis.traceroute_explorer.rows', 'Rows')}
+            value={prefs.group}
+            onChange={v => updatePrefs({ group: v })}
+            options={[
+              { id: 'pair', label: t('analysis.traceroute_explorer.group_pair', 'Group by pair') },
+              { id: 'flat', label: t('analysis.traceroute_explorer.group_flat', 'Every run') },
+            ]}
+          />
+        )}
       </div>
       <div className={styles.toolbarGroup}>
-        <label className={styles.toggle}>
-          <input id="trx-sync" type="checkbox" checked={syncMap} onChange={e => setSyncMap(e.target.checked)} />
-          {t('analysis.traceroute_explorer.sync_map', 'Filter table by map selection')}
-        </label>
+        {prefs.view !== 'paths' && (
+          <label className={styles.toggle}>
+            <input id="trx-sync" type="checkbox" checked={syncMap} onChange={e => setSyncMap(e.target.checked)} />
+            {t('analysis.traceroute_explorer.sync_map', 'Filter table by map selection')}
+          </label>
+        )}
         <button type="button" className="reports-btn reports-btn--ghost" onClick={() => setFull(f => !f)}>
           <UiIcon name={full ? 'minimize' : 'maximize'} size={14} />{' '}
           {full
@@ -315,7 +321,7 @@ export function ExplorerWork({ x }: { x: TracerouteExplorerState }) {
           </button>
         </div>
       )}
-      {prefs.view !== 'table' && (
+      {(prefs.view === 'map' || prefs.view === 'split') && (
         <div className={styles.mapPane}>
           <ExplorerMap
             runs={mapRuns}
@@ -377,7 +383,8 @@ export function ExplorerWork({ x }: { x: TracerouteExplorerState }) {
           onKeyDown={onDividerKey}
         />
       )}
-      {prefs.view !== 'map' && (
+      {prefs.view === 'paths' && <ExplorerPaths x={x} />}
+      {(prefs.view === 'table' || prefs.view === 'split') && (
         <div className={styles.tablePane}>
           <div className={styles.tableScroll}>
             {query.isLoading ? (
@@ -457,7 +464,7 @@ export const TracerouteExplorerReport: React.FC = () => {
       <ExplorerSummaryBar x={x} />
       <ExplorerToolbar x={x} />
       <ExplorerWork x={x} />
-      <ExplorerDetailPanel x={x} />
+      {x.prefs.view !== 'paths' && <ExplorerDetailPanel x={x} />}
     </>
   );
 };

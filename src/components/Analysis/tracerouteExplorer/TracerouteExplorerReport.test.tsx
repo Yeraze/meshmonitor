@@ -145,6 +145,25 @@ describe('TracerouteExplorerReport', () => {
     expect(within(detail).getAllByText('1 of 2 answered runs')).toHaveLength(2);
   });
 
+  it('Paths view draws the newest answered pair, then follows the node pickers (#6813)', async () => {
+    const user = userEvent.setup();
+    renderReport();
+    await screen.findAllByTestId('explorer-pair-row');
+    await user.click(screen.getByRole('button', { name: 'Paths' }));
+
+    expect(screen.queryByTestId('map-stub')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Node A')).toHaveValue(`mt:${A}`);
+    expect(screen.getByLabelText('Node B')).toHaveValue(`mt:${B}`);
+    // Two paths out (via RDG1, via PEAK), two back; four distinct nodes.
+    expect(within(screen.getByTestId('explorer-paths-ab')).getAllByRole('row')).toHaveLength(3);
+    expect(within(screen.getByTestId('explorer-paths-ba')).getAllByRole('row')).toHaveLength(3);
+    expect(screen.getAllByTestId('explorer-path-node')).toHaveLength(4);
+
+    await user.selectOptions(screen.getByLabelText('Node A'), `mt:${R2}`);
+    await user.selectOptions(screen.getByLabelText('Node B'), `mt:${A}`);
+    expect(screen.getAllByTestId('explorer-path-node')).toHaveLength(2);
+  });
+
   // One run is stored two ways (src/utils/tracerouteOrientation.ts). The
   // server orients both with `orientTracerouteRow`, so the report must fold a
   // run we sent and a reply-only run over the same path into ONE pair with ONE

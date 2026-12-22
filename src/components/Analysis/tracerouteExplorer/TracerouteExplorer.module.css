@@ -193,7 +193,8 @@
   grid-template-columns: minmax(0, var(--trx-split, 52%)) 8px minmax(0, 1fr);
 }
 
-.work[data-view='map'] {
+.work[data-view='map'],
+.work[data-view='paths'] {
   grid-template-columns: minmax(0, 1fr);
 }
 
