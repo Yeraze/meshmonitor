@@ -11818,5 +11818,15 @@
     "mco_image.compose.size": "",
     "meshcore.cliHistory.all_sources": "",
     "meshcore.observer.owner_key": "",
-    "workspace.settings.maintenance.reload_heading": ""
+    "workspace.settings.maintenance.reload_heading": "",
+    "analysis.traceroute_explorer.paths_capped": "Le graphe affiche les {{shown}} chemins les plus utilisés sur {{total}} ; les tableaux les listent tous.",
+    "analysis.traceroute_explorer.paths_col_count": "Nombre d'observations",
+    "analysis.traceroute_explorer.paths_col_last": "Dernière observation",
+    "analysis.traceroute_explorer.paths_col_path": "Chemin (SNR médian en dB)",
+    "analysis.traceroute_explorer.paths_graph_label": "Chemins entre {{a}} et {{b}}. Les tableaux ci-dessous listent les mêmes chemins.",
+    "analysis.traceroute_explorer.paths_legend": "Chaque lien indique le SNR médian en dB par direction, avec le nombre d'observations entre parenthèses. Pointillés : aucun SNR signalé, souvent un saut MQTT. « ? » est un relais qui a masqué son identité.",
+    "analysis.traceroute_explorer.paths_node_a": "Nœud A",
+    "analysis.traceroute_explorer.paths_node_b": "Nœud B",
+    "analysis.traceroute_explorer.paths_none": "Aucun chemin enregistré dans cette direction.",
+    "analysis.traceroute_explorer.view_paths": "Chemins"
 }

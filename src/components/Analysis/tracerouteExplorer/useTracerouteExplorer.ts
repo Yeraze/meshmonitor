@@ -28,7 +28,7 @@ import {
 import type { LineMode } from './ExplorerMap';
 import type { GroupMode } from './ExplorerTable';
 
-export type ViewMode = 'table' | 'split' | 'map';
+export type ViewMode = 'table' | 'split' | 'map' | 'paths';
 
 const PREFS_KEY = 'meshmonitor.tracerouteExplorer.prefs';
 
@@ -48,7 +48,7 @@ function loadPrefs(): Prefs {
     if (!raw) return DEFAULT_PREFS;
     const p = JSON.parse(raw) as Partial<Prefs>;
     return {
-      view: p.view === 'table' || p.view === 'map' || p.view === 'split' ? p.view : DEFAULT_PREFS.view,
+      view: p.view === 'table' || p.view === 'map' || p.view === 'split' || p.view === 'paths' ? p.view : DEFAULT_PREFS.view,
       group: p.group === 'flat' ? 'flat' : 'pair',
       lines: p.lines === 'snr' ? 'snr' : 'usage',
       protocol: p.protocol === 'meshtastic' || p.protocol === 'meshcore' ? p.protocol : 'all',

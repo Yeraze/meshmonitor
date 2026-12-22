@@ -11817,5 +11817,15 @@
     "nodes.copy_nodeinfo_key_conflict_skipped": "未复制公钥：各仅查询来源的公钥不一致。",
     "analysis.enrichment.donor_updated": "更新于 {{age}}",
     "analysis.enrichment.key_conflict": "各代理服务器的公钥不一致，未复制公钥",
-    "analysis.enrichment.field_sources": "相同值来源：{{sources}}"
+    "analysis.enrichment.field_sources": "相同值来源：{{sources}}",
+    "analysis.traceroute_explorer.paths_capped": "图中绘制 {{total}} 条路径中最常用的 {{shown}} 条；表格列出全部路径。",
+    "analysis.traceroute_explorer.paths_col_count": "出现次数",
+    "analysis.traceroute_explorer.paths_col_last": "最后出现",
+    "analysis.traceroute_explorer.paths_col_path": "路径（SNR 中位数，dB）",
+    "analysis.traceroute_explorer.paths_graph_label": "{{a}} 与 {{b}} 之间的路径。下方表格列出相同的路径。",
+    "analysis.traceroute_explorer.paths_legend": "每条链路显示各方向的 SNR 中位数（dB），括号内为出现次数。虚线：未报告 SNR，通常是 MQTT 跳。“?” 表示隐藏了身份的中继。",
+    "analysis.traceroute_explorer.paths_node_a": "节点 A",
+    "analysis.traceroute_explorer.paths_node_b": "节点 B",
+    "analysis.traceroute_explorer.paths_none": "此方向没有记录到路径。",
+    "analysis.traceroute_explorer.view_paths": "路径"
 }

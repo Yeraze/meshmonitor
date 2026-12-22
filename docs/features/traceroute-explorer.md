@@ -39,7 +39,7 @@ answered run.
 
 ### Layout
 
-Pick **Table**, **Map + Table** (default) or **Map**. The choice is saved in
+Pick **Table**, **Map + Table** (default), **Map** or **Paths**. The choice is saved in
 your browser.
 
 - In **Map + Table**, drag the divider (or focus it and use the arrow keys)
@@ -69,6 +69,28 @@ SNR colours: green at 0 dB or better, amber from −7 to 0 dB, red below
 
 When two of your sources stored the same traceroute (same packet), it shows
 once, listing both sources.
+
+### Paths
+
+Pick two nodes, **A** and **B**, to see every stored path between them. The
+nodes do not have to be the ends of a traceroute: any run that passes through
+both counts, cut down to the part between them. Both the outward and the
+return leg of each run are used, and the filters above still apply.
+
+- **Graph:** A is on the left and B on the right. Each link shows the median
+  SNR in dB for each direction it was used in, with the number of times seen
+  in brackets. Thicker links were used more. With more than 12 paths, the
+  graph draws the 12 most used.
+- **Tables:** one per direction, listing every path with its median SNR per
+  hop, how often it was seen, and when it was last seen.
+- **Dashed links** reported no SNR, often because the hop went over MQTT.
+- **?** is a relay that hid its identity. Two of them are never joined, since
+  they may be different nodes.
+
+![Paths between two nodes, as a graph and a table per direction](/images/features/6813-traceroute-explorer-paths.png)
+
+The counts cover stored traceroutes, not all traffic. In the Workspace layout,
+Paths is available on desktop only.
 
 ### Map
 
