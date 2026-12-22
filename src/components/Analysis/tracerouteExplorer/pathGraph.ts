@@ -153,7 +153,9 @@ export function buildPathGraph(paths: ObservedPath[]): PathGraph {
         link = { from: x, to: y, ab: [], ba: [], abCount: 0, baCount: 0 };
         links.set(id, link);
       }
-      // `ab` is travel from link.from to link.to.
+      // `ab` is travel from link.from to link.to. x→y is that way unless the link
+      // is stored y→x (flipped); a B→A path was travelled y→x (reversed). Both
+      // together cancel out.
       if (reversed === !!flipped) {
         link.ab.push(...samples[i]);
         link.abCount += p.count;
