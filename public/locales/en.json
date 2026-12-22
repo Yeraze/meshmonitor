@@ -6632,6 +6632,7 @@
   "analysis.traceroute_explorer.no_answered_runs": "No answered runs in this window.",
   "analysis.traceroute_explorer.no_positions": "None of these nodes has a position you can see, so the map is empty.",
   "analysis.traceroute_explorer.no_response": "No response",
+  "analysis.traceroute_explorer.return_unfinished": "(incomplete)",
   "analysis.traceroute_explorer.no_route": "No route returned",
   "analysis.traceroute_explorer.node_search": "Node (endpoint or relay)",
   "analysis.traceroute_explorer.node_search_placeholder": "Name or !id",

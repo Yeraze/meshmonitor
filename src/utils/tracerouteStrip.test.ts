@@ -1544,3 +1544,15 @@ describe('exported internals (statistical route Phase 1)', () => {
     expect(result).toEqual(path);
   });
 });
+
+describe('unfinished return leg (#6813)', () => {
+  it('draws no return edge into the requester', () => {
+    const graph = buildTracerouteStripGraph({
+      fromNodeNum: 100, toNodeNum: 200,
+      route: '[150]', snrTowards: '[40,32]',
+      routeBack: '[150]', snrBack: '[36]',
+    });
+    expect(graph.edges.filter((e) => e.leg === 'return')).toHaveLength(1);
+    expect(graph.edges.filter((e) => e.leg === 'forward')).toHaveLength(2);
+  });
+});

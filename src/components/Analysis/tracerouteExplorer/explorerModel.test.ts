@@ -5,6 +5,7 @@ import {
   DEFAULT_FILTERS,
   filterRuns,
   groupByPair,
+  HIDDEN_RELAY_KEY,
   pathVariants,
   snrBand,
   nodeLabel,
@@ -94,6 +95,39 @@ describe('buildRuns', () => {
     ]);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ answered: false, sourceIds: ['src-a', 'src-b'] });
+  });
+
+  // #6813: a gateway can store the reply mid-flight. R2 added itself + its SNR,
+  // nobody after it has.
+  const midFlight = { routeBack: JSON.stringify([R2]), snrBack: '[8]' };
+
+  it('ends an unfinished return leg at the last relay heard', () => {
+    const runs = buildRuns([wire(midFlight)]);
+    expect(runs[0]).toMatchObject({
+      back: [k(B), k(R2)], backSnr: [2], backUnfinished: true, asymmetric: false,
+    });
+    expect(aggregateLinks(runs).map(l => l.key)).not.toContain([k(A), k(R2)].sort().join('|'));
+  });
+
+  it('keeps the most complete copy of a packet, whichever comes first', () => {
+    const partial = wire({ ...midFlight, sourceId: 'src-a', packetId: 99 });
+    const full = wire({ sourceId: 'src-b', packetId: 99 });
+    for (const rows of [[partial, full], [full, partial]]) {
+      const runs = buildRuns(rows);
+      expect(runs).toHaveLength(1);
+      expect(runs[0].back).toEqual([k(B), k(R2), k(R1), k(A)]);
+      expect([...runs[0].sourceIds].sort()).toEqual(['src-a', 'src-b']);
+    }
+  });
+
+  it('keeps a hidden relay in the path and links nothing across it', () => {
+    const runs = buildRuns([wire({
+      route: JSON.stringify([0xffffffff]), snrTowards: '[-128,20]', routeBack: '[]', snrBack: null,
+    })]);
+    expect(runs[0]).toMatchObject({
+      forward: [k(A), HIDDEN_RELAY_KEY, k(B)], forwardSnr: [null, 5], hops: 1,
+    });
+    expect(aggregateLinks(runs)).toEqual([]);
   });
 
   it('classifies MQTT and UDP transport', () => {

@@ -158,9 +158,16 @@ export const ExplorerTable: React.FC<ExplorerTableProps> = props => {
           <span className={styles.muted}>{t('analysis.traceroute_explorer.no_route', 'No route returned')}</span>
         )}
       </td>
-      <td>{run.back ? <PathChips seq={run.back} snr={run.backSnr} nodes={ctx.nodes} /> : <span className={styles.muted}>—</span>}</td>
+      <td>{run.back ? (
+        <>
+          <PathChips seq={run.back} snr={run.backSnr} nodes={ctx.nodes} />
+          {run.backUnfinished && (
+            <span className={styles.muted}> {t('analysis.traceroute_explorer.return_unfinished', '(incomplete)')}</span>
+          )}
+        </>
+      ) : <span className={styles.muted}>—</span>}</td>
       <td className={styles.num}>
-        {run.hops == null ? '—' : run.back ? `${run.hops} / ${run.back.length - 2}` : run.hops}
+        {run.hops == null ? '—' : run.back && !run.backUnfinished ? `${run.hops} / ${run.back.length - 2}` : run.hops}
       </td>
       <td>
         <RunResult run={run} />
