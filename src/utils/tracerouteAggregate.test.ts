@@ -496,3 +496,36 @@ describe('tracerouteAggregate — statEdgeWeight (#4566)', () => {
     expect(statEdgeWeight(2)).toBe(MAX_STAT_EDGE_WEIGHT);
   });
 });
+
+describe('tracerouteAggregate — unfinished return leg (#6813)', () => {
+  const R1 = 300;
+  const R2 = 400;
+  const edgeIds = (rows: AggregateTracerouteRow[]) => buildTracerouteUnion(rows, LOCAL, PEER).edges.map((e) => e.id);
+  const id = (a: number, b: number) => [n(a), n(b)].sort().join('|');
+  /** Return leg heard as far as R2, then R1 — two relays, `snr` samples. */
+  const back = (snr: string) => ({ route: null, routeBack: JSON.stringify([R2, R1]), snrBack: snr });
+
+  it('does not join the last relay to the requester when we asked', () => {
+    expect(edgeIds([row(back('[1,1]'))])).toEqual([id(PEER, R2), id(R1, R2)].sort());
+  });
+
+  it('does not join the last relay to the requester when the peer asked', () => {
+    const asked = row({ ...back('[1,1]'), fromNodeNum: PEER, toNodeNum: LOCAL });
+    expect(edgeIds([asked])).toEqual([id(LOCAL, R2), id(R1, R2)].sort());
+  });
+
+  it('keeps the edge when the leg finished, or when another leg recorded it', () => {
+    expect(edgeIds([row(back('[1,1,1]'))])).toContain(id(R1, LOCAL));
+    expect(edgeIds([row({ ...back('[1,1]'), route: JSON.stringify([R1]) })])).toContain(id(R1, LOCAL));
+  });
+
+  it('still counts both endpoints and keeps relay depths', () => {
+    const union = buildTracerouteUnion([row(back('[1,1]'))], LOCAL, PEER);
+    expect(union.nodes.map((x) => [x.id, x.count, x.depthSamples])).toEqual([
+      [n(LOCAL), 1, [0]],
+      [n(PEER), 1, [3]],
+      [n(R1), 1, [1]],
+      [n(R2), 1, [2]],
+    ]);
+  });
+});

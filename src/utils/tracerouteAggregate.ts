@@ -46,6 +46,11 @@
  * edge). Self-adjacency (`sequence[k] === sequence[k+1]`) never emits an
  * edge — a self-loop has no renderable geometry in the strip.
  *
+ * UNFINISHED RETURN LEG (#6813). A reply stored mid-flight stops at the last
+ * relay heard (`isUnfinishedReturnLeg`). The requester still counts as an
+ * endpoint and the relays keep their depths, but no edge joins the last relay
+ * to the requester: no traceroute recorded that link.
+ *
  * DETERMINISM (D11). One pass over rows; all running state lives in `Map`s
  * keyed by string id. Output arrays are sorted by `id` with a plain `<`/`>`
  * comparator (ids are unique, so the order is total); `depthSamples` is
@@ -54,7 +59,7 @@
  * sorted, and the output arrays are id-sorted — nothing carries row order.
  */
 
-import { parseHopArray, hasRouteData, hasReturnPath } from './tracerouteSegments.js';
+import { parseHopArray, hasRouteData, hasReturnPath, isUnfinishedReturnLeg } from './tracerouteSegments.js';
 import { filterHops, type RawHop, type InternalLegHop } from './tracerouteStrip.js';
 
 // ---------------------------------------------------------------------------
@@ -154,6 +159,8 @@ interface OrientedLeg {
   ids: string[];
   nodeNums: number[];
   isUnknown: boolean[];
+  /** Index `k` whose edge `(k - 1, k)` was never recorded, or null. */
+  gapAt: number | null;
 }
 
 /** Mutable per-node running total, keyed by id. Flushed into `StatNode`s
@@ -189,13 +196,14 @@ function idFor(hop: InternalLegHop, depth: number): string {
  * `row.fromNodeNum` -> `row.toNodeNum`; return: `row.toNodeNum` ->
  * `row.fromNodeNum`) — orientation is applied AFTER filtering, per D1, by
  * reversing the filtered sequence when it doesn't already start at
- * `localNodeNum`.
+ * `localNodeNum`. `unfinished` marks a leg that never reached `endNum`.
  */
 function buildOrientedLeg(
   startNum: number,
   intermediates: number[],
   endNum: number,
   localNodeNum: number,
+  unfinished = false,
 ): OrientedLeg {
   const rawHops: RawHop[] = [
     { nodeNum: startNum },
@@ -203,8 +211,10 @@ function buildOrientedLeg(
     { nodeNum: endNum },
   ];
   let filtered = filterHops(rawHops);
+  let gapAt = unfinished ? filtered.length - 1 : null;
   if (filtered.length > 0 && filtered[0].nodeNum !== localNodeNum) {
     filtered = [...filtered].reverse();
+    if (unfinished) gapAt = 1;
   }
 
   const ids: string[] = [];
@@ -215,7 +225,7 @@ function buildOrientedLeg(
     nodeNums.push(hop.nodeNum);
     isUnknown.push(hop.isUnknown);
   });
-  return { ids, nodeNums, isUnknown };
+  return { ids, nodeNums, isUnknown, gapAt };
 }
 
 /**
@@ -239,7 +249,8 @@ function orientedLegs(
     legs.push(buildOrientedLeg(row.fromNodeNum, route, row.toNodeNum, localNodeNum));
   }
   if (hasReturn) {
-    legs.push(buildOrientedLeg(row.toNodeNum, routeBack, row.fromNodeNum, localNodeNum));
+    const unfinished = isUnfinishedReturnLeg(routeBack, parseHopArray(row.snrBack));
+    legs.push(buildOrientedLeg(row.toNodeNum, routeBack, row.fromNodeNum, localNodeNum, unfinished));
   }
   return { legs, included: true };
 }
@@ -280,6 +291,7 @@ function foldLeg(
   }
 
   for (let k = 1; k < leg.ids.length; k++) {
+    if (k === leg.gapAt) continue; // never recorded (#6813).
     const a = leg.ids[k - 1];
     const b = leg.ids[k];
     if (a === b) continue; // self-adjacency: no renderable geometry (D3).
