@@ -84,6 +84,9 @@ return leg of each run are used, and the filters above still apply.
 - **Tables:** one per direction, listing every path with its median SNR per
   hop, how often it was seen, and when it was last seen.
 - **Dashed links** reported no SNR, often because the hop went over MQTT.
+- **Names:** nodes show their short name. If two nodes in the shown paths share
+  one, they show their long name, or the end of their node ID if that would
+  match too.
 - **?** is a relay that hid its identity. Two of them are never joined, since
   they may be different nodes.
 

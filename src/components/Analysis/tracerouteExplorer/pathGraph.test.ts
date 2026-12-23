@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildRuns, HIDDEN_RELAY_KEY, type ExplorerRunWire } from './explorerModel';
-import { buildPathGraph, nodesSharingLeg, observedPaths } from './pathGraph';
+import { buildRuns, HIDDEN_RELAY_KEY, nodeLabel, type ExplorerNodeWire, type ExplorerRunWire } from './explorerModel';
+import { buildPathGraph, clipLabel, nodesSharingLeg, observedPaths, withDistinctLabels } from './pathGraph';
 
 const S = 0x51, A = 0xa1, B = 0xb2, R1 = 0x11, R2 = 0x22, D = 0xd4;
 const k = (n: number) => `mt:${n}`;
@@ -97,5 +97,33 @@ describe('buildPathGraph', () => {
 
   it('is empty with no paths', () => {
     expect(buildPathGraph([])).toEqual({ nodes: [], edges: [], width: 0, height: 0 });
+  });
+});
+
+describe('withDistinctLabels', () => {
+  const labels = (rows: Array<[number, string | null, string | null]>, keys = rows.map(([n]) => k(n))) => {
+    const nodes = new Map(rows.map(([nodeNum, shortName, longName]) => [k(nodeNum), { nodeNum, shortName, longName } as ExplorerNodeWire]));
+    const out = withDistinctLabels(nodes, keys);
+    return keys.map(key => clipLabel(nodeLabel(out, key)));
+  };
+
+  it('uses the long name only for nodes that share a short name', () => {
+    expect(labels([[A, 'TRON', 'BOCA G2'], [B, 'TRON', 'CUTLER G2'], [R1, 'Yrze', 'StationG2']]))
+      .toEqual(['BOCA G2', 'CUTLER G2', 'Yrze']);
+  });
+
+  it('adds the end of the ID when the long names match too, whole or once clipped', () => {
+    expect(labels([[0x1234abcd, 'TRON', 'Relay'], [0x5678ef01, 'TRON', 'Relay']])).toEqual(['TRON abcd', 'TRON ef01']);
+    expect(labels([[0x1234abcd, 'TRON', 'Downtown Tower North'], [0x5678ef01, 'TRON', 'Downtown Tower South']]))
+      .toEqual(['TRON abcd', 'TRON ef01']);
+  });
+
+  it('does not take a long name that is another node\'s short name', () => {
+    expect(labels([[0xaaaa, 'TRON', 'Yrze'], [B, 'TRON', 'CUTLER G2'], [R1, 'Yrze', 'StationG2']]))
+      .toEqual(['TRON aaaa', 'CUTLER G2', 'Yrze']);
+  });
+
+  it('ignores nodes that are not in the shown paths', () => {
+    expect(labels([[A, 'TRON', 'BOCA G2'], [B, 'TRON', 'CUTLER G2']], [k(A)])).toEqual(['TRON']);
   });
 });
