@@ -11,18 +11,17 @@ import { formatSnr, nodeLabel, nodeLongLabel, snrBand } from './explorerModel';
 import { PathChips } from './ExplorerTable';
 import {
   buildPathGraph,
+  clipLabel,
   MAX_GRAPH_PATHS,
   nodesOnLegs,
   nodesSharingLeg,
   observedPaths,
+  withDistinctLabels,
   type LinkSide,
   type PathDirection,
 } from './pathGraph';
 import type { TracerouteExplorerState } from './useTracerouteExplorer';
 import styles from './ExplorerPaths.module.css';
-
-const LABEL_CHARS = 14;
-const clip = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
 
 function SideLabel({ arrow, side, x, y }: { arrow: string; side: LinkSide; x: number; y: number }) {
   return (
@@ -56,6 +55,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
 
   const paths = useMemo(() => observedPaths(runs, a, b), [runs, a, b]);
   const graph = useMemo(() => buildPathGraph(paths.slice(0, MAX_GRAPH_PATHS)), [paths]);
+  const labelNodes = useMemo(() => withDistinctLabels(nodes, paths.flatMap(p => p.nodes)), [nodes, paths]);
   const maxCount = Math.max(1, ...graph.edges.map(e => (e.out?.count ?? 0) + (e.back?.count ?? 0)));
 
   if (query.isLoading) {
@@ -107,7 +107,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
             <tbody>
               {rows.map(p => (
                 <tr key={p.key}>
-                  <td><PathChips seq={p.nodes} snr={p.medianSnr} nodes={nodes} /></td>
+                  <td><PathChips seq={p.nodes} snr={p.medianSnr} nodes={labelNodes} /></td>
                   <td>{p.count}</td>
                   <td title={formatDateTime(new Date(p.lastSeen), timeFormat, dateFormat)}>
                     {formatRelativeTime(p.lastSeen, timeFormat, dateFormat)}
@@ -168,7 +168,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
               <g key={n.id} data-testid="explorer-path-node">
                 <title>{nodeLongLabel(nodes, n.nodeKey)}</title>
                 <circle cx={n.x} cy={n.y} r={end ? 11 : 8} className={end ? styles.endNode : styles.node} />
-                <text x={n.x} y={n.y + 25} className={styles.nodeLabel}>{clip(nodeLabel(nodes, n.nodeKey))}</text>
+                <text x={n.x} y={n.y + 25} className={styles.nodeLabel}>{clipLabel(nodeLabel(labelNodes, n.nodeKey))}</text>
               </g>
             );
           })}
