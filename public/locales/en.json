@@ -790,6 +790,7 @@
   "messages.security_issue_title": "Security Issue",
   "messages.issue_details": "Issue Details",
   "messages.low_entropy_warning": "This node uses a known low-entropy cryptographic key. ",
+  "messages.shared_key_unknown": "This node's public key matches another node's key.",
   "messages.shared_key_with": "This key is shared with: ",
   "messages.switch_to_title": "Switch to {{name}}",
   "messages.select_from_list": "Select a conversation from the list to view messages",

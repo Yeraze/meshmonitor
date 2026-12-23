@@ -558,6 +558,7 @@
     "notifications.failed_unsubscribe": "Échec de la désinscription",
     "hardware.genieblocks": "GenieBlocks",
     "time.hours_ago_plural": "{{count}} heures il y a",
+    "messages.shared_key_unknown": "La clé publique de ce nœud est identique à celle d'un autre nœud.",
     "messages.shared_key_with": "Cette clé est partagée avec : ",
     "dashboard.show_solar": "Afficher la superposition solaire",
     "security.duplicate_keys": "Clés dupliquées",

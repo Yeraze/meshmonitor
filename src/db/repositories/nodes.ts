@@ -15,6 +15,7 @@ import { NodeNameHistoryRepository, isMeshtasticRename } from './nodeNameHistory
 import type { TransportCounts } from '../../utils/transportSeries.js';
 import type { AircraftBasis } from '../../utils/aircraftClassification.js';
 import { resolveFirstHeard } from '../../utils/firstHeard.js';
+import { keepSharedKeyText } from '../../utils/keySecurityDetails.js';
 import { applyMeshtasticNodeNameSanitizer } from '../../utils/nodeNameSanitizerRuntime.js';
 
 /** Max ids per `IN (...)` in the batched node lookups below. */
@@ -1012,7 +1013,13 @@ export class NodesRepository extends BaseRepository {
           keyIsLowEntropy: nodeData.keyIsLowEntropy !== undefined ? nodeData.keyIsLowEntropy : existingNode.keyIsLowEntropy,
           duplicateKeyDetected: nodeData.duplicateKeyDetected !== undefined ? nodeData.duplicateKeyDetected : existingNode.duplicateKeyDetected,
           keyMismatchDetected: nodeData.keyMismatchDetected !== undefined ? nodeData.keyMismatchDetected : existingNode.keyMismatchDetected,
-          keySecurityIssueDetails: nodeData.keySecurityIssueDetails !== undefined ? nodeData.keySecurityIssueDetails : existingNode.keySecurityIssueDetails,
+          // Ingest rewrites this on every NodeInfo and knows nothing about
+          // duplicate keys, so a flagged node keeps the scan's text (#6922).
+          keySecurityIssueDetails: nodeData.keySecurityIssueDetails === undefined
+            ? existingNode.keySecurityIssueDetails
+            : (nodeData.duplicateKeyDetected ?? existingNode.duplicateKeyDetected)
+              ? keepSharedKeyText(nodeData.keySecurityIssueDetails, existingNode.keySecurityIssueDetails)
+              : nodeData.keySecurityIssueDetails,
           positionChannel: nodeData.positionChannel ?? existingNode.positionChannel,
           positionPrecisionBits: nodeData.positionPrecisionBits ?? existingNode.positionPrecisionBits,
           positionLocationSource: nodeData.positionLocationSource ?? existingNode.positionLocationSource,
@@ -1597,27 +1604,10 @@ export class NodesRepository extends BaseRepository {
     const node = await this.getNode(nodeNum, sourceId);
     if (!node) return;
 
-    let combinedDetails = details || '';
-
-    if (keyIsLowEntropy && details) {
-      if (node.duplicateKeyDetected && node.keySecurityIssueDetails) {
-        const existingDetails = node.keySecurityIssueDetails;
-        if (existingDetails.includes('Key shared with')) {
-          combinedDetails = `${details}; ${existingDetails}`;
-        }
-      }
-    } else if (!keyIsLowEntropy) {
-      if (node.duplicateKeyDetected && node.keySecurityIssueDetails) {
-        const existingDetails = node.keySecurityIssueDetails;
-        if (existingDetails.includes('Key shared with')) {
-          combinedDetails = existingDetails.replace(/Known low-entropy key[;,]?\s*/gi, '').trim();
-        } else {
-          combinedDetails = '';
-        }
-      } else {
-        combinedDetails = '';
-      }
-    }
+    const own = keyIsLowEntropy ? details : null;
+    const combinedDetails = node.duplicateKeyDetected
+      ? keepSharedKeyText(own, node.keySecurityIssueDetails)
+      : own;
 
     const now = this.now();
     const { nodes } = this.tables;
@@ -2492,7 +2482,10 @@ export class NodesRepository extends BaseRepository {
       if (nodeData.keyMismatchDetected !== undefined) updateSet.keyMismatchDetected = !!nodeData.keyMismatchDetected;
       // Special: explicit empty-string clears, not-in-object keeps existing
       if ('keySecurityIssueDetails' in nodeData) {
-        updateSet.keySecurityIssueDetails = (nodeData.keySecurityIssueDetails as string) || '';
+        const details = (nodeData.keySecurityIssueDetails as string) || '';
+        updateSet.keySecurityIssueDetails = (nodeData.duplicateKeyDetected ?? existing.duplicateKeyDetected)
+          ? keepSharedKeyText(details, existing.keySecurityIssueDetails) ?? ''
+          : details;
       }
       if (nodeData.positionChannel !== undefined) updateSet.positionChannel = nodeData.positionChannel;
       if (nodeData.positionPrecisionBits !== undefined) updateSet.positionPrecisionBits = nodeData.positionPrecisionBits;
