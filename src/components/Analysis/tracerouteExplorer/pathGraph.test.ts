@@ -51,6 +51,26 @@ it('nodesSharingLeg counts legs shared with A and omits hidden relays', () => {
   expect([...nodesSharingLeg(runs, k(A))].sort()).toEqual([[k(R1), 1], [k(B), 2]].sort());
 });
 
+describe('routes into one node (#6813)', () => {
+  it('takes every leg that reaches B from its own start, and none that starts there', () => {
+    const runs = buildRuns([wire(A, [R1], B, [1, 1]), wire(S, [R1, B], D, [1, 1, 1]), wire(B, [], R2, [1])]);
+    expect(observedPaths(runs, null, k(B)).map(p => p.nodes).sort()).toEqual([
+      [k(S), k(R1), k(B)],
+      [k(A), k(R1), k(B)],
+    ].sort());
+  });
+
+  it('adds up the shared last link and lines nodes up by hops left to B', () => {
+    const runs = buildRuns([wire(A, [R1], B, [1, 4]), wire(S, [R2, R1], B, [1, 1, 6])]);
+    const g = buildPathGraph(observedPaths(runs, null, k(B)), true);
+    const x = (n: number) => g.nodes.find(v => v.id === k(n))!.x;
+    expect(g.edges.find(e => e.from === k(R1) && e.to === k(B))).toMatchObject({ out: { count: 2, medianSnr: 5 }, back: null });
+    expect(x(A)).toBe(x(R2));
+    expect(x(S)).toBeLessThan(x(A));
+    expect(x(B)).toBe(Math.max(...g.nodes.map(n => n.x)));
+  });
+});
+
 describe('buildPathGraph', () => {
   const graphOf = (...w: ExplorerRunWire[]) => buildPathGraph(observedPaths(buildRuns(w), k(A), k(B)));
 
@@ -121,6 +141,13 @@ describe('withDistinctLabels', () => {
   it('does not take a long name that is another node\'s short name', () => {
     expect(labels([[0xaaaa, 'TRON', 'Yrze'], [B, 'TRON', 'CUTLER G2'], [R1, 'Yrze', 'StationG2']]))
       .toEqual(['TRON aaaa', 'CUTLER G2', 'Yrze']);
+  });
+
+  it('uses the start of the key for MeshCore nodes', () => {
+    const node = { shortName: null, longName: 'Repeater' } as ExplorerNodeWire;
+    const nodes = new Map([['mc:abcd1234', node], ['mc:ef012345', node]]);
+    const out = withDistinctLabels(nodes, nodes.keys());
+    expect([...nodes.keys()].map(key => nodeLabel(out, key))).toEqual(['Repeater abcd', 'Repeater ef01']);
   });
 
   it('ignores nodes that are not in the shown paths', () => {

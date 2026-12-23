@@ -4,12 +4,15 @@
  * Every leg (forward or return) that visits both A and B is cut to the part
  * between them, whoever ran the traceroute. Equal cuts in the same direction
  * are one path; the shown paths merge into one graph with separate SNR
- * figures for each direction of a link.
+ * figures for each direction of a link. With no A, every leg that reaches B
+ * counts from its own start: all routes into one node, as a flow diagram.
  */
 import { isNodeKey, median, nodeLabel, nodeLongLabel, pathKey, type ExplorerNodeWire, type ExplorerRun } from './explorerModel';
 
 /** Most-used paths drawn in the graph; the table lists every path. */
 export const MAX_GRAPH_PATHS = 12;
+/** The same limit for routes into one node, which come from many starts. */
+export const MAX_FLOW_PATHS = 24;
 
 /** Longest node label the graph draws in full. */
 export const LABEL_CHARS = 14;
@@ -82,16 +85,16 @@ export function nodesSharingLeg(runs: ExplorerRun[], a: string): Map<string, num
   return out;
 }
 
-/** Distinct paths between `a` and `b`, most used first. */
-export function observedPaths(runs: ExplorerRun[], a: string, b: string): ObservedPath[] {
+/** Distinct paths between `a` and `b`, or from any node into `b` when `a` is null; most used first. */
+export function observedPaths(runs: ExplorerRun[], a: string | null, b: string): ObservedPath[] {
   const map = new Map<string, ObservedPath>();
   if (a === b) return [];
   for (const run of runs) {
     for (const [seq, snr] of legsOf(run)) {
       if (!seq) continue;
-      const ia = seq.indexOf(a);
+      const ia = a === null ? 0 : seq.indexOf(a);
       const ib = seq.indexOf(b);
-      if (ia < 0 || ib < 0) continue;
+      if (ia < 0 || ib < 0 || ia === ib) continue;
       const direction: PathDirection = ia < ib ? 'ab' : 'ba';
       const start = Math.min(ia, ib);
       const end = Math.max(ia, ib);
@@ -158,8 +161,11 @@ const PAD_Y = 44;
  *
  * A hidden relay or an unresolved hash is not an identity, so each one stays
  * private to its own path instead of merging with another.
+ *
+ * `alignEnd` places nodes by hops left to B instead of hops from A, for paths
+ * that share only their end.
  */
-export function buildPathGraph(paths: ObservedPath[]): PathGraph {
+export function buildPathGraph(paths: ObservedPath[], alignEnd = false): PathGraph {
   const nodeKeys = new Map<string, string>();
   const column = new Map<string, number>();
   const links = new Map<string, { from: string; to: string; ab: number[]; ba: number[]; abCount: number; baCount: number }>();
@@ -172,7 +178,7 @@ export function buildPathGraph(paths: ObservedPath[]): PathGraph {
     const ids = seq.map((n, i) => (isNodeKey(n) ? n : `${p.key}#${i}`));
     ids.forEach((id, i) => {
       nodeKeys.set(id, seq[i]);
-      column.set(id, Math.max(column.get(id) ?? 0, i));
+      column.set(id, Math.max(column.get(id) ?? 0, alignEnd ? ids.length - 1 - i : i));
     });
     for (let i = 0; i < ids.length - 1; i++) {
       const [x, y] = [ids[i], ids[i + 1]];
@@ -197,6 +203,10 @@ export function buildPathGraph(paths: ObservedPath[]): PathGraph {
     }
   }
   if (nodeKeys.size === 0) return { nodes: [], edges: [], width: 0, height: 0 };
+  if (alignEnd) {
+    const last = Math.max(...column.values());
+    for (const [id, left] of column) column.set(id, last - left);
+  }
 
   // 2. Slots per column. A link that spans columns gets an empty slot in each
   // one it crosses, so it goes around the nodes there instead of through them.
