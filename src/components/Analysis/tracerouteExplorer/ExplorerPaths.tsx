@@ -19,6 +19,7 @@ import {
   nodesSharingLeg,
   observedPaths,
   withDistinctLabels,
+  type GraphEdge,
   type LinkSide,
   type PathDirection,
 } from './pathGraph';
@@ -64,7 +65,10 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
   const maxPaths = flow ? MAX_FLOW_PATHS : MAX_GRAPH_PATHS;
   const graph = useMemo(() => buildPathGraph(paths.slice(0, maxPaths), flow), [paths, maxPaths, flow]);
   const labelNodes = useMemo(() => withDistinctLabels(nodes, paths.flatMap(p => p.nodes)), [nodes, paths]);
-  const maxCount = Math.max(1, ...graph.edges.map(e => (e.out?.count ?? 0) + (e.back?.count ?? 0)));
+  const usedBy = (e: GraphEdge) => (e.out?.count ?? 0) + (e.back?.count ?? 0);
+  const maxCount = Math.max(1, ...graph.edges.map(usedBy));
+  // A flow link grows 3px per traceroute until the busiest one is 20px wide.
+  const widthOf = (e: GraphEdge) => 1.5 + (flow ? usedBy(e) * Math.min(3, 20 / maxCount) : (usedBy(e) / maxCount) * 5);
 
   if (query.isLoading) {
     return <div className={styles.empty}>{t('analysis.traceroute_explorer.loading', 'Loading traceroutes…')}</div>;
@@ -162,13 +166,12 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
         >
           {graph.edges.map(e => {
             const noSnr = e.out?.medianSnr == null && e.back?.medianSnr == null;
-            const used = (e.out?.count ?? 0) + (e.back?.count ?? 0);
             return (
               <polyline
                 key={e.id}
                 className={styles.edge}
                 points={e.points.map(p => `${p.x},${p.y}`).join(' ')}
-                strokeWidth={1.5 + (used / maxCount) * (flow ? 20 : 5)}
+                strokeWidth={widthOf(e)}
                 strokeDasharray={noSnr ? '6 5' : undefined}
               />
             );
@@ -185,6 +188,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
           })}
           {graph.edges.map(e => {
             const p = e.label;
+            const clear = flow ? widthOf(e) / 2 : 0;
             const [first, last] = [e.points[0], e.points[e.points.length - 1]];
             // SVG text can't hold a UiIcon, so the direction is a text arrow.
             // Nodes in one column are joined by a vertical link.
@@ -192,7 +196,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
             const arrows = first.x !== last.x ? ['→', '←'] : first.y < last.y ? ['↓', '↑'] : ['↑', '↓'];
             return (
               <g key={e.id}>
-                {e.out && <SideLabel arrow={arrows[0]} side={e.out} x={p.x} y={p.y - 6} />}
+                {e.out && <SideLabel arrow={arrows[0]} side={e.out} x={p.x} y={p.y - 6 - clear} />}
                 {e.back && <SideLabel arrow={arrows[1]} side={e.back} x={p.x} y={p.y + 14} />}
               </g>
             );

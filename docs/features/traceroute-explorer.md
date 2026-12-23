@@ -96,7 +96,10 @@ return leg of each run are used, and the filters above still apply.
 
 ![Paths between two nodes, as a graph and a table per direction](/images/features/6813-traceroute-explorer-paths.png)
 
+![Every route into one node, as a flow diagram](/images/features/6813-traceroute-flow-view.png)
+
 The counts cover stored traceroutes, not all traffic.
+On the Workspace phone page, **Paths** sits beside **Show map**.
 
 ### Map
 
