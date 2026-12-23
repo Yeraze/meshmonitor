@@ -91,6 +91,7 @@ import { PublicInstanceNotice } from './PublicInstanceNotice';
 import { HiddenMessageText } from './messages/HiddenMessageText';
 import { isPublicHiddenText } from '../utils/publicInstanceMode';
 import { MESHTASTIC_MAX_TEXT_BYTES } from '../utils/messageSplitLimits';
+import { sharedKeyPeers } from '../utils/keySecurityDetails';
 import { PortNum } from '../server/constants/meshtastic.js';
 
 /** The latest handlers behind the stable row callbacks (see `rowActions`). */
@@ -2694,9 +2695,8 @@ const MessagesTab: React.FC<MessagesTabProps> = ({
                         {selectedNode.keyIsLowEntropy && t('messages.low_entropy_warning')}
                         {selectedNode.duplicateKeyDetected &&
                           (() => {
-                            const match = selectedNode.keySecurityIssueDetails?.match(/nodes?: ([\d, ]+)/);
-                            const sharedNodeNums = match ? match[1].split(',').map(s => parseInt(s.trim(), 10)) : [];
-                            if (sharedNodeNums.length === 0) return null;
+                            const sharedNodeNums = sharedKeyPeers(selectedNode.keySecurityIssueDetails);
+                            if (sharedNodeNums.length === 0) return t('messages.shared_key_unknown');
 
                             return (
                               <>

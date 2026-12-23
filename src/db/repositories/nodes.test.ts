@@ -900,6 +900,33 @@ function runNodesTests(getBackend: () => TestBackend) {
     expect(node!.keySecurityIssueDetails).toBe('Known low-entropy key');
   });
 
+  it('upsertNode - a NodeInfo does not wipe the reason for a duplicate-key flag (#6922)', async () => {
+    const backend = getBackend();
+    if (!backend.available) {
+      console.log(`⚠ Skipped: ${backend.skipReason}`);
+      return;
+    }
+    const shared = 'Key shared with nodes: 713';
+    const details = async () => (await repo.getNode(712, 'test-src'))!.keySecurityIssueDetails;
+    await repo.upsertNode(makeNode(712), 'test-src');
+    await repo.updateNodeSecurityFlags(712, true, shared, 'test-src');
+
+    // What ingest writes for every NodeInfo with a healthy key.
+    await repo.upsertNode({ ...makeNode(712), keyIsLowEntropy: false, keySecurityIssueDetails: null }, 'test-src');
+    expect(await details()).toBe(shared);
+
+    // A mismatch adds its text; resolving it takes only that text away.
+    await repo.upsertNode({ ...makeNode(712), keyMismatchDetected: true, keySecurityIssueDetails: 'Key mismatch: x' }, 'test-src');
+    expect(await details()).toBe(`Key mismatch: x; ${shared}`);
+    await repo.upsertNode({ ...makeNode(712), keyMismatchDetected: false, keySecurityIssueDetails: null }, 'test-src');
+    expect(await details()).toBe(shared);
+
+    // Once the scan clears the flag, nothing is kept.
+    await repo.updateNodeSecurityFlags(712, false, undefined, 'test-src');
+    await repo.upsertNode({ ...makeNode(712), keySecurityIssueDetails: null }, 'test-src');
+    expect(await details()).toBeNull();
+  });
+
   it('updateNodeLowEntropyFlag - does nothing for nonexistent node', async () => {
     const backend = getBackend();
     if (!backend.available) {
