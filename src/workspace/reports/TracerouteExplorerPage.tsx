@@ -7,7 +7,7 @@
  * column beside the map and table (Ruling CN). Refresh re-reads the window.
  * The phone gets a one-line summary, the filters with Group by pair / Every
  * run in a sheet, one ≥52 px row per pair (or per run) that opens its run in
- * a sheet, and the map behind Show map. Reads only: nothing here sends to any
+ * a sheet, the map behind Show map, and Paths in place of the rows. Reads only: nothing here sends to any
  * node.
  */
 import { useRef, useState, type ReactNode } from 'react';
@@ -24,6 +24,7 @@ import {
   Segmented,
 } from '../../components/Analysis/tracerouteExplorer/TracerouteExplorerReport';
 import { useTracerouteExplorer, type TracerouteExplorerState } from '../../components/Analysis/tracerouteExplorer/useTracerouteExplorer';
+import { ExplorerPaths } from '../../components/Analysis/tracerouteExplorer/ExplorerPaths';
 import { ExplorerMap } from '../../components/Analysis/tracerouteExplorer/ExplorerMap';
 import { DEFAULT_FILTERS, nodeLongLabel, type ExplorerRun } from '../../components/Analysis/tracerouteExplorer/explorerModel';
 import type { GroupMode } from '../../components/Analysis/tracerouteExplorer/ExplorerTable';
@@ -54,6 +55,7 @@ export default function TracerouteExplorerPage() {
   const x = useTracerouteExplorer();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [showPaths, setShowPaths] = useState(false);
   const pairDetail = useRef<HTMLDivElement>(null);
 
   const refresh = (
@@ -131,6 +133,10 @@ export default function TracerouteExplorerPage() {
             ? t('analysis.traceroute_explorer.collapse_map', 'Collapse map')
             : t('analysis.traceroute_explorer.show_map', 'Show map')}
         </button>
+        <button type="button" className={parts.ghost} onClick={() => setShowPaths((v) => !v)} aria-pressed={showPaths}>
+          <UiIcon name="route" size={16} />
+          {t('analysis.traceroute_explorer.view_paths', 'Paths')}
+        </button>
         <button type="button" className={parts.ghost} onClick={() => setFiltersOpen(true)}>
           <UiIcon name="filter" size={16} />
           {count > 0 ? t('workspace.reports.filters_count', { count }) : t('common.filters')}
@@ -155,7 +161,11 @@ export default function TracerouteExplorerPage() {
         </div>
       )}
 
-      {x.query.isLoading ? (
+      {showPaths ? (
+        <div className={parts.targets}>
+          <ExplorerPaths x={x} />
+        </div>
+      ) : x.query.isLoading ? (
         <p className={parts.banner}>{t('analysis.traceroute_explorer.loading', 'Loading traceroutes…')}</p>
       ) : x.tableRuns.length === 0 ? (
         <p className={parts.banner}>

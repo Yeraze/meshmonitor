@@ -162,6 +162,13 @@ describe('TracerouteExplorerReport', () => {
     await user.selectOptions(screen.getByLabelText('Node A'), `mt:${R2}`);
     await user.selectOptions(screen.getByLabelText('Node B'), `mt:${A}`);
     expect(screen.getAllByTestId('explorer-path-node')).toHaveLength(2);
+
+    // "Any node" keeps B and shows one table: every route into it.
+    await user.selectOptions(screen.getByLabelText('Node A'), 'Any node');
+    expect(screen.getByLabelText('Node B')).toHaveValue(`mt:${A}`);
+    expect(screen.getByRole('heading', { name: /^Any node to / })).toBeInTheDocument();
+    expect(screen.queryByTestId('explorer-paths-ba')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('explorer-path-node').length).toBeGreaterThan(2);
   });
 
   // One run is stored two ways (src/utils/tracerouteOrientation.ts). The

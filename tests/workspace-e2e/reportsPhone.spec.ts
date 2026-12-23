@@ -134,6 +134,18 @@ test('Traceroute Explorer: pair rows, the filter sheet and the pair sheet are ph
   expect(await shortTargets(sheet)).toEqual([]);
 });
 
+test('Traceroute Explorer: Paths replaces the rows, with phone targets and no sideways scroll (#6813)', async ({ page }) => {
+  await routeFixtures(page);
+  await page.goto('/overview/reports/traceroute-explorer');
+  await page.getByTestId('explorer-pair-item').first().waitFor();
+  await page.getByRole('button', { name: 'Paths' }).click();
+  await expect(page.getByTestId('explorer-pair-item')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Node A' }).selectOption('Any node');
+  await page.getByTestId('explorer-path-node').first().waitFor();
+  expect(await shortTargets(page.getByTestId('report-frame'))).toEqual([]);
+  await noSidewaysScroll(page);
+});
+
 test('Solar: the header controls, cards and rows are phone targets; the sheets too', async ({ page }) => {
   await routeFixtures(page);
   await page.goto('/overview/reports/solar');

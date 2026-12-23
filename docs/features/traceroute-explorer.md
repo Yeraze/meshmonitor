@@ -83,6 +83,10 @@ return leg of each run are used, and the filters above still apply.
   graph draws the 12 most used.
 - **Tables:** one per direction, listing every path with its median SNR per
   hop, how often it was seen, and when it was last seen.
+- **Any node:** pick this as Node A to see every route into Node B as a flow
+  diagram. Routes join on their way to B, and the thicker a link is, the more
+  traceroutes used it. The graph draws the 24 most used routes; the table lists
+  them all.
 - **Dashed links** reported no SNR, often because the hop went over MQTT.
 - **Names:** nodes show their short name. If two nodes in the shown paths share
   one, they show their long name, or the end of their node ID if that would
@@ -92,8 +96,10 @@ return leg of each run are used, and the filters above still apply.
 
 ![Paths between two nodes, as a graph and a table per direction](/images/features/6813-traceroute-explorer-paths.png)
 
-The counts cover stored traceroutes, not all traffic. In the Workspace layout,
-Paths is available on desktop only.
+![Every route into one node, as a flow diagram](/images/features/6813-traceroute-flow-view.png)
+
+The counts cover stored traceroutes, not all traffic.
+On the Workspace phone page, **Paths** sits beside **Show map**.
 
 ### Map
 
