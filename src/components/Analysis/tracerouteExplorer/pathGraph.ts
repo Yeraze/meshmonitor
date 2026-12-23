@@ -6,10 +6,41 @@
  * are one path; the shown paths merge into one graph with separate SNR
  * figures for each direction of a link.
  */
-import { isNodeKey, median, pathKey, type ExplorerRun } from './explorerModel';
+import { isNodeKey, median, nodeLabel, nodeLongLabel, pathKey, type ExplorerNodeWire, type ExplorerRun } from './explorerModel';
 
 /** Most-used paths drawn in the graph; the table lists every path. */
 export const MAX_GRAPH_PATHS = 12;
+
+/** Longest node label the graph draws in full. */
+export const LABEL_CHARS = 14;
+export const clipLabel = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
+
+/**
+ * `nodes` with a new `shortName` for each node in `keys` whose label another
+ * one shares: its long name, or the shared label plus the end of its ID when
+ * the long name, cut to fit the graph, is taken too.
+ */
+export function withDistinctLabels(
+  nodes: Map<string, ExplorerNodeWire>,
+  keys: Iterable<string>,
+): Map<string, ExplorerNodeWire> {
+  const shorts = new Map<string, string>();
+  for (const k of keys) if (nodes.has(k)) shorts.set(k, nodeLabel(nodes, k));
+  const taken = (label: string, self: string, labelOf: (k: string) => string) =>
+    [...shorts.keys()].some(k => k !== self && labelOf(k) === label);
+  const shortOf = (k: string) => clipLabel(shorts.get(k)!);
+  const longOf = (k: string) => clipLabel(nodeLongLabel(nodes, k));
+
+  const out = new Map(nodes);
+  for (const [k, short] of shorts) {
+    if (!taken(shortOf(k), k, shortOf)) continue;
+    const long = longOf(k);
+    const useLong = !taken(long, k, longOf) && !taken(long, k, shortOf);
+    const id = k.startsWith('mt:') ? Number(k.slice(3)).toString(16).padStart(8, '0').slice(-4) : k.slice(3, 7);
+    out.set(k, { ...nodes.get(k)!, shortName: useLong ? nodeLongLabel(nodes, k) : `${short.slice(0, LABEL_CHARS - 5)} ${id}` });
+  }
+  return out;
+}
 
 export type PathDirection = 'ab' | 'ba';
 
