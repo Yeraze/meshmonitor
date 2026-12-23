@@ -1,6 +1,7 @@
 /**
  * Traceroute Explorer — Paths view (#6813): pick two nodes and see every
- * stored path between them, as one graph and as a table per direction.
+ * stored path between them, as one graph and as a table per direction. With
+ * "Any node" as A, it shows every route into B as a flow diagram.
  * Reads the runs the explorer already loaded; sends nothing to any node.
  */
 import React, { useMemo, useState } from 'react';
@@ -12,16 +13,21 @@ import { PathChips } from './ExplorerTable';
 import {
   buildPathGraph,
   clipLabel,
+  MAX_FLOW_PATHS,
   MAX_GRAPH_PATHS,
   nodesOnLegs,
   nodesSharingLeg,
   observedPaths,
   withDistinctLabels,
+  type GraphEdge,
   type LinkSide,
   type PathDirection,
 } from './pathGraph';
 import type { TracerouteExplorerState } from './useTracerouteExplorer';
 import styles from './ExplorerPaths.module.css';
+
+/** Picker value for "Any node"; node keys all carry a `mt:`/`mc:` prefix. */
+const ANY = 'any';
 
 function SideLabel({ arrow, side, x, y }: { arrow: string; side: LinkSide; x: number; y: number }) {
   return (
@@ -45,18 +51,24 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
   // Until the user picks, show the selected run's pair, else the newest answered pair.
   const preset = selectedRun?.answered ? selectedRun : pairs.find(p => p.latestAnswered);
   const aOptions = useMemo(() => byName(nodesOnLegs(runs)), [byName, runs]);
-  const a = pickedA && aOptions.includes(pickedA) ? pickedA : preset?.fromKey ?? aOptions[0] ?? '';
+  const flow = pickedA === ANY;
+  const a = flow ? ANY : pickedA && aOptions.includes(pickedA) ? pickedA : preset?.fromKey ?? aOptions[0] ?? '';
   const shared = useMemo(() => nodesSharingLeg(runs, a), [runs, a]);
-  const bOptions = useMemo(() => byName(shared.keys()), [byName, shared]);
+  const bOptions = useMemo(() => (flow ? aOptions : byName(shared.keys())), [flow, aOptions, byName, shared]);
   const b =
-    [pickedB, preset?.toKey].find(k => k && shared.has(k)) ??
+    [pickedB, preset?.toKey].find(k => k && bOptions.includes(k)) ??
     [...shared].sort((m, n) => n[1] - m[1])[0]?.[0] ??
+    (flow ? aOptions[0] : undefined) ??
     '';
 
-  const paths = useMemo(() => observedPaths(runs, a, b), [runs, a, b]);
-  const graph = useMemo(() => buildPathGraph(paths.slice(0, MAX_GRAPH_PATHS)), [paths]);
+  const paths = useMemo(() => observedPaths(runs, flow ? null : a, b), [runs, flow, a, b]);
+  const maxPaths = flow ? MAX_FLOW_PATHS : MAX_GRAPH_PATHS;
+  const graph = useMemo(() => buildPathGraph(paths.slice(0, maxPaths), flow), [paths, maxPaths, flow]);
   const labelNodes = useMemo(() => withDistinctLabels(nodes, paths.flatMap(p => p.nodes)), [nodes, paths]);
-  const maxCount = Math.max(1, ...graph.edges.map(e => (e.out?.count ?? 0) + (e.back?.count ?? 0)));
+  const usedBy = (e: GraphEdge) => (e.out?.count ?? 0) + (e.back?.count ?? 0);
+  const maxCount = Math.max(1, ...graph.edges.map(usedBy));
+  // A flow link grows 3px per traceroute until the busiest one is 20px wide.
+  const widthOf = (e: GraphEdge) => 1.5 + (flow ? usedBy(e) * Math.min(3, 20 / maxCount) : (usedBy(e) / maxCount) * 5);
 
   if (query.isLoading) {
     return <div className={styles.empty}>{t('analysis.traceroute_explorer.loading', 'Loading traceroutes…')}</div>;
@@ -69,13 +81,15 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
     );
   }
 
+  const anyNode = t('analysis.traceroute_explorer.paths_any_node', 'Any node');
+  const longLabel = (k: string) => (k === ANY ? anyNode : nodeLongLabel(nodes, k));
   const picker = (id: string, label: string, value: string, options: string[], onChange: (v: string) => void) => (
     <label className={styles.picker}>
       <span>{label}</span>
       <select id={id} value={value} onChange={e => onChange(e.target.value)}>
         {options.map(k => (
           <option key={k} value={k}>
-            {`${nodeLongLabel(nodes, k)} (${nodeLabel(nodes, k)})`}
+            {k === ANY ? anyNode : `${nodeLongLabel(nodes, k)} (${nodeLabel(nodes, k)})`}
           </option>
         ))}
       </select>
@@ -89,8 +103,8 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
       <section className={styles.direction}>
         <h3>
           {t('analysis.traceroute_explorer.hint_run', '{{from}} to {{to}}', {
-            from: nodeLongLabel(nodes, from),
-            to: nodeLongLabel(nodes, to),
+            from: longLabel(from),
+            to: longLabel(to),
           })}
         </h3>
         {rows.length === 0 ? (
@@ -124,9 +138,10 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
   return (
     <div className={styles.paths} data-testid="explorer-paths">
       <div className={styles.pickers}>
-        {picker('trx-path-a', t('analysis.traceroute_explorer.paths_node_a', 'Node A'), a, aOptions, v => {
+        {picker('trx-path-a', t('analysis.traceroute_explorer.paths_node_a', 'Node A'), a, [ANY, ...aOptions], v => {
           setPickedA(v);
-          setPickedB(null);
+          // The flow view can keep any B; a new A may share no path with it.
+          setPickedB(v === ANY ? b : null);
         })}
         {picker('trx-path-b', t('analysis.traceroute_explorer.paths_node_b', 'Node B'), b, bOptions, v => {
           setPickedA(a);
@@ -142,7 +157,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
         <svg
           role="img"
           aria-label={t('analysis.traceroute_explorer.paths_graph_label', 'Paths between {{a}} and {{b}}. The tables below list the same paths.', {
-            a: nodeLongLabel(nodes, a),
+            a: longLabel(a),
             b: nodeLongLabel(nodes, b),
           })}
           width={graph.width}
@@ -151,13 +166,12 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
         >
           {graph.edges.map(e => {
             const noSnr = e.out?.medianSnr == null && e.back?.medianSnr == null;
-            const used = (e.out?.count ?? 0) + (e.back?.count ?? 0);
             return (
               <polyline
                 key={e.id}
                 className={styles.edge}
                 points={e.points.map(p => `${p.x},${p.y}`).join(' ')}
-                strokeWidth={1.5 + (used / maxCount) * 5}
+                strokeWidth={widthOf(e)}
                 strokeDasharray={noSnr ? '6 5' : undefined}
               />
             );
@@ -174,6 +188,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
           })}
           {graph.edges.map(e => {
             const p = e.label;
+            const clear = flow ? widthOf(e) / 2 : 0;
             const [first, last] = [e.points[0], e.points[e.points.length - 1]];
             // SVG text can't hold a UiIcon, so the direction is a text arrow.
             // Nodes in one column are joined by a vertical link.
@@ -181,7 +196,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
             const arrows = first.x !== last.x ? ['→', '←'] : first.y < last.y ? ['↓', '↑'] : ['↑', '↓'];
             return (
               <g key={e.id}>
-                {e.out && <SideLabel arrow={arrows[0]} side={e.out} x={p.x} y={p.y - 6} />}
+                {e.out && <SideLabel arrow={arrows[0]} side={e.out} x={p.x} y={p.y - 6 - clear} />}
                 {e.back && <SideLabel arrow={arrows[1]} side={e.back} x={p.x} y={p.y + 14} />}
               </g>
             );
@@ -193,11 +208,11 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
           'analysis.traceroute_explorer.paths_legend',
           'Each link shows median SNR in dB per direction, with times seen in brackets. Dashed: no SNR reported, often an MQTT hop. "?" is a relay that hid its identity.',
         )}
-        {paths.length > MAX_GRAPH_PATHS && (
+        {paths.length > maxPaths && (
           <>
             {' '}
             {t('analysis.traceroute_explorer.paths_capped', 'The graph draws the {{shown}} most used of {{total}} paths; the tables list all of them.', {
-              shown: MAX_GRAPH_PATHS,
+              shown: maxPaths,
               total: paths.length,
             })}
           </>
@@ -205,7 +220,7 @@ export const ExplorerPaths: React.FC<{ x: TracerouteExplorerState }> = ({ x }) =
       </p>
       <div className={styles.directions}>
         {table('ab')}
-        {table('ba')}
+        {!flow && table('ba')}
       </div>
     </div>
   );

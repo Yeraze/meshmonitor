@@ -6638,6 +6638,7 @@
   "analysis.traceroute_explorer.node_search_placeholder": "Name or !id",
   "analysis.traceroute_explorer.packet": "packet {{id}}",
   "analysis.traceroute_explorer.pair_history": "Pair history",
+  "analysis.traceroute_explorer.paths_any_node": "Any node",
   "analysis.traceroute_explorer.paths_capped": "The graph draws the {{shown}} most used of {{total}} paths; the tables list all of them.",
   "analysis.traceroute_explorer.paths_col_count": "Times seen",
   "analysis.traceroute_explorer.paths_col_last": "Last seen",

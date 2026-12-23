@@ -11818,6 +11818,7 @@
     "analysis.enrichment.donor_updated": "更新于 {{age}}",
     "analysis.enrichment.key_conflict": "各代理服务器的公钥不一致，未复制公钥",
     "analysis.enrichment.field_sources": "相同值来源：{{sources}}",
+    "analysis.traceroute_explorer.paths_any_node": "任意节点",
     "analysis.traceroute_explorer.paths_capped": "图中绘制 {{total}} 条路径中最常用的 {{shown}} 条；表格列出全部路径。",
     "analysis.traceroute_explorer.paths_col_count": "出现次数",
     "analysis.traceroute_explorer.paths_col_last": "最后出现",
