@@ -22,6 +22,7 @@ import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { calculateDistance } from '../../utils/distance.js';
 import { isBogusPosition } from '../../utils/nullIsland.js';
+import { BROADCAST_ADDR, isUnfinishedReturnLeg } from '../../utils/tracerouteSegments.js';
 import { getEffectiveDbNodePosition } from '../utils/nodeEnhancer.js';
 import type {
   EstimatedPositionInput,
@@ -371,6 +372,8 @@ function addPathObservations(
     const nodeNum = path[i];
     // Skip nodes that already have a real position — they're anchors, not targets.
     if (anchors.has(nodeNum)) continue;
+    // Relays that hid their identity all share this number; they are not one node (#6813).
+    if (nodeNum === BROADCAST_ADDR) continue;
 
     const prev = anchors.get(path[i - 1]);
     const next = anchors.get(path[i + 1]);
@@ -423,7 +426,7 @@ export function buildObservations(
   // function is otherwise free of side effects and callers reuse the map.
   const usableAnchors = new Map<number, { lat: number; lon: number }>();
   for (const [nodeNum, a] of anchors) {
-    if (!isBogusPosition(a.lat, a.lon)) usableAnchors.set(nodeNum, a);
+    if (nodeNum !== BROADCAST_ADDR && !isBogusPosition(a.lat, a.lon)) usableAnchors.set(nodeNum, a);
   }
 
   for (const tr of traceroutes) {
@@ -433,8 +436,14 @@ export function buildObservations(
 
     const routeBack = parseNumberArray(tr.routeBack);
     if (routeBack.length > 0) {
+      const snrBack = parseNumberArray(tr.snrBack);
       const returnPath = [tr.toNodeNum, ...routeBack, tr.fromNodeNum];
-      addPathObservations(returnPath, parseNumberArray(tr.snrBack), tr.timestamp, usableAnchors, out);
+      if (isUnfinishedReturnLeg(routeBack, snrBack)) {
+        // Stored mid-flight: who heard the last relay is unknown, so put the
+        // never-an-anchor number there instead of the requester (#6813).
+        returnPath[returnPath.length - 1] = BROADCAST_ADDR;
+      }
+      addPathObservations(returnPath, snrBack, tr.timestamp, usableAnchors, out);
     }
   }
 

@@ -110,6 +110,18 @@ describe('discoverTracerouteNeighbors', () => {
     expect(new Set(result)).toEqual(new Set([40, 10]));
   });
 
+  it('draws no neighbors from a leg with no data or past the end of an unfinished reply (#6813)', () => {
+    // Not answered yet, and no return path recorded: 40 is not next to 10.
+    expect(discoverTracerouteNeighbors([tr({ fromNodeNum: 10, toNodeNum: 40 })], 10)).toEqual([]);
+    expect(discoverTracerouteNeighbors(
+      [tr({ fromNodeNum: 10, toNodeNum: 40, route: '[20]', routeBack: '[]', snrBack: '[]' })], 10,
+    )).toEqual([20]);
+    // One relay, one SNR: stored on its way back, so 50 was not heard by 10.
+    expect(discoverTracerouteNeighbors(
+      [tr({ fromNodeNum: 10, toNodeNum: 40, route: '[20]', routeBack: '[50]', snrBack: '[8]' })], 50,
+    )).toEqual([40]);
+  });
+
   it('excludes the target itself and the broadcast placeholder', () => {
     const result = discoverTracerouteNeighbors(
       [tr({ fromNodeNum: 10, toNodeNum: 0xffffffff, route: JSON.stringify([30]) })],

@@ -256,6 +256,22 @@ describe('buildObservations', () => {
     expect(out.get(5)!).toHaveLength(2);
   });
 
+  it('makes no estimate for hidden relays, and does not anchor an unfinished reply to the requester (#6813)', () => {
+    const HIDDEN = 0xffffffff;
+    const trs: TracerouteForEstimation[] = [{
+      fromNodeNum: 100,
+      toNodeNum: 200,
+      route: JSON.stringify([HIDDEN]),
+      routeBack: JSON.stringify([5]),   // 200 - 5 - (still travelling)
+      snrTowards: JSON.stringify([20, 24]),
+      snrBack: JSON.stringify([20]),
+      timestamp: NOW,
+    }];
+    const out = buildObservations(trs, [], new Map([...anchors, [HIDDEN, { lat: 50, lon: 50 }]]));
+    expect(out.has(HIDDEN)).toBe(false);
+    expect(out.get(5)!.map(o => o.anchorNodeNum)).toEqual([200]);
+  });
+
   it('does not estimate a node that already has a real position', () => {
     const trs: TracerouteForEstimation[] = [{
       fromNodeNum: 100,

@@ -399,6 +399,10 @@ export interface TracerouteHopLink {
  *
  * An unfinished return leg (`isUnfinishedReturnLeg`) stops at the last relay
  * heard: there is no link from it to `endNum`.
+ *
+ * A relay that hid its identity (`BROADCAST_ADDR`) is a real hop, unlike the
+ * other reserved values, so its two neighbours are NOT joined: they need not
+ * hear each other, and the SNR on the far side belongs to the hidden relay.
  */
 export function buildLegHopLinks(
   leg: 'forward' | 'return',
@@ -426,13 +430,16 @@ export function buildLegHopLinks(
     },
   ];
   const filtered = hops.filter(
-    (h, idx) => idx === 0 || idx === hops.length - 1 || isValidRouteNode(h.nodeNum),
+    (h, idx) =>
+      idx === 0 || idx === hops.length - 1 || h.nodeNum === BROADCAST_ADDR || isValidRouteNode(h.nodeNum),
   );
+  if (leg === 'return' && isUnfinishedReturnLeg(intermediateHops, snrRaw)) filtered.pop();
 
   const links: TracerouteHopLink[] = [];
   for (let i = 0; i < filtered.length - 1; i++) {
     const fromNum = filtered[i].nodeNum;
     const toNum = filtered[i + 1].nodeNum;
+    if (fromNum === BROADCAST_ADDR || toNum === BROADCAST_ADDR) continue;
 
     // SNR arriving at the link's `to` end is what firmware recorded for
     // this hop (see HopEntry above).
@@ -449,7 +456,6 @@ export function buildLegHopLinks(
       snrUnknown,
     });
   }
-  if (leg === 'return' && isUnfinishedReturnLeg(intermediateHops, snrRaw)) links.pop();
   return links;
 }
 

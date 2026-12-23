@@ -13,6 +13,7 @@ import {
   hasReturnPath,
   decomposeTraceroute,
   tracerouteParticipationKind,
+  BROADCAST_ADDR,
   buildLegHopLinks,
   decomposeTracerouteLinks,
   type TracerouteDecomposeInput,
@@ -554,6 +555,20 @@ describe('buildLegHopLinks (Mesh Issues #4964 Phase 2 WP1 — position-free extr
     // not the dropped placeholder's (-128 raw, index 1).
     const joined = links.find((l) => l.fromNodeNum === 150 && l.toNodeNum === 175);
     expect(joined).toMatchObject({ snrDb: 7, snrUnknown: false });
+  });
+
+  it('does not join the neighbours of a relay that hid its identity (#6813)', () => {
+    const links = buildLegHopLinks('forward', 100, [150, BROADCAST_ADDR, 175], 200, [40, 12, 28, 20]);
+    expect(links.map((l) => [l.fromNodeNum, l.toNodeNum, l.snrDb])).toEqual([
+      [100, 150, 10],
+      [175, 200, 5],
+    ]);
+    expect(buildLegHopLinks('forward', 100, [BROADCAST_ADDR], 200, [40, 12])).toEqual([]);
+  });
+
+  it('keeps the known links of an unfinished return leg that ends at a hidden relay (#6813)', () => {
+    const links = buildLegHopLinks('return', 200, [175, BROADCAST_ADDR], 100, [28, 12]);
+    expect(links.map((l) => [l.fromNodeNum, l.toNodeNum])).toEqual([[200, 175]]);
   });
 
   it('maps raw -128 to snrDb=null, snrUnknown=true; raw -30 to snrDb=-7.5, snrUnknown=false', () => {
