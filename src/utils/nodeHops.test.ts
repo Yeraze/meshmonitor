@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getMapHoverTooltipMeta } from './nodeHops';
+import { getEffectiveHops, getMapHoverTooltipMeta } from './nodeHops';
+import type { DeviceInfo } from '../types/device';
 
 describe('getMapHoverTooltipMeta (issue #3925)', () => {
   it('shows SNR when heard directly (0 hops) and SNR is known', () => {
@@ -35,5 +36,21 @@ describe('getMapHoverTooltipMeta (issue #3925)', () => {
   it('preserves a known multi-hop count', () => {
     const meta = getMapHoverTooltipMeta(3, undefined);
     expect(meta).toEqual({ hops: 3, showSnr: false, snr: null });
+  });
+});
+
+describe('getEffectiveHops, traceroute mode (#6813)', () => {
+  const node = { nodeNum: 40, hopsAway: 5 } as DeviceInfo;
+  const hops = (routeBack: string | null, snrBack: string | null, route = '[20,30]') =>
+    getEffectiveHops(node, 'traceroute', [{ fromNodeNum: 10, toNodeNum: 40, route, routeBack, snrBack }], 10);
+
+  it('takes the shorter of two finished legs', () => {
+    expect(hops('[20]', '[8,8]')).toBe(1);
+    expect(hops('[]', '[8]')).toBe(0);
+  });
+
+  it('ignores a return leg that was never recorded or is unfinished', () => {
+    expect(hops('[]', '[]')).toBe(2);
+    expect(hops('[20]', '[8]')).toBe(2);
   });
 });

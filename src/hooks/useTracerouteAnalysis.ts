@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 // imported from the leaflet-free tracerouteSegments.ts so this hook (and its
 // tests) don't have to pull in mapHelpers.tsx's leaflet/react-leaflet
 // imports just for the sentinel.
-import { isUnknownSnr, hasReturnPath } from '../utils/tracerouteSegments';
+import { isUnknownSnr, hasReturnPath, isUnfinishedReturnLeg } from '../utils/tracerouteSegments';
 import {
   hopTransportClass,
   segmentPassesTransportFilter,
@@ -169,7 +169,10 @@ function segmentsForTraceroute(tr: TracerouteAnalysisInput): RawSegment[] {
   // nodes populate routeBack). Skip rather than drawing a fictitious direct
   // responder→requester line. (Issues #1140, #3622, #2051 — shared guard.)
   if (hasReturnPath(routeBack, snrBack)) {
-    const backPath = [responder, ...routeBack, requester];
+    // A reply stored mid-flight has no link from its last relay to the requester (#6813).
+    const backPath = isUnfinishedReturnLeg(routeBack, snrBack)
+      ? [responder, ...routeBack]
+      : [responder, ...routeBack, requester];
     for (let i = 0; i < backPath.length - 1; i++) {
       out.push({
         sourceId: tr.sourceId,
