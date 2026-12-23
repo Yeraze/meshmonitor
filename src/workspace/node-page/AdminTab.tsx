@@ -34,6 +34,7 @@ import apiService from '../../services/api';
 import type { DeviceInfo } from '../../types/device';
 import type { MeshMessage } from '../../types/message';
 import { formatRelativeTime } from '../../utils/datetime';
+import { sharedKeyPeers } from '../../utils/keySecurityDetails';
 import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import DmBanners from '../chat/DmBanners';
 import { nodeIdOf, nodeNameOf } from '../nodes/nodeColumns';
@@ -79,9 +80,7 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
     showToast(t('node_details.channel_saved', 'Channel saved'), 'success');
   };
   const sentToNode = messages.filter((m) => m.to === nodeId && m.channel === -1 && (m.from === currentNodeId || m.isLocalMessage === true)).length;
-  const sharedWith = node.duplicateKeyDetected
-    ? (node.keySecurityIssueDetails?.match(/nodes?: ([\d, ]+)/)?.[1].split(',').map((s) => parseInt(s.trim(), 10)) ?? [])
-    : [];
+  const sharedWith = node.duplicateKeyDetected ? sharedKeyPeers(node.keySecurityIssueDetails) : [];
   const checked = node.lastRemoteAdminCheck != null ? formatRelativeTime(node.lastRemoteAdminCheck, timeFormat, dateFormat, false) : null;
   const remoteState = checked == null
     ? t('node_details.remote_admin_unknown')
@@ -94,12 +93,12 @@ export default function AdminTab({ sourceId, node, messages }: AdminTabProps) {
       <div className={styles.column}>
         <NodeIdentityChangeNotice nodeNum={node.nodeNum} sourceId={sourceId} mergeDialog={MergeIdentitySheet} />
         <DmBanners sourceId={sourceId} node={node} sentDirectMessageCount={sentToNode} onMessageAnyway={null} showDeviceDb={false} />
-        {(node.keyIsLowEntropy || sharedWith.length > 0) && (
+        {(node.keyIsLowEntropy || node.duplicateKeyDetected) && (
           <div className={styles.issue} role="note">
             <UiIcon name="alert" size={18} />
             <p>
               {node.keyIsLowEntropy && t('messages.low_entropy_warning')}
-              {sharedWith.length > 0 && t('messages.shared_key_with')}
+              {node.duplicateKeyDetected && t(sharedWith.length > 0 ? 'messages.shared_key_with' : 'messages.shared_key_unknown')}
               {sharedWith.map((num, i) => {
                 const peer = nodes.find((n) => n.nodeNum === num);
                 const label = peer ? nodeNameOf(peer) : t('messages.node_fallback', { nodeNum: num });

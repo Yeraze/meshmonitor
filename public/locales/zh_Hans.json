@@ -273,6 +273,7 @@
     "messages.security_issue_title": "安全问题",
     "messages.issue_details": "问题详情",
     "messages.low_entropy_warning": "此节点使用已知的低熵加密密钥。 ",
+    "messages.shared_key_unknown": "此节点的公钥与另一个节点的密钥相同。",
     "messages.shared_key_with": "此密钥与以下节点共享： ",
     "messages.switch_to_title": "切换到 {{name}}",
     "messages.select_from_list": "从列表选择一个会话以查看消息",
