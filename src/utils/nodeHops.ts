@@ -1,11 +1,13 @@
 import type { DeviceInfo } from '../types/device.js';
 import type { NodeHopsCalculation } from '../contexts/SettingsContext.js';
+import { hasReturnPath, isUnfinishedReturnLeg, parseHopArray } from './tracerouteSegments.js';
 
 interface TracerouteData {
   fromNodeNum: number;
   toNodeNum: number;
   route: string | null;
   routeBack: string | null;
+  snrBack?: string | null;
 }
 
 /**
@@ -50,7 +52,14 @@ export function getEffectiveHops(
               }
               if (tr.routeBack) {
                 const routeBack = JSON.parse(tr.routeBack);
-                if (Array.isArray(routeBack) && routeBack.length < minHops) {
+                // A missing return path is not 0 hops, and one stored
+                // mid-flight has more hops to come (#6813).
+                if (
+                  Array.isArray(routeBack) &&
+                  routeBack.length < minHops &&
+                  hasReturnPath(routeBack, tr.snrBack) &&
+                  !isUnfinishedReturnLeg(routeBack, parseHopArray(tr.snrBack))
+                ) {
                   minHops = routeBack.length;
                 }
               }

@@ -28,6 +28,7 @@
  * targets are due.
  */
 import databaseService from '../../services/database.js';
+import { hasReturnPath, hasRouteData, isUnfinishedReturnLeg, parseHopArray } from '../../utils/tracerouteSegments.js';
 import { logger } from '../../utils/logger.js';
 import { sourceManagerRegistry, type ISourceManager } from '../sourceManagerRegistry.js';
 import { DEFAULT_ELIGIBLE_ROLES_JSON } from '../../db/schema/autoFavoriteTargets.js';
@@ -117,7 +118,8 @@ function isValidNeighbor(nodeNum: number, targetNodeNum: number): boolean {
  * traceroutes. A traceroute's full forward path is
  * [fromNodeNum, ...route, toNodeNum]; the back path is
  * [toNodeNum, ...routeBack, fromNodeNum]. Wherever the target appears, its
- * immediate predecessor and successor are its direct RF neighbors.
+ * immediate predecessor and successor are its direct RF neighbors. A leg with no
+ * data is skipped, and a reply stored mid-flight stops at its last relay (#6813).
  *
  * Returns deduped nodeNums in the order first seen (callers pass traceroutes
  * most-recent-first, so recent observations rank higher).
@@ -133,20 +135,17 @@ export function discoverTracerouteNeighbors(traceroutes: DbTraceroute[], targetN
     }
   };
 
-  const parseRoute = (raw: string | null | undefined): number[] => {
-    if (!raw) return [];
-    try {
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr.map((n) => Number(n)) : [];
-    } catch {
-      return [];
-    }
-  };
-
   for (const tr of traceroutes) {
-    const forward = [Number(tr.fromNodeNum), ...parseRoute(tr.route), Number(tr.toNodeNum)];
-    const back = [Number(tr.toNodeNum), ...parseRoute(tr.routeBack), Number(tr.fromNodeNum)];
-    for (const path of [forward, back]) {
+    const from = Number(tr.fromNodeNum);
+    const to = Number(tr.toNodeNum);
+    const paths: number[][] = [];
+    if (hasRouteData(tr.route)) paths.push([from, ...parseHopArray(tr.route), to]);
+    const routeBack = parseHopArray(tr.routeBack);
+    if (hasReturnPath(routeBack, tr.snrBack)) {
+      const unfinished = isUnfinishedReturnLeg(routeBack, parseHopArray(tr.snrBack));
+      paths.push(unfinished ? [to, ...routeBack] : [to, ...routeBack, from]);
+    }
+    for (const path of paths) {
       for (let i = 0; i < path.length; i++) {
         if (path[i] !== targetNodeNum) continue;
         if (i > 0) consider(path[i - 1]);

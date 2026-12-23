@@ -359,3 +359,15 @@ describe('analyzeTraceroutes — Show RF / UDP / MQTT (#5097)', () => {
     expect(segments.length).toBeGreaterThan(0);
   });
 });
+
+it('does not link the last relay of an unfinished reply to the requester (#6813)', () => {
+  const tr: TracerouteAnalysisInput = {
+    ...directTrace(1, [40], []),
+    routeBack: JSON.stringify([MID]),
+    snrBack: JSON.stringify([20]),
+  };
+  const { segments } = analyzeTraceroutes(makeParams({ traceroutes: [tr] }));
+  const pairs = segments.map(s => `${s.from}->${s.to}`);
+  expect(pairs).toContain(`${RESP}->${MID}`);
+  expect(pairs).not.toContain(`${MID}->${REQ}`);
+});
