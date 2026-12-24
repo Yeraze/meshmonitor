@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Modal from '../common/Modal';
@@ -30,6 +30,7 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
   const { prefs, isSuccess, isError, setPref } = useUserPreferences();
   const saved = parseQuickMessages(prefs[QUICK_MESSAGES_KEY]);
   const nextId = useRef(0);
+  const statusId = useId();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -132,10 +133,11 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
                 value={r.text}
                 placeholder={t('messages.quick_messages_text', 'Message text')}
                 aria-label={t('messages.quick_messages_text', 'Message text')}
+                aria-describedby={`${statusId}-${r.id}`}
                 aria-invalid={over || noText || undefined}
                 onChange={(e) => update(r.id, { text: e.target.value })}
               />
-              <div className={over || noText ? styles.error : styles.hint}>
+              <div id={`${statusId}-${r.id}`} className={over || noText ? styles.error : styles.hint}>
                 {t('messages.quick_messages_bytes', '{{bytes}} of {{max}} bytes', { bytes, max: MAX_QUICK_MESSAGE_TEXT_BYTES })}
                 {noText && ` · ${t('messages.quick_messages_no_text', 'Add the message text')}`}
                 {!over && bytes > MESHCORE_MAX_TEXT_BYTES && ` · ${t('messages.quick_messages_meshcore', 'Too long for MeshCore')}`}

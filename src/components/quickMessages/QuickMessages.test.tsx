@@ -160,6 +160,8 @@ describe('quick messages', () => {
     expect(button(dialog, 'Save').disabled).toBe(true);
     type('');
     expect(button(dialog, 'Save').disabled).toBe(true);
+    const field = within(dialog).getByLabelText('Message text');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain('Add the message text');
   });
 
   it('keeps the edits and says so when the save fails', async () => {
