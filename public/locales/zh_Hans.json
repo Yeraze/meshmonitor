@@ -11829,5 +11829,20 @@
     "analysis.traceroute_explorer.paths_node_a": "节点 A",
     "analysis.traceroute_explorer.paths_node_b": "节点 B",
     "analysis.traceroute_explorer.paths_none": "此方向没有记录到路径。",
-    "analysis.traceroute_explorer.view_paths": "路径"
+    "analysis.traceroute_explorer.view_paths": "路径",
+    "messages.quick_messages": "快捷消息",
+    "messages.quick_messages_empty": "您还没有快捷消息。",
+    "messages.quick_messages_add": "添加快捷消息",
+    "messages.quick_messages_manage": "管理快捷消息",
+    "messages.quick_messages_help": "前 {{count}} 条会以按钮形式显示在消息框上方。",
+    "messages.quick_messages_label": "按钮标签（可选）",
+    "messages.quick_messages_text": "消息内容",
+    "messages.quick_messages_up": "上移",
+    "messages.quick_messages_down": "下移",
+    "messages.quick_messages_delete": "删除快捷消息",
+    "messages.quick_messages_bytes": "{{bytes}} / {{max}} 字节",
+    "messages.quick_messages_no_text": "请填写消息内容",
+    "messages.quick_messages_meshcore": "对 MeshCore 来说过长",
+    "messages.quick_messages_save_failed": "无法保存快捷消息，请重试。",
+    "messages.quick_messages_load_failed": "无法加载快捷消息。"
 }

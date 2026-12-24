@@ -11830,5 +11830,20 @@
     "analysis.traceroute_explorer.paths_node_a": "Nœud A",
     "analysis.traceroute_explorer.paths_node_b": "Nœud B",
     "analysis.traceroute_explorer.paths_none": "Aucun chemin enregistré dans cette direction.",
-    "analysis.traceroute_explorer.view_paths": "Chemins"
+    "analysis.traceroute_explorer.view_paths": "Chemins",
+    "messages.quick_messages": "Messages rapides",
+    "messages.quick_messages_empty": "Vous n'avez pas encore de messages rapides.",
+    "messages.quick_messages_add": "Ajouter un message rapide",
+    "messages.quick_messages_manage": "Gérer les messages rapides",
+    "messages.quick_messages_help": "Les {{count}} premiers s'affichent sous forme de boutons au-dessus de la zone de message.",
+    "messages.quick_messages_label": "Libellé du bouton (facultatif)",
+    "messages.quick_messages_text": "Texte du message",
+    "messages.quick_messages_up": "Monter",
+    "messages.quick_messages_down": "Descendre",
+    "messages.quick_messages_delete": "Supprimer le message rapide",
+    "messages.quick_messages_bytes": "{{bytes}} octets sur {{max}}",
+    "messages.quick_messages_no_text": "Ajoutez le texte du message",
+    "messages.quick_messages_meshcore": "Trop long pour MeshCore",
+    "messages.quick_messages_save_failed": "Impossible d'enregistrer vos messages rapides. Réessayez.",
+    "messages.quick_messages_load_failed": "Impossible de charger vos messages rapides."
 }

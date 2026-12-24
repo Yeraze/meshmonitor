@@ -15,11 +15,14 @@ import { getUtf8ByteLength, formatByteCount } from '../utils/text';
 import { mcoImageBudget, measureMcoMessage } from '../utils/mcoImage/imageBudget';
 import { applyHomoglyphOptimization } from '../utils/homoglyph';
 import type { MentionCandidate } from '../utils/mentions';
+import { useCanSavePreferences } from '../workspace/prefs/useCanSavePreferences';
+import QuickMessageChips from './quickMessages/QuickMessageChips';
 import styles from './MessageComposeInput.module.css';
 
 // The image dialog (and the encoder behind it) loads on first use only, so the
 // main chunk gains the menu entry and this loader, nothing more (#6586).
 const McoImageComposeDialog = lazy(() => import('./McoImage/compose/McoImageComposeDialog'));
+const QuickMessagesDialog = lazy(() => import('./quickMessages/QuickMessagesDialog'));
 
 interface MessageComposeInputProps {
   /** id for the mention suggestion list (unique per composer). */
@@ -54,8 +57,9 @@ interface MessageComposeInputProps {
   /** Default true. False: no byte counter (a protocol with no per-message byte budget, LXMF). */
   showByteCounter?: boolean;
   /**
-   * Entries for a + menu between the compose box and Send (#6370). Unset or
-   * empty: no + button. Inserted text counts toward `maxBytes` like typing.
+   * Extra entries for the + menu between the compose box and Send (#6370).
+   * A signed-in user also gets "Quick messages" (#6930). No entries at all:
+   * no + button. Inserted text counts toward `maxBytes` like typing.
    */
   insertMenuItems?: readonly ComposeInsertMenuItem[];
   /**
@@ -160,6 +164,18 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
     },
     [store, textareaRef],
   );
+  // #6930: quick messages live in the user's preferences, which only a
+  // signed-in user has. Picking one fills the box; sending stays a second step.
+  const quickMessages = useCanSavePreferences();
+  const [quickOpen, setQuickOpen] = useState(false);
+  const closeQuick = useCallback(() => setQuickOpen(false), []);
+  const pickQuick = useCallback(
+    (text: string) => {
+      setQuickOpen(false);
+      insertText(allowNewlines ? text : text.replace(/\r?\n/g, ' '));
+    },
+    [insertText, allowNewlines],
+  );
   useAutoResizeTextarea(textareaRef, draft);
 
   // #5276: `@` mention autocomplete over the nodes this source knows.
@@ -195,7 +211,18 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   const overLimit = blockSendOverLimit && countLimit !== undefined && byteLen > countLimit;
   const inputDisabled = disabled || sending;
   const menuItems = useMemo<readonly ComposeInsertMenuItem[]>(() => {
-    const base = insertMenuItems ?? [];
+    const base = [...(insertMenuItems ?? [])];
+    if (quickMessages) {
+      base.unshift({
+        id: 'quick-messages',
+        label: t('messages.quick_messages', 'Quick messages'),
+        icon: 'messages',
+        // A picture must be the whole message, so nothing goes in beside one.
+        disabled: inputDisabled || showPreview,
+        disabledReason: inputDisabled ? disabledTitle : undefined,
+        onSelect: () => setQuickOpen(true),
+      });
+    }
     if (imageByteLimit === undefined) return base;
     return [
       ...base,
@@ -210,7 +237,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
         onSelect: () => setImageOpen(true),
       },
     ];
-  }, [insertMenuItems, imageByteLimit, inputDisabled, disabledTitle, t]);
+  }, [insertMenuItems, quickMessages, showPreview, imageByteLimit, inputDisabled, disabledTitle, t]);
 
   // Say why Send is off while the draft is over the limit, not just a red
   // counter (#4173 review L24).
@@ -221,6 +248,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
 
   return (
     <>
+      {quickMessages && <QuickMessageChips disabled={inputDisabled || showPreview} onPick={pickQuick} />}
       <div className="input-with-counter" style={{ position: 'relative' }}>
         <MentionAutocomplete
           id={listId}
@@ -333,6 +361,11 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
             onClose={closeImage}
             channelDataSenderName={imageChannelDataSenderName}
           />
+        </Suspense>
+      )}
+      {quickOpen && (
+        <Suspense fallback={null}>
+          <QuickMessagesDialog onPick={pickQuick} onClose={closeQuick} />
         </Suspense>
       )}
       <MessageEmojiButton

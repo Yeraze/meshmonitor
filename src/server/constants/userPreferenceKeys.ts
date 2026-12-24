@@ -5,6 +5,7 @@ import {
   MAX_TELEMETRY_ORDER_PANELS,
   MAX_TELEMETRY_ORDER_KEY_LENGTH,
 } from '../../utils/telemetryPanelOrder.js';
+import { QUICK_MESSAGES_KEY, validateQuickMessages } from '../../utils/quickMessages.js';
 
 export const MAX_PREFERENCE_BYTES = 65536;
 /** Per-user caps: distinct keys, and total stored value bytes across them. */
@@ -19,6 +20,7 @@ export function isAllowedUserPreferenceKey(key: string): boolean {
     key === 'layout' ||
     key === 'settings.pins' ||
     key === TELEMETRY_PANEL_ORDER_KEY ||
+    key === QUICK_MESSAGES_KEY ||
     KEY_PATTERNS.some(p => p.test(key))
   );
 }
@@ -49,6 +51,10 @@ export function validateUserPreferenceValue(key: string, value: unknown): string
   }
   if (key === TELEMETRY_PANEL_ORDER_KEY) {
     const err = validateTelemetryPanelOrder(value);
+    if (err) return err;
+  }
+  if (key === QUICK_MESSAGES_KEY) {
+    const err = validateQuickMessages(value);
     if (err) return err;
   }
   const json = JSON.stringify(value);
