@@ -11805,5 +11805,20 @@
     "mco_image.compose.size": "",
     "meshcore.cliHistory.all_sources": "",
     "meshcore.observer.owner_key": "",
-    "workspace.settings.maintenance.reload_heading": ""
+    "workspace.settings.maintenance.reload_heading": "",
+    "messages.quick_messages": "Быстрые сообщения",
+    "messages.quick_messages_empty": "У вас пока нет быстрых сообщений.",
+    "messages.quick_messages_add": "Добавить быстрое сообщение",
+    "messages.quick_messages_manage": "Управление быстрыми сообщениями",
+    "messages.quick_messages_help": "Первые {{count}} показываются кнопками над полем сообщения.",
+    "messages.quick_messages_label": "Название кнопки (необязательно)",
+    "messages.quick_messages_text": "Текст сообщения",
+    "messages.quick_messages_up": "Переместить вверх",
+    "messages.quick_messages_down": "Переместить вниз",
+    "messages.quick_messages_delete": "Удалить быстрое сообщение",
+    "messages.quick_messages_bytes": "{{bytes}} из {{max}} байт",
+    "messages.quick_messages_no_text": "Добавьте текст сообщения",
+    "messages.quick_messages_meshcore": "Слишком длинно для MeshCore",
+    "messages.quick_messages_save_failed": "Не удалось сохранить быстрые сообщения. Попробуйте ещё раз.",
+    "messages.quick_messages_load_failed": "Не удалось загрузить быстрые сообщения."
 }
