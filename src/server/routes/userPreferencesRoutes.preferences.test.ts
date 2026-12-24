@@ -63,6 +63,44 @@ describe('user preferences API', () => {
     expect([over.status, over.body.code]).toEqual([413, 'PREFERENCE_TOO_LARGE']);
   });
 
+  describe('chat.quickMessages (#6930)', () => {
+    const KEY = 'chat.quickMessages';
+    const PATH = `/api/user/preferences/${KEY}`;
+    const ok = { label: 'OK', text: 'All good here' };
+    afterEach(() => h.db.deleteUserPreferenceAsync(h.limited.id, KEY));
+
+    it('saves and returns the list, in order, for the signed-in user only', async () => {
+      const a = await h.loginAs(h.limited);
+      const value = [{ label: '', text: 'On my way' }, ok];
+      expect((await a.put(PATH).send({ value })).body).toEqual({ success: true });
+      expect((await a.get('/api/user/preferences')).body.data.preferences[KEY]).toEqual(value);
+      const other = await h.loginAs(h.admin);
+      expect((await other.get('/api/user/preferences')).body.data.preferences[KEY]).toBeUndefined();
+    });
+
+    it('accepts each limit and rejects one past it, counting text in bytes', async () => {
+      const a = await h.loginAs(h.limited);
+      const atLimit = Array.from({ length: 50 }, () => ({ label: 'x'.repeat(32), text: 'é'.repeat(100) }));
+      expect((await a.put(PATH).send({ value: atLimit })).status).toBe(200);
+      for (const value of [
+        [...atLimit, ok],
+        [{ label: 'x'.repeat(33), text: 'hi' }],
+        [{ label: '', text: 'é'.repeat(101) }],
+        [{ label: '', text: '  ' }],
+        [{ label: 'no text' }],
+        [{ ...ok, extra: 1 }],
+        ['hi'],
+        { 0: ok },
+      ]) {
+        expect((await a.put(PATH).send({ value })).status, JSON.stringify(value).slice(0, 60)).toBe(400);
+      }
+    });
+
+    it('anonymous cannot save', async () => {
+      expect((await (await h.loginAs(null)).put(PATH).send({ value: [ok] })).status).toBe(403);
+    });
+  });
+
   describe('telemetry.panelOrder (#6829)', () => {
     const KEY = 'telemetry.panelOrder';
     afterEach(() => h.db.deleteUserPreferenceAsync(h.limited.id, KEY));

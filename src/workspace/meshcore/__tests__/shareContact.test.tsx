@@ -27,6 +27,7 @@ describe('share a contact from the MeshCore channel composer', () => {
   it('the + menu offers Share contact and Share my contact info', async () => {
     await openMenu();
     expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual([
+      expect.stringContaining('Quick messages'),
       expect.stringContaining('Share contact'),
       expect.stringContaining('Share my contact info'),
       expect.stringContaining('Insert image'),
