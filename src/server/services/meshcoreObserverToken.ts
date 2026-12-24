@@ -163,12 +163,16 @@ export type ObserverTokenResult =
  * `claims` (#6454): the broker's normalized owner / email claims, passed
  * through to {@link mintObserverToken}. Omitted = no claims.
  *
+ * `ttlSeconds`: per-broker token lifetime. Omitted = `OBSERVER_TOKEN_TTL_SECONDS`
+ * (24 h), exactly the behaviour before this parameter existed.
+ *
  * Not exposed via any route — this is the publisher's (Phase 2) seam.
  */
 export async function mintObserverTokenForSourceDetailed(
   sourceId: string,
   audienceOverride?: string,
   claims?: ObserverOwnerClaims,
+  ttlSeconds?: number,
 ): Promise<ObserverTokenResult> {
   const source = await databaseService.sources.getSource(sourceId);
   if (!source || source.type !== 'meshcore') return { kind: 'not_configured' };
@@ -190,7 +194,8 @@ export async function mintObserverTokenForSourceDetailed(
   if (keyResult.kind === 'key_rotated') return { kind: 'key_rotated' };
 
   try {
-    const token = await mintObserverToken(keyResult.privateKeyHex, audience, claims ? { claims } : undefined);
+    const opts = claims || ttlSeconds !== undefined ? { ...(claims ? { claims } : {}), ...(ttlSeconds !== undefined ? { ttlSeconds } : {}) } : undefined;
+    const token = await mintObserverToken(keyResult.privateKeyHex, audience, opts);
     return { kind: 'ok', token };
   } catch (err) {
     // Never let a thrown error carry key material into the log at anything

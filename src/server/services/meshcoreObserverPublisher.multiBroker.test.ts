@@ -59,6 +59,8 @@ import { connect } from 'mqtt';
 import {
   MeshCoreObserverPublisher,
   RENEWAL_CHECK_MS,
+  RENEWAL_THRESHOLD_S,
+  renewalTiming,
   MAX_AUTH_FAILURES,
   STATUS_REFRESH_MS,
   type MeshCoreObserverPublisherOptions,
@@ -783,5 +785,82 @@ describe('MeshCoreObserverPublisher — multi-broker (#5014 Phase 1 WP3)', () =>
     expect(byHost.get('wss://self-signed.test:443')).toBe(false);
     expect(byHost.get('wss://verified.test:443')).toBe(true);
     await publisher.stop();
+  });
+
+  describe('per-broker tokenTtlSeconds', () => {
+    it('(a) renewalTiming: default 24 h is unchanged, 3600 -> 900s/1200s, 300 -> 75s/105s', () => {
+      expect(renewalTiming([])).toEqual({
+        checkMs: RENEWAL_CHECK_MS,
+        windowSeconds: RENEWAL_CHECK_MS / 1000 + RENEWAL_THRESHOLD_S,
+      });
+      expect(renewalTiming([3600])).toEqual({ checkMs: 900_000, windowSeconds: 1200 });
+      expect(renewalTiming([300])).toEqual({ checkMs: 75_000, windowSeconds: 105 });
+    });
+
+    it('(b) a 3600 s broker passes its TTL to mintToken and is re-minted before it expires', async () => {
+      const b = broker({ url: 'wss://ttl.test:443', tokenAudience: 'aud-ttl', tokenTtlSeconds: 3600 });
+      const mintToken = vi.fn(async (): Promise<ObserverTokenResult> => {
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        return { kind: 'ok', token: makeToken({ expiresAt: nowSeconds + 3600 }) };
+      });
+      const publisher = new MeshCoreObserverPublisher({
+        sourceId: SOURCE_ID,
+        config: makeConfig([b]),
+        device: makeDevice(),
+        mintToken,
+      });
+
+      await startAndConnectAll(publisher, 1);
+      expect(mintToken).toHaveBeenCalledTimes(1);
+      expect(mintToken.mock.calls[0]![3]).toBe(3600);
+
+      for (let i = 0; i < 4; i++) {
+        await vi.advanceTimersByTimeAsync(900_000);
+      }
+      await flushMicrotasks();
+      expect(mintToken.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(mintToken.mock.calls[1]![3]).toBe(3600);
+      await publisher.stop();
+    });
+
+    it('(c) the same broker without a TTL is not re-minted after 3 x 900_000 ms (default unchanged)', async () => {
+      const b = broker({ url: 'wss://ttl.test:443', tokenAudience: 'aud-ttl' });
+      const mintToken = vi.fn(async (): Promise<ObserverTokenResult> => ({ kind: 'ok', token: makeToken() }));
+      const publisher = new MeshCoreObserverPublisher({
+        sourceId: SOURCE_ID,
+        config: makeConfig([b]),
+        device: makeDevice(),
+        mintToken,
+      });
+
+      await startAndConnectAll(publisher, 1);
+      expect(mintToken).toHaveBeenCalledTimes(1);
+      expect(mintToken.mock.calls[0]!.length).toBe(2);
+
+      for (let i = 0; i < 3; i++) {
+        await vi.advanceTimersByTimeAsync(900_000);
+      }
+      await flushMicrotasks();
+      expect(mintToken).toHaveBeenCalledTimes(1);
+      await publisher.stop();
+    });
+
+    it('(d) same audience, different TTLs -> two groups, two mints', async () => {
+      const withTtl = broker({ url: 'wss://a.test:443', tokenAudience: 'aud', tokenTtlSeconds: 3600 });
+      const withoutTtl = broker({ url: 'wss://b.test:443', tokenAudience: 'aud' });
+      const mintToken = vi.fn(async (): Promise<ObserverTokenResult> => ({ kind: 'ok', token: makeToken() }));
+      const publisher = new MeshCoreObserverPublisher({
+        sourceId: SOURCE_ID,
+        config: makeConfig([withTtl, withoutTtl]),
+        device: makeDevice(),
+        mintToken,
+      });
+
+      await startAndConnectAll(publisher, 2);
+      expect(mintToken).toHaveBeenCalledTimes(2);
+      expect(mintToken.mock.calls.some((c) => c[3] === 3600)).toBe(true);
+      expect(mintToken.mock.calls.some((c) => c.length === 2 && c[1] === 'aud')).toBe(true);
+      await publisher.stop();
+    });
   });
 });

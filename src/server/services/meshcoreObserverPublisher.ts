@@ -71,6 +71,7 @@ import {
 } from './meshcoreObserverPacket.js';
 import {
   mintObserverTokenForSourceDetailed,
+  OBSERVER_TOKEN_TTL_SECONDS,
   type ObserverToken,
   type ObserverTokenResult,
 } from './meshcoreObserverToken.js';
@@ -189,11 +190,17 @@ export interface MeshCoreObserverPublisherOptions {
   /**
    * Injection seam for tests (#5014: WIDENED — audience is now explicit,
    * because brokers differ). Defaults to
-   * `(id, aud, claims) => mintObserverTokenForSourceDetailed(id, aud, claims)`.
+   * `(id, aud, claims, ttlSeconds) => mintObserverTokenForSourceDetailed(id, aud, claims, ttlSeconds)`.
    * `claims` (#6454) is passed only when the broker carries an owner or
-   * email claim.
+   * email claim. `ttlSeconds` is passed only when the broker sets
+   * `tokenTtlSeconds`; otherwise the mint keeps its pre-existing call shape.
    */
-  mintToken?: (sourceId: string, audience: string, claims?: ObserverOwnerClaims) => Promise<ObserverTokenResult>;
+  mintToken?: (
+    sourceId: string,
+    audience: string,
+    claims?: ObserverOwnerClaims,
+    ttlSeconds?: number,
+  ) => Promise<ObserverTokenResult>;
   /**
    * Injection seam for tests (#4595; #5014: WIDENED to a per-broker key plus
    * the legacy-fallback flag). Only called in `password` auth mode. Defaults
@@ -589,6 +596,7 @@ export class MeshCoreObserverPublisher {
     sourceId: string,
     audience: string,
     claims?: ObserverOwnerClaims,
+    ttlSeconds?: number,
   ) => Promise<ObserverTokenResult>;
   private readonly loadCredentialsFn: (
     sourceId: string,
@@ -620,7 +628,8 @@ export class MeshCoreObserverPublisher {
     this.options = options;
     this.mintTokenFn =
       options.mintToken ??
-      ((sourceId, audience, claims) => mintObserverTokenForSourceDetailed(sourceId, audience, claims));
+      ((sourceId, audience, claims, ttlSeconds) =>
+        mintObserverTokenForSourceDetailed(sourceId, audience, claims, ttlSeconds));
     this.loadCredentialsFn =
       options.loadCredentials ?? ((sourceId, brokerKey, legacy) => resolveBrokerCredential(sourceId, brokerKey, legacy));
     this.createClientFn = options.createClient ?? ((opts) => new MqttBrokerClient(opts));
@@ -883,11 +892,24 @@ export class MeshCoreObserverPublisher {
     }
   }
 
+  /**
+   * The renewal tick and window for the shortest token lifetime in play
+   * among the token-mode connections that set one. With no TTL configured
+   * both equal the pre-existing `RENEWAL_CHECK_MS` values.
+   */
+  private renewalTimingNow(): { checkMs: number; windowSeconds: number } {
+    return renewalTiming(
+      this.connections
+        .filter((c) => c.broker.authMode === 'token' && c.broker.tokenTtlSeconds !== undefined)
+        .map((c) => c.broker.tokenTtlSeconds!),
+    );
+  }
+
   private armRenewalTimer(): void {
     this.clearRenewalTimer();
     this.renewalTimer = setInterval(() => {
       void this.checkRenewal();
-    }, RENEWAL_CHECK_MS);
+    }, this.renewalTimingNow().checkMs);
     this.renewalTimer.unref();
   }
 
@@ -936,18 +958,20 @@ export class MeshCoreObserverPublisher {
   }
 
   /**
-   * Renew when `nowSeconds >= tokenExpiresAt - (RENEWAL_CHECK_MS/1000 +
-   * RENEWAL_THRESHOLD_S)`, per DISTINCT audience — never hardcode the
-   * resulting window; always derive it from the two constants (see the
-   * module header / spec §3.2/§6 for why the check interval itself must be
-   * part of the window). Only the audiences that need renewal are re-minted;
-   * only the connections on those audiences are rebuilt (#5014 §3.3).
+   * Renew when `nowSeconds >= tokenExpiresAt - windowSeconds`, per DISTINCT
+   * token group — never hardcode the resulting window; always derive it from
+   * `renewalTiming` (see the module header / spec §3.2/§6 for why the check
+   * interval itself must be part of the window). With no per-broker TTL the
+   * window is `RENEWAL_CHECK_MS/1000 + RENEWAL_THRESHOLD_S`; with a shorter
+   * TTL it shrinks with the shortest lifetime in play. Only the groups that
+   * need renewal are re-minted; only the connections on those groups are
+   * rebuilt (#5014 §3.3).
    */
   private async checkRenewal(): Promise<void> {
     if (this.renewing) return;
 
     const nowSeconds = Math.floor(Date.now() / 1000);
-    const windowSeconds = RENEWAL_CHECK_MS / 1000 + RENEWAL_THRESHOLD_S;
+    const windowSeconds = this.renewalTimingNow().windowSeconds;
     const dueAudiences = Array.from(this.tokensByAudience.entries())
       .filter(([, token]) => nowSeconds >= token.expiresAt - windowSeconds)
       .map(([aud]) => aud);
@@ -993,8 +1017,9 @@ export class MeshCoreObserverPublisher {
   }
 
   /**
-   * Mint the token for one group. Claims are passed only when the group's
-   * brokers carry one, so a claim-free mint keeps the pre-#6454 call shape.
+   * Mint the token for one group. Claims and TTL are passed only when the
+   * group's brokers carry them, so a claim-free, TTL-free mint keeps the
+   * pre-#6454 two-argument call shape.
    */
   private mintForGroup(groupKey: string): Promise<ObserverTokenResult> {
     const broker = this.connections.find(
@@ -1002,6 +1027,10 @@ export class MeshCoreObserverPublisher {
     )?.broker;
     const audience = broker?.tokenAudience ?? groupKey;
     const claims = broker ? brokerOwnerClaims(broker) : undefined;
+    const ttlSeconds = broker?.tokenTtlSeconds;
+    if (ttlSeconds !== undefined) {
+      return this.mintTokenFn(this.options.sourceId, audience, claims, ttlSeconds);
+    }
     return claims
       ? this.mintTokenFn(this.options.sourceId, audience, claims)
       : this.mintTokenFn(this.options.sourceId, audience);
@@ -1029,13 +1058,22 @@ function brokerOwnerClaims(broker: NormalizedObserverBroker): ObserverOwnerClaim
 }
 
 /**
- * Brokers share one token only when they share the audience AND the owner
- * claims (#6454). With no claims the key is the bare audience, as before.
+ * Brokers share one token only when they share the audience, the owner claims
+ * (#6454) AND the token lifetime. With no claims and no TTL the key is the
+ * bare audience, as before.
  */
 function tokenGroupKey(broker: NormalizedObserverBroker): string {
   const aud = broker.tokenAudience!;
   const claims = brokerOwnerClaims(broker);
-  return claims ? `${aud}\u0000${claims.owner ?? ''}\u0000${claims.email ?? ''}` : aud;
+  const base = claims ? `${aud}\u0000${claims.owner ?? ''}\u0000${claims.email ?? ''}` : aud;
+  return broker.tokenTtlSeconds !== undefined ? `${base}\u0000ttl=${broker.tokenTtlSeconds}` : base;
+}
+
+/** Renewal tick + window for the shortest token lifetime in play. Default 24 h -> unchanged (RENEWAL_CHECK_MS, 3600 + RENEWAL_THRESHOLD_S). */
+export function renewalTiming(ttls: number[]): { checkMs: number; windowSeconds: number } {
+  const minTtl = Math.min(OBSERVER_TOKEN_TTL_SECONDS, ...ttls);
+  const checkMs = Math.min(RENEWAL_CHECK_MS, Math.floor((minTtl * 1000) / 4));
+  return { checkMs, windowSeconds: checkMs / 1000 + Math.min(RENEWAL_THRESHOLD_S, Math.floor(minTtl / 10)) };
 }
 
 /** Reduce a list of nullable numbers, ignoring nulls; null if every value is null. */

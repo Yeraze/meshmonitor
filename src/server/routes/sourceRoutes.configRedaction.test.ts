@@ -122,6 +122,7 @@ const FIXTURES: Record<Source['type'], Record<string, unknown>> = {
           ownerEmail: `${PRIV}-broker-owner@example.com`,
           label: `${EP}-broker-label`,
           rejectUnauthorized: false,
+          tokenTtlSeconds: 3600,
           password: `${KEY}-broker-password`,
         },
       ],
@@ -539,7 +540,12 @@ describe('source config redaction', () => {
           brokerUrl: `mqtts://***@${EP}-obs-legacy.example:8883/path`,
           iataCode: `${EP}-iata`,
           brokers: [
-            { url: `wss://***@${EP}-obs-broker.example:8883/path`, label: `${EP}-broker-label`, rejectUnauthorized: false },
+            {
+              url: `wss://***@${EP}-obs-broker.example:8883/path`,
+              label: `${EP}-broker-label`,
+              rejectUnauthorized: false,
+              tokenTtlSeconds: 3600,
+            },
           ],
         },
       });

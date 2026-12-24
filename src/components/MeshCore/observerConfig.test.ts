@@ -389,7 +389,7 @@ describe('observerFormFromConfig', () => {
       iataCode: 'MCO',
       ownerPublicKey: '',
       ownerEmail: '',
-      brokers: [{ url: 'wss://legacy.example:443', authMode: 'token', tokenAudience: 'legacy-aud', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
+      brokers: [{ url: 'wss://legacy.example:443', authMode: 'token', tokenAudience: 'legacy-aud', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
     });
   });
 
@@ -401,7 +401,7 @@ describe('observerFormFromConfig', () => {
       iataCode: '',
       ownerPublicKey: '',
       ownerEmail: '',
-      brokers: [{ url: 'wss://legacy.example:443', authMode: 'password', tokenAudience: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
+      brokers: [{ url: 'wss://legacy.example:443', authMode: 'password', tokenAudience: '', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
     });
   });
 
@@ -465,8 +465,8 @@ describe('observerFormFromConfig', () => {
       ownerPublicKey: '',
       ownerEmail: '',
       brokers: [
-        { url: 'wss://a.example:443', authMode: 'token', tokenAudience: 'aud-a', label: 'A', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
-        { url: 'wss://b.example:443', authMode: 'password', tokenAudience: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
+        { url: 'wss://a.example:443', authMode: 'token', tokenAudience: 'aud-a', tokenTtlSeconds: '', label: 'A', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
+        { url: 'wss://b.example:443', authMode: 'password', tokenAudience: '', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
       ],
     });
   });
@@ -716,6 +716,49 @@ describe('verifyTls (#6250)', () => {
   });
 });
 
+describe('tokenTtlSeconds (per-broker token lifetime)', () => {
+  it('round-trips a stored 3600 through the form as "3600" and back to the wire as 3600', () => {
+    const f = observerFormFromConfig({
+      enabled: true,
+      iataCode: 'MCO',
+      brokers: [{ url: 'wss://a.test:443', authMode: 'token', tokenAudience: 'aud', tokenTtlSeconds: 3600 }],
+    });
+    expect(f.brokers[0].tokenTtlSeconds).toBe('3600');
+    const built = buildObserverConfig({ ...f, brokers: f.brokers });
+    expect(built.error).toBeUndefined();
+    expect(built.config?.brokers[0].tokenTtlSeconds).toBe(3600);
+  });
+
+  it('a stored entry without the key seeds an empty form value and stays omitted on the wire', () => {
+    const f = observerFormFromConfig({
+      enabled: true,
+      iataCode: 'MCO',
+      brokers: [{ url: 'wss://a.test:443', authMode: 'token', tokenAudience: 'aud' }],
+    });
+    expect(f.brokers[0].tokenTtlSeconds).toBe('');
+    const built = buildObserverConfig(f);
+    expect(built.error).toBeUndefined();
+    expect('tokenTtlSeconds' in built.config!.brokers[0]).toBe(false);
+  });
+
+  it('a blank tokenTtlSeconds omits the key on the wire', () => {
+    const result = buildObserverConfig(form({ brokers: [brokerRow({ tokenTtlSeconds: '' })] }));
+    expect(result.error).toBeUndefined();
+    expect('tokenTtlSeconds' in result.config!.brokers[0]).toBe(false);
+
+    const whitespace = buildObserverConfig(form({ brokers: [brokerRow({ tokenTtlSeconds: '   ' })] }));
+    expect('tokenTtlSeconds' in whitespace.config!.brokers[0]).toBe(false);
+  });
+
+  it('a password row drops tokenTtlSeconds even when the form value is set', () => {
+    const result = buildObserverConfig(
+      form({ brokers: [brokerRow({ authMode: 'password', tokenTtlSeconds: '3600' })] }),
+    );
+    expect(result.error).toBeUndefined();
+    expect('tokenTtlSeconds' in result.config!.brokers[0]).toBe(false);
+  });
+});
+
 describe('owner claims (#6454)', () => {
   const KEY = 'ab'.repeat(32);
   const tokenRow = (extra: Partial<ObserverBrokerForm> = {}): ObserverBrokerForm => ({
@@ -784,5 +827,23 @@ describe('owner claims (#6454)', () => {
       fallback: 'Broker {{index}}: owner public key must be 64 hex characters',
       params: { index: 1 },
     });
+  });
+});
+
+describe('buildObserverConfig — a token lifetime is not a blank row', () => {
+  it('buildObserverConfig keeps a URL-less row that only has a token lifetime, so it fails validation instead of vanishing', () => {
+    const result = buildObserverConfig(
+      form({
+        brokers: [
+          brokerRow({ url: '', label: '', tokenAudience: '', ownerPublicKey: '', ownerEmail: '', tokenTtlSeconds: '3600' }),
+        ],
+      }),
+    );
+    expect(result.error).toEqual({
+      key: 'meshcore.form.observer_error_broker_required',
+      fallback: 'Broker {{index}}: broker URL is required',
+      params: { index: 1 },
+    });
+    expect(result.config).toBeUndefined();
   });
 });
