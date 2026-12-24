@@ -185,7 +185,9 @@ export const MeshCoreObserverBrokerEditor: React.FC<MeshCoreObserverBrokerEditor
                   </button>
                 )}
               </div>
-              {OBSERVER_BROKER_FIELDS.filter((f) => f.key !== 'tokenAudience' || row.authMode === 'token').map((f) => (
+              {OBSERVER_BROKER_FIELDS.filter(
+                (f) => (f.key !== 'tokenAudience' && f.key !== 'tokenTtlSeconds') || row.authMode === 'token',
+              ).map((f) => (
                 <div key={f.key} className={styles.field}>
                   <label htmlFor={`mc-observer-${row.id}-${f.key}`}>{t(f.labelKey, f.labelFallback)}</label>
                   <input

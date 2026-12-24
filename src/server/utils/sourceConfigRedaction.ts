@@ -432,6 +432,7 @@ const OBSERVER_BROKER: Spec<MeshCoreObserverBrokerConfig> = {
   tokenAudience: withheld,
   label: granted(),
   rejectUnauthorized: granted(),
+  tokenTtlSeconds: granted(),
   // Owner claims (#6454): the email is PII and the key ties the observer to
   // a person. Editors only, like tokenAudience.
   ownerPublicKey: withheld,

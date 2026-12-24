@@ -177,7 +177,7 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
         const live = brokers.find((b) => b.url === row.url);
         return (
           <SettingGroup key={row.id} title={name}>
-            {OBSERVER_BROKER_FIELDS.filter((f) => f.key !== 'tokenAudience' || row.authMode === 'token').map((f) => (
+            {OBSERVER_BROKER_FIELDS.filter((f) => (f.key !== 'tokenAudience' && f.key !== 'tokenTtlSeconds') || row.authMode === 'token').map((f) => (
               <SettingRow key={f.key} id={`meshcore-broker.${row.id}.${f.key}`} label={t(f.labelKey, f.labelFallback)} help={t(f.helpKey, f.helpFallback)}>
                 <SettingText value={row[f.key]} placeholder={f.placeholder} readOnly={!canEditBrokers} onChange={(v) => draft.updateBroker(row.id, { [f.key]: v })} />
               </SettingRow>

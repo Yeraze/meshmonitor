@@ -11811,6 +11811,7 @@
   "meshcore.automation.flood_budget.stats_note_24h": "Last 24 hours.",
   "meshcore.automation.flood_budget.passive_tip_v2": "Passive traffic (adverts, messages) and MQTT observers give most of the same data without any floods.",
   "notifications.notify_on_auto_trace_help_v2": "Also notify for traces you did not start: scheduled traces and automations.",
+<<<<<<< HEAD
   "emoji_picker.recent": "Recent",
   "messages.quick_messages": "Quick messages",
   "messages.quick_messages_empty": "You have no quick messages yet.",
@@ -11827,4 +11828,11 @@
   "messages.quick_messages_meshcore": "Too long for MeshCore",
   "messages.quick_messages_save_failed": "Could not save your quick messages. Try again.",
   "messages.quick_messages_load_failed": "Could not load your quick messages."
+||||||| efd6f5698
+  "emoji_picker.recent": "Recent"
+=======
+  "emoji_picker.recent": "Recent",
+  "meshcore.form.observer_token_ttl": "Token lifetime (seconds, optional)",
+  "meshcore.form.observer_token_ttl_help": "How long each signed token stays valid, 300 to 86400. Leave blank for 24 hours. Set it lower for a broker that rejects long-lived tokens."
+>>>>>>> origin/main
 }
