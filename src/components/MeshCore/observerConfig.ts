@@ -459,14 +459,16 @@ export function buildObserverConfig(form: ObserverForm): {
   error?: ObserverBuildError;
 } {
   // Row sanitisation, run first regardless of enabled/disabled: drop rows
-  // whose url/label/tokenAudience are ALL blank (an untouched blank row the
-  // user added and abandoned). A row with a blank URL but other content is
-  // kept, so it fails the URL-required check loudly instead of vanishing.
+  // whose url/label/tokenAudience/tokenTtlSeconds/ownerPublicKey/ownerEmail
+  // are ALL blank (an untouched blank row the user added and abandoned). A
+  // row with a blank URL but other content is kept, so it fails the
+  // URL-required check loudly instead of vanishing.
   const rows = form.brokers.filter((row) => {
     const allBlank =
       row.url.trim() === '' &&
       row.label.trim() === '' &&
       row.tokenAudience.trim() === '' &&
+      trimmed(row.tokenTtlSeconds) === '' &&
       trimmed(row.ownerPublicKey) === '' &&
       trimmed(row.ownerEmail) === '';
     return !allBlank;

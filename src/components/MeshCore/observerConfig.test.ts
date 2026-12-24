@@ -829,3 +829,21 @@ describe('owner claims (#6454)', () => {
     });
   });
 });
+
+describe('buildObserverConfig — a token lifetime is not a blank row', () => {
+  it('buildObserverConfig keeps a URL-less row that only has a token lifetime, so it fails validation instead of vanishing', () => {
+    const result = buildObserverConfig(
+      form({
+        brokers: [
+          brokerRow({ url: '', label: '', tokenAudience: '', ownerPublicKey: '', ownerEmail: '', tokenTtlSeconds: '3600' }),
+        ],
+      }),
+    );
+    expect(result.error).toEqual({
+      key: 'meshcore.form.observer_error_broker_required',
+      fallback: 'Broker {{index}}: broker URL is required',
+      params: { index: 1 },
+    });
+    expect(result.config).toBeUndefined();
+  });
+});
