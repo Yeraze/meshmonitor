@@ -155,10 +155,22 @@ export interface MeshCoreObserverBrokerConfig {
    * man-in-the-middle protection, so the UI warns next to the toggle.
    */
   rejectUnauthorized?: boolean;
+  /**
+   * Per-broker observer token lifetime in seconds (300 to 86400). Absent =
+   * the 24 h default, so existing configs are unchanged. Token mode only.
+   */
+  tokenTtlSeconds?: number;
   /** Per-broker override of the block-level `ownerPublicKey` (#6454). Token mode only. */
   ownerPublicKey?: string;
   /** Per-broker override of the block-level `ownerEmail` (#6454). Token mode only. */
   ownerEmail?: string;
+}
+
+/** Bounds for a per-broker observer token lifetime, seconds. The max equals the 24 h default. */
+export const OBSERVER_TOKEN_TTL_MIN_SECONDS = 300;
+export const OBSERVER_TOKEN_TTL_MAX_SECONDS = 86_400;
+export function isValidObserverTokenTtl(v: unknown): v is number {
+  return Number.isInteger(v) && (v as number) >= OBSERVER_TOKEN_TTL_MIN_SECONDS && (v as number) <= OBSERVER_TOKEN_TTL_MAX_SECONDS;
 }
 
 /**
@@ -176,6 +188,8 @@ export interface NormalizedObserverBroker {
   label?: string;
   /** Present (and false) only when TLS certificate checks are off (#6250). */
   rejectUnauthorized?: false;
+  /** Present only for a token-mode broker with a valid `tokenTtlSeconds` (300..86400). */
+  tokenTtlSeconds?: number;
   /**
    * `owner` claim for this broker's token (#6454): 64 hex, uppercased. Set
    * only on token-mode entries — a password-mode broker never mints a token.
@@ -314,6 +328,10 @@ export function normalizeObserverBrokers(
     }
 
     const claims = authMode === 'token' ? resolveOwnerClaims(o, raw, i) : {};
+    const tokenTtlSeconds = authMode === 'token' && isValidObserverTokenTtl(raw.tokenTtlSeconds) ? raw.tokenTtlSeconds : undefined;
+    if (raw.tokenTtlSeconds !== undefined && authMode === 'token' && !isValidObserverTokenTtl(raw.tokenTtlSeconds)) {
+      logger.warn(`[MeshCoreConfig] observer.brokers[${i}].tokenTtlSeconds is invalid; token lifetime defaults to 24 h`);
+    }
 
     seen.set(key, {
       key,
@@ -324,6 +342,7 @@ export function normalizeObserverBrokers(
       ...(claims.email ? { email: claims.email } : {}),
       ...(raw.label ? { label: raw.label } : {}),
       ...(raw.rejectUnauthorized === false ? { rejectUnauthorized: false as const } : {}),
+      ...(tokenTtlSeconds !== undefined ? { tokenTtlSeconds } : {}),
       legacy,
     });
     order.push(key);

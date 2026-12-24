@@ -279,6 +279,35 @@ describe('Analyzer Observer broker list in MeshCore Configuration (#5831)', () =
     expect(screen.getByTestId('observer-broker-tls-warning-1')).toBeInTheDocument();
     expect(saveButton()).toBeNull();
   });
+
+  it('a token row shows the token lifetime input and typing 3600 reaches the save payload', async () => {
+    renderSection();
+    const input = screen.getByRole('textbox', { name: 'meshcore.form.observer_token_ttl' });
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('placeholder', '86400');
+
+    fireEvent.change(input, { target: { value: '3600' } });
+    expect(saveButton()).not.toBeNull();
+    fireEvent.click(saveButton()!);
+    await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
+    const [, body] = putMock.mock.calls[0];
+    expect(body.config.observer.brokers[0].tokenTtlSeconds).toBe(3600);
+  });
+
+  it('a password row does not show the token lifetime input', () => {
+    setSource({
+      ...baseConfig,
+      observer: {
+        ...storedObserver,
+        brokers: [
+          { url: 'wss://mqtt.meshmapper.net:443', authMode: 'password', label: 'MeshMapper' },
+          storedObserver.brokers[0],
+        ],
+      },
+    });
+    renderSection();
+    expect(screen.getAllByRole('textbox', { name: 'meshcore.form.observer_token_ttl' })).toHaveLength(1);
+  });
 });
 
 describe('Observer owner claims (#6454)', () => {
