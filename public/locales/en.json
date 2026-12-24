@@ -11811,5 +11811,20 @@
   "meshcore.automation.flood_budget.stats_note_24h": "Last 24 hours.",
   "meshcore.automation.flood_budget.passive_tip_v2": "Passive traffic (adverts, messages) and MQTT observers give most of the same data without any floods.",
   "notifications.notify_on_auto_trace_help_v2": "Also notify for traces you did not start: scheduled traces and automations.",
-  "emoji_picker.recent": "Recent"
+  "emoji_picker.recent": "Recent",
+  "messages.quick_messages": "Quick messages",
+  "messages.quick_messages_empty": "You have no quick messages yet.",
+  "messages.quick_messages_add": "Add quick message",
+  "messages.quick_messages_manage": "Manage quick messages",
+  "messages.quick_messages_help": "The first {{count}} show as buttons above the message box.",
+  "messages.quick_messages_label": "Button label (optional)",
+  "messages.quick_messages_text": "Message text",
+  "messages.quick_messages_up": "Move up",
+  "messages.quick_messages_down": "Move down",
+  "messages.quick_messages_delete": "Delete quick message",
+  "messages.quick_messages_bytes": "{{bytes}} of {{max}} bytes",
+  "messages.quick_messages_no_text": "Add the message text",
+  "messages.quick_messages_meshcore": "Too long for MeshCore",
+  "messages.quick_messages_save_failed": "Could not save your quick messages. Try again.",
+  "messages.quick_messages_load_failed": "Could not load your quick messages."
 }

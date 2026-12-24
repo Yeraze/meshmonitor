@@ -73,6 +73,7 @@ const featuresSidebar = [
     collapsed: false,
     items: [
       { text: 'Message Search', link: '/features/message-search' },
+      { text: 'Quick Messages', link: '/features/quick-messages' },
       { text: 'Delivery Details', link: '/features/delivery-diagnostics' },
       { text: 'Channel Database', link: '/features/channel-database' },
       { text: 'Store & Forward', link: '/features/store-forward' },

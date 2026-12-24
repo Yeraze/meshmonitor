@@ -5,7 +5,7 @@
  * rendered without an AuthProvider) get the default order and cannot save.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useCanSavePreferences } from '../../workspace/prefs/useCanSavePreferences';
 import { useUserPreferences } from '../../workspace/prefs/useUserPreferences';
 import {
   EMPTY_TELEMETRY_PANEL_ORDER,
@@ -14,24 +14,13 @@ import {
   type TelemetryPanelOrder,
 } from '../../utils/telemetryPanelOrder';
 
-/** useAuth, or null outside an AuthProvider (useAuth throws there; the hook is called either way). */
-function useAuthIfProvided() {
-  try {
-    return useAuth();
-  } catch {
-    return null;
-  }
-}
-
 export function useTelemetryPanelOrder(): {
   order: TelemetryPanelOrder;
   canSave: boolean;
   save(next: TelemetryPanelOrder): Promise<void>;
   saveFailed: boolean;
 } {
-  const auth = useAuthIfProvided();
-  const user = auth?.authStatus?.authenticated ? auth.authStatus.user : null;
-  const canSave = !!user && user.username !== 'anonymous';
+  const canSave = useCanSavePreferences();
   const { prefs, setPref } = useUserPreferences({ enabled: canSave });
   const stored = canSave ? prefs[TELEMETRY_PANEL_ORDER_KEY] : undefined;
   const order = useMemo(
