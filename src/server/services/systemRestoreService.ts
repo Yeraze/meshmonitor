@@ -597,7 +597,8 @@ class SystemRestoreService {
           // carry a different column set get their own statement.
           const statements = new Map<string, { run: (...values: unknown[]) => unknown }>();
           let rows = 0;
-          for (const row of readTableFileSync(tableFile)) {
+          for (const backupRow of readTableFileSync(tableFile)) {
+            const row = bindLegacyMapPreferenceUser(tableName, backupRow);
             const columns = filter.columnsFor(row);
             const key = columns.join(',');
             let stmt = statements.get(key);
@@ -880,6 +881,16 @@ class SystemRestoreService {
       return null;
     }
   }
+}
+
+/**
+ * Backups of legacy SQLite installs can hold `user_map_preferences` rows with
+ * the user in `userId` and a NULL `user_id` (#6933). The live SQLite table has
+ * only `user_id NOT NULL`, so without this the NULL aborts the whole restore.
+ */
+function bindLegacyMapPreferenceUser(tableName: string, row: BackupRow): BackupRow {
+  if (tableName !== 'user_map_preferences' || row.user_id != null || row.userId == null) return row;
+  return { ...row, user_id: row.userId };
 }
 
 /**
