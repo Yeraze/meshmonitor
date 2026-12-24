@@ -116,6 +116,12 @@ export const MAX_AUTH_FAILURES = 5;
  * configured (#5014 §3.1).
  */
 export const STATUS_REFRESH_MS = 300_000;
+/**
+ * Upper bound on the graceful offline publish in `stop()`. A broker that
+ * never acknowledges it must not hold up teardown (edc3f777 wedge). Matches
+ * MqttBrokerClient's 2 s flush fallback in disconnect().
+ */
+export const OFFLINE_PUBLISH_TIMEOUT_MS = 2_000;
 
 /** Strips anything shaped like a minted observer token (or a JWT-style secret) from a message. */
 const TOKEN_SHAPE_PATTERN = /[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[0-9A-Fa-f]{128}/g;
@@ -124,6 +130,15 @@ const TOKEN_SHAPE_PATTERN = /[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[0-9A-Fa-f]
  *  shared by every `ObserverBrokerConnection` — NOT duplicated per connection (#5014 spec §3.2). */
 function redactToken(message: string): string {
   return message.replace(TOKEN_SHAPE_PATTERN, '[REDACTED]');
+}
+
+/** Settle when `p` settles or after `ms`, whichever comes first; never rejects; clears its timer. */
+function settleWithin(p: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return Promise.race([p.then(() => undefined, () => undefined), timeout]).finally(() => clearTimeout(timer));
 }
 
 const LAST_ERROR = {
@@ -322,17 +337,23 @@ class ObserverBrokerConnection {
     await this.openSocket(cred.username, cred.password, cred.publicKey);
   }
 
-  /** Publish offline status (best-effort) then disconnect({ flush: true }). Idempotent. */
+  /** Publish offline status (best-effort, connected brokers only, bounded) then disconnect({ flush: true }). Idempotent. */
   async stop(): Promise<void> {
     const client = this.client;
     if (!client) return;
     this.client = null;
 
     const identity = this.getIdentity();
-    if (identity && this.topics) {
+    // Only a CONNECTED client gets the graceful offline publish. A broker
+    // refusing auth (CONNACK 4/5) is not connected: mqtt.js would hold the
+    // QoS-0 publish in its offline queue and never call the callback, so
+    // stop() would hang before disconnect() and leave an orphan client
+    // reconnecting (edc3f777 wedge). Even when connected, the publish is
+    // bounded so a broker that never acknowledges it cannot hold teardown up.
+    if (identity && this.topics && client.isConnected()) {
       try {
         const offline = buildObserverStatusPayload('offline', identity);
-        await client.publish(this.topics.status, Buffer.from(JSON.stringify(offline)), true);
+        await settleWithin(client.publish(this.topics.status, Buffer.from(JSON.stringify(offline)), true), OFFLINE_PUBLISH_TIMEOUT_MS);
       } catch {
         // Best-effort — a broker that's already unreachable shouldn't block shutdown.
       }
