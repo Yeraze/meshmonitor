@@ -22,22 +22,37 @@ async function shortTargets(root: Locator, min = 44): Promise<string[]> {
   }, min);
 }
 
-async function presetMeshIssues(page: Page, view: object): Promise<void> {
-  await page.evaluate((v) => {
+/**
+ * Open Mesh Issues with a saved view. The view is stored before the app's first
+ * load: a goto + reload + 'networkidle' here once waited out the whole test
+ * timeout in CI. Callers wait for the content they measure.
+ */
+async function openMeshIssues(page: Page, view: object): Promise<void> {
+  await page.addInitScript((v) => {
     localStorage.setItem('meshIssues.viewState.v1', JSON.stringify({
       version: 1, view: 'byIssue', sortByType: {}, expandedNodes: [], expandedTypes: [],
       filters: { severities: [], tiers: [], issueTypes: [], sources: [], q: '', includeClosed: false, includeDismissed: true },
       ...v,
     }));
   }, view);
-  await page.reload();
-  await page.waitForLoadState('networkidle');
+  await page.goto('/overview/reports/mesh-issues');
+}
+
+/**
+ * Heights under 52 px among By node's group and finding headers: the first child
+ * of each group, and of each finding in a group's body. Each open group fetches
+ * its own findings, so wait for all of them: 3 groups and 5 findings.
+ */
+async function shortNodeRows(view: Locator): Promise<number[]> {
+  const rows = view.locator(':scope > div > div > div:first-child, :scope > div > div > div:nth-child(2) > div > div:first-child');
+  await expect(rows).toHaveCount(8);
+  const heights = await rows.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+  return heights.filter((h) => h < 52);
 }
 
 test('Mesh Issues: the filter sheet, finding rows and finding sheet are phone targets', async ({ page }) => {
   await routeFixtures(page);
-  await page.goto('/overview/reports/mesh-issues');
-  await presetMeshIssues(page, { expandedTypes: ['B1_router_cluster', 'C2_over_broadcasting'] });
+  await openMeshIssues(page, { expandedTypes: ['B1_router_cluster', 'C2_over_broadcasting'] });
 
   await page.getByRole('button', { name: /^Filters/ }).click();
   const filters = page.getByRole('dialog', { name: 'Filters' });
@@ -46,6 +61,7 @@ test('Mesh Issues: the filter sheet, finding rows and finding sheet are phone ta
   await filters.getByRole('button', { name: 'Close' }).click();
 
   const rows = page.getByRole('list', { name: 'B1 Router cluster' }).getByRole('listitem');
+  await rows.first().waitFor();
   for (const box of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
     expect(box).toBeGreaterThanOrEqual(52);
   }
@@ -57,20 +73,13 @@ test('Mesh Issues: the filter sheet, finding rows and finding sheet are phone ta
 
 test('Mesh Issues By node: toggles and Dismiss / Restore are phone targets, rows at least 52 px', async ({ page }) => {
   await routeFixtures(page);
-  await page.goto('/overview/reports/mesh-issues');
   // Athens Rover, Piraeus Base (its finding dismissed, shown) and the Mesh-wide group, all open.
-  await presetMeshIssues(page, { view: 'byNode', expandedNodes: [0xa1b2c302, 0xa1b2c304, 'mesh-wide'] });
+  await openMeshIssues(page, { view: 'byNode', expandedNodes: [0xa1b2c302, 0xa1b2c304, 'mesh-wide'] });
   const view = page.getByTestId('mesh-by-node');
   await view.getByRole('button', { name: 'Restore' }).waitFor();
   await view.getByRole('button', { name: 'Dismiss' }).first().waitFor();
   expect(await shortTargets(view)).toEqual([]);
-  // Group headers and finding headers: the first child of each group, and of each finding in a group's body.
-  const rows = await view.evaluate((el) =>
-    [...el.querySelectorAll<HTMLElement>(':scope > div > div > div:first-child, :scope > div > div > div:nth-child(2) > div > div:first-child')]
-      .map((r) => Math.round(r.getBoundingClientRect().height)),
-  );
-  expect(rows.length).toBeGreaterThanOrEqual(5);
-  expect(rows.filter((h) => h < 52)).toEqual([]);
+  expect(await shortNodeRows(view)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -80,17 +89,13 @@ test('Mesh Issues By node: rows stay at least 52 px for a viewer with no Dismiss
       status: 403, headers: { 'content-type': 'application/json' },
     }),
   });
-  await page.goto('/overview/reports/mesh-issues');
-  await presetMeshIssues(page, { view: 'byNode', expandedNodes: [0xa1b2c302, 0xa1b2c304, 'mesh-wide'] });
+  // Dismiss is also hidden until the status reply lands, so its absence means nothing before then.
+  const status = page.waitForResponse('**/api/analysis/mesh-issues/status');
+  await openMeshIssues(page, { view: 'byNode', expandedNodes: [0xa1b2c302, 0xa1b2c304, 'mesh-wide'] });
+  expect((await status).status()).toBe(403);
   const view = page.getByTestId('mesh-by-node');
-  await view.getByText('Piraeus Base').last().waitFor();
+  expect(await shortNodeRows(view)).toEqual([]);
   await expect(view.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
-  const rows = await view.evaluate((el) =>
-    [...el.querySelectorAll<HTMLElement>(':scope > div > div > div:first-child, :scope > div > div > div:nth-child(2) > div > div:first-child')]
-      .map((r) => Math.round(r.getBoundingClientRect().height)),
-  );
-  expect(rows.length).toBeGreaterThanOrEqual(5);
-  expect(rows.filter((h) => h < 52)).toEqual([]);
 });
 
 test('Coverage: the survey bar and the panel (receivers list open) are phone targets', async ({ page }) => {
