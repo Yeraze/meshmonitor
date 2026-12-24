@@ -540,6 +540,23 @@ describe('validateObserverConfig', () => {
       });
     });
 
+    it('accepts an in-range integer tokenTtlSeconds on an entry', () => {
+      const brokers = [{ ...TWO_BROKERS.brokers[0], tokenTtlSeconds: 3600 }, TWO_BROKERS.brokers[1]];
+      expect(validateObserverConfig('meshcore', { observer: { ...TWO_BROKERS, brokers } })).toBeNull();
+    });
+
+    it.each([299, 86401, 1.5, '3600'])('rejects tokenTtlSeconds %j on an entry', (value) => {
+      const err = validateObserverConfig('meshcore', {
+        observer: { ...TWO_BROKERS, brokers: [{ ...TWO_BROKERS.brokers[0], tokenTtlSeconds: value }] },
+      });
+      expect(err).toEqual({
+        status: 400,
+        error: 'observer.brokers[0].tokenTtlSeconds must be an integer from 300 to 86400',
+        code: 'INVALID_PARAMETER',
+      });
+      expect(err!.error).toContain('tokenTtlSeconds');
+    });
+
     it('rejects a token-mode entry with no audience', () => {
       const err = validateObserverConfig('meshcore', {
         observer: { enabled: true, iataCode: 'MCO', brokers: [{ url: 'mqtt://broker.test:1883' }] },

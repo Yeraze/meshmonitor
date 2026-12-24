@@ -11,6 +11,9 @@ import {
   normalizeObserverBrokers,
   observerBrokerKey,
   observerConfigFromSource,
+  isValidObserverTokenTtl,
+  OBSERVER_TOKEN_TTL_MIN_SECONDS,
+  OBSERVER_TOKEN_TTL_MAX_SECONDS,
   type MeshCoreObserverConfig,
   type MeshCoreSourceConfig,
 } from './meshcoreConfig.js';
@@ -248,6 +251,75 @@ describe('normalizeObserverBrokers', () => {
   it('returns [] for a null/undefined observer block', () => {
     expect(normalizeObserverBrokers(undefined)).toEqual([]);
     expect(normalizeObserverBrokers(null)).toEqual([]);
+  });
+
+  describe('per-broker tokenTtlSeconds', () => {
+    it('keeps a valid tokenTtlSeconds on a token-mode broker', () => {
+      const brokers = normalizeObserverBrokers({
+        enabled: true,
+        iataCode: 'MCO',
+        brokers: [{ url: 'wss://a.test:443', tokenAudience: 'a.test', tokenTtlSeconds: 3600 }],
+      });
+      expect(brokers).toHaveLength(1);
+      expect(brokers[0].tokenTtlSeconds).toBe(3600);
+    });
+
+    it.each([299, 86401, 3600.5, '3600', null])('drops an invalid tokenTtlSeconds (%j) with a warning', (value) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        const brokers = normalizeObserverBrokers({
+          enabled: true,
+          iataCode: 'MCO',
+          brokers: [
+            {
+              url: 'wss://a.test:443',
+              tokenAudience: 'a.test',
+              tokenTtlSeconds: value as unknown as number,
+            },
+          ],
+        });
+        expect(brokers).toHaveLength(1);
+        expect('tokenTtlSeconds' in brokers[0]).toBe(false);
+        const text = warn.mock.calls.map((c) => c.join(' ')).join('\n');
+        expect(text).toContain('brokers[0].tokenTtlSeconds');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('an absent tokenTtlSeconds leaves no key on the normalized broker', () => {
+      const [b] = normalizeObserverBrokers({
+        enabled: true,
+        iataCode: 'MCO',
+        brokers: [{ url: 'wss://a.test:443', tokenAudience: 'a.test' }],
+      });
+      expect('tokenTtlSeconds' in b).toBe(false);
+    });
+
+    it('a password-mode broker with tokenTtlSeconds carries no key', () => {
+      const [b] = normalizeObserverBrokers({
+        enabled: true,
+        iataCode: 'MCO',
+        brokers: [{ url: 'wss://a.test:443', authMode: 'password', tokenTtlSeconds: 3600 }],
+      });
+      expect(b.authMode).toBe('password');
+      expect('tokenTtlSeconds' in b).toBe(false);
+    });
+  });
+});
+
+describe('isValidObserverTokenTtl', () => {
+  it('bounds are 300 and 86400', () => {
+    expect(OBSERVER_TOKEN_TTL_MIN_SECONDS).toBe(300);
+    expect(OBSERVER_TOKEN_TTL_MAX_SECONDS).toBe(86_400);
+  });
+
+  it.each([300, 86400, 3600])('accepts %j', (v) => {
+    expect(isValidObserverTokenTtl(v)).toBe(true);
+  });
+
+  it.each([299, 86401, 1.5, '3600', NaN, null, undefined])('rejects %j', (v) => {
+    expect(isValidObserverTokenTtl(v)).toBe(false);
   });
 });
 

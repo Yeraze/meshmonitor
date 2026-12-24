@@ -45,6 +45,8 @@ export interface ObserverBrokerForm {
   url: string;
   authMode: ObserverAuthMode;
   tokenAudience: string;
+  /** Per-broker token lifetime in seconds (300..86400). '' = the 24 h default. Token mode only. */
+  tokenTtlSeconds: string;
   label: string;
   /**
    * Verify the broker's TLS certificate (#6250). Default true. Off lets a
@@ -78,6 +80,11 @@ export interface ObserverBrokerWire {
   authMode: ObserverAuthMode;
   /** Omitted entirely in password mode. */
   tokenAudience?: string;
+  /**
+   * Per-broker token lifetime in seconds (300..86400). Token mode only, and
+   * omitted when blank, which means the 24 h default.
+   */
+  tokenTtlSeconds?: number;
   /** Omitted entirely when blank. */
   label?: string;
   /**
@@ -265,6 +272,7 @@ export function observerBrokerFormFromPreset(preset: ObserverBrokerPreset): Obse
     url: preset.url,
     authMode: 'token',
     tokenAudience: preset.tokenAudience,
+    tokenTtlSeconds: '',
     label: preset.label,
     verifyTls: true,
     ownerPublicKey: '',
@@ -279,6 +287,7 @@ export function emptyObserverBrokerForm(): ObserverBrokerForm {
     url: '',
     authMode: 'token',
     tokenAudience: '',
+    tokenTtlSeconds: '',
     label: '',
     verifyTls: true,
     ownerPublicKey: '',
@@ -328,6 +337,7 @@ export function observerFormFromConfig(config: unknown): ObserverForm {
         authMode,
         // NEVER inherit the block-level tokenAudience here — see rule 2 above.
         tokenAudience: typeof entry.tokenAudience === 'string' ? entry.tokenAudience : '',
+        tokenTtlSeconds: typeof entry.tokenTtlSeconds === 'number' ? String(entry.tokenTtlSeconds) : '',
         label: typeof entry.label === 'string' ? entry.label : '',
         verifyTls: entry.rejectUnauthorized !== false,
         ownerPublicKey: typeof entry.ownerPublicKey === 'string' ? entry.ownerPublicKey : '',
@@ -343,6 +353,7 @@ export function observerFormFromConfig(config: unknown): ObserverForm {
         url: c.brokerUrl,
         authMode: blockAuthMode,
         tokenAudience: typeof c.tokenAudience === 'string' ? c.tokenAudience : '',
+        tokenTtlSeconds: '',
         label: '',
         verifyTls: true,
         ownerPublicKey: '',
@@ -377,6 +388,8 @@ function toWire(row: ObserverBrokerForm): ObserverBrokerWire {
     // Password-mode rows drop tokenAudience entirely rather than carrying a
     // stale value — the existing #4595 rule, now per row.
     ...(isToken ? { tokenAudience: row.tokenAudience.trim() } : {}),
+    // Token lifetime rides only in a token; the server validates the bounds.
+    ...(isToken && trimmed(row.tokenTtlSeconds) ? { tokenTtlSeconds: Number(trimmed(row.tokenTtlSeconds)) } : {}),
     ...(row.label.trim() ? { label: row.label.trim() } : {}),
     ...(row.verifyTls === false ? { rejectUnauthorized: false as const } : {}),
     // Owner claims ride only in a token, so a password row drops them (#6454).
@@ -684,7 +697,7 @@ export const OBSERVER_BLOCK_FIELDS: readonly ObserverBlockFieldDef[] = [
 ];
 
 export interface ObserverBrokerFieldDef {
-  key: 'url' | 'tokenAudience' | 'label';
+  key: 'url' | 'tokenAudience' | 'tokenTtlSeconds' | 'label';
   labelKey: string;
   labelFallback: string;
   placeholder: string;
@@ -721,5 +734,14 @@ export const OBSERVER_BROKER_FIELDS: readonly ObserverBrokerFieldDef[] = [
     helpKey: 'meshcore.form.observer_audience_help',
     helpFallback:
       "Must exactly match the broker's expected audience, or authentication is rejected. Ask your region's broker operator.",
+  },
+  {
+    key: 'tokenTtlSeconds',
+    labelKey: 'meshcore.form.observer_token_ttl',
+    labelFallback: 'Token lifetime (seconds, optional)',
+    placeholder: '86400',
+    helpKey: 'meshcore.form.observer_token_ttl_help',
+    helpFallback:
+      'How long each signed token stays valid, 300 to 86400. Leave blank for 24 hours. Set it lower for a broker that rejects long-lived tokens.',
   },
 ];

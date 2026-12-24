@@ -53,7 +53,7 @@ import { ok, fail } from '../utils/apiResponse.js';
 import { checkMqttRootSave, failInvalidMqttRoot } from '../utils/mqttRootGuard.js';
 import { DEFAULT_MESHTASTIC_SOURCE_SETTING, applyDefaultMeshtasticSource, readConfiguredDefaultMeshtasticSourceId } from '../utils/defaultMeshtasticSource.js';
 import { normalizeBrokerUrl } from '../transports/mqttBrokerClient.js';
-import { observerBrokerKey } from '../meshcoreConfig.js';
+import { observerBrokerKey, isValidObserverTokenTtl } from '../meshcoreConfig.js';
 import { getForwardingSummary } from '../services/forwardingStateService.js';
 import { getMeshCoreObserverCredentialStore } from '../services/meshcoreObserverCredentialStore.js';
 import { detachBridgePresetId, fillBridgeConfigFromPreset } from '../services/mqttBrokerPresetFill.js';
@@ -408,6 +408,14 @@ export function validateObserverConfig(
         return {
           status: 400,
           error: `observer.brokers[${i}].rejectUnauthorized must be a boolean`,
+          code: 'INVALID_PARAMETER',
+        };
+      }
+
+      if (entry.tokenTtlSeconds !== undefined && !isValidObserverTokenTtl(entry.tokenTtlSeconds)) {
+        return {
+          status: 400,
+          error: `observer.brokers[${i}].tokenTtlSeconds must be an integer from 300 to 86400`,
           code: 'INVALID_PARAMETER',
         };
       }

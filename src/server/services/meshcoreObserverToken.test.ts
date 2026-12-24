@@ -436,6 +436,47 @@ describe('meshcoreObserverToken', () => {
     it("mintObserverTokenForSource still collapses to null for every non-'ok' kind", async () => {
       expect(await mintObserverTokenForSource('missing')).toBeNull();
     });
+
+    describe('per-broker ttlSeconds', () => {
+      const decodePayload = (token: string): Record<string, unknown> =>
+        JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8'));
+
+      beforeEach(async () => {
+        sourceRows.clear();
+        observerRows.clear();
+        setMeshCoreObserverKeyStoreForTesting(null);
+        const keyStore = new MeshCoreObserverKeyStore('secretT'.repeat(8), true);
+        setMeshCoreObserverKeyStoreForTesting(keyStore);
+        const pub = await deriveObserverPublicKey(PRIV);
+        await keyStore.store('src-ttl', PRIV, pub, 'device');
+        sourceRows.set('src-ttl', {
+          id: 'src-ttl',
+          type: 'meshcore',
+          config: {
+            observer: { enabled: true, brokerUrl: 'mqtts://broker:8883', iataCode: 'MCO', tokenAudience: 'aud' },
+          },
+        });
+      });
+
+      it('a 4th-argument ttlSeconds sets exp = iat + ttlSeconds', async () => {
+        const result = await mintObserverTokenForSourceDetailed('src-ttl', 'aud', undefined, 3600);
+        expect(result.kind).toBe('ok');
+        if (result.kind === 'ok') {
+          const payload = decodePayload(result.token.token);
+          expect(payload.exp).toBe((payload.iat as number) + 3600);
+          expect(result.token.expiresAt).toBe(result.token.issuedAt + 3600);
+        }
+      });
+
+      it('without a TTL the token keeps the 24 h default', async () => {
+        const result = await mintObserverTokenForSourceDetailed('src-ttl', 'aud');
+        expect(result.kind).toBe('ok');
+        if (result.kind === 'ok') {
+          const payload = decodePayload(result.token.token);
+          expect(payload.exp).toBe((payload.iat as number) + 86_400);
+        }
+      });
+    });
   });
 
   describe('mintObserverTokenForSourceDetailed — audienceOverride (#5014 Phase 1 WP3)', () => {

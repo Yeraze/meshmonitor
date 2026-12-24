@@ -389,7 +389,7 @@ describe('observerFormFromConfig', () => {
       iataCode: 'MCO',
       ownerPublicKey: '',
       ownerEmail: '',
-      brokers: [{ url: 'wss://legacy.example:443', authMode: 'token', tokenAudience: 'legacy-aud', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
+      brokers: [{ url: 'wss://legacy.example:443', authMode: 'token', tokenAudience: 'legacy-aud', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
     });
   });
 
@@ -401,7 +401,7 @@ describe('observerFormFromConfig', () => {
       iataCode: '',
       ownerPublicKey: '',
       ownerEmail: '',
-      brokers: [{ url: 'wss://legacy.example:443', authMode: 'password', tokenAudience: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
+      brokers: [{ url: 'wss://legacy.example:443', authMode: 'password', tokenAudience: '', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' }],
     });
   });
 
@@ -465,8 +465,8 @@ describe('observerFormFromConfig', () => {
       ownerPublicKey: '',
       ownerEmail: '',
       brokers: [
-        { url: 'wss://a.example:443', authMode: 'token', tokenAudience: 'aud-a', label: 'A', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
-        { url: 'wss://b.example:443', authMode: 'password', tokenAudience: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
+        { url: 'wss://a.example:443', authMode: 'token', tokenAudience: 'aud-a', tokenTtlSeconds: '', label: 'A', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
+        { url: 'wss://b.example:443', authMode: 'password', tokenAudience: '', tokenTtlSeconds: '', label: '', verifyTls: true, ownerPublicKey: '', ownerEmail: '' },
       ],
     });
   });
@@ -713,6 +713,49 @@ describe('verifyTls (#6250)', () => {
     );
     expect(result.config?.brokers[0].rejectUnauthorized).toBe(false);
     expect('rejectUnauthorized' in result.config!.brokers[1]).toBe(false);
+  });
+});
+
+describe('tokenTtlSeconds (per-broker token lifetime)', () => {
+  it('round-trips a stored 3600 through the form as "3600" and back to the wire as 3600', () => {
+    const f = observerFormFromConfig({
+      enabled: true,
+      iataCode: 'MCO',
+      brokers: [{ url: 'wss://a.test:443', authMode: 'token', tokenAudience: 'aud', tokenTtlSeconds: 3600 }],
+    });
+    expect(f.brokers[0].tokenTtlSeconds).toBe('3600');
+    const built = buildObserverConfig({ ...f, brokers: f.brokers });
+    expect(built.error).toBeUndefined();
+    expect(built.config?.brokers[0].tokenTtlSeconds).toBe(3600);
+  });
+
+  it('a stored entry without the key seeds an empty form value and stays omitted on the wire', () => {
+    const f = observerFormFromConfig({
+      enabled: true,
+      iataCode: 'MCO',
+      brokers: [{ url: 'wss://a.test:443', authMode: 'token', tokenAudience: 'aud' }],
+    });
+    expect(f.brokers[0].tokenTtlSeconds).toBe('');
+    const built = buildObserverConfig(f);
+    expect(built.error).toBeUndefined();
+    expect('tokenTtlSeconds' in built.config!.brokers[0]).toBe(false);
+  });
+
+  it('a blank tokenTtlSeconds omits the key on the wire', () => {
+    const result = buildObserverConfig(form({ brokers: [brokerRow({ tokenTtlSeconds: '' })] }));
+    expect(result.error).toBeUndefined();
+    expect('tokenTtlSeconds' in result.config!.brokers[0]).toBe(false);
+
+    const whitespace = buildObserverConfig(form({ brokers: [brokerRow({ tokenTtlSeconds: '   ' })] }));
+    expect('tokenTtlSeconds' in whitespace.config!.brokers[0]).toBe(false);
+  });
+
+  it('a password row drops tokenTtlSeconds even when the form value is set', () => {
+    const result = buildObserverConfig(
+      form({ brokers: [brokerRow({ authMode: 'password', tokenTtlSeconds: '3600' })] }),
+    );
+    expect(result.error).toBeUndefined();
+    expect('tokenTtlSeconds' in result.config!.brokers[0]).toBe(false);
   });
 });
 
