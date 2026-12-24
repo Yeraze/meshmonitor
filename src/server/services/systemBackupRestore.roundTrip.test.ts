@@ -597,6 +597,23 @@ describe('restoring a backup with columns the schema does not have (#6350)', () 
   });
 });
 
+describe('restoring legacy map preferences whose user is only in `userId` (#6933)', () => {
+  it('fills user_id from userId instead of failing on NOT NULL', async () => {
+    wipe();
+    await seedTables(adapter, ['users', 'user_map_preferences'], 2);
+    const dirname = await systemBackupService.createBackup('manual');
+    const rows = readTable(dirname, 'user_map_preferences');
+    const legacy = rows.map((row, i) => (i === 0 ? { ...row, user_id: null, userId: row.user_id } : row));
+    writeTable(dirname, 'user_map_preferences', JSON.stringify(legacy));
+
+    const result = await systemRestoreService.restoreFromBackup(dirname);
+
+    expect(result.success).toBe(true);
+    const owners = (list: SeedRow[]) => list.map((r) => [r.id, r.user_id]).sort((x, y) => Number(x[0]) - Number(y[0]));
+    expect(owners(allRows('user_map_preferences'))).toEqual(owners(rows));
+  });
+});
+
 describe('a crafted metadata.json naming tables outside the allowlist (SQLite)', () => {
   const INJECTION = 'nodes; DROP TABLE users; --';
   let dirname: string;
