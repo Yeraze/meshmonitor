@@ -287,6 +287,7 @@ import { migration as meshcorePathLinksMigration, runMigration265Postgres, runMi
 import { migration as meshcorePathHashCollisionsMigration, runMigration266Postgres, runMigration266Mysql } from '../server/migrations/266_create_meshcore_path_hash_collisions.js';
 import { migration as widenNewsCacheFeedDataMigration, runMigration267Postgres, runMigration267Mysql } from '../server/migrations/267_widen_news_cache_feed_data.js';
 import { migration as lookupOnlyNodeKeysMigration, runMigration268Postgres, runMigration268Mysql } from '../server/migrations/268_create_lookup_only_node_keys.js';
+import { migration as rebuildLegacyUserMapPrefsMigration, runMigration269Postgres, runMigration269Mysql } from '../server/migrations/269_rebuild_legacy_user_map_preferences_sqlite.js';
 
 // =====================================================================
 // Registry
@@ -4284,4 +4285,19 @@ registry.register({
   sqlite: (db) => lookupOnlyNodeKeysMigration.up(db),
   postgres: (client) => runMigration268Postgres(client),
   mysql: (pool) => runMigration268Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 269: rebuild SQLite user_map_preferences tables that still carry
+// the legacy `userId NOT NULL` column, which 046 skipped when `id` existed, so
+// every save failed (#6933). No-op on PostgreSQL/MySQL.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 269,
+  name: 'rebuild_legacy_user_map_preferences_sqlite',
+  settingsKey: 'migration_269_rebuild_legacy_user_map_preferences_sqlite',
+  sqlite: (db) => rebuildLegacyUserMapPrefsMigration.up(db),
+  postgres: (client) => runMigration269Postgres(client),
+  mysql: (pool) => runMigration269Mysql(pool),
 });
