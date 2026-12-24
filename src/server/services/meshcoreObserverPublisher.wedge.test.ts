@@ -1,5 +1,5 @@
 /**
- * meshcoreObserverPublisher — refusing-broker teardown (edc3f777 wedge).
+ * meshcoreObserverPublisher — refusing-broker teardown (stop / hot-swap wedge).
  *
  * A broker that rejects auth (CONNACK 4/5, "Not authorized") is not connected.
  * `stop()` used to await a graceful offline publish on it unconditionally;
@@ -168,7 +168,7 @@ async function startWithRefusingA(
   return { refusing, good };
 }
 
-describe('MeshCoreObserverPublisher — a broker refusing auth must not wedge stop / hot-swap (edc3f777)', () => {
+describe('MeshCoreObserverPublisher — a broker refusing auth must not wedge stop / hot-swap', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

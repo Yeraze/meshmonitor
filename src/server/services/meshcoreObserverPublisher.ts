@@ -118,7 +118,7 @@ export const MAX_AUTH_FAILURES = 5;
 export const STATUS_REFRESH_MS = 300_000;
 /**
  * Upper bound on the graceful offline publish in `stop()`. A broker that
- * never acknowledges it must not hold up teardown (edc3f777 wedge). Matches
+ * never acknowledges it must not hold up teardown (refusing-broker wedge). Matches
  * MqttBrokerClient's 2 s flush fallback in disconnect().
  */
 export const OFFLINE_PUBLISH_TIMEOUT_MS = 2_000;
@@ -348,7 +348,7 @@ class ObserverBrokerConnection {
     // refusing auth (CONNACK 4/5) is not connected: mqtt.js would hold the
     // QoS-0 publish in its offline queue and never call the callback, so
     // stop() would hang before disconnect() and leave an orphan client
-    // reconnecting (edc3f777 wedge). Even when connected, the publish is
+    // reconnecting (the refusing-broker wedge). Even when connected, the publish is
     // bounded so a broker that never acknowledges it cannot hold teardown up.
     if (identity && this.topics && client.isConnected()) {
       try {
