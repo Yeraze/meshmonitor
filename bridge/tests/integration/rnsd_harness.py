@@ -134,6 +134,9 @@ class RnsdServer:
         self._capture = _OutputCapture(self.process.stdout)
         wait_for_port("127.0.0.1", self.tcp_port, timeout)
         wait_for_port("127.0.0.1", self.rpc_port, timeout)
+        # rnsd opens the RPC control port last. A bridge that attaches before then has
+        # its first RPC call refused and reports RNS_INIT_FAILED, whatever the test expects.
+        wait_for_port("127.0.0.1", self.rpc_ctrl_port, timeout)
 
     def stop(self, timeout: float = 5.0) -> None:
         if self.process is None:
