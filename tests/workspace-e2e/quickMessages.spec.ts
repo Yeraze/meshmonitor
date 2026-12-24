@@ -51,20 +51,26 @@ for (const width of [1280, 390]) {
       await c.open?.(page, phone);
       const chips = page.getByRole('group', { name: 'Quick messages' });
       const box = page.locator('textarea.message-input');
-      // Classic's bell and position buttons share the send-btn class; Send comes last.
-      const send = chips.locator('xpath=../button[contains(@class, "send-btn")][last()]');
       await chips.scrollIntoViewIfNeeded();
       await expect(chips.getByRole('button')).toHaveText(saved.slice(0, 4).map((m) => m.label));
 
-      const rect = async (l: typeof box) => (await l.boundingBox())!;
-      const [chipsRect, boxRect, sendRect] = [await rect(chips), await rect(box), await rect(send)];
+      // One evaluate, so late content above cannot move the page between measurements.
+      const [chipsRect, boxRect, sendRect, chipRect] = await chips.evaluate((el) => {
+        const row = el.parentElement!;
+        // Classic's bell and position buttons share the send-btn class; Send comes last.
+        const send = [...row.querySelectorAll('.send-btn')].at(-1)!;
+        return [el, row.querySelector('textarea.message-input')!, send, el.querySelector('button')!].map((e) => {
+          const { x, y, width: w, height } = e.getBoundingClientRect();
+          return { x, y, width: w, height };
+        });
+      });
       expect(boxRect.y).toBeGreaterThanOrEqual(chipsRect.y + chipsRect.height);
       expect(sendRect.y).toBeLessThan(boxRect.y + boxRect.height);
       expect(sendRect.y + sendRect.height).toBeGreaterThan(boxRect.y);
       expect(sendRect.x).toBeGreaterThanOrEqual(boxRect.x + boxRect.width);
       expect(chipsRect.x + chipsRect.width).toBeGreaterThanOrEqual(sendRect.x + sendRect.width - 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (phone) expect((await rect(chips.getByRole('button').first())).height).toBeGreaterThanOrEqual(44);
+      if (phone) expect(chipRect.height).toBeGreaterThanOrEqual(44);
 
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${c.name.replace(/ /g, '-')}-${width}.png` });
       await chips.getByRole('button', { name: 'On my way' }).click();
