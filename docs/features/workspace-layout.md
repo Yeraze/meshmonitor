@@ -31,7 +31,7 @@ Links work in both layouts. A Classic link opened in the Workspace redirects to 
   - Rows show only what your permissions allow, with the same gates as Classic.
 - **Overview:** the all-devices map, plus all-device Messages, Telemetry, Packets, Reports and Dashboard, and an "All devices · N of M connected" status line. Under **This MeshMonitor** sit install-wide tools such as Users and the audit log, shown by the same rules Classic uses.
 - **Device settings:** each device has its own settings frame with a category list and search. Edits to a radio save through a review step.
-- **Activity:** a feed of recent events on a Meshtastic device, with a bell and unseen count.
+- **Activity:** a feed of recent events on a Meshtastic or MeshCore device, with a bell and unseen count.
 - **Server:** the install-wide settings Classic keeps under Global Settings: Devices, General, Notification services, Security & privacy, Backup & maintenance, Channel database, Scripts, Map & tiles, Embed, Background jobs, Integrations and Analytics. The list shows only the pages you may open.
 - **You:** account (Sign-in & security, API token), Layout, Language & units, Appearance, Map, Notifications, and Help & about.
 
@@ -39,7 +39,7 @@ From 768 to 1023 px the sidebar is a drawer that opens over the page.
 
 **Phone (narrower than 768 px)**
 
-A bottom tab bar has four tabs: **Home**, **DMs**, **Activity** and **You**. Home opens the device in view, the last one you opened, or the Overview. DMs and Activity follow that device, or the first enabled device if you start on the Overview. Activity is available on Meshtastic devices where you can read messages. Switching devices uses a sheet. The layout updates live when you rotate or resize.
+A bottom tab bar has four tabs: **Home**, **DMs**, **Activity** and **You**. Home opens the device in view, the last one you opened, or the Overview. DMs and Activity follow that device, or the first enabled device if you start on the Overview. Activity is available on Meshtastic and MeshCore devices where you can read messages. Switching devices uses a sheet. The layout updates live when you rotate or resize.
 
 ## Workspace display options
 
