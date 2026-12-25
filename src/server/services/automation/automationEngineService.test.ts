@@ -292,6 +292,44 @@ describe('AutomationEngineService', () => {
     expect(calls[0].args.scopeOverride).toBe('');
   });
 
+  describe('MeshCore route tokens (#6937)', () => {
+    const contacts = vi.fn(async () => [{ publicKey: 'a3'.padEnd(64, '0'), advType: 2, advName: 'Hilltop' }]);
+    const run = async (text: string, msg: Parameters<typeof mcMessage>[0]) => {
+      contacts.mockClear();
+      const { calls, deps } = recorder();
+      await createEnabled('mc-route', {
+        version: 1,
+        nodes: [{ id: 't', type: 'trigger.message', params: {} }, { id: 's', type: 'action.sendMessage', params: { text } }],
+        edges: [{ from: 't', to: 's' }],
+      });
+      const engine = new AutomationEngineService({
+        automationsRepo: autos, varResolver: resolver, deps, data: { ...data, getMeshCoreContacts: contacts }, now: () => clock,
+      });
+      await engine.load();
+      await engine.onMeshCoreMessage(mcMessage(msg), 'default');
+      return calls[0].args.text;
+    };
+
+    it('renders the relay hashes and names', async () => {
+      expect(await run('{{ trigger.route }} | {{ trigger.routeNames }}', { routePath: 'a3,7f', hopCount: 2 }))
+        .toBe('a3→7f | Hilltop→7f');
+      expect(contacts).toHaveBeenCalledWith('default');
+    });
+
+    it('shows direct at 0 hops', async () => {
+      expect(await run('[{{ trigger.route }}|{{ trigger.routeNames }}]', { routePath: null, hopCount: 0 })).toBe('[direct|direct]');
+    });
+
+    it('is empty when the route is unknown', async () => {
+      expect(await run('[{{ trigger.route }}|{{ trigger.routeNames }}]', { routePath: null, hopCount: null })).toBe('[|]');
+    });
+
+    it('does not read contacts when no rule uses the names', async () => {
+      expect(await run('{{ trigger.route }}', { routePath: 'a3,7f', hopCount: 2 })).toBe('a3→7f');
+      expect(contacts).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not fire a MeshCore message automation when the text filter misses', async () => {
     const { calls, deps } = recorder();
     await createEnabled('mc-ping', {

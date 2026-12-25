@@ -251,6 +251,26 @@ export function resolveRouteNames(hops: PathHop[], contacts: MeshCoreContact[]):
   return resolveRoute(hops, contacts).map((r) => r.name ?? r.byte);
 }
 
+/**
+ * Text of a received route for a message template: the hops joined by arrows
+ * with no spaces, to save airtime (#3776), "direct" at zero hops, or undefined
+ * when the route is unknown. Shared by {ROUTE} and the Automation Engine's
+ * `trigger.route` (#6937); each caller picks its own text for unknown.
+ */
+export function formatRoute(route: string | null | undefined, hops: number | null | undefined): string | undefined {
+  const parts = (route ?? '').split(',').map((h) => h.trim()).filter(Boolean);
+  if (parts.length > 0) return parts.join('→');
+  return hops === 0 ? 'direct' : undefined;
+}
+
+/** {@link formatRoute} with each hop hash resolved to a relay name where known. */
+export function formatRouteNames(
+  route: string | null | undefined, hops: number | null | undefined, contacts: MeshCoreContact[],
+): string | undefined {
+  const pathHops = parsePathHops(route);
+  return pathHops.length > 0 ? resolveRouteNames(pathHops, contacts).join('→') : formatRoute(route, hops);
+}
+
 // ---------------------------------------------------------------------------
 // Cross-source fallback (#5909)
 // ---------------------------------------------------------------------------

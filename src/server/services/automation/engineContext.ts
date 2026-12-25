@@ -11,6 +11,7 @@
  * `telemetry.*` (latest reading per metric for the subject node).
  */
 import type { HopEmojiOverrides } from '../../../utils/hopEmoji.js';
+import type { MeshCoreContact } from '../../../utils/meshcoreHelpers.js';
 import { type TriggerContext, resolveTriggerPath, subjectKeyOf, meshCoreSubjectKey, ageMinutesSince } from './triggerContext.js';
 import type { VariableResolver, VarContext } from './variableResolver.js';
 import { interpolate, extractPaths, type InterpolationValue } from './interpolate.js';
@@ -72,6 +73,8 @@ export interface NodeDataProvider {
    * reaction (#5763). Optional; absent or null = the target fields stay unset.
    */
   getMeshCoreMessage?(sourceId: string | null, messageId: string): Promise<{ text: string; fromName: string | null } | null>;
+  /** Contacts of a MeshCore source, to name the relays of a route (#6937). Optional; absent = raw hop hashes. */
+  getMeshCoreContacts?(sourceId: string | null): Promise<MeshCoreContact[]>;
   /** True when `name` is the local node name of any MeshCore source (#5763 self guard). */
   isOwnMeshCoreName?(name: string): Promise<boolean>;
   /**

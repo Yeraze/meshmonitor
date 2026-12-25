@@ -8,6 +8,8 @@ import {
   resolveHop,
   resolveRoute,
   resolveRouteNames,
+  formatRoute,
+  formatRouteNames,
   buildTracePathHops,
   MAX_TRACE_PATH_HOPS,
 } from './meshcorePath.js';
@@ -118,6 +120,19 @@ describe('meshcorePath', () => {
     expect(resolveHop('a3', opts).matches).toHaveLength(2);
     expect(resolveHop('ff', opts).label).toBe('Unknown (0xff)');
     expect(resolveHop('ff', opts).matches).toHaveLength(0);
+  });
+
+  describe('formatRoute / formatRouteNames (#6937)', () => {
+    const contacts = [{ publicKey: 'a3'.padEnd(64, '0'), advType: 2, advName: 'Hilltop' }] as MeshCoreContact[];
+    it.each([
+      ['a3, 7f', 2, 'a3→7f', 'Hilltop→7f'],
+      [null, 0, 'direct', 'direct'],
+      ['', 2, undefined, undefined],
+      [null, null, undefined, undefined],
+    ])('route %j at %j hops', (route, hops, plain, named) => {
+      expect(formatRoute(route, hops)).toBe(plain);
+      expect(formatRouteNames(route, hops, contacts)).toBe(named);
+    });
   });
 
   describe('resolveRouteNames', () => {
