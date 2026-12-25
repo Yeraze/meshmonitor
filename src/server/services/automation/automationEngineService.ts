@@ -14,6 +14,7 @@
 import { logger } from '../../../utils/logger.js';
 import type { DbMessage } from '../../../services/database.js';
 import type { HopEmojiOverrides } from '../../../utils/hopEmoji.js';
+import { formatRouteNames } from '../../../utils/meshcorePath.js';
 import type { AutomationsRepository, AutomationRecord } from '../../../db/repositories/automations.js';
 import type { AutomationHomeAnchorsRepository } from '../../../db/repositories/automationHomeAnchors.js';
 import type { AutomationFireStateRepository } from '../../../db/repositories/automationFireState.js';
@@ -97,6 +98,8 @@ interface LoadedAutomation {
   cooldownScope: CooldownScope;
   /** Per-automation flood ceiling (#4577 Phase 2, RATE-LIMIT). Absent = no cap. */
   rateLimit?: { maxActions: number; windowSeconds: number };
+  /** The rule can read `trigger.routeNames`: it names the token, or runs a script (which gets every field). */
+  usesRouteNames: boolean;
 }
 
 /**
@@ -432,6 +435,7 @@ export class AutomationEngineService {
       : { cooldownSeconds, cooldownScope };
     return {
       id: row.id, name: row.name, graph: result.graph, triggerNode, triggerType, ...cooldown, rateLimit,
+      usesRouteNames: row.config.includes('routeNames') || result.graph.nodes.some((n) => n.type === 'action.runScript'),
     };
   }
 
@@ -1394,7 +1398,13 @@ export class AutomationEngineService {
     const reactionTarget = wantsReactions && msg.reactionTargetId && this.data.getMeshCoreMessage
       ? await this.data.getMeshCoreMessage(sourceId, msg.reactionTargetId)
       : null;
-    const ctx = buildMeshCoreMessageContext(msg, sourceId, this.now(), { channelName, reactionTarget, hopEmojis });
+    // Naming the relays reads the source's contacts, so only do it for a rule that can use it (#6937).
+    const wantsRouteNames = (this.index.get('trigger.message') ?? []).some((a) => a.usesRouteNames);
+    const routeNames = wantsRouteNames
+      ? formatRouteNames(msg.routePath, msg.hopCount,
+        msg.routePath && this.data.getMeshCoreContacts ? await this.data.getMeshCoreContacts(sourceId) : [])
+      : undefined;
+    const ctx = buildMeshCoreMessageContext(msg, sourceId, this.now(), { channelName, reactionTarget, hopEmojis, routeNames });
     return this.runTrigger(
       ctx,
       (a) => (!isSelf || this.includesSelfOrigin(a)) && meshCoreMessageMatchesFilter(msg, a.triggerNode.params ?? {}, channelName),

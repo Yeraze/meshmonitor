@@ -194,7 +194,7 @@ import { maybeRecordMeshCoreDirectRf } from './services/directRfContactRecorder.
 import { walkaboutService } from './services/walkaboutService.js';
 import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
-import { parsePathHops, pathHashBytesOf, resolveRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
+import { parsePathHops, pathHashBytesOf, formatRoute, formatRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
 import {
   MESHCORE_PUBLIC_CHANNEL_SECRET,
@@ -15723,23 +15723,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     scopeCode?: number | null,
   ): { hopsStr: string; routeStr: string; routeNamesStr: string; hashSizeStr: string; scopeStr: string } {
     const hopsStr = hops !== null ? String(hops) : '—';
-    // {ROUTE} expands the cached hop-hash chain into a compact
-    // arrow-separated list (e.g. "a3→7f→02"). Arrows have no surrounding
-    // spaces to save airtime on length-limited MeshCore channels (#3776).
-    // Empty / unknown route falls back to "direct" when hop count is 0 or
-    // "—" otherwise.
-    let routeStr: string;
-    if (route && route.length > 0) {
-      routeStr = route
-        .split(',')
-        .map(h => h.trim())
-        .filter(Boolean)
-        .join('→');
-    } else if (hops === 0) {
-      routeStr = 'direct';
-    } else {
-      routeStr = '—';
-    }
+    // {ROUTE} expands the cached hop-hash chain into a compact arrow-separated
+    // list (e.g. "a3→7f→02"), "direct" at zero hops, or "—" when unknown.
+    const routeStr = formatRoute(route, hops) ?? '—';
     // {ROUTE_NAMES} is {ROUTE} with each relay hash resolved to a repeater /
     // room-server name from the contact list (raw hex when unknown; nearest-
     // to-neighbours best guess on hash collisions). {HASH_SIZE} is the per-hop
@@ -15747,9 +15733,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // path_len's top two bits — inferred from the hop hex width.
     const routeHops = parsePathHops(route);
     const hashSizeStr = routeHops.length > 0 ? String(pathHashBytesOf(routeHops)) : '—';
-    const routeNamesStr = routeHops.length > 0
-      ? resolveRouteNames(routeHops, this.getContacts()).join('→')
-      : routeStr;
+    const routeNamesStr = formatRouteNames(route, hops, this.getContacts()) ?? '—';
     // {SCOPE} resolves to the region name when known, "(unscoped)" when the
     // message was explicitly unscoped (scopeCode === 0), or "—" otherwise (#3865).
     let scopeStr: string;

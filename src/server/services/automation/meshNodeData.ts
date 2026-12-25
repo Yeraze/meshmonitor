@@ -114,6 +114,22 @@ export function createMeshNodeDataProvider(): NodeDataProvider {
       }
     },
 
+    async getMeshCoreContacts(sourceId) {
+      if (!sourceId) return [];
+      try {
+        const manager = sourceManagerRegistry.getManager(sourceId);
+        if (manager && isMeshCoreManager(manager)) return await manager.getContactsForView();
+        // An MQTT ingest source keeps no contact table; its stored nodes name the relays.
+        const rows = await databaseService.meshcore.getNodesBySource(sourceId);
+        return rows.map((n) => ({
+          publicKey: n.publicKey, name: n.name ?? undefined, advType: n.advType ?? undefined,
+          latitude: n.latitude ?? undefined, longitude: n.longitude ?? undefined,
+        }));
+      } catch {
+        return [];
+      }
+    },
+
     async isOwnMeshCoreName(name) {
       try {
         return isOwnMeshCoreNameAnySource(name);

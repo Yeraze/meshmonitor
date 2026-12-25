@@ -1128,6 +1128,23 @@ to something usable. Prefer it (or `{{ trigger.fromName }}`) over the **raw iden
   the contact list. A DM from a sender that is not in the contact list keeps the 12-hex prefix, so a
   full-key **is one of** list will not match it until the contact is known.
 
+### MeshCore route: `{{ trigger.route }}` and `{{ trigger.routeNames }}` {#meshcore-route}
+
+On a MeshCore **message** trigger these show the relays the message came through, not only how many
+(`{{ trigger.hops }}`). They read like Auto-Acknowledge's `{ROUTE}` and `{ROUTE_NAMES}`:
+
+| Token | Example |
+| --- | --- |
+| `{{ trigger.route }}` | `a3→7f` |
+| `{{ trigger.routeNames }}` | `Hilltop→7f` |
+
+- Both show `direct` for a message heard with 0 hops, and are **empty** when the route is unknown
+  (`{ROUTE}` shows `—` there). Room posts carry no route. Both are empty on Meshtastic and Reticulum.
+- A relay MeshMonitor does not know stays as its hash. When several relays share a hash, the name is
+  a best guess, as for [`{ROUTE_NAMES}`](/features/meshcore#route-tokens).
+- A long route uses a lot of a MeshCore message. `route` is the shorter of the two.
+- A **Run a script** step gets them as `MM_ROUTE` and `MM_ROUTE_NAMES`.
+
 ### MeshCore packet hash — `{{ trigger.packetHash }}`
 
 On a MeshCore **message** trigger, `{{ trigger.packetHash }}` is the MeshCore **packet hash** of the

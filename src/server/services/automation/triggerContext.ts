@@ -13,6 +13,7 @@ import type { MeshCoreNodeEventFacts, NodeAircraftData, NodeUpdateOrigin } from 
 import type { TriggerType } from '../../../types/automation.js';
 import { clockOffsetText, clockDirection } from '../../../utils/clockOutOfSync.js';
 import { compileUserRegex } from '../../../utils/safeRegex.js';
+import { formatRoute } from '../../../utils/meshcorePath.js';
 import { hopCountEmoji, hopOrMqttEmoji, type HopEmojiOverrides } from '../../../utils/hopEmoji.js';
 import { autoAckIsIp, autoAckIsZeroHop } from '../../utils/autoAckDecision.js';
 import { REPLY_CONTEXT_TAPBACK, REPLY_CONTEXT_REPLY } from '../../../utils/replyContext.js';
@@ -255,6 +256,8 @@ export function buildMeshCoreMessageContext(
     channelName?: string | null;
     reactionTarget?: { text: string; fromName: string | null } | null;
     hopEmojis?: HopEmojiOverrides;
+    /** The route with relay names, resolved by the engine only when a rule can use it (#6937). */
+    routeNames?: string;
   },
 ): TriggerContext {
   const isTapback = !!msg.reactionEmoji;
@@ -301,6 +304,10 @@ export function buildMeshCoreMessageContext(
     isChannel,
     isBroadcast: isChannel,
     hops,
+    // #6937: the relays this copy came through, as {ROUTE} / {ROUTE_NAMES} show
+    // them. Observed route only: undefined when the frame carried none.
+    route: formatRoute(msg.routePath, msg.hopCount),
+    routeNames: labels?.routeNames,
     // #4340: same shared table as the Meshtastic context; the token is usable
     // in action.sendMessage bodies.
     // #4594: MeshCore sources are never `mqtt_broker`/`mqtt_bridge`, so the MQTT
