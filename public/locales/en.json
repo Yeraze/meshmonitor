@@ -7066,6 +7066,8 @@
   "meshcore.remoteConsole.resumed_timeout_hint": "No reply. If the node rebooted or dropped the session, log in again.",
   "meshcore.remoteConsole.login_without_password": "Log in without a password",
   "meshcore.remoteConsole.login_without_password_hint": "For a node that already has this radio in its access list. You get the permission stored there.",
+  "meshcore.remoteConsole.acl_login_forgotten": "Password-free login forgotten",
+  "meshcore.remoteConsole.acl_login_forget_failed": "Failed to forget the password-free login",
   "meshcore.remoteConsole.forget_acl_login": "Forget password-free login",
   "meshcore.remoteConsole.passwordless_no_access": "{{name}} did not accept a login without a password. It may be out of reach, or its access list may not hold this radio’s public key.",
   "meshcore.remoteConsole.passwordless_not_admin": "{{name}} does not list this radio as an admin. Ask someone with its admin password to add this radio’s public key as Admin under Manage access list.",

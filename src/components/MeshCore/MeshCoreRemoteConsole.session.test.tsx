@@ -30,15 +30,22 @@ vi.mock('./MeshCoreRemoteStatsPanel', () => ({
 vi.mock('./MeshCoreAclManager', () => ({
   MeshCoreAclManager: () => <div data-testid="acl-manager" />,
 }));
-vi.mock('./CliConsoleBody', () => ({
-  CliConsoleBody: (props: { disabled?: boolean; timeoutHint?: string }) => (
-    <div
-      data-testid="cli-console-body"
-      data-disabled={String(!!props.disabled)}
-      data-timeout-hint={props.timeoutHint ?? ''}
-    />
-  ),
-}));
+const appendInfo = vi.hoisted(() => vi.fn());
+vi.mock('./CliConsoleBody', async () => {
+  const { forwardRef, useImperativeHandle } = await import('react');
+  return {
+    CliConsoleBody: forwardRef((props: { disabled?: boolean; timeoutHint?: string }, ref) => {
+      useImperativeHandle(ref, () => ({ appendInfo }));
+      return (
+        <div
+          data-testid="cli-console-body"
+          data-disabled={String(!!props.disabled)}
+          data-timeout-hint={props.timeoutHint ?? ''}
+        />
+      );
+    }),
+  };
+});
 
 const PK = 'a'.repeat(64);
 const ACTIVE = { active: true, loggedInAt: 1_760_000_000_000, isAdmin: true };
@@ -174,7 +181,9 @@ describe('MeshCoreRemoteConsole — remembered sessions (#5785)', () => {
       fireEvent.click(await screen.findByText('Log in again'));
       await waitFor(() => expect(actions.loginRemote).toHaveBeenCalledTimes(1));
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(await screen.findByText('Forget password-free login')).toBeTruthy();
+      fireEvent.click(await screen.findByText('Forget password-free login'));
+      await waitFor(() => expect(appendInfo).toHaveBeenCalledWith('Password-free login forgotten'));
+      expect(appendInfo).not.toHaveBeenCalledWith('Stored password forgotten');
     });
   });
 });

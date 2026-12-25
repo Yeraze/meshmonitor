@@ -297,18 +297,6 @@ export function useMeshCoreRemoteSession({
     void refreshSession();
   }, [actions, log, publicKey, refreshSession, t]);
 
-  const handleForgetCredential = useCallback(async () => {
-    const ok = await actions.forgetRemoteCredential(publicKey);
-    log(
-      ok
-        ? t('meshcore.remoteConsole.credential_forgotten', 'Stored password forgotten')
-        : t('meshcore.remoteConsole.credential_forget_failed', 'Failed to forget stored password'),
-    );
-    void refreshCapability();
-    // Forgetting the password also forgets the remembered session.
-    void refreshSession();
-  }, [actions, log, publicKey, refreshCapability, refreshSession, t]);
-
   const isRotatedForThisContact =
     capability?.rotated.some((r) => r.publicKey.toLowerCase() === publicKey.toLowerCase()) ?? false;
 
@@ -322,6 +310,25 @@ export function useMeshCoreRemoteSession({
   // This radio logged in without a password before and the node granted admin
   // (#6939). A saved password, when there is one, is used first.
   const hasAclLogin = session?.aclLogin === true;
+
+  const handleForgetCredential = useCallback(async () => {
+    const ok = await actions.forgetRemoteCredential(publicKey);
+    // Same words as the button: with no saved password it drops the
+    // password-free login (#6939).
+    const aclOnly = hasAclLogin && !hasSavedCredential;
+    log(
+      ok
+        ? aclOnly
+          ? t('meshcore.remoteConsole.acl_login_forgotten', 'Password-free login forgotten')
+          : t('meshcore.remoteConsole.credential_forgotten', 'Stored password forgotten')
+        : aclOnly
+          ? t('meshcore.remoteConsole.acl_login_forget_failed', 'Failed to forget the password-free login')
+          : t('meshcore.remoteConsole.credential_forget_failed', 'Failed to forget stored password'),
+    );
+    void refreshCapability();
+    // Forgetting the password also forgets the remembered session.
+    void refreshSession();
+  }, [actions, hasAclLogin, hasSavedCredential, log, publicKey, refreshCapability, refreshSession, t]);
 
   // "Log in again": the way in that is on file, else ask for a password.
   const handleLoginAgain = () => {

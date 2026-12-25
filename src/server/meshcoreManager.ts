@@ -11532,7 +11532,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   /** Blank-password login for a node with a confirmed ACL admin entry. */
   private async aclLogin(publicKey: string, floodGate?: AutoFloodGate): Promise<'logged_in' | 'failed'> {
     if (!(await this.hasAclLogin(publicKey))) return 'failed';
-    const { result, outcome, attempts } = await this.loginToNodeWithRetry(publicKey, '', { floodGate });
+    const { result, outcome } = await this.loginToNodeWithRetry(publicKey, '', { floodGate });
     const role = meshcoreLoginRole(result);
     if (outcome === 'ok' && (role === null || role === 'admin')) {
       await this.recordAdminSession(publicKey, result, { confirmedAdmin: true });
@@ -11542,11 +11542,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // The node answered and we are no longer an admin there: stop trying.
       await this.setAclLogin(publicKey, false);
       await this.clearAdminSession(publicKey);
+      logger.warn(
+        `[MeshCore:${this.sourceId}] ${publicKey.substring(0, 8)}… no longer grants admin without a password ` +
+          `(${role ?? outcome}); forgetting that login`,
+      );
     }
-    logger.warn(
-      `[MeshCore:${this.sourceId}] password-free login to ${publicKey.substring(0, 8)}… gave no admin access ` +
-        `(${role ?? outcome}) after ${attempts} attempt(s)`,
-    );
+    // No reply was already logged by loginToNodeWithRetry.
     return 'failed';
   }
 
