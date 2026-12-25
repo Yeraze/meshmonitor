@@ -64,6 +64,8 @@ export const TRIGGER_TOKENS: Record<string, Array<[string, string]>> = {
     ['decryptedBy', 'Channel/key that decrypted it'], ['protocol', 'meshtastic, meshcore or reticulum'],
     ['protocolShort', 'Short protocol code: MT (Meshtastic), MC (MeshCore) or RET (Reticulum)'],
     ['scopeName', 'Region/scope name (MeshCore)'],
+    ['route', 'MeshCore only: relays the message came through, as hop hashes (a3→7f); "direct" at 0 hops, empty when the route is unknown'],
+    ['routeNames', 'MeshCore only: the same route with each relay shown by name where known (Hilltop→7f)'],
     ['packetHash', 'MeshCore only: packet hash, 16 uppercase hex chars — matches map.meshcore.com.hr/#/packets/<hash>. Best-effort for DMs; empty when the raw frame could not be matched (room posts, messages synced after a reconnect)'],
     ['scopeCode', 'Region/scope code — 0 = unscoped (MeshCore)'], ['scoped', 'true if sent with a region (MeshCore)'],
     // ── Reticulum / LXMF only (#6143). Empty on Meshtastic & MeshCore. ──
