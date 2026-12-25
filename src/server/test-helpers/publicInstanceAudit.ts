@@ -188,8 +188,12 @@ function textDefs(): SentinelDef[] {
   }));
 }
 
+/** A Meshtastic MAC as stored (#6942); goes with the public keys. */
+export const MT_MAC = 'a7c3e95b1d2f';
+
 function keyDefs(): SentinelDef[] {
   const defs: SentinelDef[] = [];
+  defs.push({ cls: 'publicKey', store: 'MT', label: 'key:MT:mac', re: new RegExp(MT_MAC, 'i') });
   defs.push({ cls: 'publicKey', store: 'MT', label: 'key:MT:b64', re: new RegExp(esc(MT_KEY_B64)) });
   defs.push({ cls: 'publicKey', store: 'MT', label: 'key:MT:b64-8', re: new RegExp(esc(MT_KEY_B64.slice(0, 8))) });
   defs.push({ cls: 'publicKey', store: 'MT', label: 'key:MT:hex', re: new RegExp(esc(MT_KEY_HEX.slice(0, 13)), 'i') });
@@ -419,6 +423,7 @@ export async function seedMeshtastic(db: Db): Promise<void> {
     longName: NAMES.mtLong,
     publicKey: MT_KEY_B64,
     lastMeshReceivedKey: MT_KEY_B64,
+    macaddr: MT_MAC,
     keyMismatchDetected: true,
     keySecurityIssueDetails: `Key mismatch: node broadcast key ${MT_KEY_B64.slice(0, 8)}...`,
     hasPKC: true,
