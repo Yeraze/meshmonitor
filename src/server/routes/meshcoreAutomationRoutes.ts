@@ -60,6 +60,30 @@ const MANUAL_AUTOMATION_RUN_TIMEOUT_MS = 180_000;
 
 const router = Router({ mergeParams: true });
 
+/**
+ * Parse a single "Send as" setting (#6341 P4, #6937). Absent = leave alone
+ * (`name` undefined), blank = clear (''). Syntax only: the allowlist is applied
+ * at send time, so a name dropped from the list never blocks a save.
+ */
+function parseSenderNameSetting(raw: unknown): { ok: true; name: string | undefined } | { ok: false; message: string } {
+  if (raw === undefined || raw === null) return { ok: true, name: undefined };
+  if (typeof raw === 'string' && raw.trim() === '') return { ok: true, name: '' };
+  const v = validateMeshcoreSenderName(raw);
+  return v.ok ? { ok: true, name: v.name } : { ok: false, message: `Invalid senderName (${v.reason})` };
+}
+
+/** Store a parsed "Send as" setting, with an audit row when a new name is set. */
+async function saveSenderNameSetting(
+  req: Request, sourceId: string, key: string, kind: 'ack' | 'announce', name: string | undefined,
+): Promise<void> {
+  if (name === undefined) return;
+  const prev = (await databaseService.settings.getSettingForSource(sourceId, key)) || '';
+  await databaseService.settings.setSourceSetting(sourceId, key, name);
+  if (name !== '' && name !== prev) {
+    auditMeshcoreEvent(req, 'meshcore_sender_name_automation_set', 'automation', { sourceId, kind, senderName: name });
+  }
+}
+
 // ============ Automatic-flood budget (#6748) ============
 //
 // The per-source daily cap shared by automatic neighbour and telemetry
@@ -715,6 +739,7 @@ router.get(
       const splitLongMessages = await settings.getSettingForSource(sourceId, 'meshcoreAutoAckSplitLongMessages');
       const scopeMode = await settings.getSettingForSource(sourceId, 'meshcoreAutoAckScopeMode');
       const scopeName = await settings.getSettingForSource(sourceId, 'meshcoreAutoAckScopeName');
+      const senderName = await settings.getSettingForSource(sourceId, 'meshcoreAutoAckSenderName');
 
       ok(res, {
         enabled: enabled === 'true',
@@ -741,6 +766,8 @@ router.get(
         // MeshCore scope/region for the ack reply (#3833).
         scopeMode: (scopeMode as 'inherit' | 'trigger' | 'unscoped' | 'named') || 'inherit',
         scopeName: scopeName || '',
+        // Name channel replies are sent under; '' = node name (#6937).
+        senderName: senderName || '',
       });
     } catch (error) {
       logger.error('[API] Error reading meshcore auto-ack settings:', error);
@@ -771,6 +798,7 @@ router.post(
         splitLongMessages,
         scopeMode,
         scopeName,
+        senderName,
       } = req.body as {
         enabled?: boolean;
         regex?: string;
@@ -785,7 +813,12 @@ router.post(
         splitLongMessages?: boolean;
         scopeMode?: 'inherit' | 'trigger' | 'unscoped' | 'named';
         scopeName?: string;
+        senderName?: unknown;
       };
+
+      // Checked before any write, so a bad name leaves the settings untouched.
+      const parsedSenderName = parseSenderNameSetting(senderName);
+      if (!parsedSenderName.ok) return fail(res, 400, 'INVALID_INPUT', parsedSenderName.message);
 
       if (enabled !== undefined) {
         await settings.setSourceSetting(sourceId, 'meshcoreAutoAckEnabled', String(enabled));
@@ -847,6 +880,7 @@ router.post(
       if (scopeName !== undefined) {
         await settings.setSourceSetting(sourceId, 'meshcoreAutoAckScopeName', String(scopeName).trim());
       }
+      await saveSenderNameSetting(req, sourceId, 'meshcoreAutoAckSenderName', 'ack', parsedSenderName.name);
 
       ok(res);
     } catch (error) {
@@ -971,16 +1005,8 @@ router.post(
       }
 
       // Sender name (#6341 P4): '' clears; otherwise syntax only (no allowlist check at save).
-      let newSenderName: string | undefined;
-      if (senderName !== undefined && senderName !== null) {
-        if (typeof senderName === 'string' && senderName.trim() === '') {
-          newSenderName = '';
-        } else {
-          const v = validateMeshcoreSenderName(senderName);
-          if (!v.ok) return fail(res, 400, 'INVALID_INPUT', `Invalid senderName (${v.reason})`);
-          newSenderName = v.name;
-        }
-      }
+      const parsedSenderName = parseSenderNameSetting(senderName);
+      if (!parsedSenderName.ok) return fail(res, 400, 'INVALID_INPUT', parsedSenderName.message);
 
       if (enabled !== undefined) {
         await settings.setSourceSetting(sourceId, 'meshcoreAutoAnnounceEnabled', String(enabled));
@@ -1028,15 +1054,7 @@ router.post(
         await settings.setSourceSetting(sourceId, 'meshcoreAutoAnnounceScopeName', String(scopeName).trim());
       }
 
-      if (newSenderName !== undefined) {
-        const prev = (await settings.getSettingForSource(sourceId, 'meshcoreAutoAnnounceSenderName')) || '';
-        await settings.setSourceSetting(sourceId, 'meshcoreAutoAnnounceSenderName', newSenderName);
-        if (newSenderName !== '' && newSenderName !== prev) {
-          auditMeshcoreEvent(req, 'meshcore_sender_name_automation_set', 'automation', {
-            sourceId, kind: 'announce', senderName: newSenderName,
-          });
-        }
-      }
+      await saveSenderNameSetting(req, sourceId, 'meshcoreAutoAnnounceSenderName', 'announce', parsedSenderName.name);
 
       // Re-arm the scheduler so the new settings take effect immediately. A
       // save sends nothing and never moves the next tick earlier (#6365).

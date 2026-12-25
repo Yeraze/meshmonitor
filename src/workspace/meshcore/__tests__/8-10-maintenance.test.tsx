@@ -21,8 +21,11 @@ const route = `${HELTEC}/settings/maintenance`;
 const pause = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 const sent = (log: { writes: Array<{ method: string; path: string; body: unknown }> }, tail: string) => log.writes.filter((w) => w.path.endsWith(tail));
 
+/** The buttons render disabled until the counts and status load; a click before that does nothing. */
 async function openDanger(name: RegExp | string) {
-  fireEvent.click(await screen.findByRole('button', { name }));
+  const button = await screen.findByRole('button', { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
 }
 
 describe('8-10-maintenance', () => {

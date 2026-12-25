@@ -145,6 +145,8 @@ export interface BuiltinCtx {
   channels: Array<{ id: number; name: string }>;
   contacts: Array<{ publicKey: string; name: string; advType?: number }>;
   scripts: Array<{ path: string; name: string }>;
+  /** Names this user may send under here; empty when the feature is off or unsupported (#6937). */
+  senderNames?: string[];
 }
 
 // ── values ────────────────────────────────────────────────────────────────────
@@ -206,6 +208,21 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
     { kind: 'select', key: `${prefix}scopeMode`, label, options: scopeOptions(withTrigger) },
     { kind: 'text', key: `${prefix}scopeName`, label: t('workspace.meshcore.auto.scope_name'), maxLength: 30, showIf: (v) => getPath(v, `${prefix}scopeMode`) === 'named' },
   ];
+  /** "Send as" for channel sends. Hidden with nothing to pick, unless a name is stored, so it can still be cleared. */
+  const senderNameField = (v: Values, isChannelSend: (x: Values) => boolean = () => true): Field => {
+    const names = ctx.senderNames ?? [];
+    const stored = s(v, 'senderName');
+    const stale = stored !== '' && !names.includes(stored);
+    return {
+      kind: 'select', key: 'senderName', label: t('meshcore.sender_name.picker_label', 'Send as'),
+      options: [
+        { value: '', label: t('meshcore.sender_name.node_name', '(node name)') },
+        ...names.map((name) => ({ value: name, label: name })),
+        ...(stale ? [{ value: stored, label: t('meshcore.sender_name.stale', '(no longer allowed: {{name}}), sends as node name', { name: stored }) }] : []),
+      ],
+      showIf: (x) => (names.length > 0 || stored !== '') && isChannelSend(x),
+    };
+  };
   const splitHelp = t('automation.split_long.help', 'Split a long message into up to 3 marked parts instead of cutting it. Each part is a separate transmission.');
   // Today's warning (MeshCoreAdvertModeField), shown for flood only.
   const floodWarning = t('meshcore.advert.flood_automated_warning');
@@ -214,8 +231,8 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
     { value: 'flood', label: t('meshcore.advert.mode_flood', 'Flood (whole mesh, costly)') },
   ];
 
-  const ackKeys = ['enabled', 'regex', 'message', 'channels', 'directMessages', 'useDM', 'cooldownSeconds', 'preSendDelaySeconds', 'testMessages', 'ignoredNodes', 'splitLongMessages', 'scopeMode', 'scopeName'];
-  const announceKeys = ['enabled', 'intervalHours', 'message', 'channelIndexes', 'splitLongMessages', 'announceOnStart', 'useSchedule', 'schedule', 'advertEnabled', 'advertDelaySeconds', 'advertMode', 'scopeMode', 'scopeName'];
+  const ackKeys = ['enabled', 'regex', 'message', 'channels', 'directMessages', 'useDM', 'cooldownSeconds', 'preSendDelaySeconds', 'testMessages', 'ignoredNodes', 'splitLongMessages', 'scopeMode', 'scopeName', 'senderName'];
+  const announceKeys = ['enabled', 'intervalHours', 'message', 'channelIndexes', 'splitLongMessages', 'announceOnStart', 'useSchedule', 'schedule', 'advertEnabled', 'advertDelaySeconds', 'advertMode', 'scopeMode', 'scopeName', 'senderName'];
 
   const table: Builtin[] = [
     {
@@ -258,7 +275,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
           directMessages: !!d.directMessages, useDM: !!d.useDM, cooldownSeconds: typeof d.cooldownSeconds === 'number' ? d.cooldownSeconds : 0,
           preSendDelaySeconds: typeof d.preSendDelaySeconds === 'number' ? d.preSendDelaySeconds : 0, testMessages: d.testMessages || '',
           ignoredNodes: typeof d.ignoredNodes === 'string' ? d.ignoredNodes : '', splitLongMessages: d.splitLongMessages === true,
-          scopeMode: d.scopeMode || 'inherit', scopeName: d.scopeName || '',
+          scopeMode: d.scopeMode || 'inherit', scopeName: d.scopeName || '', senderName: d.senderName || '',
         };
       },
       save: async (sourceId, v) => { await apiService.post(auto(sourceId, 'autoack'), pick(v, ackKeys)); },
@@ -274,7 +291,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         const err = regexError(s(v, 'regex'));
         return err ? `Invalid regex pattern: ${err}` : null;
       },
-      fields: () => [
+      fields: (v) => [
         { kind: 'toggle', key: 'enabled', label: t('workspace.meshcore.auto.ack', 'Auto-ack') },
         { kind: 'text', key: 'regex', label: t('automation.auto_ack.regex_label', 'Trigger Pattern (regular expression)'), mono: true, maxLength: 100,
           help: t('meshcore.automation.autoack.regex_default', 'Default: ^(test|ping)') },
@@ -285,6 +302,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         { kind: 'toggle', key: 'useDM', label: t('meshcore.automation.autoack.always_respond_dm', 'Always respond via DM') },
         { kind: 'toggle', key: 'splitLongMessages', label: t('meshcore.automation.autoack.split_label', 'Long Replies'), help: splitHelp },
         ...scopeFields(t('meshcore.automation.autoack.scope_label', 'Reply Scope'), true),
+        senderNameField(v, (x) => !b(x, 'useDM')),
         { kind: 'number', key: 'cooldownSeconds', label: t('automation.auto_ack.cooldown_label', 'Per-Sender Cooldown'), min: 0, max: 3600,
           help: t('automation.auto_ack.cooldown_help', 'seconds (0 = no cooldown)') },
         { kind: 'number', key: 'preSendDelaySeconds', label: t('automation.auto_ack.presend_delay_label', 'Pre-Send Delay'), min: 0, max: 120,
@@ -309,7 +327,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
           advertEnabled: !!d.advertEnabled, advertDelaySeconds: d.advertDelaySeconds ?? 30,
           // An older server omits advertMode; its enabled bursts flood (MeshCoreAutoAnnounceSection).
           advertMode: isMeshCoreAdvertMode(d.advertMode) ? d.advertMode : d.advertEnabled ? LEGACY_MESHCORE_ADVERT_MODE : DEFAULT_MESHCORE_ADVERT_MODE,
-          scopeMode: d.scopeMode || 'inherit', scopeName: d.scopeName || '', lastRunAt: d.lastRunAt ?? null,
+          scopeMode: d.scopeMode || 'inherit', scopeName: d.scopeName || '', senderName: d.senderName || '', lastRunAt: d.lastRunAt ?? null,
         };
       },
       save: async (sourceId, v) => { await apiService.post(auto(sourceId, 'announce'), pick(v, announceKeys)); },
@@ -327,7 +345,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         return t('workspace.meshcore.auto.announce_sends', { count, advert, when });
       },
       validate: (v) => (b(v, 'useSchedule') && !isValidCron(s(v, 'schedule'), { seconds: false, alias: true, allowBlankDay: true }) ? t('meshcore.automation.announce.invalid_cron', 'Invalid cron expression') : null),
-      fields: () => [
+      fields: (v) => [
         { kind: 'toggle', key: 'enabled', label: t('workspace.meshcore.auto.announce', 'Auto-announce') },
         { kind: 'toggle', key: 'useSchedule', label: t('automation.auto_announce.scheduled_sends', 'Use Cron Schedule') },
         { kind: 'number', key: 'intervalHours', label: t('automation.auto_announce.interval', 'Announcement Interval (hours)'), min: 1, max: 168, showIf: (v) => !b(v, 'useSchedule') },
@@ -338,6 +356,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         { kind: 'multi', key: 'channelIndexes', label: t('automation.auto_announce.broadcast_channel', 'Broadcast Channels'), options: channelOptions, numeric: true },
         { kind: 'toggle', key: 'splitLongMessages', label: t('meshcore.automation.announce.split_label', 'Long Announcements'), help: splitHelp },
         ...scopeFields(t('meshcore.automation.announce.scope_label', 'Scope'), false),
+        senderNameField(v),
         { kind: 'toggle', key: 'advertEnabled', label: t('meshcore.automation.announce.advert_enabled', 'Send advert after each announcement') },
         { kind: 'select', key: 'advertMode', label: t('meshcore.advert.mode_label', 'Advert reach'), options: advertModes, showIf: (v) => b(v, 'advertEnabled'),
           warn: floodWarning, warnIf: (v) => v.advertMode === 'flood' },
