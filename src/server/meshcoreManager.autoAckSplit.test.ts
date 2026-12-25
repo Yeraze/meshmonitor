@@ -31,6 +31,9 @@ interface Opts {
   defaultScope?: string | null;
   /** Local node name; unset leaves the name unknown (worst-case channel cap). */
   nodeName?: string;
+  /** Stored "Send as" name (#6937), with the source's allowed names. */
+  senderName?: string;
+  allowedNames?: string[];
   /** Stub `sendMessage` itself (default). False drives the real send path over a stubbed bridge. */
   stubSendMessage?: boolean;
   /** Result of the Nth (1-based) stubbed send; default true. */
@@ -81,6 +84,12 @@ function makeManager(opts: Opts) {
     meshcoreAutoAckScopeName: opts.scopeName ?? null,
     meshcoreDefaultScope: opts.defaultScope ?? null,
   };
+  if (opts.senderName !== undefined) {
+    values.meshcoreAutoAckSenderName = opts.senderName;
+    values.meshcoreSenderNameOverride = JSON.stringify({ enabled: true, allowedNames: opts.allowedNames ?? [] });
+    (m as any).localNode = { name: opts.nodeName ?? 'Node', firmwareVer: 13 };
+    (m as any).deviceQuery = vi.fn(async () => ({ repeat: false }));
+  }
   if (opts.split !== undefined) values.meshcoreAutoAckSplitLongMessages = String(opts.split);
   vi.spyOn(databaseService, 'settings', 'get').mockReturnValue({
     getSettingForSource: vi.fn(async (_sourceId: string, key: string) => (key in values ? values[key] : null)),
@@ -122,6 +131,41 @@ describe('MeshCoreManager — Auto-Ack long replies (#5564)', () => {
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  describe('send as another name (#6937)', () => {
+    const stubRaw = (m: MeshCoreManager) => {
+      const raw = vi.fn(async () => ({ ok: true }));
+      (m as any).sendChannelMessageAs = raw;
+      return raw;
+    };
+
+    it('sends a channel reply under the stored name', async () => {
+      const { manager, sends } = makeManager({ reply: 'ack', senderName: 'Bot', allowedNames: ['Bot'] });
+      const raw = stubRaw(manager);
+      await onChannel(manager);
+      expect(raw).toHaveBeenCalledTimes(1);
+      expect(raw.mock.calls[0].slice(0, 3)).toEqual(['ack', 1, 'Bot']);
+      expect(sends).toHaveLength(0);
+    });
+
+    it('falls back to the node name when the name is no longer allowed', async () => {
+      const { manager, sends } = makeManager({ reply: 'ack', senderName: 'Bot', allowedNames: ['Other'] });
+      const raw = stubRaw(manager);
+      await onChannel(manager);
+      expect(raw).not.toHaveBeenCalled();
+      expect(sends).toMatchObject([{ text: 'ack', channel: 1 }]);
+    });
+
+    it('ignores the name for a DM trigger and for "always respond via DM"', async () => {
+      for (const useDM of [false, true]) {
+        const { manager, sends } = makeManager({ reply: 'ack', senderName: 'Bot', allowedNames: ['Bot'], useDM });
+        const raw = stubRaw(manager);
+        await (useDM ? onChannel(manager) : asDm(manager));
+        expect(raw).not.toHaveBeenCalled();
+        expect(sends).toMatchObject([{ text: 'ack', dest: SENDER_KEY }]);
+      }
+    });
   });
 
   describe('split off (default)', () => {

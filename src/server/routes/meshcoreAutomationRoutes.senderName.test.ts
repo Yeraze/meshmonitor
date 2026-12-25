@@ -101,4 +101,32 @@ describe('meshcore automation routes: sender name (#6341 P4)', () => {
     expect((await agent.get(url)).body.data.senderName).toBe('');
     expect(sets()).toHaveLength(1);
   });
+
+  it('autoack (#6937): round trip, one audit row per new name, omitted leaves it, blank clears', async () => {
+    const agent = await h.loginAs(h.limited);
+    const url = `${base(h.sourceA)}/autoack`;
+    expect((await agent.get(url)).body.data.senderName).toBe('');
+    expect((await agent.post(url).send({ senderName: ' Ack Bot ' })).status).toBe(200);
+    expect((await agent.get(url)).body.data.senderName).toBe('Ack Bot');
+    expect(JSON.parse(sets()[0][3] as string)).toMatchObject({ sourceId: h.sourceA, kind: 'ack', senderName: 'Ack Bot' });
+    await agent.post(url).send({ senderName: 'Ack Bot' });
+    await agent.post(url).send({ enabled: true });
+    expect((await agent.get(url)).body.data.senderName).toBe('Ack Bot');
+    expect(sets()).toHaveLength(1);
+    // Per source: the other source and the announce key are untouched.
+    expect(await databaseService.settings.getSettingForSource(h.sourceB, 'meshcoreAutoAckSenderName')).toBeNull();
+    expect(await databaseService.settings.getSettingForSource(h.sourceA, 'meshcoreAutoAnnounceSenderName')).toBeNull();
+    expect((await agent.post(url).send({ senderName: '' })).status).toBe(200);
+    expect((await agent.get(url)).body.data.senderName).toBe('');
+  });
+
+  it('autoack (#6937): a bad name is a 400 and nothing in the request is saved', async () => {
+    const agent = await h.loginAs(h.limited);
+    const url = `${base(h.sourceA)}/autoack`;
+    const res = await agent.post(url).send({ enabled: true, senderName: 'a: b' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_INPUT');
+    expect((await agent.get(url)).body.data.enabled).toBe(false);
+    expect((await agent.post(`${base(h.sourceB)}/autoack`).send({ senderName: 'Bot' })).status).toBe(403);
+  });
 });

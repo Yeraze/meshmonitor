@@ -7,7 +7,9 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../../contexts/AuthContext';
 import apiService from '../../../services/api';
+import { parseUsableSenderNames, pickableSenderNames } from '../../../components/MeshCore/hooks/parseUsableSenderNames';
 import { useMeshCoreRuntime } from '../runtime';
 import { channelsQuery } from '../useMeshCoreLists';
 import { builtinTable, type Builtin, type Values } from './builtins';
@@ -21,6 +23,7 @@ export function useBuiltins({ scripts = false }: { scripts?: boolean } = {}) {
   const { t } = useTranslation();
   const { sourceId, meshCore } = useMeshCoreRuntime();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
   const connected = meshCore.status?.connected ?? false;
   const { data: channels = [] } = useQuery(channelsQuery(sourceId, connected));
   // The responder's and timers' script picker: today's `/api/scripts` read, only on those pages.
@@ -37,14 +40,24 @@ export function useBuiltins({ scripts = false }: { scripts?: boolean } = {}) {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
+  // The "Send as" names this user may pick (#6937); a refused read hides the picker, as today.
+  const { data: senderNames } = useQuery({
+    queryKey: ['workspace', 'meshcore', 'sender-names', sourceId, connected],
+    enabled: hasPermission('automation', 'write', { sourceId }),
+    queryFn: async () => pickableSenderNames(parseUsableSenderNames(
+      await apiService.get<unknown>(`/api/sources/${encodeURIComponent(sourceId)}/meshcore/sender-names`))),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
   const contacts = useMemo(
     () => meshCore.contacts.filter((c) => !c.isLocal).map((c) => ({ publicKey: c.publicKey, name: c.advName || c.name || `${c.publicKey.slice(0, 8)}…`, advType: c.advType })),
     [meshCore.contacts],
   );
   const isCompanion = meshCore.status?.deviceType === 1;
   const table = useMemo(
-    () => builtinTable(t, { channels: channels.map((c) => ({ id: c.id, name: c.name })), contacts, scripts: scriptRows }).filter((b) => !b.companionOnly || isCompanion),
-    [t, channels, contacts, scriptRows, isCompanion],
+    () => builtinTable(t, { channels: channels.map((c) => ({ id: c.id, name: c.name })), contacts, scripts: scriptRows, senderNames }).filter((b) => !b.companionOnly || isCompanion),
+    [t, channels, contacts, scriptRows, senderNames, isCompanion],
   );
   const results = useQueries({
     queries: table.map((b) => ({
