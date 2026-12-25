@@ -1852,6 +1852,8 @@
     "node_details.noise_floor": "噪声基底",
     "node_details.uptime": "运行时长",
     "node_details.node_id": "节点 ID",
+    "node_details.mac_address": "MAC 地址",
+    "node_details.mac_address_hint": "由节点在 NodeInfo 中上报。该字段在 protobuf 中已弃用，但当前固件仍会发送。",
     "node_details.role": "角色",
     "node_details.channel": "频道",
     "node_details.firmware": "固件",

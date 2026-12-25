@@ -1,0 +1,23 @@
+.mac {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.copy {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--color-text);
+}

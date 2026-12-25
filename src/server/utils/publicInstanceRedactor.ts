@@ -453,6 +453,9 @@ function walkObject(obj: Record<string, unknown>, parent: Ctx, cfg: RedactionCon
       out[outKey] = isNumeric(v) && snapActive(ctx.bits)
         ? (typeof v === 'string' ? String(PUBLIC_INSTANCE_PRECISION_BITS) : PUBLIC_INSTANCE_PRECISION_BITS)
         : v;
+    } else if (cfg.hidePublicKeys && key === 'macaddr') {
+      // A hardware id (#6942). Not in the key catalogue: 12 hex digits pass there as a truncated key.
+      out[outKey] = null;
     } else if (cfg.hidePublicKeys && f.pk) {
       out[outKey] = redactPublicKeyValue(v);
     } else if (cfg.hideLongNames && (f.name || (f.nameGate && hasSibling(f.nameGate)))) {

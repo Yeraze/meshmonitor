@@ -1931,6 +1931,8 @@
     "automation.auto_traceroute.schedule_description": "Настройте расписание трассировки маршрута с помощью выражения cron",
     "channels_config.title": "Настройки каналов",
     "node_details.node_id": "ID узла",
+    "node_details.mac_address": "MAC-адрес",
+    "node_details.mac_address_hint": "Сообщается узлом в NodeInfo. Поле устарело в protobuf, но текущая прошивка всё ещё его отправляет.",
     "network_config.ip_address": "IP адрес",
     "admin_commands.position_flag_satinview": "Включить видимость спутников",
     "position_config.find_coordinates": "Здесь вы найдете свои GPS-координаты",

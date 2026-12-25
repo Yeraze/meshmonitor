@@ -1181,6 +1181,8 @@
     "automation.auto_traceroute.schedule_description": "Définissez le planning du traceroute avec une expression cron",
     "channels_config.title": "Configuration des canaux",
     "node_details.node_id": "ID du nœud",
+    "node_details.mac_address": "Adresse MAC",
+    "node_details.mac_address_hint": "Signalée par le nœud dans NodeInfo. Obsolète dans le protobuf, mais le firmware actuel l’envoie encore.",
     "packet_monitor.filter.clear": "Effacer les filtres",
     "network_config.ip_address": "Adresse IP",
     "settings.date_format_description": "Choisissez votre format d’affichage de date préféré",

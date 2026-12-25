@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 - MeshCore: **Log in without a password** for nodes that list your radio as an admin. Time Sync, Neighbours and telemetry subscriptions can use it too. Adds migration 270 (#6939).
+- Meshtastic: node details show the node's **MAC address** with a copy button. MeshMonitor now also stores it for nodes heard over a direct connection, not only MQTT (#6942).
 
 ## [4.18.4] - 2026-12-25
 

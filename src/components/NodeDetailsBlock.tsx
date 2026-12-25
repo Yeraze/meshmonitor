@@ -30,6 +30,8 @@ import { useBatteryEstimate } from '../hooks/useBatteryChemistry';
 import AircraftMarkNote from './AircraftMarkNote';
 import PkiExchangeStatusCard from './PkiExchangeStatusCard';
 import AssetTrackingSection from './AssetTrackingSection';
+import { MacAddress } from './nodes/MacAddress';
+import { isBlankMacAddr } from '../utils/nodeFieldBlanks';
 import NodeNameHistory from './NodeNameHistory';
 import PositionEstimateRationaleBox from './PositionEstimateRationaleBox';
 import NodeChannelEditor from './NodeChannelEditor';
@@ -379,6 +381,14 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
               <div>{formatNodeIdHex(node.nodeNum)}</div>
               <div className="node-detail-secondary">{formatNodeIdDecimal(node.nodeNum)}</div>
             </div>
+          </div>
+        )}
+
+        {/* MAC address (#6942) */}
+        {user?.macaddr && !isBlankMacAddr(user.macaddr) && (
+          <div className="node-detail-card">
+            <div className="node-detail-label">{t('node_details.mac_address')}</div>
+            <div className="node-detail-value"><MacAddress value={user.macaddr} /></div>
           </div>
         )}
 

@@ -412,3 +412,11 @@ describe('NodeDbMaintenanceService', () => {
     });
   });
 });
+
+describe('macaddr (#6942)', () => {
+  it('reaches user.macaddr', () => {
+    const row = { nodeNum: 1, nodeId: '!00000001', macaddr: 'aabbccddeeff' };
+    expect(mapDbNodeToDeviceInfo(row as any).user?.macaddr).toBe('aabbccddeeff');
+    expect(mapDbNodeToDeviceInfo({ ...row, macaddr: null } as any).user?.macaddr).toBeUndefined();
+  });
+});
