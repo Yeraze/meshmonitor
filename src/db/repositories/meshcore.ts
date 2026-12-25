@@ -277,6 +277,11 @@ export interface DbMeshCoreNode {
    * should not read or write this directly.
    */
   adminCredential?: string | null;
+  /**
+   * Our companion's public key when a blank-password (ACL) login to this node
+   * was confirmed as admin (migration 270, #6939). NULL = not confirmed.
+   */
+  aclLoginSelfKey?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -1650,6 +1655,36 @@ export class MeshCoreRepository extends BaseRepository {
       .where(and(eq(meshcoreNodes.publicKey, publicKey), eq(meshcoreNodes.sourceId, sourceId)))
       .limit(1);
     return (result[0]?.adminCredential as string | null) ?? null;
+  }
+
+  /**
+   * Remember (or, with null, forget) that a blank-password login to this node
+   * gave `selfPublicKey` admin through the node's ACL (#6939). No secret.
+   * UPDATE-only, like `setAdminCredential`.
+   */
+  async setAclLoginSelfKey(sourceId: string, publicKey: string, selfPublicKey: string | null): Promise<void> {
+    if (!sourceId) {
+      throw new Error('MeshCoreRepository.setAclLoginSelfKey requires a sourceId');
+    }
+    const { meshcoreNodes } = this.tables;
+    await this.db
+      .update(meshcoreNodes)
+      .set({ aclLoginSelfKey: selfPublicKey?.toLowerCase() ?? null, updatedAt: this.now() })
+      .where(and(eq(meshcoreNodes.publicKey, publicKey), eq(meshcoreNodes.sourceId, sourceId)));
+  }
+
+  /** The companion key confirmed by `setAclLoginSelfKey`, or null. */
+  async getAclLoginSelfKey(sourceId: string, publicKey: string): Promise<string | null> {
+    if (!sourceId) {
+      throw new Error('MeshCoreRepository.getAclLoginSelfKey requires a sourceId');
+    }
+    const { meshcoreNodes } = this.tables;
+    const result = await this.db
+      .select({ aclLoginSelfKey: meshcoreNodes.aclLoginSelfKey })
+      .from(meshcoreNodes)
+      .where(and(eq(meshcoreNodes.publicKey, publicKey), eq(meshcoreNodes.sourceId, sourceId)))
+      .limit(1);
+    return (result[0]?.aclLoginSelfKey as string | null) ?? null;
   }
 
   // ---- Room credential (same envelope format as adminCredential) ----

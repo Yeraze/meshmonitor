@@ -130,11 +130,14 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     handleModalCancel,
     handleLogin,
     handleLoginWithSaved,
+    handleLoginWithoutPassword,
+    handleLoginAgain,
     handleResume,
     handleLogout,
     handleForgetCredential,
     isRotatedForThisContact,
     hasSavedCredential,
+    hasAclLogin,
     canResume,
     sessionWhen,
   } = useMeshCoreRemoteSession({ publicKey, contactName, actions, log });
@@ -165,17 +168,29 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
     <button
       type="button"
       className="mrc-btn-secondary"
-      onClick={() => {
-        setLoginError(null);
-        if (hasSavedCredential) void handleLoginWithSaved();
-        else setShowLogin(true);
-      }}
+      onClick={handleLoginAgain}
       disabled={loginBusy || blocked}
       title={blockedTitle}
     >
       {loginBusy
         ? t('meshcore.remoteConsole.logging_in', 'Logging in…')
         : t('meshcore.remoteConsole.login_again_button', 'Log in again')}
+    </button>
+  );
+
+  // #6939: a node that has this radio in its access list needs no password.
+  const passwordFreeButton = (
+    <button
+      type="button"
+      className="mrc-btn-secondary"
+      onClick={() => void handleLoginWithoutPassword()}
+      disabled={loginBusy || blocked}
+      title={blockedTitle ?? t(
+        'meshcore.remoteConsole.login_without_password_hint',
+        'For a node that already has this radio in its access list. You get the permission stored there.',
+      )}
+    >
+      {t('meshcore.remoteConsole.login_without_password', 'Log in without a password')}
     </button>
   );
 
@@ -276,7 +291,9 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
               <UiIcon name="power" size={14} /> {t('meshcore.remoteConsole.logout_button', 'Log out')}
             </button>
             <button type="button" className="mrc-btn-secondary" onClick={handleForgetCredential}>
-              {t('meshcore.remoteConsole.forget_credential', 'Forget stored password')}
+              {hasAclLogin && !hasSavedCredential
+                ? t('meshcore.remoteConsole.forget_acl_login', 'Forget password-free login')
+                : t('meshcore.remoteConsole.forget_credential', 'Forget stored password')}
             </button>
           </>
         ) : canResume ? (
@@ -314,20 +331,24 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
             >
               {t('meshcore.remoteConsole.login_different', 'Use a different password')}
             </button>
+            {passwordFreeButton}
           </>
         ) : (
-          <button
-            type="button"
-            className="mrc-btn-primary"
-            onClick={() => {
-              setLoginError(null);
-              setShowLogin(true);
-            }}
-            disabled={loginBusy || blocked}
-            title={blockedTitle}
-          >
-            {t('meshcore.remoteConsole.login_button', 'Log in to {{name}}', { name: contactName })}
-          </button>
+          <>
+            <button
+              type="button"
+              className="mrc-btn-primary"
+              onClick={() => {
+                setLoginError(null);
+                setShowLogin(true);
+              }}
+              disabled={loginBusy || blocked}
+              title={blockedTitle}
+            >
+              {t('meshcore.remoteConsole.login_button', 'Log in to {{name}}', { name: contactName })}
+            </button>
+            {passwordFreeButton}
+          </>
         )}
       </div>
 
@@ -428,7 +449,7 @@ export const MeshCoreRemoteConsole: React.FC<MeshCoreRemoteConsoleProps> = ({
               <p className="mrc-modal-hint">
                 {t(
                   'meshcore.remoteConsole.password_hint_tiers',
-                  'Admin password: full control. Read-only password (firmware 1.19 and newer, when the node has one): status and telemetry, no commands or changes. Guest password, or blank: guest access.',
+                  'Admin password: full control. Read-only password (firmware 1.19 and newer, when the node has one): status and telemetry, no commands or changes. Guest password: guest access. Blank: the permission this radio has in the node’s access list, or guest access if it has none.',
                 )}
               </p>
             ) : (

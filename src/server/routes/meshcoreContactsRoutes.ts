@@ -2176,8 +2176,9 @@ router.patch(
  * neighbours-config GET.
  *
  * `hasSavedCredential` is included because time sync is the one per-node
- * scheduler that CANNOT work without a saved admin password — `time` is a
- * mutating verb, so a guest session is not enough. Surfacing it here lets the
+ * scheduler that CANNOT work without an admin login — `time` is a mutating
+ * verb, so a guest session is not enough. `hasAclLogin` is the other way in:
+ * a password-free login confirmed as admin (#6939). Surfacing it here lets the
  * UI warn at configuration time instead of leaving the user to discover the
  * failure in the logs 12 hours later.
  *
@@ -2213,6 +2214,7 @@ router.get(
           lastSyncAt: node?.lastTimeSyncAt ?? null,
           minIntervalMinutes: TIME_SYNC_MIN_INTERVAL_MINUTES,
           hasSavedCredential: Boolean(node?.adminCredential),
+          hasAclLogin: Boolean(node?.aclLoginSelfKey),
         },
       });
     } catch (error) {
@@ -2316,6 +2318,7 @@ router.patch(
           lastSyncAt: node?.lastTimeSyncAt ?? null,
           minIntervalMinutes: TIME_SYNC_MIN_INTERVAL_MINUTES,
           hasSavedCredential: Boolean(node?.adminCredential),
+          hasAclLogin: Boolean(node?.aclLoginSelfKey),
         },
       });
     } catch (error) {
@@ -2393,7 +2396,7 @@ router.post(
       if (result.status === 'no-credential') {
         return res.status(409).json({
           success: false,
-          error: 'No usable saved admin password for this node. Save one, then retry.',
+          error: 'Could not log in to this node as admin. Log in from its remote console and save the password, or log in without a password, then retry.',
           code: 'NO_SAVED_CREDENTIAL',
         });
       }

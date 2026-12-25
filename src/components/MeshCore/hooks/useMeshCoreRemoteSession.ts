@@ -176,11 +176,11 @@ export function useMeshCoreRemoteSession({
     setShowLogin(false);
   }, [cancelLoginAttempt, loginBusy]);
 
-  const handleLogin = useCallback(async () => {
+  const login = useCallback(async (password: string, remember: boolean, passwordFree: boolean) => {
     setLoginBusy(true);
     setLoginError(null);
     const { value: result, cancelledByUser } = await runLogin((requestId) =>
-      actions.loginRemote(publicKey, loginPassword, rememberPassword, { requestId }),
+      actions.loginRemote(publicKey, password, remember, { requestId }),
     );
     setLoginBusy(false);
     if (cancelledByUser || result.cancelled) {
@@ -189,7 +189,15 @@ export function useMeshCoreRemoteSession({
     }
     if (!result.success) {
       setLoginError(
-        result.code === 'CREDENTIAL_PERSISTENCE_DISABLED'
+        passwordFree && (result.reason === 'no_reply' || result.reason === 'rejected')
+          // A node can stay silent when our key is not in its access list, so
+          // silence here is not only a link problem.
+          ? t(
+            'meshcore.remoteConsole.passwordless_no_access',
+            '{{name}} did not accept a login without a password. It may be out of reach, or its access list may not hold this radio’s public key.',
+            { name: contactName },
+          )
+          : result.code === 'CREDENTIAL_PERSISTENCE_DISABLED'
           ? result.reason || result.error || t('meshcore.remoteConsole.persistence_disabled', 'Saving credentials is disabled')
           : loginFailureText(result),
       );
@@ -206,9 +214,28 @@ export function useMeshCoreRemoteSession({
         ? t('meshcore.remoteConsole.login_success_persisted', 'Logged in — password saved on this server')
         : t('meshcore.remoteConsole.login_success', 'Logged in'),
     );
-    if (isMeshcoreNonAdminRole(result.role)) log(roleNoteText(result.role));
+    if (isMeshcoreNonAdminRole(result.role)) {
+      log(roleNoteText(result.role));
+      if (passwordFree) {
+        setLoginError(t(
+          'meshcore.remoteConsole.passwordless_not_admin',
+          '{{name}} does not list this radio as an admin. Ask someone with its admin password to add this radio’s public key as Admin under Manage access list.',
+          { name: contactName },
+        ));
+      }
+    }
     void refreshCapability();
-  }, [actions, handleLoginCancelled, log, loginFailureText, loginPassword, publicKey, roleNoteText, runLogin, refreshCapability, refreshSession, rememberPassword, t]);
+  }, [actions, contactName, handleLoginCancelled, log, loginFailureText, publicKey, roleNoteText, runLogin, refreshCapability, refreshSession, t]);
+
+  const handleLogin = useCallback(
+    () => login(loginPassword, rememberPassword, false),
+    [login, loginPassword, rememberPassword],
+  );
+
+  // Password-free login (#6939): a blank password. A node that has our key in
+  // its access list gives back the permission stored there. Nothing is saved
+  // but the fact that it worked, which the scheduled jobs then use.
+  const handleLoginWithoutPassword = useCallback(() => login('', false, true), [login]);
 
   // On-demand login using the saved password (one click, no re-typing). This
   // is the only place the saved credential is used from the console, and only
@@ -270,18 +297,6 @@ export function useMeshCoreRemoteSession({
     void refreshSession();
   }, [actions, log, publicKey, refreshSession, t]);
 
-  const handleForgetCredential = useCallback(async () => {
-    const ok = await actions.forgetRemoteCredential(publicKey);
-    log(
-      ok
-        ? t('meshcore.remoteConsole.credential_forgotten', 'Stored password forgotten')
-        : t('meshcore.remoteConsole.credential_forget_failed', 'Failed to forget stored password'),
-    );
-    void refreshCapability();
-    // Forgetting the password also forgets the remembered session.
-    void refreshSession();
-  }, [actions, log, publicKey, refreshCapability, refreshSession, t]);
-
   const isRotatedForThisContact =
     capability?.rotated.some((r) => r.publicKey.toLowerCase() === publicKey.toLowerCase()) ?? false;
 
@@ -291,6 +306,37 @@ export function useMeshCoreRemoteSession({
   const hasSavedCredential =
     (capability?.stored.some((s) => s.publicKey.toLowerCase() === publicKey.toLowerCase()) ?? false) &&
     !isRotatedForThisContact;
+
+  // This radio logged in without a password before and the node granted admin
+  // (#6939). A saved password, when there is one, is used first.
+  const hasAclLogin = session?.aclLogin === true;
+
+  const handleForgetCredential = useCallback(async () => {
+    const ok = await actions.forgetRemoteCredential(publicKey);
+    // Same words as the button: with no saved password it drops the
+    // password-free login (#6939).
+    const aclOnly = hasAclLogin && !hasSavedCredential;
+    log(
+      ok
+        ? aclOnly
+          ? t('meshcore.remoteConsole.acl_login_forgotten', 'Password-free login forgotten')
+          : t('meshcore.remoteConsole.credential_forgotten', 'Stored password forgotten')
+        : aclOnly
+          ? t('meshcore.remoteConsole.acl_login_forget_failed', 'Failed to forget the password-free login')
+          : t('meshcore.remoteConsole.credential_forget_failed', 'Failed to forget stored password'),
+    );
+    void refreshCapability();
+    // Forgetting the password also forgets the remembered session.
+    void refreshSession();
+  }, [actions, hasAclLogin, hasSavedCredential, log, publicKey, refreshCapability, refreshSession, t]);
+
+  // "Log in again": the way in that is on file, else ask for a password.
+  const handleLoginAgain = () => {
+    setLoginError(null);
+    if (hasSavedCredential) void handleLoginWithSaved();
+    else if (hasAclLogin) void handleLoginWithoutPassword();
+    else setShowLogin(true);
+  };
 
   const canResume = !loggedIn && session?.active === true;
   // Logged in, but the node granted less than admin: no CLI, no writes.
@@ -319,11 +365,14 @@ export function useMeshCoreRemoteSession({
     handleModalCancel,
     handleLogin,
     handleLoginWithSaved,
+    handleLoginWithoutPassword,
+    handleLoginAgain,
     handleResume,
     handleLogout,
     handleForgetCredential,
     isRotatedForThisContact,
     hasSavedCredential,
+    hasAclLogin,
     canResume,
     sessionWhen,
   };

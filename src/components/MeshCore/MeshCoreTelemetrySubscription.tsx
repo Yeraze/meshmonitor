@@ -122,7 +122,7 @@ export const MeshCoreTelemetrySubscription: React.FC<Props> = ({ baseUrl, source
   };
 
   const errorText: Record<TelemetrySubscriptionError, string> = {
-    no_credential: t('meshcore.telemetry_sub.err_no_credential', 'Login failed. Save a read-only or admin password for this node.'),
+    no_credential: t('meshcore.telemetry_sub.err_no_credential', 'Login failed. Save a read-only or admin password for this node, or log in without a password if it lists this radio as an admin.'),
     guest_role: t('meshcore.telemetry_sub.err_guest_role', 'The saved password only grants guest access. Subscriptions need a read-only or admin password.'),
     refused: t('meshcore.telemetry_sub.err_refused', 'The node refused the subscription.'),
     no_reply: t('meshcore.telemetry_sub.err_no_reply', 'No reply from the node. It may run firmware older than 1.19.'),

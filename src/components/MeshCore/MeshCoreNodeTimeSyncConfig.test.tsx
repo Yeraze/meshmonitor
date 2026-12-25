@@ -108,6 +108,17 @@ describe('MeshCoreNodeTimeSyncConfig', () => {
     });
   });
 
+  it('warns with no admin login on file, but not with a password-free one (#6939)', async () => {
+    csrfFetchMock.mockResolvedValue(okResponse(defaultGet({ hasSavedCredential: false })));
+    const first = renderPanel();
+    expect(await screen.findByText(/No admin login is on file/)).toBeInTheDocument();
+    first.unmount();
+    csrfFetchMock.mockResolvedValue(okResponse(defaultGet({ hasSavedCredential: false, hasAclLogin: true })));
+    renderPanel();
+    expect(await screen.findByText('Sync Clock')).toBeInTheDocument();
+    expect(screen.queryByText(/No admin login is on file/)).toBeNull();
+  });
+
   it('renders the sync button once loaded', async () => {
     renderPanel();
     expect(await screen.findByText('Sync Clock')).toBeInTheDocument();
@@ -168,7 +179,7 @@ describe('MeshCoreNodeTimeSyncConfig', () => {
     });
     renderPanel();
     // No up-front banner, because the blob exists.
-    expect(screen.queryByText(/No admin password is saved/)).toBeNull();
+    expect(screen.queryByText(/No admin login is on file/)).toBeNull();
 
     fireEvent.click(await screen.findByText('Sync Clock'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/SESSION_SECRET/);
@@ -180,14 +191,14 @@ describe('MeshCoreNodeTimeSyncConfig', () => {
     );
     renderPanel();
     expect(
-      await screen.findByText(/No admin password is saved for this node/),
+      await screen.findByText(/No admin login is on file for this node/),
     ).toBeInTheDocument();
   });
 
   it('does not warn about credentials when one is saved', async () => {
     renderPanel();
     await screen.findByText('Sync Clock');
-    expect(screen.queryByText(/No admin password is saved/)).toBeNull();
+    expect(screen.queryByText(/No admin login is on file/)).toBeNull();
   });
 
   it('PATCHes enabled when the toggle is switched on', async () => {

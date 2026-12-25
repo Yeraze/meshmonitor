@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- MeshCore: **Log in without a password** for nodes that list your radio as an admin. Time Sync, Neighbours and telemetry subscriptions can use it too. Adds migration 270 (#6939).
+
 ## [4.18.4] - 2026-12-25
 
 The Christmas Edition. Adds quick messages, a Paths view in the Traceroute Explorer, and missed-message replay for the MeshCore Virtual Node. Caps subscriptions on the embedded MQTT broker (GHSA-7rcr-g932-x8pv). See the [v4.18.4 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.4) and the [release post](https://meshmonitor.org/blog/2026-12-25-v4.18.4-release) for the full list.
