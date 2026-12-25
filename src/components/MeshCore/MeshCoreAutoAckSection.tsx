@@ -8,6 +8,7 @@ import { NumberInput } from '../common/NumberInput';
 import { NumberInputScope } from '../common/NumberInputScope';
 import { useNumberInputScope } from '../common/numberInputScopeContext';
 import { ScopeSelectField, type ScopeMode } from './ScopeSelectField';
+import { SenderNameField } from './SenderNameField';
 import { ConfigSection } from '../shared/config/ConfigSection';
 import { AutomationEngineNote } from '../shared/config/AutomationEngineNote';
 import { ConfigGroup } from '../shared/config/ConfigGroup';
@@ -41,6 +42,8 @@ interface AutoAckSettings {
   /** MeshCore scope/region for the ack reply (#3833). */
   scopeMode: ScopeMode;
   scopeName: string;
+  /** Name channel replies are sent under; '' = node name (#6937). */
+  senderName: string;
 }
 
 interface MeshCoreChannelRow {
@@ -66,6 +69,7 @@ const DEFAULTS: AutoAckSettings = {
   splitLongMessages: false,
   scopeMode: 'inherit',
   scopeName: '',
+  senderName: '',
 };
 
 const validateRegex = (pattern: string): { valid: boolean; error?: string } => {
@@ -135,6 +139,7 @@ export const MeshCoreAutoAckSection: React.FC<MeshCoreAutoAckSectionProps> = ({ 
           splitLongMessages: json.data.splitLongMessages === true,
           scopeMode: (json.data.scopeMode as ScopeMode) || 'inherit',
           scopeName: json.data.scopeName || '',
+          senderName: json.data.senderName || '',
         };
         setSettings(s);
         setInitial(s);
@@ -188,6 +193,7 @@ export const MeshCoreAutoAckSection: React.FC<MeshCoreAutoAckSectionProps> = ({ 
       settings.splitLongMessages !== initial.splitLongMessages ||
       settings.scopeMode !== initial.scopeMode ||
       settings.scopeName !== initial.scopeName ||
+      settings.senderName !== initial.senderName ||
       channelsChanged,
     );
   }, [settings, initial, loaded]);
@@ -219,6 +225,7 @@ export const MeshCoreAutoAckSection: React.FC<MeshCoreAutoAckSectionProps> = ({ 
             splitLongMessages: settings.splitLongMessages,
             scopeMode: settings.scopeMode,
             scopeName: settings.scopeName,
+            senderName: settings.senderName,
           }),
         },
       );
@@ -508,6 +515,17 @@ export const MeshCoreAutoAckSection: React.FC<MeshCoreAutoAckSectionProps> = ({ 
             />
           </div>
         </div>
+
+        {/* Sender name override, channel replies only (#6937) */}
+        {!settings.useDM && (
+          <SenderNameField
+            baseUrl={baseUrl}
+            sourceId={sourceId}
+            idPrefix="autoack"
+            value={settings.senderName}
+            onChange={(name) => update('senderName', name ?? '')}
+          />
+        )}
 
         {/* Long replies (#5564): truncate (default) or split into up to 3 sends. */}
         <div className="setting-item">

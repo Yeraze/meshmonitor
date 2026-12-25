@@ -15997,6 +15997,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         scopeOverride,
         split: splitEnabled,
         label: 'Auto-ack',
+        // Channel replies only; a DM ignores it (#6937).
+        senderName: (await settings.getSettingForSource(sourceId, 'meshcoreAutoAckSenderName')) || undefined,
       });
     } catch (err) {
       logger.error(`[MeshCore:${this.sourceId}] Auto-ack handler threw: ${(err as Error).message}`);

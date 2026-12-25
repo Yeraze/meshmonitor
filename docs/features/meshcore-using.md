@@ -231,7 +231,7 @@ An API caller can send a channel message under a name of its own (`senderName` o
 - **Resend** goes out raw under the same name and the same time stamp. It is refused if the name was removed from the list or the feature was turned off.
 - Receive-only mode blocks it like any other send.
 
-**In automations and the composer.** The same list feeds a **Send as** picker on the channel composer and on these automations: timer triggers, auto-responder triggers (channel replies only), auto-announce, and the Automation Engine *Send message* action (Advanced, *Send as*). The picker shows only when the list is on, the companion firmware supports it, and you can send or edit automations on the source (`messages:write` or `automation:write`).
+**In automations and the composer.** The same list feeds a **Send as** picker on the channel composer and on these automations: timer triggers, auto-responder triggers (channel replies only), Auto-Acknowledge (channel replies only), auto-announce, and the Automation Engine *Send message* action (Advanced, *Send as*). The picker shows only when the list is on, the companion firmware supports it, and you can send or edit automations on the source (`messages:write` or `automation:write`).
 
 - A save checks the name's syntax only. It does not check the list, so a name later removed from the list never blocks saving the rest of a trigger.
 - **At send time a name that is not allowed falls back to the node's own name**, with one warning in the log, and the message still goes out. This covers a name removed from the list, the feature turned off, client repeat on, and firmware older than 1.16. A send never changes name between split parts.
