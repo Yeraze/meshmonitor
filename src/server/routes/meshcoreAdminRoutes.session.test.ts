@@ -33,6 +33,7 @@ vi.mock('../sourceManagerRegistry.js', () => {
     getAdminSession: getSessionMock,
     recordAdminSession: recordMock,
     clearAdminSession: clearMock,
+    hasAclLogin: async () => true,
     isReceiveOnly: () => false,
     canTransmit: () => true,
   });
@@ -82,7 +83,7 @@ describe('meshcore admin routes — remembered sessions (#5785)', () => {
       const agent = await harness.loginAs(harness.admin);
       const res = await agent.get(sessionUrl(harness.sourceA));
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ success: true, data: { active: true, loggedInAt: 1234, isAdmin: true } });
+      expect(res.body).toEqual({ success: true, data: { active: true, loggedInAt: 1234, isAdmin: true, aclLogin: true } });
       expect(getSessionMock).toHaveBeenCalledWith(PK);
       expect(retryMock).not.toHaveBeenCalled();
     });
@@ -178,6 +179,18 @@ describe('meshcore admin routes — remembered sessions (#5785)', () => {
       retryMock.mockResolvedValueOnce({ result: null, outcome: 'rejected', attempts: 1 });
       expect((await agent.post(url).send({ publicKey: PK })).status).toBe(401);
       expect(clearMock).toHaveBeenCalledWith(PK);
+    });
+
+    it('forgetting also drops the password-free login, on this source only (#6939)', async () => {
+      const mc = harness.db.meshcore;
+      for (const s of [harness.sourceA, harness.sourceB]) {
+        await mc.upsertNode({ publicKey: PK, name: 'rep', advType: 2 }, s);
+        await mc.setAclLoginSelfKey(s, PK, SELF);
+      }
+      const agent = await harness.loginAs(harness.admin);
+      expect((await agent.delete(`/sources/${harness.sourceA}/meshcore/admin/credentials/${PK}`)).status).toBe(200);
+      expect(await mc.getAclLoginSelfKey(harness.sourceA, PK)).toBeNull();
+      expect(await mc.getAclLoginSelfKey(harness.sourceB, PK)).toBe(SELF);
     });
 
     it('forgetting the saved password also forgets the session', async () => {

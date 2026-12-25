@@ -1329,6 +1329,8 @@ describe('MeshCore Routes', () => {
     });
 
     it('clears a saved credential and returns success', async () => {
+      // Forgetting also drops the password-free login (#6939).
+      (DatabaseService as any).meshcore = { setAclLoginSelfKey: vi.fn(async () => undefined) };
       const response = await authenticatedAgent.delete(
         `/api/sources/test-source/meshcore/admin/credentials/${validKey}`,
       );
@@ -2943,6 +2945,8 @@ describe('MeshCore Routes', () => {
     });
 
     it('logs meshcore_credential_forget on DELETE /admin/credentials/:publicKey', async () => {
+      // Forgetting also drops the password-free login (#6939).
+      (DatabaseService as any).meshcore = { setAclLoginSelfKey: vi.fn(async () => undefined) };
       await authenticatedAgent.delete(`/api/sources/test-source/meshcore/admin/credentials/${validKey}`);
       const entry = lastAudit();
       expect(entry?.action).toBe('meshcore_credential_forget');

@@ -288,6 +288,7 @@ import { migration as meshcorePathHashCollisionsMigration, runMigration266Postgr
 import { migration as widenNewsCacheFeedDataMigration, runMigration267Postgres, runMigration267Mysql } from '../server/migrations/267_widen_news_cache_feed_data.js';
 import { migration as lookupOnlyNodeKeysMigration, runMigration268Postgres, runMigration268Mysql } from '../server/migrations/268_create_lookup_only_node_keys.js';
 import { migration as rebuildLegacyUserMapPrefsMigration, runMigration269Postgres, runMigration269Mysql } from '../server/migrations/269_rebuild_legacy_user_map_preferences_sqlite.js';
+import { migration as meshcoreAclLoginMigration, runMigration270Postgres, runMigration270Mysql } from '../server/migrations/270_add_meshcore_acl_login_self_key.js';
 
 // =====================================================================
 // Registry
@@ -4300,4 +4301,18 @@ registry.register({
   sqlite: (db) => rebuildLegacyUserMapPrefsMigration.up(db),
   postgres: (client) => runMigration269Postgres(client),
   mysql: (pool) => runMigration269Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 270: `meshcore_nodes.aclLoginSelfKey` (#6939). The companion key
+// for which a blank-password (ACL) login to this node was confirmed as admin.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 270,
+  name: 'add_meshcore_acl_login_self_key',
+  settingsKey: 'migration_270_add_meshcore_acl_login_self_key',
+  sqlite: (db) => meshcoreAclLoginMigration.up(db),
+  postgres: (client) => runMigration270Postgres(client),
+  mysql: (pool) => runMigration270Mysql(pool),
 });

@@ -82,6 +82,15 @@ describe('8-06-repeater-console', () => {
     expect(log.writes.find((w) => w.path === `${ADMIN}/login`)!.body).toMatchObject({ password: '' });
   });
 
+  it('Log in without a password sends one blank login and stores nothing (#6939)', async () => {
+    const { log } = renderMeshCore(route);
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'typed' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Remember this password on the server' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in without a password' }));
+    await waitFor(() => expect(log.writes.filter((w) => w.path === `${ADMIN}/login`)).toHaveLength(1));
+    expect(log.writes.find((w) => w.path === `${ADMIN}/login`)!.body).toMatchObject({ password: '', rememberPassword: false });
+  });
+
   // F.2 D-M2: a guest login never overwrites a stored admin password.
   it('Guest turns Remember off and disables it, so a guest login stores nothing', async () => {
     const { log } = renderMeshCore(route);

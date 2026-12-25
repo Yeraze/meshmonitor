@@ -10816,8 +10816,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    *
    * Returns a discriminated result rather than a bare boolean because the
    * failure modes need to be told apart in the UI:
-   *   - `no-credential` — nothing saved for this node, or it was rotated.
-   *     Retrying will never help until the user saves a password.
+   *   - `no-credential` — no admin login: nothing saved (or it was rotated)
+   *     and no confirmed password-free login (#6939), or the login failed.
    *   - `rejected` — firmware refused. Almost always its `secs > curr`
    *     guard: MeshCore will not let a clock move BACKWARDS, so a repeater
    *     whose RTC runs ahead of the server rejects every push until it is
@@ -11409,7 +11409,10 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * `neighbors`/`stats` behind a guest (or admin) password; the saved
    * credential is that password.
    *
-   * Deliberately does NOT fall back to an empty-password ("anonymous") login:
+   * With no usable saved password it logs in with a blank one ONLY for a node
+   * the user already logged in to that way and that granted admin (#6939, see
+   * `aclLogin`). Otherwise it does NOT fall back to an empty-password
+   * ("anonymous") login:
    * on firmware that requires the guest password, an empty login silently
    * downgrades to anonymous — the command then returns nothing and the only
    * symptom is a CLI timeout. So if no password is saved, or every attempt is
@@ -11437,8 +11440,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   /**
    * `ensureSavedLogin` that says HOW it succeeded:
    *  - `resumed`   — a remembered session was honoured; nothing was sent.
-   *  - `logged_in` — a fresh saved-password login succeeded (and was recorded).
-   *  - `failed`    — no session, and no usable saved password or no reply.
+   *  - `logged_in` — a fresh login succeeded (and was recorded): the saved
+   *                  password, or a blank one for a confirmed ACL admin (#6939).
+   *  - `failed`    — no session, and no usable login or no reply.
    *
    * `opts.fresh` skips the remembered session and always logs in.
    */
@@ -11463,8 +11467,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       logger.warn(`[MeshCore:${this.sourceId}] credential lookup failed for ${publicKey.substring(0, 8)}…: ${(err as Error).message}`);
       return 'failed';
     }
-    // No saved password (or unreadable/rotated): do NOT anonymous-login.
-    if (cred.kind !== 'ok') return 'failed';
+    // No saved password (or unreadable/rotated): a blank login, but only where
+    // the user confirmed that it gives admin. Never an anonymous one.
+    if (cred.kind !== 'ok') return this.aclLogin(publicKey, opts.floodGate);
 
     const { result, outcome, attempts } = await this.loginToNodeWithRetry(publicKey, cred.password, { floodGate: opts.floodGate });
     if (outcome === 'ok') {
@@ -11473,6 +11478,75 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     }
     if (outcome === 'rejected') await this.clearAdminSession(publicKey);
     logger.warn(`[MeshCore:${this.sourceId}] saved-credential login ${outcome} after ${attempts} attempt(s) for ${publicKey.substring(0, 8)}…`);
+    return 'failed';
+  }
+
+  // ============ Password-free (ACL) admin login (#6939) ============
+  //
+  // A node lets a client already in its ACL log in with a blank password and
+  // keep its permission. When the user does that and the node grants admin, the
+  // node row remembers our companion's key (`aclLoginSelfKey`, no secret), and
+  // the scheduled jobs may log in the same way. Nodes the user never confirmed
+  // are never tried: a blank login there would only be a guess on the air.
+
+  /**
+   * Nodes whose last login was a blank one that did not report a role (firmware
+   * before 1.16). A node answers CLI text only for an admin, so the first CLI
+   * reply confirms it. In memory: a restart just asks for the login again.
+   */
+  private unconfirmedAclLogins = new Set<string>();
+
+  /** True when a blank login as the CONNECTED companion was confirmed as admin. */
+  async hasAclLogin(publicKey: string): Promise<boolean> {
+    const self = this.getSelfPublicKey();
+    if (!self) return false;
+    try {
+      return (await databaseService.meshcore.getAclLoginSelfKey(this.sourceId, publicKey)) === self;
+    } catch (err) {
+      logger.warn(`[MeshCore:${this.sourceId}] ACL login lookup failed: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  /** Remember or forget a confirmed ACL admin login. Best-effort; sends nothing. */
+  private async setAclLogin(publicKey: string, confirmed: boolean): Promise<void> {
+    const self = confirmed ? this.getSelfPublicKey() : null;
+    if (confirmed && !self) return;
+    try {
+      await databaseService.meshcore.setAclLoginSelfKey(this.sourceId, publicKey, self);
+    } catch (err) {
+      logger.warn(`[MeshCore:${this.sourceId}] failed to store ACL login state: ${(err as Error).message}`);
+    }
+  }
+
+  /** What a blank login the USER made says about our ACL entry on that node. */
+  private async noteBlankLogin(publicKey: string, result: MeshCoreLoginResult | null): Promise<void> {
+    const key = publicKey.toLowerCase();
+    const role = meshcoreLoginRole(result);
+    this.unconfirmedAclLogins.delete(key);
+    if (role === 'admin' || (role === null && result?.isAdmin === true)) await this.setAclLogin(publicKey, true);
+    else if (role !== null) await this.setAclLogin(publicKey, false);
+    else this.unconfirmedAclLogins.add(key);
+  }
+
+  /** Blank-password login for a node with a confirmed ACL admin entry. */
+  private async aclLogin(publicKey: string, floodGate?: AutoFloodGate): Promise<'logged_in' | 'failed'> {
+    if (!(await this.hasAclLogin(publicKey))) return 'failed';
+    const { result, outcome, attempts } = await this.loginToNodeWithRetry(publicKey, '', { floodGate });
+    const role = meshcoreLoginRole(result);
+    if (outcome === 'ok' && (role === null || role === 'admin')) {
+      await this.recordAdminSession(publicKey, result, { confirmedAdmin: true });
+      return 'logged_in';
+    }
+    if (outcome === 'ok' || outcome === 'rejected') {
+      // The node answered and we are no longer an admin there: stop trying.
+      await this.setAclLogin(publicKey, false);
+      await this.clearAdminSession(publicKey);
+    }
+    logger.warn(
+      `[MeshCore:${this.sourceId}] password-free login to ${publicKey.substring(0, 8)}… gave no admin access ` +
+        `(${role ?? outcome}) after ${attempts} attempt(s)`,
+    );
     return 'failed';
   }
 
@@ -11559,18 +11633,24 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * says not admin, or `opts.guest` for an empty password when the reply does
    * not say) also forgets any earlier admin session, because the repeater's
    * ACL entry for us is now the guest one.
+   *
+   * `opts.guest` marks a blank-password login the user made; it also updates
+   * what we know about our ACL entry (#6939). `opts.confirmedAdmin` is for a
+   * login known to be admin when the reply does not say.
    */
   async recordAdminSession(
     publicKey: string,
     result: MeshCoreLoginResult | null,
-    opts: { guest?: boolean } = {},
+    opts: { guest?: boolean; confirmedAdmin?: boolean } = {},
   ): Promise<void> {
+    if (opts.guest) await this.noteBlankLogin(publicKey, result);
+    else this.unconfirmedAclLogins.delete(publicKey.toLowerCase());
     // The ACL role byte is the authority when the reply carries it (#6682): a
     // read-only (ro.password) or read-write login is no admin session either.
     const role = meshcoreLoginRole(result);
     const isGuest = role !== null
       ? role !== 'admin'
-      : result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true);
+      : !opts.confirmedAdmin && (result?.isAdmin === false || (result?.isAdmin === undefined && opts.guest === true));
     if (isGuest) {
       await this.clearAdminSession(publicKey);
       return;
@@ -12175,7 +12255,13 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     );
     this.cliCommandLocks.set(prefixKey, runNext);
     try {
-      return await runNext;
+      const answer = await runNext;
+      if (this.unconfirmedAclLogins.has(normalizedKey)) {
+        // Only an admin gets a CLI reply, so the blank login was one (#6939).
+        await this.setAclLogin(normalizedKey, true);
+        await this.recordAdminSession(normalizedKey, null, { confirmedAdmin: true });
+      }
+      return answer;
     } finally {
       // If this is still the head of the chain, clear the slot so the
       // map doesn't grow without bound. A subsequent caller would have
