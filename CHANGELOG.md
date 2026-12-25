@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [4.18.4] - 2026-12-25
+
+The Christmas Edition. Adds quick messages, a Paths view in the Traceroute Explorer, and missed-message replay for the MeshCore Virtual Node. Caps subscriptions on the embedded MQTT broker (GHSA-7rcr-g932-x8pv). See the [v4.18.4 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.4) and the [release post](https://meshmonitor.org/blog/2026-12-25-v4.18.4-release) for the full list.
+
 ### Upgrade notes
-- **No migrations and no settings reset.**
+- **One migration (269).** It rebuilds `user_map_preferences` on SQLite databases that still have the legacy `userId` column. Every other database is left alone.
+- **MeshBeacon:** the message limit is 60 bytes on every firmware version.
+- **Meshtastic Virtual Node:** each client IP's first connection after the upgrade gets the last 24 hours of messages.
 - **Copy NodeInfo with push** queues the NodeInfo request on the 30-second NodeInfo chain instead of sending it at once. The response from `POST /api/nodes/:nodeNum/copy-nodeinfo` and `POST /api/v1/nodes/:nodeNum/copy-nodeinfo` adds `pushQueued` and, when scheduling fails, `pushError`. `pushedToDevice` is kept but is always `false`, so scripts that checked it should check `pushQueued`.
 - **Remote Admin Scanner:** the expiry is read per source. A source with no expiry of its own uses the 168-hour default instead of the global value.
 - **Key repair** sends NodeInfo exchanges only for nodes on its own source.
