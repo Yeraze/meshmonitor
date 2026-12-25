@@ -91,7 +91,8 @@ export function mapDbNodeToDeviceInfo(
       longName: node.longName || '',
       shortName: node.shortName || '',
       hwModel: node.hwModel,
-      publicKey: node.publicKey
+      publicKey: node.publicKey,
+      macaddr: node.macaddr ?? undefined,
     },
     deviceMetrics: {
       batteryLevel: node.batteryLevel,

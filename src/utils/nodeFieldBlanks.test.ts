@@ -3,6 +3,7 @@ import {
   isBlankMacAddr,
   isPlaceholderLongName,
   isPlaceholderShortName,
+  formatMacAddr,
 } from './nodeFieldBlanks.js';
 
 describe('isBlankMacAddr (#5231)', () => {
@@ -62,5 +63,12 @@ describe('isPlaceholderShortName (#5231)', () => {
   it('is inert without a hex node id (MeshCore contacts)', () => {
     expect(isPlaceholderShortName('e848', undefined)).toBe(false);
     expect(isPlaceholderShortName('e848', 'mc:src:aabbccdd')).toBe(false);
+  });
+});
+
+describe('formatMacAddr (#6942)', () => {
+  it('formats stored hex, and leaves an already separated MAC right', () => {
+    expect(formatMacAddr('aabbcc0d0eff')).toBe('AA:BB:CC:0D:0E:FF');
+    expect(formatMacAddr('aa:bb:cc:0d:0e:ff')).toBe('AA:BB:CC:0D:0E:FF');
   });
 });

@@ -61,7 +61,8 @@ still tell nodes apart. A sender name inside MeshCore channel text goes too, unl
 text is also hidden.
 
 **Hide public keys.** MeshCore keys keep their first 12 hex characters. Meshtastic keys are
-removed, along with key-fragment details from key-security checks.
+removed, along with key-fragment details from key-security checks and Meshtastic MAC
+addresses.
 
 With **Hide long names** or **Hide public keys** on, the node's shareable contact link
 (`GET /api/nodes/{nodeNum}/contact-url`) is refused with `403 PUBLIC_INSTANCE_UNSUPPORTED_RESPONSE`,

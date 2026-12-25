@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShowCoverageLink } from '../../components/Analysis/ShowCoverageLink';
+import { MacAddress } from '../../components/nodes/MacAddress';
 import SignalTrendBadge from '../../components/SignalTrendBadge';
 import { useMapContext } from '../../contexts/MapContext';
 import { useData } from '../../contexts/DataContext';
@@ -24,6 +25,7 @@ import { getDistanceToNode } from '../../utils/distance';
 import { getEffectiveHops } from '../../utils/nodeHops';
 import { parseNodeId } from '../../utils/nodeHelpers';
 import { parseRemoteAdminMetadata } from '../../utils/remoteAdminMetadata';
+import { isBlankMacAddr } from '../../utils/nodeFieldBlanks';
 import { formatDuration } from '../../utils/telemetryFormat';
 import { batteryText, hopsText } from '../nodes/nodeColumns';
 import { useIsPhone } from '../shell/useIsPhone';
@@ -64,6 +66,7 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
   const pos = node.position;
   const distance = isHome ? null : getDistanceToNode(home, node, distanceUnit);
   const key = node.user?.publicKey;
+  const mac = node.user?.macaddr;
 
   const stat = (label: string, value: ReactNode, sub?: ReactNode) => (
     <div className={styles.stat}>
@@ -141,6 +144,7 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
               </Fact>
             )}
             <Fact label={t('node_details.node_id')}>{String(node.nodeNum >>> 0)}</Fact>
+            {mac && !isBlankMacAddr(mac) && <Fact label={t('node_details.mac_address')}><MacAddress value={mac} /></Fact>}
             {typeof node.firstHeard === 'number' && (
               <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</Fact>
             )}

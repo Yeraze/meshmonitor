@@ -124,6 +124,7 @@ import { resolveLastHopName } from './utils/lastHop.js';
 import { isRelayedReception } from './utils/packetHops.js';
 import { isClockSampleEligible } from './utils/clockSampleGate.js';
 import { recordClockSample } from './services/meshcoreDeviceHealth.js';
+import { isBlankMacAddr } from '../utils/nodeFieldBlanks.js';
 import { resolveLastHeardSec, isLiveReception, isFirmwareReplayPacket, resolvePositionObservedAtMs, resolveNodeDbPositionObservedAtMs } from './utils/replayGuard.js';
 import { channelIndexFromPacket } from './utils/nodeChannelEvidence.js';
 import { isLiveNodeDiscovery } from './utils/nodeDiscovery.js';
@@ -9455,6 +9456,11 @@ class MeshtasticManager implements ISourceManager {
         lastHeard: this.lastHeardFor(meshPacket),
       };
 
+      // #6942: hex, like the MQTT path. Many nodes send six zero bytes.
+      if (!isBlankMacAddr(user.macaddr)) {
+        nodeData.macaddr = Buffer.from(user.macaddr).toString('hex');
+      }
+
       // Capture public key if present
       if (user.publicKey && user.publicKey.length > 0) {
         // Convert Uint8Array to base64 for storage
@@ -11318,6 +11324,11 @@ class MeshtasticManager implements ISourceManager {
         // optional proto field → default false; is_licensed is a required bool).
         nodeData.isUnmessagable = nodeInfo.user.isUnmessagable ?? false;
         nodeData.isLicensed = nodeInfo.user.isLicensed ?? false;
+        // #6942: firmware 2.8 zero-fills this in its NodeDB sync, so a blank
+        // must not replace a MAC learned from the node's own broadcast.
+        if (!isBlankMacAddr(nodeInfo.user.macaddr)) {
+          nodeData.macaddr = Buffer.from(nodeInfo.user.macaddr).toString('hex');
+        }
 
         // Capture public key if present (important for local node)
         if (nodeInfo.user.publicKey && nodeInfo.user.publicKey.length > 0) {
