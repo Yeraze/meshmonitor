@@ -788,7 +788,8 @@ router.post('/admin/login-cancel', requireAuth(), (req: Request, res: Response) 
 
 /**
  * DELETE /api/meshcore/admin/credentials/:publicKey
- * Forget a previously-saved admin password. No-op if none is saved.
+ * Forget a previously-saved admin password and the password-free admin login
+ * (#6939). No-op if there is neither.
  */
 router.delete('/admin/credentials/:publicKey', requireAuth(), requirePermission('remote_admin', 'write', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
   try {
@@ -798,6 +799,8 @@ router.delete('/admin/credentials/:publicKey', requireAuth(), requirePermission(
       return res.status(400).json({ success: false, error: 'Invalid public key format (expected 64-character hex string)' });
     }
     await getMeshCoreCredentialStore().clear(sourceId, publicKey);
+    // And the password-free admin login (#6939), for the same reason.
+    await databaseService.meshcore.setAclLoginSelfKey(sourceId, publicKey, null);
     // Forgetting the password also forgets the remembered session (#5785):
     // the user is saying "stop acting as admin on this node".
     await managerFor(req, res).clearAdminSession(publicKey);
@@ -817,7 +820,8 @@ router.delete('/admin/credentials/:publicKey', requireAuth(), requirePermission(
  * (#5785)? Database only — NO radio traffic, so the console calls it on
  * every mount. `active` is true only while the connected companion still
  * has the key the login was made with; `reason` says why not otherwise
- * (`none` | `other_radio` | `not_connected`).
+ * (`none` | `other_radio` | `not_connected`). `aclLogin` is true when a
+ * blank-password login by this companion was confirmed as admin (#6939).
  */
 router.get('/admin/session/:publicKey', requireAuth(), requirePermission('remote_admin', 'read', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
   try {
@@ -825,7 +829,9 @@ router.get('/admin/session/:publicKey', requireAuth(), requirePermission('remote
     if (!isValidPublicKey(publicKey)) {
       return fail(res, 400, 'INVALID_PUBLIC_KEY', 'Invalid public key format (expected 64-character hex string)');
     }
-    return ok(res, await managerFor(req, res).getAdminSession(publicKey));
+    const manager = managerFor(req, res);
+    const session = await manager.getAdminSession(publicKey);
+    return ok(res, { ...session, aclLogin: await manager.hasAclLogin(publicKey) });
   } catch (error) {
     logger.error('[API] Error reading admin session:', error);
     return fail(res, 500, 'ADMIN_SESSION_LOOKUP_FAILED', 'Session lookup failed');

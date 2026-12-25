@@ -295,7 +295,7 @@ export class MeshCoreTimeSyncScheduler {
         case 'no-credential':
           logger.warn(
             `[MeshCoreTimeSync:${manager.sourceId}] ${keyShort}… has time sync enabled but no ` +
-              `usable saved admin password — save one, or disable time sync for this node`,
+              `working admin login — save the password or log in without one, or disable time sync for this node`,
           );
           break;
         case 'failed':

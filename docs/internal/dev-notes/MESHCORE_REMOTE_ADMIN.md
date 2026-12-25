@@ -241,6 +241,25 @@ guest is dropped (`onPeerDataRecv` above).
   radio leaves rows inert through the key check. The worst a stale restored
   row can cost is the one-retry fallback above.
 
+### Password-free (ACL) admin login (#6939)
+
+A blank-password login from a key already in a node's ACL gets its stored
+permission back. `meshcore_nodes.aclLoginSelfKey` (migration 270, no secret)
+holds our companion's key when that was confirmed as admin.
+
+- **Set only by the user's own blank login** (`recordAdminSession` with
+  `guest: true`, from `/admin/login`) when the reply says admin. With no role in
+  the reply (firmware before 1.16) the target waits in `unconfirmedAclLogins`,
+  and the first CLI reply confirms it, since only an admin gets one.
+- **Used by `ensureSavedLoginDetailed`** (time sync, neighbours, telemetry
+  subscriptions) after the remembered session and the saved password, and only
+  while the connected companion has that key. Never on an unconfirmed node.
+- **Forgotten** when the node answers with less than admin, on a refusal, and by
+  `DELETE /admin/credentials/:pk`. Kept on `no_reply`, Log out and disconnect.
+- **Airtime:** the same as a saved password: at most 3 login attempts, no new
+  timer. A node that dropped our key may stay silent, so it costs those attempts
+  each cycle until the user forgets the login or turns the job off.
+
 ### Granted role and the read-only password (#6682)
 
 MeshCore 1.19.0 (meshcore-dev/MeshCore#4014, merge 7df3b98) adds `ro.password`
@@ -293,7 +312,8 @@ reply holds no secret and is passed through.
 does the above on a per-node cadence instead of waiting for someone to press
 the button. Points worth knowing before touching it:
 
-- **It needs a SAVED ADMIN password.** `time` is a mutating verb, so it goes
+- **It needs an admin login on file: a saved password, or a confirmed
+  password-free login (#6939, `hasAclLogin` on the GET).** `time` is a mutating verb, so it goes
   through `ensureSavedLogin()`, not `ensureGuestLogin()`. A node with time sync
   enabled but no stored credential fails every cycle; the config panel warns
   about this up front (`hasSavedCredential` on the GET) rather than leaving it

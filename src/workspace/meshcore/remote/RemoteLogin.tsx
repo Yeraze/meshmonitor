@@ -108,11 +108,7 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
                 className={styles.button}
                 disabled={off}
                 title={blocked ?? undefined}
-                onClick={() => {
-                  s.setLoginError(null);
-                  if (s.hasSavedCredential) void s.handleLoginWithSaved();
-                  else s.setShowLogin(true);
-                }}
+                onClick={s.handleLoginAgain}
               >
                 {s.loginBusy ? busyLabel : t('meshcore.remoteConsole.login_again_button')}
               </button>
@@ -178,6 +174,21 @@ export default function RemoteLogin({ target, headerActions = false }: { target:
             {s.hasSavedCredential && (
               <button type="button" className={styles.button} disabled={off} title={blocked ?? undefined} onClick={() => void s.handleLoginWithSaved()}>
                 {t('meshcore.remoteConsole.login_with_saved_button', 'Log in with saved password')}
+              </button>
+            )}
+            {/* A node that has this radio in its access list needs no password (#6939). */}
+            {mode === 'admin' && (
+              <button
+                type="button"
+                className={styles.button}
+                disabled={off}
+                title={blocked ?? t(
+                  'meshcore.remoteConsole.login_without_password_hint',
+                  'For a node that already has this radio in its access list. You get the permission stored there.',
+                )}
+                onClick={() => void s.handleLoginWithoutPassword()}
+              >
+                {t('meshcore.remoteConsole.login_without_password', 'Log in without a password')}
               </button>
             )}
             {s.canResume && (
@@ -250,9 +261,11 @@ export function SessionButtons({ target }: { target: MeshCoreTarget }) {
       <button type="button" className={styles.button} onClick={() => void s.handleLogout()}>
         <UiIcon name="power" size={16} /> {t('meshcore.remoteConsole.logout_button')}
       </button>
-      {s.hasSavedCredential && (
+      {(s.hasSavedCredential || s.hasAclLogin) && (
         <button type="button" className={styles.button} onClick={() => void s.handleForgetCredential()}>
-          {t('meshcore.remoteConsole.forget_credential', 'Forget stored password')}
+          {s.hasSavedCredential
+            ? t('meshcore.remoteConsole.forget_credential', 'Forget stored password')
+            : t('meshcore.remoteConsole.forget_acl_login', 'Forget password-free login')}
         </button>
       )}
     </>

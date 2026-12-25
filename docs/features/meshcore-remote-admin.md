@@ -92,13 +92,25 @@ For any Repeater (advType=2) or Room Server (advType=3) contact in your MeshCore
 - **Log in** with one of the node's passwords. Optionally tick "Remember this password" — see *Credential store* below. A repeater has three tiers:
   - **Admin password**: full control, including CLI commands and settings.
   - **Read-only password** (firmware 1.19 or later, when the node has one set): status, telemetry and neighbours, but no commands or changes.
-  - **Guest password, or blank**: guest access.
+  - **Guest password**: guest access.
+  - **Blank**: the permission this radio already has in the node's access list, or guest access if the node allows it. See [Log in without a password](#password-free-login).
 - **Send arbitrary CLI commands** (e.g. `ver`, `stats`, `neighbors`, `set radio …`) and see the reply inline in the transcript.
 - **Click quick-action buttons** that pre-fill the input for the most-common commands. `Reboot` is flagged danger — see *Danger commands* below.
 - **Read live stats** in a structured panel (battery, queue, packet counts, air time, last SNR / RSSI) auto-refreshed every 30 s while logged in.
 - **Manage the ACL** via a `setperm` form: paste a 64-char hex pubkey, pick **Remove / Guest / ReadWrite / Admin**, click Apply. The built command (`setperm <pubkey> <level>`) lands in the same transcript as free-typed commands.
 
 The login console renders for Repeater / Room Server advTypes. Companion contacts on firmware 1.18.0 and later use a login-free console instead (see [Companion remote CLI](#companion-remote-cli)). Replies are single-packet (≈130 – 180 byte MTU) and there is no chunking — long output is truncated at the firmware level.
+
+#### Log in without a password {#password-free-login}
+
+If the node already lists your radio as an admin in its access list, you don't need its password. Click **Log in without a password**. The node checks your companion's public key and gives you the permission stored there.
+
+- The key must be that of the companion **this source** is connected to, at the **Admin** level. Someone with the admin password can add it under **Manage access list** (`setperm <pubkey> 3`).
+- When the node grants admin, MeshMonitor remembers that for this source, node and radio. It stores no password, so it works without a fixed `SESSION_SECRET`.
+- **Time Sync**, **Neighbours** and telemetry subscriptions then log in the same way when they need to. A saved password is used first if there is one. MeshMonitor never tries this on a node where you haven't logged in this way yourself.
+- If the node grants less than admin on a later login, MeshMonitor forgets it and stops trying. A node that has dropped your key may not answer at all, which looks the same as being out of reach, so MeshMonitor keeps it and tries again on the next scheduled run.
+- Firmware before 1.16 does not say which permission it granted. For those nodes, send any command in the console after logging in: a reply confirms you are an admin.
+- **Forget password-free login** removes it. If you swap the companion radio, log in again.
 
 #### Read-only and guest logins
 
@@ -128,7 +140,7 @@ A repeater keeps you logged in until its client table fills up; there is no idle
 - If the node has dropped you (for example it rebooted within a few seconds of your login, or its table filled up), it ignores your commands without a reply. The transcript then says "No reply. If the node rebooted or dropped the session, log in again." A single missed reply can also be a lost packet, so MeshMonitor keeps the record until you log in again or log out.
 - A refused password, or **Forget stored password**, also forgets the remembered login.
 
-Scheduled jobs reuse the same record. A scheduled clock push to a repeater with a remembered login costs 2 packets (the command and its reply) instead of 4. If the repeater does not answer, MeshMonitor forgets the record, logs in once with the saved password and tries once more, then gives up until the next scheduled run.
+Scheduled jobs reuse the same record. A scheduled clock push to a repeater with a remembered login costs 2 packets (the command and its reply) instead of 4. If the repeater does not answer, MeshMonitor forgets the record, logs in once with the saved password (or [without one](#password-free-login), if you set that up) and tries once more, then gives up until the next scheduled run.
 
 ### Local console (Configuration view)
 

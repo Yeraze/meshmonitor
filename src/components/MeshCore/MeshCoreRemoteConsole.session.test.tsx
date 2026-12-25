@@ -30,15 +30,22 @@ vi.mock('./MeshCoreRemoteStatsPanel', () => ({
 vi.mock('./MeshCoreAclManager', () => ({
   MeshCoreAclManager: () => <div data-testid="acl-manager" />,
 }));
-vi.mock('./CliConsoleBody', () => ({
-  CliConsoleBody: (props: { disabled?: boolean; timeoutHint?: string }) => (
-    <div
-      data-testid="cli-console-body"
-      data-disabled={String(!!props.disabled)}
-      data-timeout-hint={props.timeoutHint ?? ''}
-    />
-  ),
-}));
+const appendInfo = vi.hoisted(() => vi.fn());
+vi.mock('./CliConsoleBody', async () => {
+  const { forwardRef, useImperativeHandle } = await import('react');
+  return {
+    CliConsoleBody: forwardRef((props: { disabled?: boolean; timeoutHint?: string }, ref) => {
+      useImperativeHandle(ref, () => ({ appendInfo }));
+      return (
+        <div
+          data-testid="cli-console-body"
+          data-disabled={String(!!props.disabled)}
+          data-timeout-hint={props.timeoutHint ?? ''}
+        />
+      );
+    }),
+  };
+});
 
 const PK = 'a'.repeat(64);
 const ACTIVE = { active: true, loggedInAt: 1_760_000_000_000, isAdmin: true };
@@ -134,5 +141,49 @@ describe('MeshCoreRemoteConsole — remembered sessions (#5785)', () => {
     render(<MeshCoreRemoteConsole publicKey={PK} contactName="R" actions={actions as any} />);
     expect(await screen.findByText('Log in with saved password')).toBeTruthy();
     expect(screen.queryByText('Resume session')).toBeNull();
+  });
+
+  describe('password-free login (#6939)', () => {
+    const NONE = { active: false, loggedInAt: null, isAdmin: null, reason: 'none', aclLogin: false };
+    const button = () => screen.findByText('Log in without a password');
+
+    it('sends one blank login, saves nothing, and enables the console for an admin', async () => {
+      const actions = makeActions({ session: NONE, stored: false });
+      actions.loginRemote.mockResolvedValue({ success: true, role: 'admin' });
+      render(<MeshCoreRemoteConsole publicKey={PK} contactName="R" actions={actions as any} />);
+      fireEvent.click(await button());
+      await waitFor(() => expect(body().getAttribute('data-disabled')).toBe('false'));
+      expect(actions.loginRemote).toHaveBeenCalledTimes(1);
+      expect(actions.loginRemote.mock.calls[0].slice(0, 3)).toEqual([PK, '', false]);
+    });
+
+    it('says so when the node grants less than admin', async () => {
+      const actions = makeActions({ session: NONE, stored: false });
+      actions.loginRemote.mockResolvedValue({ success: true, role: 'guest' });
+      render(<MeshCoreRemoteConsole publicKey={PK} contactName="R" actions={actions as any} />);
+      fireEvent.click(await button());
+      expect((await screen.findByRole('alert')).textContent).toMatch(/does not list this radio|passwordless_not_admin/);
+      expect(body().getAttribute('data-disabled')).toBe('true');
+    });
+
+    it('explains silence: out of reach, or not in the access list', async () => {
+      const actions = makeActions({ session: NONE, stored: false });
+      actions.loginRemote.mockResolvedValue({ success: false, reason: 'no_reply', attempts: 3 });
+      render(<MeshCoreRemoteConsole publicKey={PK} contactName="R" actions={actions as any} />);
+      fireEvent.click(await button());
+      expect((await screen.findByRole('alert')).textContent).toMatch(/did not accept|passwordless_no_access/);
+    });
+
+    it('Log in again repeats it, and Forget names it, once it is confirmed', async () => {
+      const actions = makeActions({ session: { ...ACTIVE, aclLogin: true }, stored: false });
+      actions.loginRemote.mockResolvedValue({ success: true, role: 'admin' });
+      render(<MeshCoreRemoteConsole publicKey={PK} contactName="R" actions={actions as any} />);
+      fireEvent.click(await screen.findByText('Log in again'));
+      await waitFor(() => expect(actions.loginRemote).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(await screen.findByText('Forget password-free login'));
+      await waitFor(() => expect(appendInfo).toHaveBeenCalledWith('Password-free login forgotten'));
+      expect(appendInfo).not.toHaveBeenCalledWith('Stored password forgotten');
+    });
   });
 });

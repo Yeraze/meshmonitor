@@ -744,6 +744,8 @@ export interface MeshCoreRemoteAdminSession {
   isAdmin: boolean | null;
   /** Why not active: nothing remembered, another radio, or not connected. */
   reason?: 'none' | 'other_radio' | 'not_connected';
+  /** A blank-password login by this companion was confirmed as admin (#6939). */
+  aclLogin?: boolean;
 }
 
 export interface MeshCoreRemoteStatus {

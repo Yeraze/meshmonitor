@@ -98,6 +98,9 @@ export const meshcoreNodesSqlite = sqliteTable('meshcore_nodes', {
   // offered when SESSION_SECRET was explicitly configured (otherwise the
   // ciphertext would be unrecoverable across restarts).
   adminCredential: text('adminCredential'),
+  // Our companion's public key when a blank-password (ACL) login was confirmed
+  // as admin (migration 270, #6939). Not a secret.
+  aclLoginSelfKey: text('aclLoginSelfKey'),
 
   // Local node indicator
   isLocalNode: integer('isLocalNode', { mode: 'boolean' }).default(false),
@@ -233,6 +236,7 @@ export const meshcoreNodesPostgres = pgTable('meshcore_nodes', {
   hasAdminAccess: pgBoolean('hasAdminAccess').default(false),
   lastAdminCheck: pgBigint('lastAdminCheck', { mode: 'number' }),
   adminCredential: pgText('adminCredential'),
+  aclLoginSelfKey: pgText('aclLoginSelfKey'),
 
   isLocalNode: pgBoolean('isLocalNode').default(false),
 
@@ -338,6 +342,7 @@ export const meshcoreNodesMysql = mysqlTable('meshcore_nodes', {
   hasAdminAccess: myBoolean('hasAdminAccess').default(false),
   lastAdminCheck: myBigint('lastAdminCheck', { mode: 'number' }),
   adminCredential: myVarchar('adminCredential', { length: 1024 }),
+  aclLoginSelfKey: myVarchar('aclLoginSelfKey', { length: 64 }),
 
   isLocalNode: myBoolean('isLocalNode').default(false),
 

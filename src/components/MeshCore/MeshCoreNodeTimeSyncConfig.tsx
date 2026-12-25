@@ -12,7 +12,8 @@
  * Two things make this panel different from its two siblings, and both are
  * surfaced in the UI rather than left to the logs:
  *
- *  - It REQUIRES a saved admin password. `time` is a mutating firmware verb,
+ *  - It REQUIRES an admin login on file: a saved password, or a confirmed
+ *    password-free login (`hasAclLogin`, #6939). `time` is a mutating firmware verb,
  *    so unlike a telemetry or neighbours read it cannot fall back to a guest
  *    session. The GET reports `hasSavedCredential`; without one, enabling the
  *    schedule would quietly do nothing every cycle, so we warn up front.
@@ -58,6 +59,8 @@ interface TimeSyncConfigState {
   intervalMinutes: number;
   lastSyncAt: number | null;
   hasSavedCredential: boolean;
+  /** A password-free login was confirmed as admin (#6939). */
+  hasAclLogin: boolean;
 }
 
 /** Mirrors MIN/MAX/DEFAULT_INTERVAL_MINUTES in meshcoreTimeSyncScheduler.ts. */
@@ -70,6 +73,7 @@ const DEFAULT_CFG: TimeSyncConfigState = {
   intervalMinutes: DEFAULT_INTERVAL,
   lastSyncAt: null,
   hasSavedCredential: false,
+  hasAclLogin: false,
 };
 
 /** "12h" / "90m" — intervals here are hours-scale, so raw minutes read poorly. */
@@ -114,6 +118,7 @@ export const MeshCoreNodeTimeSyncConfig: React.FC<MeshCoreNodeTimeSyncConfigProp
     intervalMinutes: typeof d.intervalMinutes === 'number' ? d.intervalMinutes : DEFAULT_INTERVAL,
     lastSyncAt: (d.lastSyncAt as number | null) ?? null,
     hasSavedCredential: Boolean(d.hasSavedCredential),
+    hasAclLogin: Boolean(d.hasAclLogin),
   });
 
   // Refetch whenever the selected node or source changes.
@@ -240,7 +245,7 @@ export const MeshCoreNodeTimeSyncConfig: React.FC<MeshCoreNodeTimeSyncConfigProp
         kind: 'err',
         text: t(
           'meshcore.time_sync_config.sync_no_credential',
-          'No usable admin password for this node. If you did save one, it may have been invalidated by a SESSION_SECRET change — log in again and re-save it.',
+          'Could not log in to this node as admin. It may be out of reach. If you saved a password, a SESSION_SECRET change may have made it unreadable. Log in again from the remote console, with or without a password.',
         ),
       }
       : {
@@ -285,7 +290,7 @@ export const MeshCoreNodeTimeSyncConfig: React.FC<MeshCoreNodeTimeSyncConfigProp
         Blob-existence check only — see the header doc. A saved-then-invalidated
         credential still reports true here and is caught by "Sync Now" instead.
       */}
-      {!loading && !cfg.hasSavedCredential && (
+      {!loading && !cfg.hasSavedCredential && !cfg.hasAclLogin && (
         <div
           className="meshcore-empty-state"
           style={{ marginBottom: '0.75rem', color: 'var(--color-warning)' }}
@@ -293,7 +298,7 @@ export const MeshCoreNodeTimeSyncConfig: React.FC<MeshCoreNodeTimeSyncConfigProp
         >
           {t(
             'meshcore.time_sync_config.no_credential',
-            'No admin password is saved for this node. Setting the clock is an admin operation, so scheduled syncs will fail silently until you log in and save one.',
+            'No admin login is on file for this node. Setting the clock is an admin operation, so scheduled syncs will fail until you log in and save the password, or log in without a password if the node lists this radio as an admin.',
           )}
         </div>
       )}
