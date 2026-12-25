@@ -4118,6 +4118,8 @@
   "node_details.noise_floor": "Noise Floor",
   "node_details.uptime": "Uptime",
   "node_details.node_id": "Node ID",
+  "node_details.mac_address": "MAC Address",
+  "node_details.mac_address_hint": "Reported by the node in NodeInfo. Deprecated in the protobuf, but current firmware still sends it.",
   "node_details.role": "Role",
   "node_details.position": "Position",
   "node_details.position_source_gps": "GPS",

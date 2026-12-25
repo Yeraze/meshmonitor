@@ -442,3 +442,10 @@ describe('opaqueTokens catalogue', () => {
     expect(o.other).toBe(HEX.slice(0, 12));
   });
 });
+
+describe('MAC address (#6942)', () => {
+  it('is removed with the public keys, and kept when they are shown', () => {
+    expect(run({ user: { macaddr: 'aabbccddeeff' } }, only({ hidePublicKeys: true })).user.macaddr).toBeNull();
+    expect(run({ user: { macaddr: 'aabbccddeeff' } }, only({})).user.macaddr).toBe('aabbccddeeff');
+  });
+});

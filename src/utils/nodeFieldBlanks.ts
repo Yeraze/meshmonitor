@@ -45,6 +45,11 @@ export function isBlankMacAddr(value: unknown): boolean {
   return false;
 }
 
+/** Stored hex MAC (`aabbccddeeff`) as `AA:BB:CC:DD:EE:FF`. */
+export function formatMacAddr(value: string): string {
+  return (value.replace(/[^0-9a-f]/gi, '').match(/../g) ?? []).join(':').toUpperCase();
+}
+
 /**
  * True for a longName that is MeshMonitor's own `Node !aabbccdd` stub rather
  * than a name the node broadcast.
