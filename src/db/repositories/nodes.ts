@@ -981,6 +981,8 @@ export class NodesRepository extends BaseRepository {
           channelUtilization: nodeData.channelUtilization ?? existingNode.channelUtilization,
           airUtilTx: nodeData.airUtilTx ?? existingNode.airUtilTx,
           uptimeSeconds: nodeData.uptimeSeconds ?? existingNode.uptimeSeconds,
+          hasXeddsaSigned: nodeData.hasXeddsaSigned ?? existingNode.hasXeddsaSigned,
+          lastSignedAt: this.coerceBigintField(nodeData.lastSignedAt ?? existingNode.lastSignedAt),
           lastHeard: this.coerceBigintField(nodeData.lastHeard ?? existingNode.lastHeard),
           // #5390: stamp once, never overwrite (Unix seconds, like lastHeard).
           firstHeard: this.coerceBigintField(
@@ -1096,6 +1098,8 @@ export class NodesRepository extends BaseRepository {
         channelUtilization: nodeData.channelUtilization ?? null,
         airUtilTx: nodeData.airUtilTx ?? null,
         uptimeSeconds: nodeData.uptimeSeconds ?? null,
+        hasXeddsaSigned: nodeData.hasXeddsaSigned ?? null,
+        lastSignedAt: this.coerceBigintField(nodeData.lastSignedAt) ?? null,
         lastHeard: this.coerceBigintField(nodeData.lastHeard),
         snr: nodeData.snr ?? null,
         rssi: nodeData.rssi ?? null,
@@ -1181,6 +1185,9 @@ export class NodesRepository extends BaseRepository {
         channelUtilization: nodeData.channelUtilization ?? null,
         airUtilTx: nodeData.airUtilTx ?? null,
         uptimeSeconds: nodeData.uptimeSeconds ?? null,
+        // #6950: a racing unsigned packet must not clear a signature.
+        ...(nodeData.hasXeddsaSigned && { hasXeddsaSigned: true }),
+        ...(nodeData.lastSignedAt != null && { lastSignedAt: this.coerceBigintField(nodeData.lastSignedAt) }),
         lastHeard: this.coerceBigintField(nodeData.lastHeard),
         snr: nodeData.snr ?? null,
         rssi: nodeData.rssi ?? null,
@@ -1509,6 +1516,28 @@ export class NodesRepository extends BaseRepository {
       .orderBy(desc(nodes.lastHeard));
 
     return this.normalizeBigInts(result) as DbNode[];
+  }
+
+  /**
+   * What the firmware upgrade-progress count needs (#6950), for every node row
+   * heard since `sinceSec` (Unix seconds). One row per node per source.
+   */
+  async getFirmwareIdentityRows(sinceSec: number, sourceId: SourceScope): Promise<Array<{
+    nodeNum: number;
+    publicKey: string | null;
+    firmwareVersion: string | null;
+    hasXeddsaSigned: boolean | null;
+  }>> {
+    const { nodes } = this.tables;
+    return this.db
+      .select({
+        nodeNum: nodes.nodeNum,
+        publicKey: nodes.publicKey,
+        firmwareVersion: nodes.firmwareVersion,
+        hasXeddsaSigned: nodes.hasXeddsaSigned,
+      })
+      .from(nodes)
+      .where(and(gte(nodes.lastHeard, sinceSec), this.withSourceScope(nodes, sourceId)));
   }
 
   /**
@@ -2397,6 +2426,8 @@ export class NodesRepository extends BaseRepository {
       channelUtilization: node.channelUtilization ?? null,
       airUtilTx: node.airUtilTx ?? null,
       uptimeSeconds: node.uptimeSeconds ?? null,
+      hasXeddsaSigned: node.hasXeddsaSigned ?? null,
+      lastSignedAt: node.lastSignedAt ?? null,
       lastHeard: node.lastHeard ?? null,
       firstHeard: node.firstHeard ?? null,
       snr: node.snr ?? null,
@@ -2463,6 +2494,8 @@ export class NodesRepository extends BaseRepository {
       setIfProvided('channelUtilization', nodeData.channelUtilization);
       setIfProvided('airUtilTx', nodeData.airUtilTx);
       setIfProvided('uptimeSeconds', nodeData.uptimeSeconds);
+      setIfProvided('hasXeddsaSigned', nodeData.hasXeddsaSigned);
+      setIfProvided('lastSignedAt', nodeData.lastSignedAt);
       setIfProvided('lastHeard', nodeData.lastHeard);
       // #5390: stamp once, never overwrite (Unix seconds).
       const syncFirstHeard = resolveFirstHeard(existing.firstHeard, existing.lastHeard, nodeData.lastHeard, 's');
@@ -2530,6 +2563,8 @@ export class NodesRepository extends BaseRepository {
         channelUtilization: nodeData.channelUtilization || null,
         airUtilTx: nodeData.airUtilTx || null,
         uptimeSeconds: nodeData.uptimeSeconds ?? null,
+        hasXeddsaSigned: nodeData.hasXeddsaSigned ?? null,
+        lastSignedAt: nodeData.lastSignedAt ?? null,
         lastHeard: nodeData.lastHeard || null,
         snr: nodeData.snr || null,
         rssi: nodeData.rssi || null,

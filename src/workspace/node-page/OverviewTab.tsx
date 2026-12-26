@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShowCoverageLink } from '../../components/Analysis/ShowCoverageLink';
+import { firmwareIdentityText } from '../../utils/firmwareIdentityLabel';
 import { MacAddress } from '../../components/nodes/MacAddress';
 import SignalTrendBadge from '../../components/SignalTrendBadge';
 import { useMapContext } from '../../contexts/MapContext';
@@ -94,6 +95,10 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
   ].filter(Boolean);
   // NodeDetailsBlock's remote-admin metadata rows: only for a node with remote admin.
   const metadata = node.hasRemoteAdmin && node.remoteAdminMetadata ? parseRemoteAdminMetadata(node.remoteAdminMetadata) : null;
+  // #6950: only when no version is known. The header shows a reported one.
+  const inferredFirmware = node.firmwareVersion || node.user?.firmwareVersion || metadata?.firmwareVersion
+    ? null
+    : firmwareIdentityText(node, t);
   const yesNo = (v: boolean) => (v ? t('common.yes') : t('common.no'));
   const nodeId = node.user?.id ?? `!${node.nodeNum.toString(16).padStart(8, '0')}`;
   const remoteAdmin = node.lastRemoteAdminCheck == null
@@ -145,6 +150,20 @@ export default function OverviewTab({ sourceId, node, mapNodes }: OverviewTabPro
             )}
             <Fact label={t('node_details.node_id')}>{String(node.nodeNum >>> 0)}</Fact>
             {mac && !isBlankMacAddr(mac) && <Fact label={t('node_details.mac_address')}><MacAddress value={mac} /></Fact>}
+            {inferredFirmware && (
+              <Fact label={t('node_details.firmware')}>
+                <span title={t('node_details.firmware_identity_hint', 'Worked out from the node number, public key and packet signatures. This node has not reported its version.')}>{inferredFirmware}</span>
+              </Fact>
+            )}
+            {node.hasXeddsaSigned && (
+              <Fact label={t('node_details.packet_signing', 'Packet Signing')}>
+                {node.lastSignedAt
+                  ? t('node_details.packet_signing_last', 'Verified, last {{when}}', {
+                      when: formatRelativeTime(node.lastSignedAt * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime }),
+                    })
+                  : t('node_details.packet_signing_verified', 'Verified')}
+              </Fact>
+            )}
             {typeof node.firstHeard === 'number' && (
               <Fact label={t('node_details.first_heard', 'First Heard')}>{formatRelativeTime(node.firstHeard * 1000, timeFormat, dateFormat, false, { coarseHour: coarseTime })}</Fact>
             )}

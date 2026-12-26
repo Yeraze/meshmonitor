@@ -23,7 +23,7 @@ interface AdvancedNodeFilterPopupProps {
 }
 
 export type NodeFilterFeature =
-  | 'security' | 'telemetry' | 'environment' | 'position' | 'pki' | 'remoteAdmin' | 'mqtt'
+  | 'security' | 'telemetry' | 'environment' | 'position' | 'pki' | 'firmware28' | 'remoteAdmin' | 'mqtt'
   | 'unknown' | 'ignored' | 'favorites' | 'favoriteLocked' | 'hiddenFromMap'
   | 'powerSource' | 'hops' | 'roles' | 'channels';
 
@@ -200,6 +200,20 @@ export const AdvancedNodeFilterPopup: React.FC<AdvancedNodeFilterPopupProps> = (
                 <span className="filter-label-with-icon">
                   <span className="filter-icon"><UiIcon name="encryptedKey" /></span>
                   <span>{t('node_filter.pkc', 'Public Key Crypto')}</span>
+                </span>
+              </label>
+            )}
+
+            {on('firmware28') && (
+              <label className="filter-checkbox">
+                <input
+                  type="checkbox"
+                  checked={nodeFilters.showFirmware28 ?? false}
+                  onChange={e => onNodeFiltersChange({ ...nodeFilters, showFirmware28: e.target.checked })}
+                />
+                <span className="filter-label-with-icon">
+                  <span className="filter-icon"><UiIcon name="firmware" /></span>
+                  <span>{t('node_filter.firmware28', 'Firmware 2.8+')}</span>
                 </span>
               </label>
             )}

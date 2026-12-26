@@ -16,7 +16,24 @@ import databaseService from '../../services/database.js';
 import { ALL_SOURCES } from '../../db/repositories/index.js';
 import { mergeNodesAcrossSources } from './mergeNodesAcrossSources.js';
 import type { DeviceInfo } from '../meshtasticManager.js';
+import type { DeviceInfo as ClientDeviceInfo } from '../../types/device.js';
 import { logger } from '../../utils/logger.js';
+
+/**
+ * Reported firmware version and verified signing (#6950). Shared with the
+ * twin mapper in services/nodeDbMaintenanceService.ts.
+ */
+export function firmwareFields(
+  node: { firmwareVersion?: string | null; hasXeddsaSigned?: boolean | number | null; lastSignedAt?: number | null },
+): Pick<ClientDeviceInfo, 'firmwareVersion' | 'hasXeddsaSigned' | 'lastSignedAt'> {
+  return {
+    ...(node.firmwareVersion && { firmwareVersion: node.firmwareVersion }),
+    ...(node.hasXeddsaSigned && {
+      hasXeddsaSigned: true,
+      ...(node.lastSignedAt != null && { lastSignedAt: Number(node.lastSignedAt) }),
+    }),
+  };
+}
 
 export function mapDbNodeToDeviceInfo(
   node: any,
@@ -51,6 +68,8 @@ export function mapDbNodeToDeviceInfo(
     snr: node.snr,
     rssi: node.rssi,
   };
+
+  Object.assign(deviceInfo, firmwareFields(node));
 
   // #5033: how long the node's telemetry module has been quiet. Only set when
   // the node has ever reported device metrics — "never sent any" must stay

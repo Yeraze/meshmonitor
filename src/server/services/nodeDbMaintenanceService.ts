@@ -31,6 +31,7 @@ import type { DbNode } from '../../db/types.js';
 import { mergeNodesAcrossSources } from '../utils/mergeNodesAcrossSources.js';
 import protobufService from '../protobufService.js';
 import { logger } from '../../utils/logger.js';
+import { firmwareFields } from '../utils/dbNodeMapper.js';
 
 /**
  * The unified node list for a caller who may see only some rows.
@@ -111,6 +112,8 @@ export function mapDbNodeToDeviceInfo(
     snr: node.snr,
     rssi: node.rssi
   };
+
+  Object.assign(deviceInfo, firmwareFields(node)); // #6950
 
   // #5033: how long the node's telemetry module has been quiet. Only set when
   // the node has ever reported device metrics — "never sent any" must stay

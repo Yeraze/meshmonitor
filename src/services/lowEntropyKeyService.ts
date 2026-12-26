@@ -1,5 +1,8 @@
 import crypto from 'crypto';
 import { logger } from '../utils/logger.js';
+import { nodeNumFromPublicKey } from '../utils/firmwareIdentity.js';
+
+export { nodeNumFromPublicKey };
 
 /**
  * Known low-entropy public key hashes from Meshtastic firmware
@@ -96,45 +99,6 @@ export function checkLowEntropyKey(publicKey: string, format: 'hex' | 'base64' =
   } catch (error) {
     logger.error('Error checking low-entropy key:', error);
     return false;
-  }
-}
-
-/**
- * Standard CRC-32 (CRC-32/ISO-HDLC, a.k.a. zlib crc32): reflected, polynomial
- * 0xEDB88320, init 0xFFFFFFFF, final XOR 0xFFFFFFFF. Hand-rolled rather than
- * using Node's `zlib.crc32` because that was only added in Node 22.2 and the
- * CI/support matrix still includes Node 20. Verified against the canonical
- * `crc32("123456789") === 0xCBF43926` vector in the tests.
- */
-function crc32(buf: Buffer): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    crc ^= buf[i];
-    for (let bit = 0; bit < 8; bit++) {
-      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-/**
- * The NodeNum a Meshtastic 2.8+ node derives from its public key, or null when
- * the key is missing/malformed. Firmware `NodeDB::createNewIdentity()` sets
- * `my_node_num = crc32Buffer(public_key.bytes, 32)` with no byte-swap, so the
- * on-wire NodeNum equals `crc32(rawKey) >>> 0` (verified against firmware
- * `develop`; the router's XEdDSA check compares the same value to `packet.from`).
- * Pre-2.8 NodeNums were MAC-derived and key-independent, so a stored NodeNum
- * equal to this value is a ~1-in-2^32-reliable "this is the node's canonical
- * 2.8 identity" signal.
- */
-export function nodeNumFromPublicKey(publicKey: string | null | undefined): number | null {
-  if (!publicKey) return null;
-  try {
-    const keyBuffer = Buffer.from(publicKey, 'base64');
-    if (keyBuffer.length !== 32) return null;
-    return crc32(keyBuffer);
-  } catch {
-    return null;
   }
 }
 

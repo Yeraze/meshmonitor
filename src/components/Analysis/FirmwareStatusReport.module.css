@@ -111,3 +111,43 @@
   background: var(--color-surface-hover);
   color: var(--color-text-muted);
 }
+
+/* 2.8 upgrade progress (#6950) */
+.generations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.count {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+}
+
+.count dt {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.count dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}

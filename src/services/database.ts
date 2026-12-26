@@ -191,6 +191,10 @@ export interface DbNode {
   airUtilTx?: number;
   /** #6675: latest device-metrics uptime, seconds. Outlives the telemetry purge. */
   uptimeSeconds?: number;
+  /** #6950: this source's radio verified an XEdDSA signature from the node (2.8+). Never cleared. */
+  hasXeddsaSigned?: boolean;
+  /** #6950: last signed packet received live, Unix SECONDS. */
+  lastSignedAt?: number;
   lastHeard?: number;
   /** #5390: earliest reception on this source, Unix SECONDS. Set once. */
   firstHeard?: number;

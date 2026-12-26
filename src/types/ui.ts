@@ -104,6 +104,8 @@ export interface NodeFilters {
   minHops: number;
   maxHops: number;
   showPKI: boolean;
+  /** #6950: match nodes on firmware 2.8+. Optional so older saved filters still type-check. */
+  showFirmware28?: boolean;
   showRemoteAdmin: boolean;
   showUnknown: boolean;
   showIgnored: boolean;

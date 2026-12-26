@@ -5,6 +5,7 @@
  * shown. The visible set and its order are the user preference
  * `workspace.nodes.columns` (`useNodeColumns`).
  */
+import { firmwareIdentityText } from '../../utils/firmwareIdentityLabel';
 import { useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
@@ -113,7 +114,7 @@ export const NODE_COLUMNS: NodeColumn[] = [
   },
   { id: 'distance', label: 'workspace.nodes.col_distance', cell: (n, c) => getDistanceToNode(c.home, n, c.distanceUnit) ?? dash },
   { id: 'hardware', label: 'nodes.hardware', sort: 'hwModel', cell: (n) => (n.user?.hwModel ? getHardwareModelName(n.user.hwModel) : dash) },
-  { id: 'firmware', label: 'node_details.firmware', cell: (n) => n.firmwareVersion || dash },
+  { id: 'firmware', label: 'node_details.firmware', cell: (n, c) => n.firmwareVersion || firmwareIdentityText(n, c.t, true) || dash },
   {
     id: 'uptime',
     label: 'nodes.uptime',

@@ -50,7 +50,7 @@ type DiscoverMode = 'nearby' | 'repeaters' | 'sensors';
 
 /** Shared filter popup sections MeshCore supports (the rest are Meshtastic-only). */
 const MESHCORE_FILTER_FEATURES: Partial<Record<NodeFilterFeature, boolean>> = {
-  security: true, telemetry: false, environment: false, pki: false, remoteAdmin: false,
+  security: true, telemetry: false, environment: false, pki: false, firmware28: false, remoteAdmin: false,
   mqtt: false, favoriteLocked: false, hiddenFromMap: false, powerSource: false, channels: false,
   position: true, unknown: true, ignored: true, favorites: true, hops: true, roles: true,
 };

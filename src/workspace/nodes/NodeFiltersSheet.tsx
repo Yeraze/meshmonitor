@@ -37,13 +37,14 @@ export interface NodeFiltersSheetProps {
 
 const ROLES = Object.entries(ROLE_NAMES).map(([value, label]) => ({ value: Number(value), label }));
 
-type Feature = 'showTelemetry' | 'showEnvironment' | 'showPosition' | 'showPKI' | 'showRemoteAdmin' | 'showMqtt' | 'showUnknown' | 'showIgnored' | 'showFavorites' | 'showFavoriteLocked' | 'showHiddenFromMap';
+type Feature = 'showTelemetry' | 'showEnvironment' | 'showPosition' | 'showPKI' | 'showFirmware28' | 'showRemoteAdmin' | 'showMqtt' | 'showUnknown' | 'showIgnored' | 'showFavorites' | 'showFavoriteLocked' | 'showHiddenFromMap';
 // The popup's order, keys and feature names.
 const FEATURES: Array<[Feature, string, string, NodeFilterFeature]> = [
   ['showTelemetry', 'node_filter.telemetry', 'Telemetry data', 'telemetry'],
   ['showEnvironment', 'node_filter.environment', 'Environment metrics', 'environment'],
   ['showPosition', 'node_filter.position', 'Position data', 'position'],
   ['showPKI', 'node_filter.pkc', 'Public Key Crypto', 'pki'],
+  ['showFirmware28', 'node_filter.firmware28', 'Firmware 2.8+', 'firmware28'],
   ['showRemoteAdmin', 'node_filter.remote_admin', 'Remote Admin', 'remoteAdmin'],
   ['showMqtt', 'node_filter.mqtt', 'MQTT nodes', 'mqtt'],
   ['showUnknown', 'node_filter.unknown', 'Unknown nodes', 'unknown'],
