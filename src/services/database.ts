@@ -3574,6 +3574,7 @@ class DatabaseService {
 
   /** Auto Traceroute send counters plus the cap, for the settings screen (#4959). */
   async getAutoTracerouteStatsAsync(sourceId: string): Promise<AutoTracerouteStats & { dailyCap: number }> {
+    // Settle timed-out rows first, as the log read does, so counts match the list.
     await this.failStaleAutoTraceroutesAsync(sourceId);
     const [stats, dailyCap] = await Promise.all([
       this.autoTraceroute.getAutoTracerouteStats(sourceId),

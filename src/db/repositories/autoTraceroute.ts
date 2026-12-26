@@ -302,7 +302,11 @@ export class AutoTracerouteRepository extends BaseRepository {
         success: autoTracerouteLog.success,
       })
       .from(autoTracerouteLog)
-      .where(eq(autoTracerouteLog.sourceId, sourceId))
+      // Pruning runs only on insert, so bound the read as well.
+      .where(and(
+        eq(autoTracerouteLog.sourceId, sourceId),
+        gt(autoTracerouteLog.timestamp, now - AUTO_TRACEROUTE_LOG_RETENTION_MS),
+      ))
       .orderBy(desc(autoTracerouteLog.timestamp));
     if (log.length === 0) return { misses: new Map(), lastTarget: null };
 
