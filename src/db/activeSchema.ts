@@ -138,6 +138,9 @@ import {
   meshcoreHopSnrSqlite, meshcoreHopSnrPostgres, meshcoreHopSnrMysql,
 } from './schema/meshcoreHopSnr.js';
 import {
+  meshcoreNeighborSnrSqlite, meshcoreNeighborSnrPostgres, meshcoreNeighborSnrMysql,
+} from './schema/meshcoreNeighborSnr.js';
+import {
   meshcoreTraceRunsSqlite, meshcoreTraceRunsPostgres, meshcoreTraceRunsMysql,
 } from './schema/meshcoreTraceRuns.js';
 import {
@@ -423,6 +426,8 @@ export interface ActiveSchema {
   // MeshCore per-hop trace SNR (#5722)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5722 matches the existing ActiveSchema per-dialect table pattern
   meshcoreHopSnr: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6948 matches the existing ActiveSchema per-dialect table pattern
+  meshcoreNeighborSnr: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6276 same per-backend union as every sibling table in this interface
   meshcoreTraceRuns: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6695 same untyped table map as every sibling entry
@@ -652,6 +657,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     pkiExchangeState: pkiExchangeStateSqlite,
     mapMarkers: mapMarkersSqlite,
     meshcoreHopSnr: meshcoreHopSnrSqlite,
+    meshcoreNeighborSnr: meshcoreNeighborSnrSqlite,
     meshcoreTraceRuns: meshcoreTraceRunsSqlite,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsSqlite,
     meshcorePathfindingState: meshcorePathfindingStateSqlite,
@@ -766,6 +772,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     pkiExchangeState: pkiExchangeStatePostgres,
     mapMarkers: mapMarkersPostgres,
     meshcoreHopSnr: meshcoreHopSnrPostgres,
+    meshcoreNeighborSnr: meshcoreNeighborSnrPostgres,
     meshcoreTraceRuns: meshcoreTraceRunsPostgres,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsPostgres,
     meshcorePathfindingState: meshcorePathfindingStatePostgres,
@@ -880,6 +887,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     pkiExchangeState: pkiExchangeStateMysql,
     mapMarkers: mapMarkersMysql,
     meshcoreHopSnr: meshcoreHopSnrMysql,
+    meshcoreNeighborSnr: meshcoreNeighborSnrMysql,
     meshcoreTraceRuns: meshcoreTraceRunsMysql,
     meshcoreTelemetrySubscriptions: meshcoreTelemetrySubscriptionsMysql,
     meshcorePathfindingState: meshcorePathfindingStateMysql,

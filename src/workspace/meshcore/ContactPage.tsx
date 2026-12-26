@@ -35,6 +35,7 @@ import { SUBSCRIBABLE_ADV_TYPES } from '../../utils/meshcoreTelemetrySubscriptio
 import { MeshCoreTracePathMap } from '../../components/MeshCore/MeshCoreTracePathMap';
 import { MeshCoreTraceSnrCard } from '../../components/MeshCore/MeshCoreTraceSnrCard';
 import { MeshCoreTraceSnrCharts } from '../../components/MeshCore/MeshCoreTraceSnrCharts';
+import { MeshCoreNeighborSnrCharts } from '../../components/MeshCore/MeshCoreNeighborSnrCharts';
 import { useMeshCoreNeighboursFetch } from '../../components/MeshCore/hooks/useMeshCoreNeighboursFetch';
 import { meshcoreRoleLabel, meshcoreRoleLabelKey } from '../../components/MeshCore/meshcoreRole';
 import NodeNameHistory from '../../components/NodeNameHistory';
@@ -370,6 +371,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
         {a.trace && <TraceTable a={a} outPath={contact.outPath} />}
         <MeshCoreTracePathMap sourceId={sourceId} contact={contact} contacts={contacts} traceResult={a.trace?.result ?? null} outPath={contact.outPath} />
         <MeshCoreTraceSnrCharts sourceId={sourceId} publicKey={pk} contacts={contacts} localPublicKey={status?.localNode?.publicKey ?? null} />
+        {advType === REPEATER && <MeshCoreNeighborSnrCharts sourceId={sourceId} publicKey={pk} />}
       </div>
     );
   } else if (shown === 'position') {

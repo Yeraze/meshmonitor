@@ -11851,5 +11851,8 @@
     "messages.quick_messages_no_text": "Ajoutez le texte du message",
     "messages.quick_messages_meshcore": "Trop long pour MeshCore",
     "messages.quick_messages_save_failed": "Impossible d'enregistrer vos messages rapides. Réessayez.",
-    "messages.quick_messages_load_failed": "Impossible de charger vos messages rapides."
+    "messages.quick_messages_load_failed": "Impossible de charger vos messages rapides.",
+    "meshcore.neighbor_snr.title": "SNR des voisins dans le temps",
+    "meshcore.neighbor_snr.chart_label": "SNR du voisin : {{name}}",
+    "meshcore.neighbor_snr.heard_before_poll": "entendu {{age}} avant la dernière interrogation"
 }

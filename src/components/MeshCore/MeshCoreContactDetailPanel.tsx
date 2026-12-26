@@ -37,6 +37,7 @@ import { MeshCoreNeighboursFetchProgress } from './MeshCoreNeighboursFetchProgre
 import { MeshCoreTracePathMap } from './MeshCoreTracePathMap';
 import { MeshCoreTraceSnrCard } from './MeshCoreTraceSnrCard';
 import { MeshCoreTraceSnrCharts } from './MeshCoreTraceSnrCharts';
+import { MeshCoreNeighborSnrCharts } from './MeshCoreNeighborSnrCharts';
 import { useMeshCoreNeighboursFetch } from './hooks/useMeshCoreNeighboursFetch';
 import type { MeshCoreNeighboursFetchActions } from './hooks/meshcoreNeighboursFetchApi';
 import NodeNameHistory from '../NodeNameHistory';
@@ -1772,6 +1773,8 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
       {/* #5765: the same data as full-size charts, one per link direction. */}
       <MeshCoreTraceSnrCharts sourceId={sourceId} publicKey={publicKey} contacts={repeaters} localPublicKey={selfPublicKey}
         reloadKey={traceSnrReloadKey} />
+      {/* #6948: SNR history of the neighbours this repeater reported. */}
+      {contact?.advType === 2 && <MeshCoreNeighborSnrCharts sourceId={sourceId} publicKey={publicKey} />}
 
       {/* Direct RF (#6210): signed zero-hop adverts this companion heard.
           Renders nothing without a source or on an error. Sends nothing. */}

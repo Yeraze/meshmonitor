@@ -11850,5 +11850,8 @@
     "messages.quick_messages_no_text": "请填写消息内容",
     "messages.quick_messages_meshcore": "对 MeshCore 来说过长",
     "messages.quick_messages_save_failed": "无法保存快捷消息，请重试。",
-    "messages.quick_messages_load_failed": "无法加载快捷消息。"
+    "messages.quick_messages_load_failed": "无法加载快捷消息。",
+    "meshcore.neighbor_snr.title": "邻居 SNR 随时间变化",
+    "meshcore.neighbor_snr.chart_label": "邻居 SNR：{{name}}",
+    "meshcore.neighbor_snr.heard_before_poll": "最近一次轮询前 {{age}} 听到"
 }

@@ -129,6 +129,7 @@ export type {
 export { PkiExchangeStateRepository } from './pkiExchangeState.js';
 export { MapMarkersRepository } from './mapMarkers.js';
 export { MeshCoreHopSnrRepository } from './meshcoreHopSnr.js';
+export { MeshCoreNeighborSnrRepository } from './meshcoreNeighborSnr.js';
 export type { MeshCoreHopSnrRow } from './meshcoreHopSnr.js';
 export { MeshCoreTraceRunsRepository } from './meshcoreTraceRuns.js';
 export { MeshCoreTelemetrySubscriptionsRepository } from './meshcoreTelemetrySubscriptions.js';

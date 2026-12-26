@@ -25,6 +25,8 @@ import { isBogusPosition } from '../utils/nullIsland.js';
 import { isCorruptMeshCoreContactRecord, sanitizeMeshCoreName } from '../utils/meshcoreName.js';
 import databaseService from '../services/database.js';
 import { observeNeighbours, type FreshNeighbour } from './services/neighborWatch.js';
+import { NEIGHBOR_SNR_RETENTION_HOURS } from '../utils/meshcoreNeighborSnr.js';
+import type { NeighborSnrReading } from '../db/repositories/meshcoreNeighborSnr.js';
 import { schedulePathHashCollisionCheck } from './services/meshcorePathHashCollisionWatch.js';
 import { detectClockOffset } from './services/meshcoreDeviceHealth.js';
 import type { MessageEventType, MessageEventProvenance } from '../db/repositories/messageEvents.js';
@@ -975,6 +977,8 @@ export interface PendingChannelSend {
 
 /** How long a raw send's own radio copy is suppressed (#6282). */
 const OWN_RAW_ECHO_TTL_MS = 10 * 60 * 1000;
+/** How often a neighbour read also drops expired SNR history (#6948). */
+const NEIGHBOUR_SNR_PRUNE_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** Shared inputs of the received-message tail (#5759). */
 interface ReceivedMessageOpts {
@@ -10662,6 +10666,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       .filter((n) => n.neighborPublicKey.toLowerCase() !== publicKey.toLowerCase())
       .map((n) => ({ neighborKey: n.neighborPublicKey.toLowerCase(), heardSecondsAgo: n.lastHeardSecs, snr: n.snr }));
 
+    await this.recordNeighbourSnr(publicKey, fresh);
+
     if (complete) {
       await databaseService.meshcore.insertNeighborsBatch(this.sourceId, publicKey, fresh);
       await this.watchNeighbours(publicKey, watchRows, true);
@@ -10674,6 +10680,27 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     await databaseService.meshcore.insertNeighborsBatch(this.sourceId, publicKey, rows);
     await this.watchNeighbours(publicKey, watchRows, false);
     return { written: fresh.length, stored: 'merged' };
+  }
+
+  /** When this source last dropped expired neighbour SNR history (#6948). */
+  private lastNeighbourSnrPrune = 0;
+
+  /**
+   * Keep one read's neighbour SNRs as history (#6948): only the rows the read
+   * returned, never the carried ones. DB writes only, no airtime. Never
+   * throws: a failed history write must not lose the neighbour set.
+   */
+  private async recordNeighbourSnr(publicKey: string, readings: readonly NeighborSnrReading[]): Promise<void> {
+    const now = Date.now();
+    try {
+      await databaseService.meshcoreNeighborSnr.insertReadings(this.sourceId, publicKey, readings, now);
+      if (now - this.lastNeighbourSnrPrune < NEIGHBOUR_SNR_PRUNE_EVERY_MS) return;
+      await databaseService.meshcoreNeighborSnr.deleteOlderThan(this.sourceId, now - NEIGHBOR_SNR_RETENTION_HOURS * 3_600_000);
+      // Only after it worked, so a failed prune runs again on the next read.
+      this.lastNeighbourSnrPrune = now;
+    } catch (err) {
+      logger.warn(`[MeshCore:${this.sourceId}] failed to store neighbour SNR history: ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -12026,6 +12053,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       return resolved;
     }
     const rows = resolved.map((r) => ({ neighborPublicKey: r.publicKey, snr: r.snr, lastHeardSecs: r.lastHeardSecs }));
+    await this.recordNeighbourSnr(self, rows);
     try {
       const truncated = isNeighborsReplyPossiblyTruncated(reply);
       if (truncated) {

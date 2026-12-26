@@ -289,6 +289,7 @@ import { migration as widenNewsCacheFeedDataMigration, runMigration267Postgres, 
 import { migration as lookupOnlyNodeKeysMigration, runMigration268Postgres, runMigration268Mysql } from '../server/migrations/268_create_lookup_only_node_keys.js';
 import { migration as rebuildLegacyUserMapPrefsMigration, runMigration269Postgres, runMigration269Mysql } from '../server/migrations/269_rebuild_legacy_user_map_preferences_sqlite.js';
 import { migration as meshcoreAclLoginMigration, runMigration270Postgres, runMigration270Mysql } from '../server/migrations/270_add_meshcore_acl_login_self_key.js';
+import { migration as meshcoreNeighborSnrMigration, runMigration271Postgres, runMigration271Mysql } from '../server/migrations/271_create_meshcore_neighbor_snr.js';
 
 // =====================================================================
 // Registry
@@ -4315,4 +4316,18 @@ registry.register({
   sqlite: (db) => meshcoreAclLoginMigration.up(db),
   postgres: (client) => runMigration270Postgres(client),
   mysql: (pool) => runMigration270Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 271: `meshcore_neighbor_snr` (#6948). SNR history of a MeshCore
+// repeater's neighbours, one row per neighbour per successful read.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 271,
+  name: 'create_meshcore_neighbor_snr',
+  settingsKey: 'migration_271_create_meshcore_neighbor_snr',
+  sqlite: (db) => meshcoreNeighborSnrMigration.up(db),
+  postgres: (client) => runMigration271Postgres(client),
+  mysql: (pool) => runMigration271Mysql(pool),
 });

@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useTelemetry, useSolarIrradiance, type TelemetryData } from '../hooks/useTelemetry';
+import { useTelemetry, useTelemetryWindow, useSolarIrradiance, type TelemetryData } from '../hooks/useTelemetry';
 import { type TemperatureUnit, formatTemperature, getTemperatureUnit, isTemperatureType } from '../utils/temperature';
 import { formatChartAxisTimestamp, formatInTimeZone, formatTime } from '../utils/datetime';
 import { useSettings, type TimeFormat } from '../contexts/SettingsContext';
@@ -46,6 +46,7 @@ import ChartYRangeEditor from './ChartYRangeEditor/ChartYRangeEditor';
 import yRangeStyles from './ChartYRangeEditor/ChartYRangeEditor.module.css';
 import TelemetryDetailModal from './TelemetryDetailModal/TelemetryDetailModal';
 import { chemistryFor, useBatteryChemistryMap } from '../hooks/useBatteryChemistry';
+import { parseNeighborSnrType } from '../utils/meshcoreNeighborSnr';
 import { deriveEstimatedBatteryRows, ESTIMATED_BATTERY_TELEMETRY_TYPE } from '../utils/batteryChemistry';
 
 interface FavoriteChart {
@@ -335,6 +336,10 @@ const getTelemetryLabel = (type: string): string => {
     }
   }
 
+  // A MeshCore neighbour link (#6948): the type carries the neighbour's key.
+  const neighborKey = parseNeighborSnrType(type);
+  if (neighborKey) return `Neighbor SNR: ${neighborKey.slice(0, 8)}`;
+
   return type;
 };
 
@@ -481,18 +486,30 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
       [t]
     );
 
-    // Fetch telemetry data using the hook
-    const {
-      data: rawTelemetryData,
-      isLoading,
-      error,
-    } = useTelemetry({
+    // A MeshCore neighbour link (#6948) has no telemetry rows: the window
+    // route serves it from the neighbour SNR history.
+    const isNeighborSnr = parseNeighborSnrType(favorite.telemetryType) !== null;
+    const nodeQuery = useTelemetry({
       nodeId: favorite.nodeId,
       hours,
       baseUrl,
       sourceId,
-      enabled: true,
+      enabled: !isNeighborSnr,
     });
+    const neighborQuery = useTelemetryWindow({
+      nodeId: favorite.nodeId,
+      // A live window: only the span matters, the hook ends it at now.
+      start: 0,
+      end: hours * 3_600_000,
+      types: [favorite.telemetryType],
+      baseUrl,
+      sourceId,
+      live: true,
+      enabled: isNeighborSnr,
+    });
+    const rawTelemetryData = isNeighborSnr ? neighborQuery.data?.points : nodeQuery.data;
+    const { isLoading, error } = isNeighborSnr ? neighborQuery : nodeQuery;
+    const neighborName = neighborQuery.data?.neighborName;
 
     // This node's Open-Meteo sunlight curve (W/m², #6523). Same source as
     // the telemetry read; no request while the overlay is off.
@@ -563,7 +580,11 @@ const TelemetryChart: React.FC<TelemetryChartProps> = React.memo(
     const nodeName = formatNodeName(node, favorite.nodeId);
     const isTemperature = isTemperatureType(favorite.telemetryType);
     const color = getColor(favorite.telemetryType);
-    const label = isPaxcounterCombined ? 'Paxcounter' : getTranslatedLabel(favorite.telemetryType);
+    const label = isPaxcounterCombined
+      ? 'Paxcounter'
+      : isNeighborSnr && neighborName
+        ? t('meshcore.neighbor_snr.chart_label', 'Neighbor SNR: {{name}}', { name: neighborName })
+        : getTranslatedLabel(favorite.telemetryType);
 
     // Widget mode and range (per-widget persistence in localStorage)
     const [mode, setMode] = useWidgetMode(favorite.nodeId, favorite.telemetryType, baseUrl);

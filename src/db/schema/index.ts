@@ -54,6 +54,7 @@ export * from './meshtasticHeardRepeaters.js';
 export * from './pkiExchangeState.js';
 export * from './mapMarkers.js';
 export * from './meshcoreHopSnr.js';
+export * from './meshcoreNeighborSnr.js';
 export * from './meshcoreTraceRuns.js';
 export * from './meshcoreTelemetrySubscriptions.js';
 export * from './meshcorePathfindingState.js';
