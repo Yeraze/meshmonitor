@@ -81,6 +81,10 @@ export interface DeviceInfo {
   lastHeard?: number;
   /** #5390: earliest reception on this source, Unix SECONDS (like lastHeard). Absent = unknown. */
   firstHeard?: number;
+  /** #6950: a radio verified an XEdDSA signature from this node (firmware 2.8+). */
+  hasXeddsaSigned?: boolean;
+  /** #6950: last signed packet received live, Unix seconds. */
+  lastSignedAt?: number;
   snr?: number;
   rssi?: number;
   firmwareVersion?: string;

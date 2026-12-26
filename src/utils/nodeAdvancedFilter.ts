@@ -6,6 +6,7 @@
 import type { DeviceInfo } from '../types/device.js';
 import type { NodeFilters, SecurityFilter } from '../types/ui.js';
 import { isAgedOutAircraft } from '../components/map/agedOutAircraft.js';
+import { firmwareGeneration } from './firmwareIdentity.js';
 import { isNodeComplete } from './nodeHelpers.js';
 
 export const DEFAULT_NODE_FILTERS: NodeFilters = {
@@ -18,6 +19,7 @@ export const DEFAULT_NODE_FILTERS: NodeFilters = {
   minHops: 0,
   maxHops: 10,
   showPKI: false,
+  showFirmware28: false,
   showRemoteAdmin: false,
   showUnknown: false,
   showIgnored: false,
@@ -52,6 +54,16 @@ export function toggleInSelection(selected: number[], value: number, checked: bo
   return (selected.length === 0 ? all : selected).filter(v => v !== value);
 }
 
+/** Firmware 2.8+ by reported version, else by node number or signature (#6950). */
+export function isFirmware28Node(node: DeviceInfo): boolean {
+  return firmwareGeneration({
+    nodeNum: node.nodeNum,
+    publicKey: node.user?.publicKey,
+    hasXeddsaSigned: node.hasXeddsaSigned,
+    firmwareVersion: node.firmwareVersion ?? node.user?.firmwareVersion,
+  }) === 'v28';
+}
+
 export interface NodeFilterSubject {
   viaMqtt?: boolean;
   hasTelemetry?: boolean;
@@ -62,6 +74,8 @@ export interface NodeFilterSubject {
   /** null/undefined skips the hops filter. */
   hops?: number | null;
   hasPKI?: boolean;
+  /** #6950: runs firmware 2.8+, by version, node number or signature. */
+  isFirmware28?: boolean;
   hasRemoteAdmin?: boolean;
   isUnknown: boolean;
   isIgnored: boolean;
@@ -121,6 +135,7 @@ export function passesNodeFilters(
   }
 
   if (f.showPKI && fails(!!s.hasPKI)) return false;
+  if (f.showFirmware28 && fails(!!s.isFirmware28)) return false;
   if (f.showRemoteAdmin && fails(!!s.hasRemoteAdmin)) return false;
   if (f.showUnknown && fails(s.isUnknown)) return false;
 
@@ -160,6 +175,7 @@ export function toMeshtasticFilterSubject(
     hasPosition: !!(node.position && node.position.latitude != null && node.position.longitude != null),
     hops: node.hopsAway,
     hasPKI: !!(nodeId && sets.nodesWithPKC.has(nodeId)),
+    isFirmware28: isFirmware28Node(node),
     hasRemoteAdmin: !!node.hasRemoteAdmin,
     isUnknown: !hasLongName && !hasShortName,
     isIgnored: !!node.isIgnored,

@@ -411,6 +411,17 @@ describe('useProcessedNodes', () => {
   });
 
   describe('advanced filters', () => {
+    it.each([['show', [22222]], ['hide', [11, 12]]] as const)('filters on firmware 2.8+ (%s mode, #6950)', (filterMode, expected) => {
+      const node = (nodeNum: number, firmwareVersion?: string) =>
+        ({ nodeNum, user: { id: `!${nodeNum}`, longName: `N${nodeNum}`, shortName: 'N' }, lastHeard: now, firmwareVersion }) as DeviceInfo;
+      mockUseNodesReturn.mockReturnValue({ nodes: [node(22222, '2.8.0.abc'), node(11, '2.7.15.abc'), node(12)], isLoading: false });
+      const { result } = renderHook(
+        () => useProcessedNodes({ nodeFilters: { ...DEFAULT_NODE_FILTERS, filterMode, showFirmware28: true } }),
+        { wrapper: createWrapper() },
+      );
+      expect(result.current.processedNodes.map((n) => n.nodeNum).sort((a, b) => a - b)).toEqual(expected);
+    });
+
     it('should filter by MQTT in show mode', () => {
       const filters: NodeFilters = {
         ...DEFAULT_NODE_FILTERS,

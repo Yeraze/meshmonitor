@@ -17,6 +17,8 @@ import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
 import { isMeshCoreManager, isMeshtasticManager } from '../sourceManagerTypes.js';
 import { MeshCoreDeviceType } from '../meshcoreManager.js';
 import { compareFirmwareVersions } from '../../utils/firmwareVersion.js';
+import { firmwareGeneration, type FirmwareGeneration } from '../../utils/firmwareIdentity.js';
+import { ALL_SOURCES } from '../../db/repositories/index.js';
 import { getHardwareModelName } from '../../utils/hardwareModel.js';
 import { firmwareUpdateSupport } from '../../utils/firmwareHardwareMap.js';
 import { firmwareUpdateService, type FirmwareChannel } from './firmwareUpdateService.js';
@@ -159,4 +161,41 @@ export async function buildFirmwareFleet(): Promise<FirmwareFleetRow[]> {
     });
   }
   return rows;
+}
+
+/** Older rows are left out: a node that upgraded to 2.8 leaves its old number behind. */
+export const FIRMWARE_GENERATION_WINDOW_DAYS = 7;
+
+export interface FirmwareGenerationCounts {
+  windowDays: number;
+  /** 2.8 or newer, `signing` included. */
+  v28: number;
+  /** Of `v28`: a radio has verified a signature from the node. */
+  signing: number;
+  pre28: number;
+  unknown: number;
+}
+
+/**
+ * Meshtastic nodes heard lately, by firmware generation (#6950). A node heard
+ * on several sources counts once, by the source that knows most about it.
+ */
+export async function countFirmwareGenerations(nowMs = Date.now()): Promise<FirmwareGenerationCounts> {
+  const since = Math.floor(nowMs / 1000) - FIRMWARE_GENERATION_WINDOW_DAYS * 24 * 60 * 60;
+  const rows = await databaseService.nodes.getFirmwareIdentityRows(since, ALL_SOURCES);
+  const rank: Record<FirmwareGeneration, number> = { unknown: 0, pre28: 1, v28: 2 };
+  const byNode = new Map<number, FirmwareGeneration>();
+  const signing = new Set<number>();
+  for (const row of rows) {
+    const nodeNum = Number(row.nodeNum);
+    const generation = firmwareGeneration({ ...row, nodeNum });
+    const known = byNode.get(nodeNum);
+    if (known === undefined || rank[generation] > rank[known]) byNode.set(nodeNum, generation);
+    if (row.hasXeddsaSigned && generation === 'v28') signing.add(nodeNum);
+  }
+  const counts: FirmwareGenerationCounts = {
+    windowDays: FIRMWARE_GENERATION_WINDOW_DAYS, v28: 0, signing: signing.size, pre28: 0, unknown: 0,
+  };
+  for (const generation of byNode.values()) counts[generation]++;
+  return counts;
 }

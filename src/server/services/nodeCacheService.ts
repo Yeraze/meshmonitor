@@ -63,6 +63,8 @@ export class NodeCacheService {
       airUtilTx: node.airUtilTx ?? undefined,
       lastHeard: node.lastHeard ?? undefined,
       firstHeard: node.firstHeard ?? undefined,
+      hasXeddsaSigned: node.hasXeddsaSigned ?? undefined,
+      lastSignedAt: node.lastSignedAt ?? undefined,
       snr: node.snr ?? undefined,
       rssi: node.rssi ?? undefined,
       lastTracerouteRequest: node.lastTracerouteRequest ?? undefined,

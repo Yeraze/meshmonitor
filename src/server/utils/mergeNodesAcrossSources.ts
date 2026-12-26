@@ -111,6 +111,12 @@ export function mergeNodesAcrossSources(rows: DbNode[]): DbNode[] {
     );
     if (maxLastHeard > 0) winner.lastHeard = maxLastHeard;
 
+    // #6950: a signature any source verified counts for the node.
+    if (group.some((n) => n.hasXeddsaSigned)) {
+      winner.hasXeddsaSigned = true;
+      winner.lastSignedAt = Math.max(0, ...group.map((n) => Number(n.lastSignedAt ?? 0))) || null;
+    }
+
     // #5390: the unified view's First Heard is the earliest any source heard it.
     const firstHeards = group
       .map((n) => Number(n.firstHeard))

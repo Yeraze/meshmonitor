@@ -51,6 +51,8 @@ const POSTGRES_CREATE = `
     "channelUtilization" REAL,
     "airUtilTx" REAL,
     "uptimeSeconds" BIGINT,
+    "hasXeddsaSigned" BOOLEAN,
+    "lastSignedAt" BIGINT,
     "lastHeard" BIGINT,
     "firstHeard" BIGINT,
     "snr" REAL,
@@ -149,6 +151,8 @@ const MYSQL_CREATE = `
     channelUtilization DOUBLE,
     airUtilTx DOUBLE,
     uptimeSeconds BIGINT,
+    hasXeddsaSigned BOOLEAN,
+    lastSignedAt BIGINT,
     lastHeard BIGINT,
     firstHeard BIGINT,
     snr DOUBLE,
@@ -245,6 +249,16 @@ function runNodesTests(getBackend: () => TestBackend) {
   });
 
   // --- upsertNode ---
+
+  it('keeps a verified signature through later unsigned upserts (#6950)', async () => {
+    await repo.upsertNode(makeNode(695001, { lastHeard: 5000, hasXeddsaSigned: true, lastSignedAt: 5000 }));
+    await repo.upsertNode(makeNode(695001, { lastHeard: 6000 }));
+    await repo.upsertNode(makeNode(695002, { lastHeard: 100 }));
+    const node = await repo.getNode(695001);
+    expect([node?.hasXeddsaSigned, Number(node?.lastSignedAt)]).toEqual([true, 5000]);
+    const rows = await repo.getFirmwareIdentityRows(1000, ALL_SOURCES);
+    expect(rows.map((r: any) => [Number(r.nodeNum), r.hasXeddsaSigned])).toEqual([[695001, true]]);
+  });
 
   it('upsertNode - inserts a new node', async () => {
     const backend = getBackend();

@@ -18,6 +18,7 @@ vi.mock('../sourceManagerRegistry.js', () => ({
 import firmwareUpdateRoutes from './firmwareUpdateRoutes.js';
 import { firmwareUpdateService } from '../services/firmwareUpdateService.js';
 import { meshcoreFirmwareReleases, parseMeshCoreRelease } from '../services/meshcoreFirmwareReleases.js';
+import { nodeNumFromPublicKey } from '../../utils/firmwareIdentity.js';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 
 const MC = 'rt-fw-meshcore';
@@ -74,6 +75,33 @@ describe('GET /api/firmware/fleet (#4943)', () => {
     expect(res.body.success).toBe(true);
     return res.body.data.rows as Array<Record<string, any>>;
   };
+
+  it('counts nodes heard lately by firmware generation, each once (#6950)', async () => {
+    const key = Buffer.alloc(32, 7).toString('base64');
+    const derived = nodeNumFromPublicKey(key)!;
+    const now = Math.floor(Date.now() / 1000);
+    const add = (nodeNum: number, sourceId: string, fields: Record<string, unknown>) =>
+      harness.db.nodes.upsertNode(
+        { nodeNum, nodeId: `!${nodeNum.toString(16).padStart(8, '0')}`, lastHeard: now, ...fields } as never, sourceId,
+      );
+    const counts = async () =>
+      (await (await harness.loginAs(harness.admin)).get('/api/firmware/fleet')).body.data.generations;
+    const before = await counts();
+
+    await add(derived, harness.sourceA, { publicKey: key });
+    await add(derived, harness.sourceB, {}); // same node, less known
+    await add(0x6950001, harness.sourceA, { publicKey: key }); // number not from the key
+    await add(0x6950002, harness.sourceA, { firmwareVersion: '2.8.1.abc', hasXeddsaSigned: true, lastSignedAt: now });
+    await add(0x6950002, harness.sourceA, { snr: 3 }); // an unsigned packet clears nothing
+    await add(0x6950003, harness.sourceA, {});
+    await add(0x6950004, harness.sourceA, { publicKey: key, lastHeard: now - 8 * 86400 }); // too old
+
+    const after = await counts();
+    const added = Object.fromEntries(['v28', 'signing', 'pre28', 'unknown'].map((k) => [k, after[k] - before[k]]));
+    expect(added).toEqual({ v28: 2, signing: 1, pre28: 1, unknown: 1 });
+    expect(after.windowDays).toBe(7);
+    expect(await harness.db.nodes.getNode(0x6950002, harness.sourceA)).toMatchObject({ hasXeddsaSigned: true, lastSignedAt: now });
+  });
 
   it('lists radio sources only and compares each against its own channel', async () => {
     const rows = await fleet();
