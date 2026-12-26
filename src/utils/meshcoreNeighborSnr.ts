@@ -61,7 +61,7 @@ export function neighborSnrChartData(
   points: readonly NeighborSnrPoint[],
 ): Array<{ timestamp: number; snr: number | null; lastHeardSecs: number | null }> {
   const steps = points.slice(1).map((p, i) => p.timestamp - points[i].timestamp).sort((a, b) => a - b);
-  const gapMs = Math.max(MIN_GAP_MS, (steps[Math.floor(steps.length / 2)] ?? 0) * 2.5);
+  const gapMs = Math.max(MIN_GAP_MS, (steps[Math.floor((steps.length - 1) / 2)] ?? 0) * 2.5);
   return points.flatMap((p, i) => {
     const next = points[i + 1];
     return next && next.timestamp - p.timestamp > gapMs

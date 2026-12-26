@@ -51,6 +51,13 @@ describe('storeNeighbours SNR history (#6948)', () => {
     expect(Math.round(age / 3_600_000)).toBe(NEIGHBOR_SNR_RETENTION_HOURS);
   });
 
+  it('tries a failed prune again on the next read', async () => {
+    prune().mockRejectedValueOnce(new Error('locked'));
+    await manager.storeNeighbours(REP, read, 1, true);
+    await manager.storeNeighbours(REP, read, 1, true);
+    expect(prune()).toHaveBeenCalledTimes(2);
+  });
+
   it('still stores the neighbour set when the history write fails', async () => {
     history().mockRejectedValueOnce(new Error('disk full'));
     await expect(manager.storeNeighbours(REP, read, 1, true)).resolves.toMatchObject({ stored: 'replaced' });

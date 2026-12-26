@@ -62,6 +62,7 @@ describe('helpers', () => {
     const at = (h: number) => ({ timestamp: h * H, snr: 1, lastHeardSecs: null });
     expect(neighborSnrChartData([at(0), at(12), at(24)]).filter((p) => p.snr === null)).toHaveLength(0);
     expect(neighborSnrChartData([at(0), at(1), at(2), at(9)]).filter((p) => p.snr === null)).toHaveLength(1);
+    expect(neighborSnrChartData([at(0), at(1), at(9)]).filter((p) => p.snr === null)).toHaveLength(1);
     expect(neighborSnrChartData([])).toEqual([]);
   });
 });

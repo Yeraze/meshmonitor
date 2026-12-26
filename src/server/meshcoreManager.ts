@@ -10695,8 +10695,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     try {
       await databaseService.meshcoreNeighborSnr.insertReadings(this.sourceId, publicKey, readings, now);
       if (now - this.lastNeighbourSnrPrune < NEIGHBOUR_SNR_PRUNE_EVERY_MS) return;
-      this.lastNeighbourSnrPrune = now;
       await databaseService.meshcoreNeighborSnr.deleteOlderThan(this.sourceId, now - NEIGHBOR_SNR_RETENTION_HOURS * 3_600_000);
+      // Only after it worked, so a failed prune runs again on the next read.
+      this.lastNeighbourSnrPrune = now;
     } catch (err) {
       logger.warn(`[MeshCore:${this.sourceId}] failed to store neighbour SNR history: ${(err as Error).message}`);
     }
