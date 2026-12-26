@@ -109,3 +109,10 @@
   font-size: 0.72rem;
   color: var(--color-text-subtle);
 }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}

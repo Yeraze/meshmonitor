@@ -26,6 +26,8 @@ import type { User } from '../../types/auth.js';
 import { loadMqttConsentHiddenSet } from '../utils/mqttConsentVisibility.js';
 import { TELEMETRY_MAX_QUERY_HOURS } from '../../utils/telemetryRangePresets.js';
 import { parseTelemetryWindow } from '../../utils/telemetryCustomRange.js';
+import { parseNeighborSnrType } from '../../utils/meshcoreNeighborSnr.js';
+import { TELEMETRY_DETAIL_RAW_CAP } from '../../utils/telemetryAveraging.js';
 
 /**
  * `info` and `dashboard`, which gate this router, are install-wide grants: they
@@ -182,6 +184,25 @@ router.get('/telemetry/:nodeId', optionalAuth(), requireSourceId('query'), async
       const types = typeList.length > 0 ? typeList : undefined;
       if (types && types.length > MAX_DETAIL_TYPES) {
         return fail(res, 400, 'INVALID_PARAMETER', `At most ${MAX_DETAIL_TYPES} types`);
+      }
+      // A MeshCore neighbour link (#6948) is not telemetry: its samples come
+      // from the neighbour SNR history, behind that data's own `nodes:read`.
+      const neighborKey = types?.length === 1 ? parseNeighborSnrType(types[0]) : null;
+      if (neighborKey) {
+        if (!req.user || !await hasPermission(req.user, 'nodes', 'read', telSourceId)) {
+          return fail(res, 403, 'FORBIDDEN', 'Insufficient permissions');
+        }
+        const [samples, neighbor] = await Promise.all([
+          databaseService.meshcoreNeighborSnr.getSamples(telSourceId, nodeId, neighborKey, startMs, endMs, TELEMETRY_DETAIL_RAW_CAP),
+          databaseService.meshcore.getNodeByPublicKeyAndSource(neighborKey, telSourceId),
+        ]);
+        return ok(res, {
+          points: samples.map((s) => ({
+            nodeId, nodeNum: 0, telemetryType: types![0], timestamp: s.timestamp, value: s.snr, unit: 'dB', createdAt: s.timestamp,
+          })),
+          bucketMinutes: 0,
+          neighborName: neighbor?.name ?? null,
+        });
       }
       const { rows, bucketMinutes } = await databaseService.getTelemetryWindowAsync(
         nodeId, startMs, endMs, telSourceId, types

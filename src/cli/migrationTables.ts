@@ -142,6 +142,8 @@ export const TABLE_ORDER = [
   'map_markers',
   // #5722: per-hop SNR history from MeshCore traces (reception history).
   'meshcore_hop_snr',
+  // #6948: SNR history of a repeater's neighbours, one row per neighbour per read.
+  'meshcore_neighbor_snr',
   // #6276: attempt log of MeshCore traces sent (answered, timeout, failed).
   'meshcore_trace_runs',
   'meshcore_telemetry_subscriptions',
@@ -253,7 +255,7 @@ export const SOURCE_SCOPED_TABLES = new Set([
   // NOTE: waypoints is source-scoped too but uses snake_case `source_id` in
   // every backend, so the `sourceId` backfill check never applies to it.
   'embed_profiles', 'meshcore_nodes', 'meshcore_messages',
-  'meshcore_neighbor_info', 'meshcore_packet_log',
+  'meshcore_neighbor_info', 'meshcore_neighbor_snr', 'meshcore_packet_log',
   'meshcore_heard_repeaters', 'message_events', 'message_translations', 'meshtastic_heard_repeaters',
   'mqtt_packet_log', 'mqtt_ok_to_mqtt_violations', 'coverage_receptions', 'coverage_imports',
   'coverage_walkabout_sessions', 'coverage_walkabout_samples', 'coverage_walkabout_receptions',

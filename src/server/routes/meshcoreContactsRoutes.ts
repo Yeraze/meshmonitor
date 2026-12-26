@@ -31,6 +31,7 @@ import {
   MAX_INTERVAL_MINUTES as TIME_SYNC_MAX_INTERVAL_MINUTES,
 } from '../services/meshcoreTimeSyncScheduler.js';
 import databaseService from '../../services/database.js';
+import { NEIGHBOR_SNR_CHART_POINTS, NEIGHBOR_SNR_RETENTION_HOURS, type NeighborSnrLink } from '../../utils/meshcoreNeighborSnr.js';
 import { logger } from '../../utils/logger.js';
 import { requireAuth, optionalAuth, requirePermission, hasPermission } from '../auth/authMiddleware.js';
 import { meshcoreDeviceLimiter } from '../middleware/rateLimiters.js';
@@ -2636,6 +2637,39 @@ router.get('/neighbors', optionalAuth(), requirePermission('nodes', 'read', { so
   } catch (error) {
     logger.error('[API] Error fetching MeshCore neighbors:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch neighbors' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/sources/:id/meshcore/neighbor-snr?publicKey=<64 hex>&hours=<n>
+// SNR history of one repeater's neighbours, one entry per link (#6948). The
+// same `nodes:read` gate as the latest set above. Sends nothing.
+// ---------------------------------------------------------------------------
+
+router.get('/neighbor-snr', optionalAuth(), requirePermission('nodes', 'read', { sourceIdFrom: 'params.id' }), async (req: Request, res: Response) => {
+  const sourceId = (req.params as { id?: string }).id!;
+  const publicKey = req.query.publicKey;
+  if (typeof publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(publicKey)) {
+    return fail(res, 400, 'INVALID_PUBLIC_KEY', 'publicKey must be 64 hex characters');
+  }
+  const hours = req.query.hours === undefined ? 24 * 7 : Number(req.query.hours);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > NEIGHBOR_SNR_RETENTION_HOURS) {
+    return fail(res, 400, 'INVALID_HOURS', `hours must be between 1 and ${NEIGHBOR_SNR_RETENTION_HOURS}`);
+  }
+  try {
+    const spanMs = hours * 3_600_000;
+    const [links, nodes] = await Promise.all([
+      databaseService.meshcoreNeighborSnr.getLinks(sourceId, publicKey, Date.now() - spanMs, spanMs / NEIGHBOR_SNR_CHART_POINTS),
+      databaseService.meshcore.getNodesBySource(sourceId),
+    ]);
+    const names = new Map(nodes.map((n) => [n.publicKey.toLowerCase(), n.name ?? null]));
+    return ok(res, {
+      hours,
+      links: links.map((l): NeighborSnrLink => ({ ...l, neighborName: names.get(l.neighborPublicKey) ?? null })),
+    });
+  } catch (error) {
+    logger.error('[API] Error reading MeshCore neighbor SNR history:', error);
+    return fail(res, 500, 'INTERNAL_ERROR', 'Failed to read neighbor SNR history');
   }
 });
 

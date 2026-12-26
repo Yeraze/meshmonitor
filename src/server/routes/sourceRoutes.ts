@@ -2179,6 +2179,13 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
       logger.warn(`Failed to purge MeshCore hop SNR history for deleted source ${req.params.id}:`, hopSnrError);
     }
 
+    // #6948: SNR history of the source's repeater neighbours.
+    try {
+      await databaseService.meshcoreNeighborSnr.deleteBySourceId(req.params.id);
+    } catch (neighborSnrError) {
+      logger.warn(`Failed to purge MeshCore neighbor SNR history for deleted source ${req.params.id}:`, neighborSnrError);
+    }
+
     // #6800 Phase 2B: a lookup-only source's per-broker node keys.
     try {
       await databaseService.lookupOnlyNodeKeys.deleteBySourceId(req.params.id);
