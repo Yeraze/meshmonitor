@@ -6,7 +6,7 @@
  * back to "off" even while the per-source scheduler kept running.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import AutoTracerouteSection from './AutoTracerouteSection';
 import { SourceProvider } from '../contexts/SourceContext';
 
@@ -424,6 +424,48 @@ describe('AutoTracerouteSection — event-driven mode (#6740)', () => {
     mockApi({});
     renderSection();
     expect(await screen.findByText('automation.auto_traceroute.reason_hops')).toBeTruthy();
+  });
+});
+
+describe('AutoTracerouteSection — daily limit, expiry 0 and send counters (#4959)', () => {
+  const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    posts.length = 0;
+    mockCsrfFetch.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
+      const reply = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
+      if (init?.method === 'POST') {
+        posts.push({ url, body: JSON.parse(init.body ?? '{}') });
+        return reply({ success: true });
+      }
+      if (url.includes('/traceroute-nodes')) return reply({ enabled: false, nodeNums: [], expirationHours: 0 });
+      if (url.includes('/traceroute-log')) return reply({ log: [] });
+      if (url.includes('/traceroute-stats')) {
+        return reply({ success: true, data: { sent24h: 5, dailyCap: 48, sent30d: 9, answered30d: 4, unanswered30d: 5 } });
+      }
+      if (url.includes('/api/settings')) return reply({ tracerouteIntervalMinutes: '15' });
+      return reply([]);
+    });
+    render(
+      <SourceProvider sourceId="src-1" sourceName="Source 1">
+        <AutoTracerouteSection intervalMinutes={15} baseUrl="" onIntervalChange={vi.fn()} />
+      </SourceProvider>,
+    );
+  });
+
+  it('keeps a saved expiry of 0, warns, shows the counters and saves the limit', async () => {
+    expect(await screen.findByTestId('traceroute-expiry-warning')).toBeTruthy();
+    expect(await screen.findByTestId('traceroute-send-stats')).toBeTruthy();
+    const cap = document.getElementById('tracerouteDailyCap') as HTMLInputElement;
+    expect(cap.value).toBe('48');
+
+    fireEvent.change(cap, { target: { value: '96' } });
+    await waitFor(() => expect(mockUseSaveBar.mock.calls.at(-1)?.[0].hasChanges).toBe(true));
+    await act(async () => { await mockUseSaveBar.mock.calls.at(-1)?.[0].onSave(); });
+
+    expect(posts.find((p) => p.body.tracerouteDailyCap !== undefined)?.body.tracerouteDailyCap).toBe('96');
+    expect(posts.find((p) => p.url.includes('/traceroute-nodes'))?.body.expirationHours).toBe(0);
   });
 });
 

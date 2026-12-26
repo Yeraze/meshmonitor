@@ -153,6 +153,8 @@ import type { ConversationKind } from '../db/schema/conversationReadState.js';
 import type { DatabaseType, DbPacketLog as DbTypesPacketLog, DbPacketCountByNode, DbPacketCountByPortnum, DbDistinctRelayNode } from '../db/types.js';
 import { updateNodeMobility } from '../server/services/nodeMobilityService.js';
 import { selectNodeNeedingTraceroute, selectQueuedTracerouteTarget, parseTracerouteFilterMode, type TracerouteFilterMode, type QueuedTracerouteSelection } from '../server/services/autoTracerouteSelectionService.js';
+import type { AutoTracerouteStats } from '../db/repositories/autoTraceroute.js';
+import { clampTracerouteDailyCap } from '../constants/autoTracerouteLimits.js';
 import type { PacketVisibility, SourcePacketVisibility, NodeActivityRow } from '../db/repositories/packetLog.js';
 import { NodeCacheService } from '../server/services/nodeCacheService.js';
 
@@ -2726,6 +2728,7 @@ class DatabaseService {
       maxNodeAgeHours,
       nodesRepo: this.nodesRepo!,
       normalizeBigInts: (node) => this.normalizeBigInts(node),
+      history: sourceId ? await this.autoTraceroute.getAutoTracerouteHistory(sourceId, localNodeNum) : undefined,
     }) as unknown as Promise<DbNode | null>;
   }
 
@@ -2749,6 +2752,7 @@ class DatabaseService {
       maxNodeAgeHours,
       cooldownHours,
       nodesRepo: this.nodesRepo,
+      history: await this.autoTraceroute.getAutoTracerouteHistory(sourceId, localNodeNum),
     });
   }
 
@@ -3551,6 +3555,32 @@ class DatabaseService {
       return this.autoTraceroute!.failStaleAutoTraceroutesSync(cutoff, sourceId);
     }
     return this.autoTraceroute!.failStaleAutoTraceroutes(cutoff, sourceId);
+  }
+
+  /** This source's cap on automatic traceroutes per rolling 24 h; 0 = no cap (#4959). */
+  async getAutoTracerouteDailyCapAsync(sourceId: string): Promise<number> {
+    return clampTracerouteDailyCap(await this.settings.getSettingForSource(sourceId, 'tracerouteDailyCap'));
+  }
+
+  /**
+   * True when this source has used up its rolling 24 h cap (#4959). Counted
+   * from the persisted log, so a restart or a settings save never resets it.
+   */
+  async isAutoTracerouteDailyCapReachedAsync(sourceId: string): Promise<boolean> {
+    const cap = await this.getAutoTracerouteDailyCapAsync(sourceId);
+    if (cap === 0) return false;
+    return (await this.autoTraceroute.countAutoTraceroutesSince(sourceId, Date.now() - 24 * 60 * 60 * 1000)) >= cap;
+  }
+
+  /** Auto Traceroute send counters plus the cap, for the settings screen (#4959). */
+  async getAutoTracerouteStatsAsync(sourceId: string): Promise<AutoTracerouteStats & { dailyCap: number }> {
+    // Settle timed-out rows first, as the log read does, so counts match the list.
+    await this.failStaleAutoTraceroutesAsync(sourceId);
+    const [stats, dailyCap] = await Promise.all([
+      this.autoTraceroute.getAutoTracerouteStats(sourceId),
+      this.getAutoTracerouteDailyCapAsync(sourceId),
+    ]);
+    return { ...stats, dailyCap };
   }
 
   /**

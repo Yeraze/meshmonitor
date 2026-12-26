@@ -44,6 +44,7 @@ import { builtinIsOn, builtinSends, SENDS_NOTHING, type BuiltinId } from './buil
 import { autoWelcomeSampleMessage } from '../../utils/autoAckSample';
 import { MESHTASTIC_MAX_TEXT_BYTES } from '../../utils/messageSplitLimits';
 import { TRACEROUTE_EVENT_COOLDOWN_HOURS, clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven';
+import { TRACEROUTE_DAILY_CAP, clampTracerouteDailyCap } from '../../constants/autoTracerouteLimits';
 
 export type Group = 'replies' | 'scheduled' | 'care' | 'data';
 export const GROUPS: Group[] = ['replies', 'scheduled', 'care', 'data'];
@@ -882,7 +883,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
             filterNodesMode: mode(f?.filterNodesMode), filterChannelsMode: mode(f?.filterChannelsMode), filterRolesMode: mode(f?.filterRolesMode),
             filterHwModelsMode: mode(f?.filterHwModelsMode), filterRegexMode: mode(f?.filterRegexMode),
             filterHopsEnabled: f?.filterHopsEnabled === true, filterHopsMin: f?.filterHopsMin ?? 0, filterHopsMax: f?.filterHopsMax ?? 10,
-            expirationHours: f?.expirationHours || 24, sortByHops: f?.sortByHops === true,
+            expirationHours: f?.expirationHours ?? 24, sortByHops: f?.sortByHops === true,
           });
         } else {
           filter.filterFavoriteEnabled = f?.filterFavoriteEnabled === true;
@@ -895,6 +896,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           ...(tr ? {
             eventDrivenEnabled: s.tracerouteEventDrivenEnabled === 'true',
             eventDrivenCooldownHours: clampTracerouteEventCooldownHours(s.tracerouteEventDrivenCooldownHours),
+            dailyCap: clampTracerouteDailyCap(s.tracerouteDailyCap),
           } : {}),
         };
       },
@@ -906,6 +908,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
           ...(tr ? {
             tracerouteEventDrivenEnabled: String(b(v, 'eventDrivenEnabled')),
             tracerouteEventDrivenCooldownHours: String(clampTracerouteEventCooldownHours(v.eventDrivenCooldownHours)),
+            tracerouteDailyCap: String(clampTracerouteDailyCap(v.dailyCap)),
           } : {}),
         });
         await apiService.post(`/api/settings/${filterPath}${q(sourceId)}`, v.filter);
@@ -924,6 +927,9 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         ...(tr ? [{ kind: 'number' as const, key: 'filter.expirationHours', label: t('automation.auto_traceroute.expiration_hours', 'Skip nodes traced in the last (hours)'), min: 0, max: 168 }] : []),
         // Event-driven mode (#6740): spends the same one-per-interval traceroute on changed or unknown routes first.
         ...(tr ? [
+          { kind: 'number' as const, key: 'dailyCap', label: t('automation.auto_traceroute.daily_cap'),
+            help: t('automation.auto_traceroute.daily_cap_description', { default: TRACEROUTE_DAILY_CAP.default }),
+            min: TRACEROUTE_DAILY_CAP.min, max: TRACEROUTE_DAILY_CAP.max, showIf: (v: Values) => b(v, 'enabled') },
           { kind: 'toggle' as const, key: 'eventDrivenEnabled', label: t('automation.auto_traceroute.event_driven'),
             help: t('automation.auto_traceroute.event_driven_description'), showIf: (v: Values) => b(v, 'enabled') },
           { kind: 'number' as const, key: 'eventDrivenCooldownHours', label: t('automation.auto_traceroute.event_driven_cooldown'),

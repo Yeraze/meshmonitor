@@ -1,0 +1,12 @@
+.warning {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--color-warning);
+  font-size: 0.85rem;
+}
+
+.stats {
+  margin: 0 0 0.75rem 1.75rem;
+  color: var(--color-text-subtle);
+  font-size: 0.85rem;
+}

@@ -3285,6 +3285,12 @@ class MeshtasticManager implements ISourceManager {
             return;
           }
 
+          // #4959: rolling 24 h cap on automatic sends for this source.
+          if (await databaseService.isAutoTracerouteDailyCapReachedAsync(this.sourceId)) {
+            logger.debug('🗺️ Auto-traceroute: Skipping - daily cap reached');
+            return;
+          }
+
           // #6740: a queued (event-driven) node goes first; otherwise the
           // normal pick. Either way it is the one send this tick allows.
           const queuedPick = await this.takeQueuedTracerouteTarget(this.localNodeInfo.nodeNum);

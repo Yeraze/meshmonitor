@@ -4,7 +4,7 @@
  * Handles auto-traceroute node list and log database operations.
  * Supports SQLite, PostgreSQL, and MySQL through Drizzle ORM.
  */
-import { eq, asc, desc, and, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { eq, asc, desc, and, or, isNull, isNotNull, gt, lt, ne, sql } from 'drizzle-orm';
 import { BaseRepository, DrizzleDatabase } from './base.js';
 import { DatabaseType } from '../types.js';
 import { logger } from '../../utils/logger.js';
@@ -14,6 +14,31 @@ export interface AutoTracerouteNode {
   nodeNum: number;
   enabled?: boolean;
   createdAt: number;
+}
+
+/**
+ * How long attempt rows are kept. The log is the memory behind the backoff
+ * (#4959), so it must outlast the longest ladder: from a 1 h expiry, 9 misses
+ * in a row reach the 168 h ceiling, and 90 days hold 12 sends at that ceiling.
+ */
+export const AUTO_TRACEROUTE_LOG_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** A pending row this old counts as unanswered. */
+const PENDING_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** What past automatic traceroutes on one source say about its targets. */
+export interface AutoTracerouteHistory {
+  /** nodeNum -> unanswered sends since that node last answered (absent = 0). */
+  misses: Map<number, number>;
+  /** Target of the newest automatic send, or null. */
+  lastTarget: number | null;
+}
+
+export interface AutoTracerouteStats {
+  sent24h: number;
+  sent30d: number;
+  answered30d: number;
+  unanswered30d: number;
 }
 
 export class AutoTracerouteRepository extends BaseRepository {
@@ -154,7 +179,7 @@ export class AutoTracerouteRepository extends BaseRepository {
   }
 
   /**
-   * Insert an auto-traceroute attempt row and prune to the last 100 entries.
+   * Insert an auto-traceroute attempt row and prune rows past the retention window.
    * Returns the inserted row id. Works for SQLite/Postgres/MySQL.
    */
   async logAutoTracerouteAttempt(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): Promise<number> {
@@ -183,18 +208,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         insertedId = Number((result as any)?.lastInsertRowid ?? 0);
       }
 
-      // Prune older rows beyond the 100 most recent.
-      const keepRows = await this.db
-        .select({ id: autoTracerouteLog.id })
-        .from(autoTracerouteLog)
-        .orderBy(desc(autoTracerouteLog.timestamp))
-        .limit(100);
-      const keepIds = (keepRows as any[]).map((r) => Number(r.id));
-      if (keepIds.length > 0) {
-        await this.db
-          .delete(autoTracerouteLog)
-          .where(notInArray(autoTracerouteLog.id, keepIds));
-      }
+      await this.db.delete(autoTracerouteLog).where(lt(autoTracerouteLog.timestamp, now - AUTO_TRACEROUTE_LOG_RETENTION_MS));
 
       return insertedId;
     } catch (error) {
@@ -271,6 +285,99 @@ export class AutoTracerouteRepository extends BaseRepository {
     return Number(result.changes);
   }
 
+  /**
+   * Count the sends each node on `sourceId` has left unanswered since it last
+   * answered (#4959). An answer is a successful log row, or any stored route
+   * between the node and our radio, so a manual trace or a reply that came
+   * after the timeout or a restart also clears the count.
+   *
+   * Errors propagate: the caller must skip its send, not send without backoff.
+   */
+  async getAutoTracerouteHistory(sourceId: string, localNodeNum: number, now: number = Date.now()): Promise<AutoTracerouteHistory> {
+    const { autoTracerouteLog, traceroutes } = this.tables;
+    const log = await this.db
+      .select({
+        toNodeNum: autoTracerouteLog.toNodeNum,
+        timestamp: autoTracerouteLog.timestamp,
+        success: autoTracerouteLog.success,
+      })
+      .from(autoTracerouteLog)
+      // Pruning runs only on insert, so bound the read as well.
+      .where(and(
+        eq(autoTracerouteLog.sourceId, sourceId),
+        gt(autoTracerouteLog.timestamp, now - AUTO_TRACEROUTE_LOG_RETENTION_MS),
+      ))
+      .orderBy(desc(autoTracerouteLog.timestamp));
+    if (log.length === 0) return { misses: new Map(), lastTarget: null };
+
+    const answers = await this.db
+      .select({
+        fromNodeNum: traceroutes.fromNodeNum,
+        toNodeNum: traceroutes.toNodeNum,
+        timestamp: sql<number>`MAX(${traceroutes.timestamp})`,
+      })
+      .from(traceroutes)
+      .where(and(
+        eq(traceroutes.sourceId, sourceId),
+        or(eq(traceroutes.fromNodeNum, localNodeNum), eq(traceroutes.toNodeNum, localNodeNum)),
+        // Same test as `hasRouteData` (tracerouteSegments.ts).
+        isNotNull(traceroutes.route), ne(traceroutes.route, 'null'), ne(traceroutes.route, ''),
+      ))
+      .groupBy(traceroutes.fromNodeNum, traceroutes.toNodeNum);
+
+    const lastAnswer = new Map<number, number>();
+    const noteAnswer = (nodeNum: number, at: number) => {
+      if (at > (lastAnswer.get(nodeNum) ?? 0)) lastAnswer.set(nodeNum, at);
+    };
+    for (const r of answers) {
+      const from = Number(r.fromNodeNum);
+      noteAnswer(from === localNodeNum ? Number(r.toNodeNum) : from, Number(r.timestamp));
+    }
+    for (const r of log) {
+      if (Number(r.success) === 1) noteAnswer(Number(r.toNodeNum), Number(r.timestamp));
+    }
+
+    const misses = new Map<number, number>();
+    for (const r of log) {
+      const nodeNum = Number(r.toNodeNum);
+      const at = Number(r.timestamp);
+      if (r.success === null && at > now - PENDING_TIMEOUT_MS) continue; // may still answer
+      if (at > (lastAnswer.get(nodeNum) ?? 0)) misses.set(nodeNum, (misses.get(nodeNum) ?? 0) + 1);
+    }
+    return { misses, lastTarget: Number(log[0].toNodeNum) };
+  }
+
+  /** Automatic sends on `sourceId` after `since` (ms). Errors propagate. */
+  async countAutoTraceroutesSince(sourceId: string, since: number): Promise<number> {
+    const { autoTracerouteLog } = this.tables;
+    const rows = await this.db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(autoTracerouteLog)
+      .where(and(eq(autoTracerouteLog.sourceId, sourceId), gt(autoTracerouteLog.timestamp, since)));
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  /** Send counters for the settings screen. Rows still waiting count only as sent. */
+  async getAutoTracerouteStats(sourceId: string, now: number = Date.now()): Promise<AutoTracerouteStats> {
+    const { autoTracerouteLog } = this.tables;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const rows = await this.db
+      .select({ success: autoTracerouteLog.success, count: sql<number>`COUNT(*)` })
+      .from(autoTracerouteLog)
+      .where(and(eq(autoTracerouteLog.sourceId, sourceId), gt(autoTracerouteLog.timestamp, now - 30 * DAY_MS)))
+      .groupBy(autoTracerouteLog.success);
+    const byResult = (success: number | null) =>
+      Number(rows.find((r: { success: number | null }) => (r.success === null ? null : Number(r.success)) === success)?.count ?? 0);
+    const answered30d = byResult(1);
+    const unanswered30d = byResult(0);
+    return {
+      sent24h: await this.countAutoTraceroutesSince(sourceId, now - DAY_MS),
+      sent30d: answered30d + unanswered30d + byResult(null),
+      answered30d,
+      unanswered30d,
+    };
+  }
+
   // ============ auto_traceroute_nodes sync methods (SQLite only) ============
 
 
@@ -278,8 +385,8 @@ export class AutoTracerouteRepository extends BaseRepository {
   // ============ auto_traceroute_log sync methods (SQLite only) ============
 
   /**
-   * Synchronously insert an auto-traceroute attempt row and prune to the last
-   * 100 entries (SQLite only). Returns the inserted row id.
+   * Synchronously insert an auto-traceroute attempt row and prune rows
+   * past the retention window (SQLite only). Returns the inserted row id.
    */
   logAutoTracerouteAttemptSync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): number {
     const db = this.getSqliteDb();
@@ -298,19 +405,7 @@ export class AutoTracerouteRepository extends BaseRepository {
       } as any)
       .run() as any;
 
-    // Prune older rows beyond the 100 most recent.
-    const keepRows = db
-      .select({ id: autoTracerouteLog.id })
-      .from(autoTracerouteLog)
-      .orderBy(desc(autoTracerouteLog.timestamp))
-      .limit(100)
-      .all();
-    const keepIds = (keepRows as any[]).map((r) => Number(r.id));
-    if (keepIds.length > 0) {
-      db.delete(autoTracerouteLog)
-        .where(sql`id NOT IN (${sql.join(keepIds.map((id) => sql`${id}`), sql`, `)})`)
-        .run();
-    }
+    db.delete(autoTracerouteLog).where(lt(autoTracerouteLog.timestamp, now - AUTO_TRACEROUTE_LOG_RETENTION_MS)).run();
 
     return Number(result?.lastInsertRowid ?? 0);
   }
