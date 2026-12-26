@@ -9,6 +9,8 @@
  */
 import type { NodesRepository } from '../../db/repositories/nodes.js';
 import type { DbNode } from '../../db/types.js';
+import type { AutoTracerouteHistory } from '../../db/repositories/autoTraceroute.js';
+import { tracerouteBackoffHours } from '../../constants/autoTracerouteLimits.js';
 import { compileUserRegex } from '../../utils/safeRegex.js';
 import { logger } from '../../utils/logger.js';
 import {
@@ -198,7 +200,26 @@ export function applyTracerouteFilters(
   return eligibleNodes;
 }
 
+/**
+ * True while a node that keeps not answering must wait longer (#4959). It only
+ * ever removes a node, so it can cut sends but never add one. The wait runs
+ * from the persisted `lastTracerouteRequest`, so a restart does not reset it.
+ */
+export function isBackingOff(
+  node: DbNode,
+  history: AutoTracerouteHistory | undefined,
+  expirationHours: number,
+  now: number,
+): boolean {
+  const waitHours = tracerouteBackoffHours(history?.misses.get(Number(node.nodeNum)) ?? 0, expirationHours);
+  return waitHours > 0
+    && node.lastTracerouteRequest != null
+    && Number(node.lastTracerouteRequest) >= now - waitHours * 60 * 60 * 1000;
+}
+
 export interface AutoTracerouteSelectionDeps {
+  /** Past automatic sends on this source; absent = no backoff. */
+  history?: AutoTracerouteHistory;
   filterCfg: TracerouteFilterConfig;
   maxNodeAgeHours: number;
   nodesRepo: NodesRepository;
@@ -215,7 +236,7 @@ export async function selectNodeNeedingTraceroute(
   sourceId: string | undefined,
   deps: AutoTracerouteSelectionDeps
 ): Promise<DbNode | null> {
-  const { filterCfg, maxNodeAgeHours, nodesRepo, normalizeBigInts } = deps;
+  const { filterCfg, maxNodeAgeHours, nodesRepo, normalizeBigInts, history } = deps;
 
   const now = Date.now();
   const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
@@ -242,7 +263,14 @@ export async function selectNodeNeedingTraceroute(
       sourceId
     );
 
-    eligibleNodes = applyTracerouteFilters(eligibleNodes, filterCfg, now);
+    eligibleNodes = applyTracerouteFilters(eligibleNodes, filterCfg, now)
+      .filter((n) => !isBackingOff(n, history, filterCfg.expirationHours, now));
+
+    // Never the same node twice running while another is due (#4959). With an
+    // expiry of 0 and sort-by-hops, the nearest node used to take every send.
+    if (eligibleNodes.length > 1) {
+      eligibleNodes = eligibleNodes.filter((n) => Number(n.nodeNum) !== history?.lastTarget);
+    }
 
     if (eligibleNodes.length === 0) {
       return null;
@@ -252,11 +280,13 @@ export async function selectNodeNeedingTraceroute(
     const sortByHops = filterCfg.sortByHops;
 
     if (sortByHops) {
-      // Sort by hopsAway ascending (closer nodes first), with undefined hops at the end
+      // Sort by hopsAway ascending (closer nodes first), with undefined hops at
+      // the end; within a hop count, the node traced longest ago goes first.
       eligibleNodes.sort((a, b) => {
         const hopsA = a.hopsAway ?? Infinity;
         const hopsB = b.hopsAway ?? Infinity;
-        return hopsA - hopsB;
+        if (hopsA !== hopsB) return hopsA - hopsB;
+        return Number(a.lastTracerouteRequest ?? 0) - Number(b.lastTracerouteRequest ?? 0);
       });
       // Take the first (closest) node
       return normalizeBigInts(eligibleNodes[0]);
@@ -277,6 +307,8 @@ export interface QueuedTracerouteSelectionDeps {
   /** Per-node cooldown in hours, read against `nodes.lastTracerouteRequest`. */
   cooldownHours: number;
   nodesRepo: Pick<NodesRepository, 'getNodesByNums'>;
+  /** Past automatic sends on this source; absent = no backoff. */
+  history?: AutoTracerouteHistory;
 }
 
 export interface QueuedTracerouteSelection {
@@ -293,6 +325,7 @@ export interface QueuedTracerouteSelection {
  * the active-node window, past its cooldown on the persisted
  * `lastTracerouteRequest`, and pass `applyTracerouteFilters`. The expiration
  * window is skipped on purpose: a hop change means the stored route is stale.
+ * The backoff for nodes that do not answer (#4959) still applies.
  * Entries ahead of the winner that failed a gate come back in `ineligible`;
  * entries after it stay queued for the next tick.
  */
@@ -303,7 +336,7 @@ export async function selectQueuedTracerouteTarget(
   deps: QueuedTracerouteSelectionDeps,
 ): Promise<QueuedTracerouteSelection> {
   if (queued.length === 0) return { node: null, ineligible: [] };
-  const { filterCfg, maxNodeAgeHours, cooldownHours, nodesRepo } = deps;
+  const { filterCfg, maxNodeAgeHours, cooldownHours, nodesRepo, history } = deps;
 
   const now = Date.now();
   const windowHours = resolveTxTargetMaxAgeHours(
@@ -323,6 +356,7 @@ export async function selectQueuedTracerouteTarget(
       Number(node.nodeNum) !== localNodeNum &&
       node.lastHeard != null && Number(node.lastHeard) > activeNodeCutoff &&
       (node.lastTracerouteRequest == null || Number(node.lastTracerouteRequest) < cooldownCutoffMs) &&
+      !isBackingOff(node, history, filterCfg.expirationHours, now) &&
       applyTracerouteFilters([node], filterCfg, now).length === 1
     ) {
       return { node, ineligible };

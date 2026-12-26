@@ -92,6 +92,7 @@ import {
 import { clampIntervalSetting, GEOFENCE_WHILE_INSIDE_MINUTES } from '../utils/schedulerInterval.js';
 import { normalizeTracerouteIntervalMinutes } from '../utils/tracerouteInterval.js';
 import { clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven.js';
+import { clampTracerouteDailyCap } from '../../constants/autoTracerouteLimits.js';
 import { GEOFENCE_RADIUS_KM_MAX } from '../../utils/geofenceLimits.js';
 import { keepServerRunState, parseStoredTriggers } from '../utils/timerRunState.js';
 import { findSplitTimerTooFrequent, findTimerTooManyChannels } from '../utils/timerSplitGuard.js';
@@ -1403,6 +1404,10 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
         clampTracerouteEventCooldownHours(filteredSettings.tracerouteEventDrivenCooldownHours),
       );
     }
+    // Auto Traceroute daily cap (#4959): a mesh safety limit, clamped here too.
+    if ('tracerouteDailyCap' in filteredSettings) {
+      filteredSettings.tracerouteDailyCap = String(clampTracerouteDailyCap(filteredSettings.tracerouteDailyCap));
+    }
     if ('tracerouteEventDrivenEnabled' in filteredSettings) {
       filteredSettings.tracerouteEventDrivenEnabled =
         String(filteredSettings.tracerouteEventDrivenEnabled) === 'true' ? 'true' : 'false';
@@ -2397,6 +2402,16 @@ router.get('/traceroute-log', acrossSources('read'), async (req, res) => {
   } catch (error) {
     logger.error('Error fetching auto-traceroute log:', error);
     fail(res, 500, 'INTERNAL_ERROR', 'Failed to fetch auto-traceroute log');
+  }
+});
+
+// Auto Traceroute send counters and daily cap for one source (#4959).
+router.get('/traceroute-stats', perSourceSettings('read'), async (req, res) => {
+  try {
+    ok(res, await databaseService.getAutoTracerouteStatsAsync(getSourceTarget(req).sourceId as string));
+  } catch (error) {
+    logger.error('Error fetching auto-traceroute stats:', error);
+    fail(res, 500, 'INTERNAL_ERROR', 'Failed to fetch auto-traceroute stats');
   }
 });
 

@@ -13,6 +13,8 @@ import { UiIcon } from './icons';
 import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
 import { FloodFeatureConfirmDialog } from './FloodFeatureConfirmDialog';
+import { TRACEROUTE_DAILY_CAP, clampTracerouteDailyCap } from '../constants/autoTracerouteLimits';
+import styles from './AutoTracerouteSection.module.css';
 import { useNumberInputScope } from './common/numberInputScopeContext';
 import {
   TRACEROUTE_EVENT_COOLDOWN_HOURS,
@@ -91,6 +93,15 @@ interface FilterSettings {
   // traceroute-nodes payload; merged in from /api/settings like the schedule.
   eventDrivenEnabled?: boolean;
   eventDrivenCooldownHours?: number;
+  dailyCap?: number;
+}
+
+interface TracerouteSendStats {
+  sent24h: number;
+  sent30d: number;
+  answered30d: number;
+  unanswered30d: number;
+  dailyCap: number;
 }
 
 interface TracerouteLogEntry {
@@ -204,6 +215,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
   // Event-driven mode (#6740)
   const [eventDrivenEnabled, setEventDrivenEnabled] = useState(false);
   const [eventDrivenCooldownHours, setEventDrivenCooldownHours] = useState<number>(TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
+  const [dailyCap, setDailyCap] = useState<number>(TRACEROUTE_DAILY_CAP.default);
 
   // Schedule time window
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
@@ -212,6 +224,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
 
   // Auto-traceroute log
   const [tracerouteLog, setTracerouteLog] = useState<TracerouteLogEntry[]>([]);
+  const [sendStats, setSendStats] = useState<TracerouteSendStats | null>(null);
 
   const [availableNodes, setAvailableNodes] = useState<Node[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -341,7 +354,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           setFilterHopsMin(data.filterHopsMin ?? 0);
           setFilterHopsMax(data.filterHopsMax ?? 10);
           // Load expiration hours (default to 24 if not set)
-          setExpirationHours(data.expirationHours || 24);
+          setExpirationHours(data.expirationHours ?? 24);
           // Load sort by hops setting (default to false)
           setSortByHops(data.sortByHops || false);
 
@@ -352,10 +365,12 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           let persistedInterval: number | null = null;
           let evEnabled = false;
           let evCooldown: number = TRACEROUTE_EVENT_COOLDOWN_HOURS.default;
+          let cap: number = TRACEROUTE_DAILY_CAP.default;
           if (settingsResponse.ok) {
             const settingsData = await settingsResponse.json();
             evEnabled = settingsData.tracerouteEventDrivenEnabled === 'true';
             evCooldown = clampTracerouteEventCooldownHours(settingsData.tracerouteEventDrivenCooldownHours);
+            cap = clampTracerouteDailyCap(settingsData.tracerouteDailyCap);
             schedEnabled = settingsData.tracerouteScheduleEnabled === 'true';
             schedStart = settingsData.tracerouteScheduleStart || '00:00';
             schedEnd = settingsData.tracerouteScheduleEnd || '00:00';
@@ -371,6 +386,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           setScheduleEnd(schedEnd);
           setEventDrivenEnabled(evEnabled);
           setEventDrivenCooldownHours(evCooldown);
+          setDailyCap(cap);
 
           // Per-source interval is authoritative — apply it before unblocking
           // the prop-sync effect (#2914).
@@ -387,6 +403,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
             scheduleEnd: schedEnd,
             eventDrivenEnabled: evEnabled,
             eventDrivenCooldownHours: evCooldown,
+            dailyCap: cap,
           });
         }
       } catch (error) {
@@ -411,6 +428,10 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         if (response.ok) {
           const data = await response.json();
           setTracerouteLog(data.log || []);
+        }
+        const statsResponse = await csrfFetch(`${baseUrl}/api/settings/traceroute-stats${sourceQuery}`);
+        if (statsResponse.ok) {
+          setSendStats((await statsResponse.json()).data ?? null);
         }
       } catch (error) {
         console.error('Failed to fetch traceroute log:', error);
@@ -465,7 +486,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     const filterHopsMaxChanged = filterHopsMax !== (initialSettings.filterHopsMax ?? 10);
 
     // Check expiration hours change
-    const expirationHoursChanged = expirationHours !== (initialSettings.expirationHours || 24);
+    const expirationHoursChanged = expirationHours !== (initialSettings.expirationHours ?? 24);
 
     // Check sort by hops change
     const sortByHopsChanged = sortByHops !== (initialSettings.sortByHops || false);
@@ -478,7 +499,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     // Event-driven mode changes (#6740)
     const eventDrivenChanged =
       eventDrivenEnabled !== (initialSettings.eventDrivenEnabled || false) ||
-      eventDrivenCooldownHours !== (initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
+      eventDrivenCooldownHours !== (initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default) ||
+      dailyCap !== (initialSettings.dailyCap ?? TRACEROUTE_DAILY_CAP.default);
 
     const changed = intervalChanged || filterEnabledChanged || nodesChanged || channelsChanged || rolesChanged || hwModelsChanged || regexChanged ||
       modesChanged || filterNodesEnabledChanged || filterChannelsEnabledChanged || filterRolesEnabledChanged || filterHwModelsEnabledChanged || filterRegexEnabledChanged ||
@@ -492,7 +514,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
       filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax,
       expirationHours, sortByHops,
       scheduleEnabled, scheduleStart, scheduleEnd,
-      eventDrivenEnabled, eventDrivenCooldownHours]);
+      eventDrivenEnabled, eventDrivenCooldownHours, dailyCap]);
 
   // Reset local state to initial settings (used by SaveBar dismiss)
   const resetChanges = useCallback(() => {
@@ -521,13 +543,14 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
       setFilterHopsEnabled(initialSettings.filterHopsEnabled || false);
       setFilterHopsMin(initialSettings.filterHopsMin ?? 0);
       setFilterHopsMax(initialSettings.filterHopsMax ?? 10);
-      setExpirationHours(initialSettings.expirationHours || 24);
+      setExpirationHours(initialSettings.expirationHours ?? 24);
       setSortByHops(initialSettings.sortByHops || false);
       setScheduleEnabled(initialSettings.scheduleEnabled || false);
       setScheduleStart(initialSettings.scheduleStart || '00:00');
       setScheduleEnd(initialSettings.scheduleEnd || '00:00');
       setEventDrivenEnabled(initialSettings.eventDrivenEnabled || false);
       setEventDrivenCooldownHours(initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default);
+      setDailyCap(initialSettings.dailyCap ?? TRACEROUTE_DAILY_CAP.default);
     }
   }, [intervalMinutes, initialInterval, initialSettings]);
 
@@ -659,6 +682,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           tracerouteScheduleEnd: scheduleEnd,
           tracerouteEventDrivenEnabled: eventDrivenEnabled.toString(),
           tracerouteEventDrivenCooldownHours: String(cooldownToSave),
+          tracerouteDailyCap: String(clampTracerouteDailyCap(dailyCap)),
         })
       });
 
@@ -741,8 +765,10 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         scheduleEnd,
         eventDrivenEnabled,
         eventDrivenCooldownHours: cooldownToSave,
+        dailyCap: clampTracerouteDailyCap(dailyCap),
       });
       setEventDrivenCooldownHours(cooldownToSave);
+      setDailyCap(clampTracerouteDailyCap(dailyCap));
 
       setHasChanges(false);
       showToast(t('automation.auto_traceroute.settings_saved_restart'), 'success');
@@ -752,7 +778,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, eventDrivenEnabled, eventDrivenCooldownHours, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
+  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, eventDrivenEnabled, eventDrivenCooldownHours, dailyCap, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
 
   // Register with SaveBar
   const numberScope = useNumberInputScope();
@@ -906,6 +932,31 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
             value={expirationHours}
             integer
             onChange={setExpirationHours}
+            disabled={!localEnabled}
+            className="setting-input"
+          />
+          {expirationHours < 3 && (
+            <span className={styles.warning} role="note" data-testid="traceroute-expiry-warning">
+              {t('automation.auto_traceroute.expiration_low_warning')}
+            </span>
+          )}
+        </div>
+
+        {/* Daily cap (#4959) */}
+        <div className="setting-item" style={{ marginTop: '1rem' }}>
+          <label htmlFor="tracerouteDailyCap">
+            {t('automation.auto_traceroute.daily_cap')}
+            <span className="setting-description">
+              {t('automation.auto_traceroute.daily_cap_description', { default: TRACEROUTE_DAILY_CAP.default })}
+            </span>
+          </label>
+          <NumberInput
+            id="tracerouteDailyCap"
+            min={TRACEROUTE_DAILY_CAP.min}
+            max={TRACEROUTE_DAILY_CAP.max}
+            value={dailyCap}
+            integer
+            onChange={setDailyCap}
             disabled={!localEnabled}
             className="setting-input"
           />
@@ -1535,6 +1586,17 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
             <h4 style={{ marginBottom: '0.75rem', color: 'var(--color-text)' }}>
               {t('automation.auto_traceroute.recent_log')}
             </h4>
+            {sendStats && (
+              <p className={styles.stats} data-testid="traceroute-send-stats">
+                {t('automation.auto_traceroute.send_stats', {
+                  sent24h: sendStats.sent24h,
+                  cap: sendStats.dailyCap === 0 ? '∞' : sendStats.dailyCap,
+                  sent30d: sendStats.sent30d,
+                  answered: sendStats.answered30d,
+                  unanswered: sendStats.unanswered30d,
+                })}
+              </p>
+            )}
             <div style={{
               border: '1px solid var(--color-surface-active)',
               borderRadius: '6px',
