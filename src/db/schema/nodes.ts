@@ -49,6 +49,9 @@ export const nodesSqlite = sqliteTable('nodes', {
   // #6675: latest device-metrics uptime (seconds). Kept on the row so it
   // outlives the 7-day telemetry purge, like batteryLevel.
   uptimeSeconds: integer('uptimeSeconds'),
+  // #6950: a verified XEdDSA signature proves firmware 2.8+. lastSignedAt is Unix seconds.
+  hasXeddsaSigned: integer('hasXeddsaSigned', { mode: 'boolean' }),
+  lastSignedAt: integer('lastSignedAt'),
   lastHeard: integer('lastHeard'),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.
@@ -184,6 +187,8 @@ export const nodesPostgres = pgTable('nodes', {
   channelUtilization: pgReal('channelUtilization'),
   airUtilTx: pgReal('airUtilTx'),
   uptimeSeconds: pgBigint('uptimeSeconds', { mode: 'number' }), // #6675
+  hasXeddsaSigned: pgBoolean('hasXeddsaSigned'), // #6950
+  lastSignedAt: pgBigint('lastSignedAt', { mode: 'number' }), // #6950
   lastHeard: pgBigint('lastHeard', { mode: 'number' }),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.
@@ -311,6 +316,8 @@ export const nodesMysql = mysqlTable('nodes', {
   channelUtilization: myDouble('channelUtilization'),
   airUtilTx: myDouble('airUtilTx'),
   uptimeSeconds: myBigint('uptimeSeconds', { mode: 'number' }), // #6675
+  hasXeddsaSigned: myBoolean('hasXeddsaSigned'), // #6950
+  lastSignedAt: myBigint('lastSignedAt', { mode: 'number' }), // #6950
   lastHeard: myBigint('lastHeard', { mode: 'number' }),
   // #5390: earliest reception this source recorded for the node, Unix SECONDS
   // (same unit as lastHeard). Set once from the first plausible lastHeard; never overwritten.

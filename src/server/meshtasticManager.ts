@@ -7906,6 +7906,16 @@ class MeshtasticManager implements ISourceManager {
         // "last heard" cannot disagree (incl. the replay-guard omission case,
         // where an undefined lastHeard leaves the stamp untouched too).
         [txColumn]: heardSec,
+        // #6950: our radio verified this packet's signature, so the sender runs
+        // 2.8+. Not for packets fed in from the MQTT proxy or a Virtual Node
+        // client: there the flag is the sender's claim, not a check.
+        ...(meshPacket.xeddsaSigned === true
+          && context?.fromMqttProxy !== true
+          && context?.virtualNodeRequestId == null
+          && {
+            hasXeddsaSigned: true,
+            ...(heardSec !== undefined && { lastSignedAt: Math.floor(heardSec) }),
+          }),
         // #5156: the ok_to_mqtt bit of an MQTT-delivered packet (incl. LORA +
         // via_mqtt downlinks), or the direct-RF stamp. Feeds the opt-in
         // anonymous-viewer filter; see utils/mqttConsentCapture.ts.
@@ -11235,6 +11245,8 @@ class MeshtasticManager implements ISourceManager {
         // RSSI will be updated from mesh packet if available
         hopsAway: nodeInfo.hopsAway !== undefined ? nodeInfo.hopsAway : undefined,
         ...(shouldSeedChannel && { channel: nodeInfo.channel }),
+        // #6950: only ever set, never cleared: a pruned NodeDB forgets it.
+        ...(nodeInfo.hasXeddsaSigned === true && { hasXeddsaSigned: true }),
       };
 
       // Debug logging for channel extraction

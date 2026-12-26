@@ -17,7 +17,7 @@ import { logger } from '../../utils/logger.js';
 import path from 'path';
 import { parseOtaGateway, isIpv6Literal } from '../../utils/otaGateway.js';
 import { fail, ok } from '../utils/apiResponse.js';
-import { buildFirmwareFleet } from '../services/firmwareFleet.js';
+import { buildFirmwareFleet, countFirmwareGenerations } from '../services/firmwareFleet.js';
 import { meshcoreFirmwareReleases } from '../services/meshcoreFirmwareReleases.js';
 import { refuseNonMeshtasticSource } from '../utils/requireMeshtasticDeviceSource.js';
 import { resolveSourceConnectionConfig } from '../utils/resolveSourceConnectionConfig.js';
@@ -163,9 +163,10 @@ router.get('/status', async (req: Request, res: Response) => {
  */
 router.get('/fleet', async (_req: Request, res: Response) => {
   try {
-    const rows = await buildFirmwareFleet();
+    const [rows, generations] = await Promise.all([buildFirmwareFleet(), countFirmwareGenerations()]);
     return ok(res, {
       rows,
+      generations,
       checkedAt: {
         meshtastic: firmwareUpdateService.getLastFetchTime(),
         meshcore: meshcoreFirmwareReleases.getLastFetchTime(),
@@ -185,9 +186,10 @@ router.get('/fleet', async (_req: Request, res: Response) => {
 router.post('/fleet/check', async (_req: Request, res: Response) => {
   try {
     await firmwareUpdateService.refreshForActiveChannel();
-    const rows = await buildFirmwareFleet();
+    const [rows, generations] = await Promise.all([buildFirmwareFleet(), countFirmwareGenerations()]);
     return ok(res, {
       rows,
+      generations,
       checkedAt: {
         meshtastic: firmwareUpdateService.getLastFetchTime(),
         meshcore: meshcoreFirmwareReleases.getLastFetchTime(),

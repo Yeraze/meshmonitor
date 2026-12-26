@@ -34,9 +34,17 @@ interface FleetRow {
   method: 'ota' | 'manual';
 }
 
+interface GenerationCounts {
+  windowDays: number;
+  v28: number;
+  signing: number;
+  pre28: number;
+  unknown: number;
+}
+
 interface FleetResponse {
   success: boolean;
-  data?: { rows: FleetRow[]; checkedAt: { meshtastic: number | null; meshcore: number | null } };
+  data?: { rows: FleetRow[]; generations?: GenerationCounts; checkedAt: { meshtastic: number | null; meshcore: number | null } };
   error?: string;
 }
 
@@ -44,12 +52,14 @@ export default function FirmwareStatusReport() {
   const { t } = useTranslation();
   const [rows, setRows] = useState<FleetRow[] | null>(null);
   const [checkedAt, setCheckedAt] = useState<{ meshtastic: number | null; meshcore: number | null } | null>(null);
+  const [generations, setGenerations] = useState<GenerationCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const apply = (res: FleetResponse) => {
     if (!res.success || !res.data) throw new Error(res.error || 'Request failed');
     setRows(res.data.rows);
+    setGenerations(res.data.generations ?? null);
     setCheckedAt(res.data.checkedAt);
     setError(null);
   };
@@ -220,6 +230,31 @@ export default function FirmwareStatusReport() {
             </tbody>
           </table>
         </div>
+      )}
+      {generations && generations.v28 + generations.pre28 + generations.unknown > 0 && (
+        <section className={styles.generations}>
+          <h3 className={styles.subtitle}>{t('firmware_status.mesh_title', 'Meshtastic 2.8 upgrade progress')}</h3>
+          <p className={styles.intro}>
+            {t(
+              'firmware_status.mesh_intro',
+              'Meshtastic nodes heard in the last {{days}} days, on all sources. Uses the version a node reported, else its node number: from 2.8 on it comes from the public key.',
+              { days: generations.windowDays },
+            )}
+          </p>
+          <dl className={styles.counts}>
+            {([
+              ['v28', t('firmware_status.mesh_v28', '2.8 or newer'), generations.v28],
+              ['signing', t('firmware_status.mesh_signing', 'of those, signing packets'), generations.signing],
+              ['pre28', t('firmware_status.mesh_pre28', 'Older than 2.8'), generations.pre28],
+              ['unknown', t('firmware_status.mesh_unknown', 'Unknown (no public key)'), generations.unknown],
+            ] as const).map(([id, label, value]) => (
+              <div key={id} className={styles.count}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
     </div>
   );

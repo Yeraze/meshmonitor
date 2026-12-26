@@ -237,6 +237,19 @@ Device · Source · Protocol · Hardware · Role (MeshCore) · Installed · Late
 - **MeshCore:** MeshCore tags releases per role (`companion-v…`, `repeater-v…`, `room-server-v…`). The radio's reported version is compared with the newest [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore/releases) release for **its role**.
 - If the version is missing or can't be read, the role isn't known, no release is found, or the source isn't connected, the row says **Unknown** with the reason. It never claims *Up to date* when it can't tell.
 
+### 2.8 upgrade progress
+
+Below the table, the report counts the Meshtastic nodes heard in the last 7 days on all sources. A node heard on several sources counts once. Added in [#6950](https://github.com/Yeraze/meshmonitor/issues/6950).
+
+- **2.8 or newer:** the node reported such a version, its node number comes from its public key (firmware 2.8 and later work that way), or a radio verified a signature from it.
+- **Of those, signing packets:** one of your radios has verified a signature from the node. Nodes sign only with the *Balanced* or *Strict* packet signature policy.
+- **Older than 2.8:** the node reported an older version, or its node number does not come from its public key.
+- **Unknown:** no version and no public key.
+
+The same check fills in **Firmware** in the node details when a node never reported a version, and drives the **Firmware 2.8+** node filter. It shows which identity a node uses, not its exact version. In rare cases a 2.8 node that could not read its old settings keeps its old number and counts as older.
+
+![Node details with inferred firmware](/images/features/6950-inferred-firmware.png)
+
 ### Release channel (per source)
 
 Each source has its own channel. For Meshtastic it is the channel chosen in that source's **Configuration → Firmware Updates** panel. For MeshCore, pick **Stable** or **Alpha (prereleases)** in the row's Channel column; a MeshCore source that inherits a Meshtastic-only channel (nightly, custom or local) follows stable. A source you have not set uses the install-wide channel from before channels became per source (stable if none).

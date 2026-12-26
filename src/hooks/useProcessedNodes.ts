@@ -14,6 +14,7 @@ import { useUI } from '../contexts/UIContext';
 import { useSettings } from '../contexts/SettingsContext';
 import type { DeviceInfo } from '../types/device';
 import type { SortField, SortDirection } from '../types/ui';
+import { isFirmware28Node } from '../utils/nodeAdvancedFilter';
 import { BROADCAST_NODE_NUM } from '../utils/broadcastNode';
 
 /**
@@ -30,6 +31,7 @@ export interface NodeFilters {
   minHops: number;
   maxHops: number;
   showPKI: boolean;
+  showFirmware28?: boolean;
   showUnknown: boolean;
   showIgnored: boolean;
   deviceRoles: number[];
@@ -49,6 +51,7 @@ export const DEFAULT_NODE_FILTERS: NodeFilters = {
   minHops: 0,
   maxHops: 10,
   showPKI: false,
+  showFirmware28: false,
   showUnknown: false,
   showIgnored: false,
   deviceRoles: [],
@@ -280,6 +283,9 @@ export function useProcessedNodes(options: UseProcessedNodesOptions = {}) {
         if (isShowMode && !matches) return false;
         if (!isShowMode && matches) return false;
       }
+
+      // Firmware 2.8+ filter (#6950)
+      if (nodeFilters.showFirmware28 && isFirmware28Node(node) !== isShowMode) return false;
 
       // Unknown nodes filter
       if (nodeFilters.showUnknown) {

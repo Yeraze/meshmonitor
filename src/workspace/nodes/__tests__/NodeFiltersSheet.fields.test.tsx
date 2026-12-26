@@ -42,8 +42,8 @@ describe('NodeFiltersSheet covers AdvancedNodeFilterPopup', () => {
       </>,
     );
     const { controls, texts } = popupFields(container.querySelector('.filter-popup')!);
-    // The 13 default device roles (ROLE_NAMES), the 11 features, and a check per channel.
-    expect(controls.filter((c) => c.role === 'checkbox')).toHaveLength(13 + 11 + channels.length);
+    // The 13 default device roles (ROLE_NAMES), the 12 features, and a check per channel.
+    expect(controls.filter((c) => c.role === 'checkbox')).toHaveLength(13 + 12 + channels.length);
     expect(texts.length).toBeGreaterThan(8);
     const sheet = await screen.findByRole('dialog');
     for (const { role, name } of controls) {

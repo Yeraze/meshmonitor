@@ -290,6 +290,7 @@ import { migration as lookupOnlyNodeKeysMigration, runMigration268Postgres, runM
 import { migration as rebuildLegacyUserMapPrefsMigration, runMigration269Postgres, runMigration269Mysql } from '../server/migrations/269_rebuild_legacy_user_map_preferences_sqlite.js';
 import { migration as meshcoreAclLoginMigration, runMigration270Postgres, runMigration270Mysql } from '../server/migrations/270_add_meshcore_acl_login_self_key.js';
 import { migration as meshcoreNeighborSnrMigration, runMigration271Postgres, runMigration271Mysql } from '../server/migrations/271_create_meshcore_neighbor_snr.js';
+import { migration as nodesXeddsaSignedMigration, runMigration272Postgres, runMigration272Mysql } from '../server/migrations/272_add_nodes_xeddsa_signed.js';
 
 // =====================================================================
 // Registry
@@ -4330,4 +4331,18 @@ registry.register({
   sqlite: (db) => meshcoreNeighborSnrMigration.up(db),
   postgres: (client) => runMigration271Postgres(client),
   mysql: (pool) => runMigration271Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 272: nodes.hasXeddsaSigned + nodes.lastSignedAt (#6950). A verified
+// packet signature proves firmware 2.8+.
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 272,
+  name: 'add_nodes_xeddsa_signed',
+  settingsKey: 'migration_272_add_nodes_xeddsa_signed',
+  sqlite: (db) => nodesXeddsaSignedMigration.up(db),
+  postgres: (client) => runMigration272Postgres(client),
+  mysql: (pool) => runMigration272Mysql(pool),
 });

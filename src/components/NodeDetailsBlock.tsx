@@ -7,6 +7,7 @@ import { getHardwareImageUrl } from '../utils/hardwareImages';
 import { formatRelativeTime } from '../utils/datetime';
 import { getEffectiveHops } from '../utils/nodeHops';
 import { nodePositionSource } from '../utils/nodePositionSource';
+import { firmwareIdentityText } from '../utils/firmwareIdentityLabel';
 import { parseRemoteAdminMetadata } from '../utils/remoteAdminMetadata';
 import { MAX_NODE_NOTES_LENGTH, useNodeNotesDraft } from '../hooks/useNodeNotesDraft';
 import { TimeFormat, DateFormat, useSettings } from '../contexts/SettingsContext';
@@ -233,6 +234,10 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
   const role = user?.role;
   const publicKey = user?.publicKey;
   const hardwareImageUrl = getHardwareImageUrl(hwModel);
+  // #6950: only when no version is known, from a report or a remote admin query.
+  const inferredFirmware = firmwareVersion || (node.remoteAdminMetadata && parseRemoteAdminMetadata(node.remoteAdminMetadata)?.firmwareVersion)
+    ? null
+    : firmwareIdentityText(node, t);
   // Not offered where the server would refuse it to this viewer (public instance).
   const shareableContact = (
     sourceId
@@ -521,6 +526,30 @@ const NodeDetailsBlock: React.FC<NodeDetailsBlockProps> = ({ node, timeFormat = 
             <div className="node-detail-label">{t('node_details.firmware')}</div>
             <div className="node-detail-value">
               {firmwareVersion}
+            </div>
+          </div>
+        )}
+
+        {/* Firmware worked out from the node's identity (#6950) */}
+        {inferredFirmware && (
+          <div className="node-detail-card">
+            <div className="node-detail-label">{t('node_details.firmware')}</div>
+            <div className="node-detail-value" title={t('node_details.firmware_identity_hint', 'Worked out from the node number, public key and packet signatures. This node has not reported its version.')}>
+              {inferredFirmware}
+            </div>
+          </div>
+        )}
+
+        {/* Verified XEdDSA signatures (#6950) */}
+        {node.hasXeddsaSigned && (
+          <div className="node-detail-card">
+            <div className="node-detail-label">{t('node_details.packet_signing', 'Packet Signing')}</div>
+            <div className="node-detail-value">
+              {node.lastSignedAt
+                ? t('node_details.packet_signing_last', 'Verified, last {{when}}', {
+                    when: formatRelativeTime(node.lastSignedAt * 1000, timeFormat, dateFormat, false, { coarseHour: publicView.coarseTime }),
+                  })
+                : t('node_details.packet_signing_verified', 'Verified')}
             </div>
           </div>
         )}

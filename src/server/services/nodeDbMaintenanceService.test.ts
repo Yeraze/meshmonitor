@@ -43,6 +43,7 @@ vi.mock('../protobufService.js', () => ({
   },
 }));
 
+import { mapDbNodeToDeviceInfo as mapDbNodeTwin } from '../utils/dbNodeMapper.js';
 import { mapDbNodeToDeviceInfo, NodeDbMaintenanceService } from './nodeDbMaintenanceService.js';
 
 describe('mapDbNodeToDeviceInfo', () => {
@@ -76,6 +77,14 @@ describe('mapDbNodeToDeviceInfo', () => {
     expect(mapDbNodeToDeviceInfo({ ...base, notes: 'rooftop, solar' }).notes).toBe('rooftop, solar');
     expect(mapDbNodeToDeviceInfo({ ...base, notes: '' }).notes).toBe('');
     expect(mapDbNodeToDeviceInfo({ ...base, notes: null }).notes).toBeUndefined();
+  });
+
+  it.each([['service', mapDbNodeToDeviceInfo], ['twin', mapDbNodeTwin]])('carries version and signing through (#6950, %s)', (_name, map) => {
+    const base = { nodeNum: 0x3f60a525, nodeId: '!3f60a525', longName: 'Rigel', shortName: 'Rig' };
+    expect(map({ ...base, firmwareVersion: '2.8.1.abc', hasXeddsaSigned: 1, lastSignedAt: 1_700_000_000 }))
+      .toMatchObject({ firmwareVersion: '2.8.1.abc', hasXeddsaSigned: true, lastSignedAt: 1_700_000_000 });
+    const plain = map({ ...base, firmwareVersion: null, hasXeddsaSigned: null, lastSignedAt: null });
+    for (const k of ['firmwareVersion', 'hasXeddsaSigned', 'lastSignedAt']) expect(plain).not.toHaveProperty(k);
   });
 
   it('omits importedAt for a node that was heard rather than imported', () => {
