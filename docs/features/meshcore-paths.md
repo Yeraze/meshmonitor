@@ -90,6 +90,24 @@ A repeater sends at most 10 neighbours per reply, and its table can hold 50. The
 
 The scheduled autopoll fetches 1 page, strongest signal first. It merges the result into the stored list, so the list never shrinks.
 
+### Neighbor SNR over time {#neighbor-snr-over-time}
+
+MeshMonitor keeps the SNR of every neighbor each successful fetch returns, manual or scheduled, so you can see a link get better or worse. Open a repeater in **Node Details** (in the Workspace layout, the contact's **Links** tab) to see one chart per neighbor.
+
+![Neighbor SNR charts on a repeater](/images/features/6948-neighbor-snr.png)
+
+- **Range:** 24 hours, 7 days, 30 days or 90 days. Wide ranges draw averages; the figures above each chart cover every sample.
+- **Full-size view:** opens the chart large, with raw samples and drag-to-zoom.
+- **Export:** saves the drawn points as CSV.
+- **Star:** adds the chart to the dashboard, like any telemetry graph.
+
+What to know when you read a chart:
+
+- A repeater reports the SNR of the **last advert** it heard from a neighbor. If it hears nothing new between two polls, the same value repeats. The line above each chart says how long before the last poll the repeater had heard that neighbor.
+- The scheduled autopoll reads the 10 strongest neighbors, so a weak neighbor gets a sample only when it makes that list or when you fetch the whole table.
+- MeshMonitor keeps samples for 90 days. History starts with the first fetch after you upgrade; earlier polls were not kept.
+- You need `nodes:read` on the source, the same as for the neighbor list. Keeping the history sends nothing on the mesh.
+
 ## Active Node Discovery
 
 Beyond passively reading a repeater's neighbor table, MeshMonitor can actively probe the airwaves for nearby MeshCore devices (added in 4.8.3). The MeshCore **Device Configuration** page, under **Device actions** → **Discover nodes**, exposes three buttons:

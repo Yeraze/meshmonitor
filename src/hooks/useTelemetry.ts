@@ -261,6 +261,8 @@ export interface TelemetryWindowResult {
   points: TelemetryData[];
   /** 0 = raw rows; otherwise the averaging bucket in minutes. */
   bucketMinutes: number;
+  /** For a MeshCore neighbour link (#6948): the neighbour's name, when known. */
+  neighborName?: string | null;
   /** The window this reply covers (a live window slides to now on refetch). */
   start: number;
   end: number;
@@ -322,6 +324,7 @@ export function useTelemetryWindow({
       return {
         points: Array.isArray(body?.data?.points) ? body.data.points : [],
         bucketMinutes: Number(body?.data?.bucketMinutes ?? 0),
+        neighborName: body?.data?.neighborName ?? null,
         start: windowStart,
         end: windowEnd,
       };

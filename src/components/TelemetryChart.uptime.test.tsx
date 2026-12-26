@@ -20,6 +20,7 @@ import { useTelemetry } from '../hooks/useTelemetry';
 
 vi.mock('../hooks/useTelemetry', () => ({
   useTelemetry: vi.fn(),
+  useTelemetryWindow: () => ({ data: undefined, isLoading: false, error: null }),
   useSolarIrradiance: () => ({ data: undefined }),
 }));
 

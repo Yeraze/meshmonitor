@@ -631,6 +631,7 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'POST /nodes/:publicKey/remote-cli': 'write',
     'POST /neighbors/request': 'read-signed-in',
     'GET /neighbors': 'read',
+    'GET /neighbor-snr': 'read',
   },
   config: {
     'GET /config/discoverable': 'read',

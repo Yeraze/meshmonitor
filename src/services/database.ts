@@ -82,6 +82,7 @@ import {
   PkiExchangeStateRepository,
   MapMarkersRepository,
   MeshCoreHopSnrRepository,
+  MeshCoreNeighborSnrRepository,
   MeshCoreTraceRunsRepository,
   MeshCoreTelemetrySubscriptionsRepository,
   LookupOnlyNodeKeysRepository,
@@ -668,6 +669,7 @@ class DatabaseService {
   public pkiExchangeStateRepo: PkiExchangeStateRepository | null = null;
   public mapMarkersRepo: MapMarkersRepository | null = null;
   public meshcoreHopSnrRepo: MeshCoreHopSnrRepository | null = null;
+  public meshcoreNeighborSnrRepo: MeshCoreNeighborSnrRepository | null = null;
   public meshcoreTraceRunsRepo: MeshCoreTraceRunsRepository | null = null;
   public meshcoreTelemetrySubscriptionsRepo: MeshCoreTelemetrySubscriptionsRepository | null = null;
   public lookupOnlyNodeKeysRepo: LookupOnlyNodeKeysRepository | null = null;
@@ -849,6 +851,11 @@ class DatabaseService {
   get meshcoreHopSnr(): MeshCoreHopSnrRepository {
     if (!this.meshcoreHopSnrRepo) throw new Error('Database not initialized');
     return this.meshcoreHopSnrRepo;
+  }
+
+  get meshcoreNeighborSnr(): MeshCoreNeighborSnrRepository {
+    if (!this.meshcoreNeighborSnrRepo) throw new Error('Database not initialized');
+    return this.meshcoreNeighborSnrRepo;
   }
 
   get nodeNameHistory(): NodeNameHistoryRepository {
@@ -1408,6 +1415,7 @@ class DatabaseService {
       this.pkiExchangeStateRepo = new PkiExchangeStateRepository(drizzleDb, this.drizzleDbType);
       this.mapMarkersRepo = new MapMarkersRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreHopSnrRepo = new MeshCoreHopSnrRepository(drizzleDb, this.drizzleDbType);
+      this.meshcoreNeighborSnrRepo = new MeshCoreNeighborSnrRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTraceRunsRepo = new MeshCoreTraceRunsRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreTelemetrySubscriptionsRepo = new MeshCoreTelemetrySubscriptionsRepository(drizzleDb, this.drizzleDbType);
       this.lookupOnlyNodeKeysRepo = new LookupOnlyNodeKeysRepository(drizzleDb, this.drizzleDbType);
