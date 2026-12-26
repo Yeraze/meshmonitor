@@ -30,6 +30,17 @@ const POSTGRES_CREATE = `
     "createdAt" BIGINT NOT NULL,
     "sourceId" TEXT,
     UNIQUE("nodeNum", "sourceId")
+  );
+  DROP TABLE IF EXISTS auto_traceroute_log CASCADE;
+  CREATE TABLE auto_traceroute_log (
+    id SERIAL PRIMARY KEY, timestamp BIGINT NOT NULL, to_node_num BIGINT NOT NULL, to_node_name TEXT,
+    success INTEGER, created_at BIGINT, "sourceId" TEXT, reason TEXT
+  );
+  DROP TABLE IF EXISTS traceroutes CASCADE;
+  CREATE TABLE traceroutes (
+    id SERIAL PRIMARY KEY, "fromNodeNum" BIGINT NOT NULL, "toNodeNum" BIGINT NOT NULL,
+    "fromNodeId" TEXT NOT NULL, "toNodeId" TEXT NOT NULL, route TEXT,
+    timestamp BIGINT NOT NULL, "createdAt" BIGINT NOT NULL, "sourceId" TEXT
   )
 `;
 
@@ -42,10 +53,21 @@ const MYSQL_CREATE = `
     createdAt BIGINT NOT NULL,
     sourceId VARCHAR(64),
     UNIQUE(nodeNum, sourceId)
+  );
+  DROP TABLE IF EXISTS auto_traceroute_log;
+  CREATE TABLE auto_traceroute_log (
+    id SERIAL PRIMARY KEY, timestamp BIGINT NOT NULL, to_node_num BIGINT NOT NULL, to_node_name TEXT,
+    success INT, created_at BIGINT, sourceId VARCHAR(64), reason VARCHAR(64)
+  );
+  DROP TABLE IF EXISTS traceroutes;
+  CREATE TABLE traceroutes (
+    id SERIAL PRIMARY KEY, fromNodeNum BIGINT NOT NULL, toNodeNum BIGINT NOT NULL,
+    fromNodeId VARCHAR(32) NOT NULL, toNodeId VARCHAR(32) NOT NULL, route TEXT,
+    timestamp BIGINT NOT NULL, createdAt BIGINT NOT NULL, sourceId VARCHAR(64)
   )
 `;
 
-const ALL_TABLES = ['auto_traceroute_nodes'];
+const ALL_TABLES = ['auto_traceroute_nodes', 'auto_traceroute_log', 'traceroutes'];
 
 /**
  * Shared test suite that runs against any backend.
@@ -123,6 +145,91 @@ function runAutoTracerouteTests(getBackend: () => TestBackend) {
     const nodes = await repo.getAutoTracerouteNodes();
     expect(nodes).not.toContain(200);
     expect(nodes).toHaveLength(2);
+  });
+
+  // ============ BACKOFF HISTORY + COUNTERS (#4959) ============
+
+  describe('history and counters (#4959)', () => {
+    const LOCAL = 0xf0000001; // over 2^31: must survive BIGINT round trips
+    const HOUR = 60 * 60 * 1000;
+    const NOW = Date.now();
+
+    /** Table and column names as each backend spells them. */
+    const q = (name: string) => (getBackend().dbType === 'postgres' ? `"${name}"` : name);
+
+    async function send(node: number, hoursAgo: number, success: 0 | 1 | null, sourceId = 'src-a') {
+      await getBackend().exec(
+        `INSERT INTO auto_traceroute_log (timestamp, to_node_num, success, ${q('sourceId')})
+         VALUES (${NOW - hoursAgo * HOUR}, ${node}, ${success ?? 'NULL'}, '${sourceId}')`);
+    }
+
+    async function trace(from: number, to: number, hoursAgo: number, route: string | null, sourceId = 'src-a') {
+      const at = NOW - hoursAgo * HOUR;
+      await getBackend().exec(
+        `INSERT INTO traceroutes (${['fromNodeNum', 'toNodeNum', 'fromNodeId', 'toNodeId', 'route', 'timestamp', 'createdAt', 'sourceId'].map(q).join(', ')})
+         VALUES (${from}, ${to}, '!a', '!b', ${route === null ? 'NULL' : `'${route}'`}, ${at}, ${at}, '${sourceId}')`);
+    }
+
+    async function missesOf(node: number, sourceId = 'src-a') {
+      return (await repo.getAutoTracerouteHistory(sourceId, LOCAL, NOW)).misses.get(node) ?? 0;
+    }
+
+    beforeEach(async () => {
+      const backend = getBackend();
+      if (!backend.available || backend.dbType !== 'sqlite') return;
+      // The migrated SQLite schema ties traceroutes to nodes; the nodes are not under test.
+      await backend.exec('PRAGMA foreign_keys = OFF');
+    });
+
+    it('counts only the misses since the last answer', async () => {
+      await send(10, 90, 0); await send(10, 80, 1); await send(10, 50, 0); await send(10, 20, 0);
+      expect(await missesOf(10)).toBe(2);
+    });
+
+    it('a pending send counts only after its 5 minute timeout', async () => {
+      await send(10, 0.01, null); await send(11, 1, null);
+      expect(await missesOf(10)).toBe(0);
+      expect(await missesOf(11)).toBe(1);
+    });
+
+    it('a stored route in either direction clears the count; an unanswered one does not', async () => {
+      for (const n of [10, 11, 12]) { await send(n, 50, 0); await send(n, 20, 0); }
+      await trace(LOCAL, 10, 5, '[]');
+      await trace(11, LOCAL, 5, '[7]');
+      await trace(LOCAL, 12, 5, null);
+      expect(await missesOf(10)).toBe(0);
+      expect(await missesOf(11)).toBe(0);
+      expect(await missesOf(12)).toBe(2);
+    });
+
+    it('keeps sources apart', async () => {
+      await send(10, 50, 0, 'src-a'); await send(10, 20, 0, 'src-a');
+      await send(10, 10, 1, 'src-b');
+      await trace(LOCAL, 10, 5, '[]', 'src-b');
+      expect(await missesOf(10, 'src-a')).toBe(2);
+      expect(await missesOf(10, 'src-b')).toBe(0);
+      expect(await repo.countAutoTraceroutesSince('src-a', NOW - 24 * HOUR)).toBe(1);
+      expect(await repo.countAutoTraceroutesSince('src-c', 0)).toBe(0);
+    });
+
+    it('reports the newest target', async () => {
+      await send(10, 5, 0); await send(11, 1, 1); await send(12, 3, 0);
+      expect((await repo.getAutoTracerouteHistory('src-a', LOCAL, NOW)).lastTarget).toBe(11);
+      expect((await repo.getAutoTracerouteHistory('src-b', LOCAL, NOW)).lastTarget).toBeNull();
+    });
+
+    it('sums sends by result over 24 h and 30 days', async () => {
+      await send(10, 1, 1); await send(10, 2, 0); await send(11, 0.01, null);
+      await send(10, 100, 0); await send(10, 31 * 24, 0);
+      expect(await repo.getAutoTracerouteStats('src-a', NOW)).toEqual({ sent24h: 3, sent30d: 4, answered30d: 1, unanswered30d: 2 });
+    });
+
+    it('keeps more than 100 rows and drops those past 90 days', async () => {
+      await send(10, 91 * 24, 0); await send(10, 89 * 24, 0);
+      for (let i = 0; i < 101; i++) await send(11, 1, 0);
+      await repo.logAutoTracerouteAttempt(12, 'N', 'src-a', 'scheduled');
+      expect(await repo.countAutoTraceroutesSince('src-a', 0)).toBe(103);
+    });
   });
 }
 

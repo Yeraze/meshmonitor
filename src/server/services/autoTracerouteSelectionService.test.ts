@@ -577,3 +577,52 @@ describe('selectQueuedTracerouteTarget (#6740)', () => {
     expect(got.ineligible).toEqual([]);
   });
 });
+
+describe('backoff and rotation (#4959)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const history = (misses: Array<[number, number]>, lastTarget: number | null = null) => ({ misses: new Map(misses), lastTarget });
+  const tracedAgo = (nodeNum: number, hours: number, hopsAway = 1) =>
+    node({ nodeNum, hopsAway, lastTracerouteRequest: Date.now() - hours * HOUR });
+
+  async function pick(nodes: DbNode[], h: ReturnType<typeof history>, over: Partial<TracerouteFilterConfig> = {}) {
+    const picked = await selectNodeNeedingTraceroute(LOCAL, 'src-1', {
+      filterCfg: config({ enabled: false, ...over }),
+      maxNodeAgeHours: 24,
+      nodesRepo: { getEligibleNodesForTraceroute: vi.fn().mockResolvedValue(nodes) } as any,
+      normalizeBigInts: (n) => n,
+      history: h,
+    });
+    return picked?.nodeNum ?? null;
+  }
+
+  it('skips a silent node until its longer wait ends', async () => {
+    expect(await pick([tracedAgo(1, 30)], history([[1, 1]]))).toBe(1);
+    expect(await pick([tracedAgo(1, 30)], history([[1, 2]]))).toBeNull();
+    expect(await pick([tracedAgo(1, 49)], history([[1, 2]]))).toBe(1);
+    expect(await pick([tracedAgo(1, 167)], history([[1, 20]]))).toBeNull();
+    expect(await pick([tracedAgo(1, 169)], history([[1, 20]]))).toBe(1);
+  });
+
+  it('expiry 0 with sort-by-hops does not pin the nearest node', async () => {
+    const nodes = [tracedAgo(1, 0.1, 0), tracedAgo(2, 1, 3), tracedAgo(3, 5, 3)];
+    expect(await pick(nodes, history([], 1), { expirationHours: 0 })).toBe(3);
+    expect(await pick(nodes, history([], 3), { expirationHours: 0 })).toBe(1);
+  });
+
+  it('may repeat a node when it is the only one due', async () => {
+    expect(await pick([tracedAgo(1, 30)], history([], 1))).toBe(1);
+  });
+
+  it('applies the backoff to the event-driven queue too', async () => {
+    const rows = new Map([[1, tracedAgo(1, 30)], [2, tracedAgo(2, 30)]]);
+    const res = await selectQueuedTracerouteTarget(LOCAL, 'src-1', [1, 2], {
+      filterCfg: config({ enabled: false }),
+      maxNodeAgeHours: 24,
+      cooldownHours: 3,
+      nodesRepo: { getNodesByNums: vi.fn().mockResolvedValue(rows) } as any,
+      history: history([[1, 2]]),
+    });
+    expect(res.node?.nodeNum).toBe(2);
+    expect(res.ineligible).toEqual([1]);
+  });
+});

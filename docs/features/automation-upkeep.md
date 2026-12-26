@@ -126,6 +126,24 @@ Each request goes out at your node's own **hop limit** (**Device Configuration â
 - A save with a new interval counts from the last traceroute: shorten 10 minutes to 5, and the next one goes out 5 minutes after the last.
 - On the first start, or when the last traceroute is more than one interval old, the first run waits a random delay of up to 5 minutes (or the interval, if shorter), so several instances don't all send at once.
 
+**Re-traceroute After**: How long to wait before tracing the same node again.
+
+- **Range**: 0-168 hours. **Default**: 24 hours.
+- 0 makes every node due on every run. Below 3 hours the page shows a warning, because a few nodes can then take most of the sends.
+- MeshMonitor never picks the same node twice in a row while another node is due.
+
+**Daily limit**: The most automatic traceroutes this source sends in any 24 hours.
+
+- **Range**: 0-480. **Default**: 48, which equals one every 30 minutes. 0 removes the limit.
+- With the default limit, an interval under 30 minutes uses up its 48 sends and then stays silent until older sends pass the 24-hour mark. Raise the limit only on a small, quiet mesh.
+- Restarts and saves don't reset the count. Traceroutes you send by hand don't count.
+
+![Auto Traceroute settings with the re-traceroute wait, the daily limit and the send counters](/images/features/auto-traceroute-limits.png)
+
+**Nodes that don't answer wait longer.** After 2 unanswered traceroutes in a row, MeshMonitor doubles the wait for that node, then doubles it again after each further miss, up to 168 hours. At the default 24 hours the waits are 24, 48, 96, then 168 hours. Any answer resets the wait, including an answer to a traceroute you send by hand. This applies to event-driven mode too.
+
+The line under **Recent Auto-Traceroutes** shows how many automatic traceroutes went out in the last 24 hours and 30 days, and how many got an answer. MeshMonitor keeps 90 days of attempts.
+
 **Node Filter** *(New in v2.12)*: Limit traceroutes to specific nodes instead of all nodes
 
 - **Enable Filter**: Toggle to restrict traceroutes to selected nodes only

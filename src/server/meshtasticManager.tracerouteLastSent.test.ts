@@ -17,6 +17,7 @@ const mockGetNodeNeedingTracerouteAsync = vi.fn();
 const mockLogAutoTracerouteAttemptAsync = vi.fn();
 const mockUpdateAutoTracerouteResultByNodeAsync = vi.fn();
 const mockFailStaleAutoTraceroutesAsync = vi.fn();
+const mockCapReached = vi.fn();
 const mockRecordTracerouteRequest = vi.fn();
 const mockFindUserByIdAsync = vi.fn();
 const mockFindUserByUsernameAsync = vi.fn();
@@ -30,6 +31,7 @@ vi.mock('../services/database.js', () => ({
     getNodeNeedingTracerouteAsync: mockGetNodeNeedingTracerouteAsync,
     logAutoTracerouteAttemptAsync: mockLogAutoTracerouteAttemptAsync,
     updateAutoTracerouteResultByNodeAsync: mockUpdateAutoTracerouteResultByNodeAsync,
+    isAutoTracerouteDailyCapReachedAsync: mockCapReached,
     failStaleAutoTraceroutesAsync: mockFailStaleAutoTraceroutesAsync,
     recordTracerouteRequest: mockRecordTracerouteRequest,
     findUserByIdAsync: mockFindUserByIdAsync,
@@ -248,6 +250,7 @@ describe('MeshtasticManager - Auto Traceroute keeps its interval across saves an
     mockLogAutoTracerouteAttemptAsync.mockResolvedValue(undefined);
     mockUpdateAutoTracerouteResultByNodeAsync.mockResolvedValue(undefined);
     mockFailStaleAutoTraceroutesAsync.mockResolvedValue(0);
+    mockCapReached.mockResolvedValue(false);
   });
 
   afterEach(() => {
@@ -263,6 +266,19 @@ describe('MeshtasticManager - Auto Traceroute keeps its interval across saves an
 
     expect(m.sendTraceroute).toHaveBeenCalledTimes(1);
     expect(store.get(`src-a:${KEY}`)).toBe(String(Date.now()));
+  });
+
+  it('sends nothing while the daily cap is used up or cannot be read, then resumes (#4959)', async () => {
+    mockCapReached.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('db down'));
+    const m = makeManager('src-a');
+    await restartScheduler(m, 10);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(m.sendTraceroute).not.toHaveBeenCalled();
+    expect(mockCapReached).toHaveBeenCalledWith('src-a');
+
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(m.sendTraceroute).toHaveBeenCalledTimes(1);
   });
 
   it('a save with the same interval does not re-time or send early', async () => {

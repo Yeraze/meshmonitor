@@ -20,6 +20,7 @@ vi.mock('../services/database.js', () => ({
     setSetting: mockSetSetting,
     getNodeNeedingTracerouteAsync: mockGetNodeNeedingTracerouteAsync,
     selectQueuedTracerouteTargetAsync: mockSelectQueuedTracerouteTargetAsync,
+    isAutoTracerouteDailyCapReachedAsync: async () => false,
     logAutoTracerouteAttemptAsync: mockLogAutoTracerouteAttemptAsync,
     updateAutoTracerouteResultByNodeAsync: mockUpdateAutoTracerouteResultByNodeAsync,
     recordTracerouteRequest: mockRecordTracerouteRequest,

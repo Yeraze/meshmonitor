@@ -104,6 +104,7 @@ const CASES: RouteCase[] = [
   { router: 'settings', method: 'post', route: '/traceroute-nodes', resource: 'settings', action: 'write', rule: 'primary', via: 'query', payload: { enabled: false, nodeNums: [] }, mustTouch: true },
   { router: 'settings', method: 'get', route: '/remote-localstats-nodes', resource: 'settings', action: 'read', rule: 'primary', mustTouch: true },
   { router: 'settings', method: 'post', route: '/remote-localstats-nodes', resource: 'settings', action: 'write', rule: 'required', via: 'query', payload: { enabled: false, nodeNums: [] }, mustTouch: true },
+  { router: 'settings', method: 'get', route: '/traceroute-stats', resource: 'settings', action: 'read', rule: 'primary', mustTouch: true },
   { router: 'settings', method: 'get', route: '/time-sync-nodes', resource: 'settings', action: 'read', rule: 'primary', mustTouch: true },
   { router: 'settings', method: 'post', route: '/time-sync-nodes', resource: 'settings', action: 'write', rule: 'primary', via: 'query', payload: { enabled: false }, mustTouch: true },
   { router: 'settings', method: 'get', route: '/auto-ping', resource: 'settings', action: 'read', rule: 'primary', mustTouch: true },
@@ -261,6 +262,7 @@ describe('nodes / ignored-nodes / settings / message routes: permission is check
     record(databaseService, 'getRemoteLocalStatsFilterSettingsAsync', 0, undefined, true);
     record(databaseService, 'setRemoteLocalStatsFilterSettingsAsync', 1);
     record(databaseService, 'getTimeSyncFilterSettingsAsync', 0, undefined, true);
+    record(databaseService, 'getAutoTracerouteStatsAsync', 0, undefined, true);
     record(databaseService, 'setTimeSyncFilterSettingsAsync', 1);
     record(databaseService.settings, 'setSourceSetting', 0);
     record(databaseService.settings, 'setSetting', 99);
