@@ -138,6 +138,8 @@ Each request goes out at your node's own **hop limit** (**Device Configuration â
 - With the default limit, an interval under 30 minutes uses up its 48 sends and then stays silent until older sends pass the 24-hour mark. Raise the limit only on a small, quiet mesh.
 - Restarts and saves don't reset the count. Traceroutes you send by hand don't count.
 
+![Auto Traceroute settings with the re-traceroute wait, the daily limit and the send counters](/images/features/auto-traceroute-limits.png)
+
 **Nodes that don't answer wait longer.** After 2 unanswered traceroutes in a row, MeshMonitor doubles the wait for that node, then doubles it again after each further miss, up to 168 hours. At the default 24 hours the waits are 24, 48, 96, then 168 hours. Any answer resets the wait, including an answer to a traceroute you send by hand. This applies to event-driven mode too.
 
 The line under **Recent Auto-Traceroutes** shows how many automatic traceroutes went out in the last 24 hours and 30 days, and how many got an answer. MeshMonitor keeps 90 days of attempts.
