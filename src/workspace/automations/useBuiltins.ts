@@ -91,12 +91,13 @@ export function useBuiltins(sourceId: string, page: string | null) {
     queryKey: ['workspace', 'automation', 'airtime-candidates', sourceId],
     enabled: page === 'airtime-cutoff',
     queryFn: async () => {
-      const body = await apiService.get<{ data?: { candidates?: Array<{ nodeNum: number; longName?: string | null; shortName?: string | null; nodeId?: string | null }> } }>(
+      const body = await apiService.get<{ data?: { candidates?: Array<{ nodeNum: number; longName?: string | null; shortName?: string | null; nodeId?: string | null; rfAndMqtt?: boolean }> } }>(
         `/api/automation/airtime-candidates?sourceId=${encodeURIComponent(sourceId)}`,
       );
       return (body?.data?.candidates ?? []).map((c) => ({
         nodeNum: c.nodeNum,
-        label: c.longName || c.shortName || c.nodeId || `!${c.nodeNum.toString(16).padStart(8, '0')}`,
+        label: (c.longName || c.shortName || c.nodeId || `!${c.nodeNum.toString(16).padStart(8, '0')}`)
+          + (c.rfAndMqtt ? ` · ${t('automation.airtime_cutoff.rf_and_mqtt')}` : ''),
       }));
     },
     staleTime: Infinity,

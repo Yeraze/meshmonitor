@@ -22,7 +22,7 @@ interface AirtimeCutoffSectionProps {
   baseUrl: string;
 }
 
-/** An infrastructure node the manual picker may offer (never MQTT-heard). */
+/** An infrastructure node the manual picker may offer (never MQTT-only). */
 interface AirtimeCandidate {
   nodeNum: number;
   nodeId: string | null;
@@ -33,6 +33,8 @@ interface AirtimeCandidate {
   rssi: number | null;
   channelUtilization: number | null;
   channelUtilizationAt: number | null;
+  /** Heard over RF as well, though its last packet came over MQTT (#6953). */
+  rfAndMqtt?: boolean;
 }
 
 
@@ -399,7 +401,7 @@ const AirtimeCutoffSection: React.FC<AirtimeCutoffSectionProps> = ({ baseUrl }) 
               {t('automation.airtime_cutoff.mode_label', 'Choose infrastructure nodes')}
               <span className="setting-description">
                 {t('automation.airtime_cutoff.mode_hint',
-                  'Auto averages the strongest-RSSI routers. Manual averages only the nodes you pick. Nodes heard over MQTT never count. When fewer nodes qualify than wanted, the higher of the local Channel Utilization and their average is used.')}
+                  'Auto averages the strongest-RSSI routers. Manual averages only the nodes you pick. Nodes heard only over MQTT never count. When fewer nodes qualify than wanted, the higher of the local Channel Utilization and their average is used.')}
               </span>
             </label>
             <select
@@ -442,7 +444,7 @@ const AirtimeCutoffSection: React.FC<AirtimeCutoffSectionProps> = ({ baseUrl }) 
               {t('automation.airtime_cutoff.picker_label', 'Infrastructure nodes to average')}
               <span className="setting-description">
                 {t('automation.airtime_cutoff.picker_hint',
-                  'Pick {{min}} to {{max}} Router, Router Late or Client Base nodes. Nodes heard over MQTT are not listed. A pick with no Channel Utilization reading in the last 3 hours is skipped.',
+                  'Pick {{min}} to {{max}} Router, Router Late or Client Base nodes. Nodes heard only over MQTT are not listed. A pick with no Channel Utilization reading in the last 3 hours is skipped.',
                   { min: MIN_SAMPLES, max: MAX_SAMPLES })}
               </span>
             </label>
@@ -497,6 +499,7 @@ const AirtimeCutoffSection: React.FC<AirtimeCutoffSectionProps> = ({ baseUrl }) 
                             util: c.channelUtilization == null ? '—' : `${formatPercent(c.channelUtilization)}%`,
                             age: formatAge(c.channelUtilizationAt),
                           })}
+                          {c.rfAndMqtt && ` · ${t('automation.airtime_cutoff.rf_and_mqtt', 'RF + MQTT')}`}
                         </span>
                       </label>
                     </li>

@@ -119,7 +119,7 @@ import { isForwardingEnabled } from './services/forwardingStateService.js';
 import { isOwnNodeNum } from './utils/ownNodes.js';
 import { isWithinTimeWindow } from './utils/timeWindow.js';
 import { compileUserRegex } from '../utils/safeRegex.js';
-import { shouldGateAutomations, computeNeighborUtilization, clampNeighborSampleCount, parseManualNeighborNodes, isPickableInfrastructureNode, DEFAULT_AIRTIME_CUTOFF_THRESHOLD, DEFAULT_AIRTIME_CUTOFF_SOURCE, DEFAULT_NEIGHBOR_UTIL_MAX_HOPS, DEFAULT_NEIGHBOR_SELECTION_MODE, MAX_NEIGHBOR_UTIL_MAX_HOPS, NEIGHBOR_UTIL_SAMPLE_COUNT, MAX_NEIGHBOR_UTIL_SAMPLE_COUNT, type AirtimeCutoffSource, type NeighborSelectionMode, type NeighborUtilCandidate, type NeighborUtilContributor, type LocalFillReason, type SkippedNeighbor } from './utils/airtimeCutoff.js';
+import { shouldGateAutomations, computeNeighborUtilization, clampNeighborSampleCount, parseManualNeighborNodes, isPickableInfrastructureNode, isViaMqtt as isViaMqttCandidate, DEFAULT_AIRTIME_CUTOFF_THRESHOLD, DEFAULT_AIRTIME_CUTOFF_SOURCE, DEFAULT_NEIGHBOR_UTIL_MAX_HOPS, DEFAULT_NEIGHBOR_SELECTION_MODE, MAX_NEIGHBOR_UTIL_MAX_HOPS, NEIGHBOR_UTIL_SAMPLE_COUNT, MAX_NEIGHBOR_UTIL_SAMPLE_COUNT, type AirtimeCutoffSource, type NeighborSelectionMode, type NeighborUtilCandidate, type NeighborUtilContributor, type LocalFillReason, type SkippedNeighbor } from './utils/airtimeCutoff.js';
 import { resolveLastHopName } from './utils/lastHop.js';
 import { isRelayedReception } from './utils/packetHops.js';
 import { isClockSampleEligible } from './utils/clockSampleGate.js';
@@ -1429,6 +1429,12 @@ class MeshtasticManager implements ISourceManager {
    * "unheard" badge on every node whose `heardOnCurrentLora` is unset.
    */
   private deviceNodeFlags = new Map<number, DeviceNodeFlags>();
+  /**
+   * Epoch ms of each node's last live RF packet at this radio, any hop count
+   * (issue #6953). In memory only: after a restart, `direct_rf_contacts` and
+   * the radio's `heardOnCurrentLora` still vouch for a node.
+   */
+  private lastRfHeardAt = new Map<number, number>();
   /**
    * Nodes we have positive evidence the radio already holds a PUBLIC KEY for
    * (issue #4368). Deliberately distinct from `deviceNodeNums`, which only says
@@ -3918,32 +3924,86 @@ class MeshtasticManager implements ISourceManager {
     }
   }
 
+  /** RX-path hook: remember that this radio just heard the sender over RF (issue #6953). Synchronous on purpose. */
+  private noteRfHearing(
+    meshPacket: {
+      from?: number | bigint | null;
+      id?: number | null;
+      rxTime?: number | null;
+      viaMqtt?: boolean | null;
+      transportMechanism?: number | null;
+    },
+    context: ProcessingContext | undefined,
+  ): void {
+    const fromNum = Number(meshPacket.from ?? 0);
+    if (!fromNum || fromNum === this.localNodeInfo?.nodeNum) return;
+    if (context?.viaStoreForward === true || context?.virtualNodeRequestId != null || context?.fromMqttProxy === true) return;
+    // An MQTT downlink re-sent over LoRa has an RF transport but viaMqtt=true.
+    if (meshPacket.viaMqtt === true || !isRfTransport(resolveRadioPacketTransport(meshPacket))) return;
+    const now = Date.now();
+    const rxTime = meshPacket.rxTime != null ? Number(meshPacket.rxTime) : undefined;
+    if (!isLiveReception(rxTime, now) || isFirmwareReplayPacket(fromNum, meshPacket.id, rxTime ?? null)) return;
+    this.lastRfHeardAt.set(fromNum, now);
+    // Reads prune too, but nothing reads while the cutoff uses the local node.
+    if (this.lastRfHeardAt.size > 2000) this.pruneRfHearings(now - 24 * 60 * 60 * 1000);
+  }
+
+  private pruneRfHearings(before: number): void {
+    for (const [nodeNum, at] of this.lastRfHeardAt) {
+      if (at < before) this.lastRfHeardAt.delete(nodeNum);
+    }
+  }
+
+  /** Nodes this radio heard directly over RF since `sinceMs`. A failed read means no evidence. */
+  private async loadDirectRfNodeNums(sinceMs: number, now: number): Promise<Set<number>> {
+    try {
+      const contacts = await databaseService.directRfContacts.getContacts({ sourceId: this.sourceId, fromMs: sinceMs, toMs: now });
+      return new Set(contacts.filter((c) => c.nodeNum != null).map((c) => Number(c.nodeNum)));
+    } catch (error) {
+      logger.debug(`Could not read direct RF contacts for ${this.sourceId}:`, error);
+      return new Set();
+    }
+  }
+
   /**
    * Candidate infrastructure neighbours for this source: nodes heard in the
    * last day, minus the local node, with each node's newest ChUtil sample time
-   * (issue #6007) and its `viaMqtt` flag.
+   * (issue #6007), its last-packet `viaMqtt` flag, and whether our own radio
+   * heard it over RF in that day (issue #6953).
    */
   private async loadNeighborUtilCandidates(): Promise<NeighborUtilCandidate[]> {
     const localNodeNum = this.localNodeInfo?.nodeNum;
-    const [nodes, samples] = await Promise.all([
+    const now = Date.now();
+    const rfSince = now - 24 * 60 * 60 * 1000;
+    this.pruneRfHearings(rfSince);
+    const [nodes, samples, directRf] = await Promise.all([
       databaseService.nodes.getActiveNodes(1, this.sourceId),
       databaseService.telemetry.getLatestTelemetrySampleForAllNodes('channelUtilization', this.sourceId),
+      this.loadDirectRfNodeNums(rfSince, now),
     ]);
     return nodes
       .filter((n: any) => Number(n.nodeNum) !== localNodeNum)
       .map((n: any) => {
         const sample = n.nodeId ? samples.get(n.nodeId) : undefined;
+        const num = Number(n.nodeNum);
+        const rfHeard = directRf.has(num)
+          ? 'direct' as const
+          : this.lastRfHeardAt.has(num) || this.deviceNodeFlags.get(num)?.heardOnCurrentLora === true
+            ? 'relayed' as const
+            : null;
         return {
           nodeNum: n.nodeNum != null ? Number(n.nodeNum) : null,
           nodeId: n.nodeId,
           longName: n.longName,
           shortName: n.shortName,
           role: n.role,
-          hopsAway: n.hopsAway,
+          // After an MQTT packet the stored hop count may be another gateway's.
+          hopsAway: rfHeard === 'direct' && isViaMqttCandidate(n) ? 0 : n.hopsAway,
           rssi: n.rssi,
           channelUtilization: n.channelUtilization ?? sample?.value ?? null,
           channelUtilizationAt: sample?.timestamp ?? null,
           viaMqtt: n.viaMqtt,
+          rfHeard,
         };
       });
   }
@@ -4093,7 +4153,7 @@ class MeshtasticManager implements ISourceManager {
 
   /**
    * Infrastructure nodes the manual airtime-cutoff picker may offer (issue
-   * #6007): infrastructure roles heard in the last day, never MQTT-heard, with
+   * #6007): infrastructure roles heard in the last day, never MQTT-only, with
    * their hops, last ChUtil and that reading's time. Read-only, no traffic.
    */
   async getAirtimeCutoffCandidates(): Promise<Array<{
@@ -4106,6 +4166,8 @@ class MeshtasticManager implements ISourceManager {
     rssi: number | null;
     channelUtilization: number | null;
     channelUtilizationAt: number | null;
+    /** Last packet came over MQTT, but our radio hears the node too (issue #6953). */
+    rfAndMqtt: boolean;
   }>> {
     const candidates = await this.loadNeighborUtilCandidates();
     return candidates
@@ -4120,6 +4182,7 @@ class MeshtasticManager implements ISourceManager {
         rssi: typeof n.rssi === 'number' ? n.rssi : null,
         channelUtilization: typeof n.channelUtilization === 'number' ? n.channelUtilization : null,
         channelUtilizationAt: n.channelUtilizationAt ?? null,
+        rfAndMqtt: isViaMqttCandidate(n),
       }))
       .sort((a, b) => (a.hopsAway ?? 99) - (b.hopsAway ?? 99) || (b.rssi ?? -999) - (a.rssi ?? -999));
   }
@@ -7815,6 +7878,7 @@ class MeshtasticManager implements ISourceManager {
       packet: meshPacket,
       replayed: context?.viaStoreForward === true || context?.virtualNodeRequestId != null,
     });
+    this.noteRfHearing(meshPacket, context);
     // Walkabout (#5891 P1): tag this hearing with the phone's latest fix.
     // Receive-only; synchronous (one Map lookup while idle), writes fire-and-forget.
     walkaboutService.maybeCaptureMeshtastic({
