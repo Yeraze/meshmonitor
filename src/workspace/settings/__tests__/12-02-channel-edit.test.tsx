@@ -90,6 +90,20 @@ describe('12-02-channel-edit', () => {
     expect(screen.getByLabelText('Channel Name')).toHaveValue('Athens Ops');
   });
 
+  it('sends the traceroutes on this channel, saved on click without the dock (#6954)', async () => {
+    sent.length = 0;
+    renderSettings(`${g2}/settings/channels/2`, { fixtures: fixtures({ 'POST /api/settings': record('POST') }) });
+    await nameField();
+    const toggle = screen.getByRole('switch', { name: 'Use for traceroutes' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(sent.map((s) => s.body)).toEqual([{ tracerouteChannel: '2' }, { tracerouteChannel: 'auto' }]);
+    expect(screen.queryByRole('region', { name: 'Unsaved channel changes' })).toBeNull();
+  });
+
   it('AEAD is off with today\'s reason before firmware 2.8.1', async () => {
     renderSettings(`${g2}/settings/channels/2`, { fixtures: fixtures() });
     await nameField();
