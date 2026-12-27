@@ -65,6 +65,24 @@ The Mesh widget ships in Widgets Pack **v1.4.3**. Treat it as a preview. Before 
 
 **By [maxhayim](https://github.com/maxhayim/widgets-pack)**
 
+### [MeshMonitor for Pebble](https://github.com/mcmasterp/pebble-meshmonitor)
+Read and send mesh messages from a Pebble watch. It shows your channels and direct chats, sends dictated or preset messages, replies and reacts, and lists your contacts with distance, battery, and signal. You can also run a traceroute or ask a node for its position. It works with Meshtastic and MeshCore sources and runs on every Pebble model. It talks to MeshMonitor's REST API from your phone and never talks to a radio.
+
+To set it up:
+
+1. Install `meshmonitor.pbw` from the [project's repository](https://github.com/mcmasterp/pebble-meshmonitor).
+2. Open the app's settings in the Pebble phone app, and enter your server address and API token. Your phone must be able to reach that address. The app needs MeshMonitor 4.14 or later.
+
+::: tip Before you install it
+- **Give the watch its own user.** This app sends messages, so a read-only user is not enough. Create a non-admin user with `messages` read on the source, plus read and write on only the channels you want. Add `messages` write only for direct messages, position, info, and telemetry requests, and `traceroute` only for traceroutes. The project's [README](https://github.com/mcmasterp/pebble-meshmonitor#set-up) lists every permission.
+- **The token sits in plain text** in the Pebble phone app's storage on your phone.
+- **Use an `https://` address outside your home network.** Plain `http://` sends the token unencrypted.
+- **It polls only while the app is open on the watch**, every 15 seconds by default. It gives no alerts while closed.
+- **Messages, traceroutes, and requests from the watch use airtime**, the same as ones you send from MeshMonitor.
+:::
+
+**By [mcmasterp](https://github.com/mcmasterp/pebble-meshmonitor)**
+
 ### [ShackScreen](https://github.com/maxhayim/ShackScreen)
 An Android app that turns a TV or tablet into a live radio dashboard. Its MeshMonitor widgets show the state of your Meshtastic, MeshCore, and MQTT sources, the nodes heard today, and recent mesh messages. Other widgets cover space weather, POTA and DX spots, satellite passes, aircraft, marine traffic, and local weather. It reads MeshMonitor's REST API and never talks to a radio, and it can open the full MeshMonitor web interface in an in-app browser. It runs on Android TV, Google TV, Fire TV, and Android tablets and phones (Android 5.1 or newer), and works with the TV remote or a touchscreen. MIT licensed. [Download the latest release](https://github.com/maxhayim/ShackScreen/releases/latest).
 
@@ -105,6 +123,7 @@ An add-on reaches MeshMonitor in one of two ways. Neither kind talks to your rad
    │  Meshtastic   │     │  CardMesh              │
    │    Node       │     │  Mesh Screensaver      │
    └───────────────┘     │  Mesh Widget           │
+                         │  MeshMonitor for Pebble│
                          │  ShackScreen           │
                          │  (REST API clients)    │
                          └────────────────────────┘
@@ -122,11 +141,11 @@ The [Docker Compose Configurator](/configurator) can add the MQTT Proxy to your 
 
 ### REST API clients
 
-CardMesh, Mesh Screensaver, Mesh Widget, and ShackScreen call the [v1 REST API](/development/api-reference) over HTTP(S). They never open the Virtual Node, so you can leave it off. They need:
+CardMesh, Mesh Screensaver, Mesh Widget, MeshMonitor for Pebble, and ShackScreen call the [v1 REST API](/development/api-reference) over HTTP(S). They never open the Virtual Node, so you can leave it off. They need:
 
 1. **MeshMonitor's web address**: the one you open in a browser, with your [`BASE_URL`](/configuration/#optional-variables) path if you set one.
 2. **An API token.** Sign in, open the user menu, choose **API Token**, and generate one. The client sends it as `Authorization: Bearer <token>`. Each user holds one token; a new one revokes the old.
-3. **A read-only user to own the token.** A token can do whatever its creator can do. Create a user that can only read the sources the add-on needs, sign in as that user, and generate the token there.
+3. **A read-only user to own the token.** (MeshMonitor for Pebble sends messages, so its user also needs [write access](#meshmonitor-for-pebble).) A token can do whatever its creator can do. Create a user that can only read the sources the add-on needs, sign in as that user, and generate the token there.
 4. **Source-scoped paths.** Mesh data lives under `/api/v1/sources/{sourceId}/…`, and `default` names the primary source. MeshMonitor 4.14 removed the old root paths such as `/api/v1/nodes`; they return `404`.
 5. **An [`ALLOWED_ORIGINS`](/configuration/#security-reverse-proxy-variables) entry, for clients that run in a browser.** A web page or a widget host sends an `Origin` header, and MeshMonitor rejects origins that are not on the list. Native apps send no `Origin` header and need no entry.
 
