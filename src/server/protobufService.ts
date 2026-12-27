@@ -115,7 +115,9 @@ export interface MeshtasticMessage {
  * Meshtastic stores IP addresses in little-endian format (first octet in LSB)
  * e.g., "192.168.1.100" -> octets stored as [192, 168, 1, 100] in little-endian
  */
-export function ipStringToUint32(ip: string): number {
+export function ipStringToUint32(ip: string | number): number {
+  // Already in wire form: a section carried over from the node's own config.
+  if (typeof ip === 'number') return ip >>> 0;
   if (!ip || typeof ip !== 'string') return 0;
   const parts = ip.split('.');
   if (parts.length !== 4) return 0;
@@ -132,7 +134,9 @@ export function ipStringToUint32(ip: string): number {
  * Meshtastic stores IP addresses in little-endian format (first octet in LSB)
  * e.g., uint32 with first octet in LSB -> "192.168.1.100"
  */
-export function uint32ToIpString(num: number): string {
+export function uint32ToIpString(num: number | string): string {
+  // Already dotted-decimal: the cached section holds what the last save sent.
+  if (typeof num === 'string') return num;
   if (num === undefined || num === null || num === 0) return '';
   // Ensure we're working with an unsigned 32-bit integer
   const unsigned = num >>> 0;
@@ -1299,7 +1303,8 @@ class ProtobufService {
 
       // Build network config object - include ALL fields to avoid wiping existing config
       // NetworkConfig fields: wifiEnabled, wifiSsid, wifiPsk, ntpServer, ethEnabled,
-      // addressMode, ipv4Config, rsyslogServer, enabledProtocols, ipv6Enabled
+      // addressMode, ipv4Config, rsyslogServer, enabledProtocols, ipv6Enabled,
+      // webAllowedOrigin
       const networkConfig: any = {};
 
       // Boolean fields - must explicitly include to preserve values
@@ -1333,6 +1338,9 @@ class ProtobufService {
       }
       if (config.ipv6Enabled !== undefined) {
         networkConfig.ipv6Enabled = config.ipv6Enabled;
+      }
+      if (config.webAllowedOrigin !== undefined) {
+        networkConfig.webAllowedOrigin = config.webAllowedOrigin;
       }
 
       logger.debug('⚙️ Sending network config:', safeJson(networkConfig));

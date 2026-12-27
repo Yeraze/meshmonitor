@@ -100,6 +100,8 @@ function fakeManager(sourceId: string, sourceType = 'meshtastic_tcp'): FakeManag
     stopDistanceDeleteScheduler: vi.fn(),
     ...methods,
     getCurrentConfig: vi.fn().mockReturnValue({ deviceConfig: {}, moduleConfig: {} }),
+    getActualDeviceConfig: vi.fn().mockReturnValue(null),
+    getActualModuleConfig: vi.fn().mockReturnValue(null),
     isLocalNodeBridged: vi.fn().mockReturnValue(false),
     getMqttClientProxyState: vi.fn().mockReturnValue(null),
     isTxEnabled: vi.fn().mockReturnValue(true),

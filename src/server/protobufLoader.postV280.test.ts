@@ -100,4 +100,13 @@ describe('protobufs past v2.8.0', () => {
     const decoded = Lora.decode(Lora.encode(Lora.create({ transparentMode: true })).finish()) as unknown as { transparentMode: boolean };
     expect(decoded.transparentMode).toBe(true);
   });
+
+  // #6947 bump (protobufs 65c3d28, firmware 2.8.4).
+  it('has the 2.8.4 config, waypoint, sensor and hardware additions', () => {
+    expect(root.lookupType('meshtastic.Config.PowerConfig').fields.ocv.id).toBe(10);
+    expect(root.lookupType('meshtastic.Config.NetworkConfig').fields.webAllowedOrigin.id).toBe(12);
+    expect(root.lookupType('meshtastic.Waypoint').fields.localOnly.id).toBe(14);
+    expect(root.lookupEnum('meshtastic.TelemetrySensorType').values).toMatchObject({ MAX31865: 59, SGP40: 61 });
+    expect(root.lookupEnum('meshtastic.HardwareModel').values).toMatchObject({ RAK11722: 155, VIRTUAL_NODE: 254 });
+  });
 });

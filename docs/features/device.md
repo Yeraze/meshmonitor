@@ -485,7 +485,7 @@ A recipe is disabled when the region cannot use its bandwidth: when the band is 
 - **EU_868**: European Union (868MHz)
 - **CN**: China
 - **JP**: Japan
-- **ANZ**: Australia/New Zealand (915MHz)
+- **ANZ**: Australia / Brazil / New Zealand (915MHz)
 - **KR**: Korea
 - **TW**: Taiwan
 - **RU**: Russia
@@ -1159,6 +1159,10 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 - Serial or BLE-connected nodes that don't have WiFi
 - Centralized MQTT management through your server
 - More reliable connectivity via Docker containers with health checks
+
+::: warning Lockdown builds
+From firmware 2.8.4, nRF52 builds with the lockdown option (`MESHTASTIC_ENABLE_LOCKDOWN`) accept proxied MQTT messages only from a client that has unlocked the node. MeshMonitor cannot send the unlock passphrase, so its client proxy does not work with those builds. Standard firmware is not affected.
+:::
 
 ::: tip MeshMonitor Integration
 With this option on, the node opens no broker connection of its own, so something must carry MQTT for it. Pick one:

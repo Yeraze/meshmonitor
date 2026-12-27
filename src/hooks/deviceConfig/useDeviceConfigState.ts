@@ -154,6 +154,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
   const [wifiPsk, setWifiPsk] = useState('');
   const [ntpServer, setNtpServer] = useState('');
   const [rsyslogServer, setRsyslogServer] = useState('');
+  const [webAllowedOrigin, setWebAllowedOrigin] = useState('');
   const [addressMode, setAddressMode] = useState(0);
   const [ipv4Address, setIpv4Address] = useState('');
   const [ipv4Gateway, setIpv4Gateway] = useState('');
@@ -567,6 +568,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
           setWifiPsk(config.deviceConfig.network.wifiPsk || '');
           setNtpServer(config.deviceConfig.network.ntpServer || '');
           setRsyslogServer(config.deviceConfig.network.rsyslogServer || '');
+          setWebAllowedOrigin(config.deviceConfig.network.webAllowedOrigin || '');
           setAddressMode(config.deviceConfig.network.addressMode ?? 0);
           setEnabledProtocols(config.deviceConfig.network.enabledProtocols || 0);
           // Static IP config
@@ -899,7 +901,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
     setMqttMapPositionPrecision, mqttMapShouldReportLocation, setMqttMapShouldReportLocation,
     neighborInfoEnabled, setNeighborInfoEnabled, neighborInfoInterval, setNeighborInfoInterval,
     neighborInfoTransmitOverLora, setNeighborInfoTransmitOverLora, wifiEnabled, setWifiEnabled, wifiSsid,
-    setWifiSsid, wifiPsk, setWifiPsk, ntpServer, setNtpServer, rsyslogServer, setRsyslogServer, addressMode,
+    setWifiSsid, wifiPsk, setWifiPsk, ntpServer, setNtpServer, rsyslogServer, setRsyslogServer, webAllowedOrigin, setWebAllowedOrigin, addressMode,
     setAddressMode, ipv4Address, setIpv4Address, ipv4Gateway, setIpv4Gateway, ipv4Subnet, setIpv4Subnet,
     ipv4Dns, setIpv4Dns, enabledProtocols, setEnabledProtocols, fullNetworkConfig, setFullNetworkConfig,
     isPowerSaving, setIsPowerSaving, onBatteryShutdownAfterSecs, setOnBatteryShutdownAfterSecs,

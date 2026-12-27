@@ -58,7 +58,7 @@ export const QUEUED_FIELDS: Readonly<Partial<Record<ConfigSaveSection, readonly 
     'wakeOnTapOrMotion', 'compassOrientation',
   ],
   network: [
-    'wifiEnabled', 'wifiSsid', 'wifiPsk', 'ntpServer', 'rsyslogServer', 'addressMode', 'enabledProtocols', 'ipv4Address',
+    'wifiEnabled', 'wifiSsid', 'wifiPsk', 'ntpServer', 'rsyslogServer', 'webAllowedOrigin', 'addressMode', 'enabledProtocols', 'ipv4Address',
     'ipv4Gateway', 'ipv4Subnet', 'ipv4Dns',
   ],
   telemetry: [
