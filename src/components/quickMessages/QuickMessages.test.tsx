@@ -24,19 +24,21 @@ vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 const KEY = 'chat.quickMessages';
 const five = ['one', 'two', 'three', 'four', 'five'].map((n) => ({ label: n, text: `text ${n}` }));
 
-function setup(stored: unknown, props: { disabled?: boolean; allowNewlines?: boolean; loadFails?: boolean } = {}) {
-  let prefs: Record<string, unknown> = stored === undefined ? {} : { [KEY]: stored };
+interface SetupProps { disabled?: boolean; allowNewlines?: boolean; loadFails?: boolean; channel?: string; prefs?: Record<string, unknown> }
+function setup(stored: unknown, props: SetupProps = {}) {
+  let prefs: Record<string, unknown> = { ...(stored === undefined ? {} : { [KEY]: stored }), ...props.prefs };
   api.get.mockImplementation(async () => {
     if (props.loadFails) throw new Error('offline');
     return { data: { preferences: prefs } };
   });
-  api.put.mockImplementation(async (_path: string, body: { value: unknown }) => {
-    prefs = { ...prefs, [KEY]: body.value };
+  api.put.mockImplementation(async (path: string, body: { value: unknown }) => {
+    prefs = { ...prefs, [decodeURIComponent(path.split('/').pop()!)]: body.value };
   });
   const store = createComposeDraftStore();
   const onSend = vi.fn();
-  const Host = () => (
+  const Host = ({ channel }: { channel?: string }) => (
     <MessageComposeInput
+      quickMessageChannel={channel}
       listId="m"
       textareaRef={useRef<HTMLTextAreaElement>(null)}
       mentionCandidates={[]}
@@ -47,14 +49,16 @@ function setup(stored: unknown, props: { disabled?: boolean; allowNewlines?: boo
       onSend={onSend}
     />
   );
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ui = (channel?: string) => (
+    <QueryClientProvider client={client}>
       <ComposeDraftContext.Provider value={store}>
-        <Host />
+        <Host channel={channel} />
       </ComposeDraftContext.Provider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { store, onSend, box: screen.getByPlaceholderText<HTMLTextAreaElement>('Say something') };
+  const { rerender } = render(ui(props.channel));
+  return { store, openChannel: (channel?: string) => rerender(ui(channel)), saved: () => prefs, onSend, box: screen.getByPlaceholderText<HTMLTextAreaElement>('Say something') };
 }
 
 const chips = () => screen.findByRole('group', { name: 'Quick messages' });
@@ -181,5 +185,75 @@ describe('quick messages', () => {
     const dialog = await openDialog();
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /quick message/ })).toBeNull();
+  });
+});
+
+describe('per-channel lists and most used (#6955)', () => {
+  const BY_CHANNEL = 'chat.quickMessagesByChannel';
+  const USAGE = 'chat.quickMessageUsage';
+  const SORT = 'chat.quickMessageSort';
+  const labels = async () => within(await chips()).getAllByRole('button').map((b) => b.textContent);
+  const net = [{ label: 'net', text: 'checking in' }];
+
+  it('shows a channel its own list, matched by name, and everyone else the shared one', async () => {
+    const { openChannel } = setup(five, { channel: '#Gauntlet', prefs: { [BY_CHANNEL]: { gauntlet: net } } });
+    expect(await labels()).toEqual(['net']);
+    openChannel('LongFast');
+    expect(await labels()).toEqual(['one', 'two', 'three', 'four']);
+    openChannel(undefined);
+    expect(await labels()).toEqual(['one', 'two', 'three', 'four']);
+  });
+
+  it('makes a list for the channel from the shared one and leaves the shared one alone', async () => {
+    const { saved } = setup(five.slice(0, 2), { channel: 'Gauntlet' });
+    await chips();
+    const dialog = await openDialog();
+    fireEvent.click(button(dialog, 'Make a list for this channel'));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Delete quick message' })[0]);
+    fireEvent.click(button(dialog, 'Save'));
+    await waitFor(() => expect(saved()[BY_CHANNEL]).toEqual({ gauntlet: [five[1]] }));
+    expect(saved()[KEY]).toEqual(five.slice(0, 2));
+    expect(await labels()).toEqual(['two']);
+  });
+
+  it('asks before it deletes the own list', async () => {
+    const { saved } = setup(five, { channel: 'Gauntlet', prefs: { [BY_CHANNEL]: { gauntlet: net, other: net } } });
+    await chips();
+    const dialog = await openDialog();
+    fireEvent.click(button(dialog, 'Use the shared list'));
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(button(dialog, 'Delete this list'));
+    await waitFor(() => expect(saved()[BY_CHANNEL]).toEqual({ other: net }));
+  });
+
+  it('offers no channel list in a direct message', async () => {
+    setup(five);
+    await chips();
+    expect(within(await openDialog()).queryByRole('button', { name: 'Make a list for this channel' })).toBeNull();
+  });
+
+  it('sorts by the picks of this channel, and only when the conversation opens', async () => {
+    const { openChannel } = setup(five, { channel: 'A', prefs: { [SORT]: 'usage' } });
+    const row = await chips();
+    fireEvent.click(button(row, 'three'));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(await labels()).toEqual(['one', 'two', 'three', 'four']);
+    openChannel('B');
+    expect(await labels()).toEqual(['one', 'two', 'three', 'four']);
+    openChannel('A');
+    await waitFor(async () => expect(await labels()).toEqual(['three', 'one', 'two', 'four']));
+  });
+
+  it('keeps the own order until the switch is on, and still inserts when a count fails', async () => {
+    const { store, saved } = setup(five, { channel: 'A' });
+    const row = await chips();
+    api.put.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(button(row, 'four'));
+    expect(store.get()).toBe('text four');
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(saved()[USAGE]).toBeUndefined();
+
+    fireEvent.click(within(await openDialog()).getByLabelText('Show the most used first'));
+    await waitFor(() => expect(saved()[SORT]).toBe('usage'));
   });
 });

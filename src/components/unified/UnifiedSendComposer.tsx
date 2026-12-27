@@ -110,6 +110,7 @@ export default function UnifiedSendComposer(props: UseUnifiedSendOptions) {
       <div className="message-input-container">
         <MessageComposeInput
           listId="unified-send-mention-list"
+          quickMessageChannel={channelName}
           textareaRef={s.textareaRef}
           draftStore={draftStore}
           mentionCandidates={NO_MENTIONS}

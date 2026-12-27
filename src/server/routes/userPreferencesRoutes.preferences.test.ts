@@ -101,6 +101,28 @@ describe('user preferences API', () => {
     });
   });
 
+  describe('quick message channels, sort and usage (#6955)', () => {
+    const ok = { label: 'OK', text: 'All good here' };
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`);
+    const cases: Array<[string, unknown[], unknown[]]> = [
+      ['chat.quickMessagesByChannel',
+        [{}, { gauntlet: [ok], longfast: [] }, Object.fromEntries(names(50).map((c) => [c, [ok]]))],
+        [[ok], { '': [ok] }, { '#Gauntlet': [ok] }, { a: [{ label: '', text: '' }] }, { a: 'x' }, Object.fromEntries(names(51).map((c) => [c, []]))]],
+      ['chat.quickMessageSort', ['manual', 'usage'], ['other', 1]],
+      ['chat.quickMessageUsage',
+        [{}, { '': { abc: 1 }, gauntlet: { zz9: 12 } }],
+        [[], { a: { abc: 0 } }, { a: { abc: 1.5 } }, { a: { 'not an id': 1 } }, { a: 1 }, Object.fromEntries(names(52).map((c) => [c, {}]))]],
+    ];
+    afterEach(async () => { for (const [key] of cases) await h.db.deleteUserPreferenceAsync(h.limited.id, key); });
+
+    it.each(cases)('%s accepts valid values and rejects the rest', async (key, good, bad) => {
+      const a = await h.loginAs(h.limited);
+      const put = async (value: unknown) => (await a.put(`/api/user/preferences/${key}`).send({ value })).status;
+      for (const value of good) expect(await put(value), JSON.stringify(value).slice(0, 60)).toBe(200);
+      for (const value of bad) expect(await put(value), JSON.stringify(value).slice(0, 60)).toBe(400);
+    });
+  });
+
   describe('telemetry.panelOrder (#6829)', () => {
     const KEY = 'telemetry.panelOrder';
     afterEach(() => h.db.deleteUserPreferenceAsync(h.limited.id, KEY));

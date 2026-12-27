@@ -1217,6 +1217,7 @@ export default function ChannelsTab({
                         <div className="message-input-container">
                           <MessageComposeInput
                             listId="channel-mention-list"
+                            quickMessageChannel={getChannelName(selectedChannel)}
                             imageByteLimit={MESHTASTIC_MAX_TEXT_BYTES}
                             textareaRef={channelMessageInputRef}
                             mentionCandidates={mentionCandidates}

@@ -74,6 +74,11 @@ interface MessageComposeInputProps {
    * 165 bytes, here and in the image dialog (#6680).
    */
   imageChannelDataSenderName?: string;
+  /**
+   * The channel's display name, so it can have quick messages of its own
+   * (#6955). Unset in a direct message or room: the shared list.
+   */
+  quickMessageChannel?: string;
 }
 
 /**
@@ -105,6 +110,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
   insertMenuItems,
   imageByteLimit,
   imageChannelDataSenderName,
+  quickMessageChannel,
 }) => {
   const { t } = useTranslation();
   const overLimitHintId = useId();
@@ -248,7 +254,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
 
   return (
     <>
-      {quickMessages && <QuickMessageChips disabled={inputDisabled || showPreview} onPick={pickQuick} />}
+      {quickMessages && <QuickMessageChips channel={quickMessageChannel} disabled={inputDisabled || showPreview} onPick={pickQuick} />}
       <div className="input-with-counter" style={{ position: 'relative' }}>
         <MentionAutocomplete
           id={listId}
@@ -365,7 +371,7 @@ const MessageComposeInput: React.FC<MessageComposeInputProps> = ({
       )}
       {quickOpen && (
         <Suspense fallback={null}>
-          <QuickMessagesDialog onPick={pickQuick} onClose={closeQuick} />
+          <QuickMessagesDialog channel={quickMessageChannel} onPick={pickQuick} onClose={closeQuick} />
         </Suspense>
       )}
       <MessageEmojiButton
