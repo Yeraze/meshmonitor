@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Modal from '../common/Modal';
 import { UiIcon } from '../icons';
-import { useUserPreferences } from '../../workspace/prefs/useUserPreferences';
 import { getUtf8ByteLength } from '../../utils/text';
 import { MESHCORE_MAX_TEXT_BYTES } from '../../utils/meshcoreMessageLimits';
 import {
@@ -11,13 +10,14 @@ import {
   MAX_QUICK_MESSAGE_LABEL_LENGTH,
   MAX_QUICK_MESSAGE_TEXT_BYTES,
   QUICK_MESSAGE_CHIPS,
-  QUICK_MESSAGES_KEY,
-  parseQuickMessages,
   type QuickMessage,
 } from '../../utils/quickMessages';
+import { useQuickMessages } from './useQuickMessages';
 import styles from './QuickMessages.module.css';
 
 interface QuickMessagesDialogProps {
+  /** Display name of the channel; undefined in a direct message or room. */
+  channel?: string;
   onPick: (text: string) => void;
   onClose: () => void;
 }
@@ -25,18 +25,25 @@ interface QuickMessagesDialogProps {
 type Row = QuickMessage & { id: number };
 
 /** Pick a saved quick message, or edit the list (#6930). Picking fills the compose box; it never sends. */
-const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClose }) => {
+const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ channel, onPick, onClose }) => {
   const { t } = useTranslation();
-  const { prefs, isSuccess, isError, setPref } = useUserPreferences();
-  const saved = parseQuickMessages(prefs[QUICK_MESSAGES_KEY]);
+  const { saved, shown, hasOwn, canHaveOwn, byUsage, isSuccess, isError, ...actions } = useQuickMessages(channel);
   const nextId = useRef(0);
   const statusId = useId();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** The edit goes to this channel's own list, not the shared one. */
+  const [toOwn, setToOwn] = useState(false);
+  const [confirmDrop, setConfirmDrop] = useState(false);
 
   const newRow = (m: QuickMessage): Row => ({ ...m, id: nextId.current++ });
-  const startEdit = () => setRows(saved.length > 0 ? saved.map(newRow) : [newRow({ label: '', text: '' })]);
+  const startEdit = (own: boolean) => {
+    setToOwn(own);
+    setSaveFailed(false);
+    setConfirmDrop(false);
+    setRows(saved.length > 0 ? saved.map(newRow) : [newRow({ label: '', text: '' })]);
+  };
   const update = (id: number, patch: Partial<QuickMessage>) =>
     setRows((cur) => cur && cur.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const move = (index: number, by: -1 | 1) =>
@@ -53,28 +60,43 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
     !saving &&
     kept.every((r) => r.text.trim() !== '' && getUtf8ByteLength(r.text.trim()) <= MAX_QUICK_MESSAGE_TEXT_BYTES);
 
-  const save = async () => {
+  const run = async (write: () => Promise<void>) => {
     setSaving(true);
     setSaveFailed(false);
     try {
-      await setPref(QUICK_MESSAGES_KEY, kept.map((r) => ({ label: r.label.trim(), text: r.text.trim() })));
+      await write();
       setRows(null);
+      setConfirmDrop(false);
     } catch {
       setSaveFailed(true);
     } finally {
       setSaving(false);
     }
   };
+  const save = () => run(() => actions.save(kept.map((r) => ({ label: r.label.trim(), text: r.text.trim() })), toOwn));
+
+  const failure = saveFailed && (
+    <p className={styles.error} role="alert">
+      {t('messages.quick_messages_save_failed', 'Could not save your quick messages. Try again.')}
+    </p>
+  );
 
   const picker = (
     <>
+      {canHaveOwn && (
+        <p className={styles.hint}>
+          {hasOwn
+            ? t('messages.quick_messages_own', '{{channel}} has its own list.', { channel })
+            : t('messages.quick_messages_shared', '{{channel}} uses your shared list.', { channel })}
+        </p>
+      )}
       {saved.length === 0 ? (
         <p className={styles.hint}>{t('messages.quick_messages_empty', 'You have no quick messages yet.')}</p>
       ) : (
         <ul className={styles.list}>
-          {saved.map((m, i) => (
+          {shown.map((m, i) => (
             <li key={i}>
-              <button type="button" className={styles.pick} onClick={() => onPick(m.text)}>
+              <button type="button" className={styles.pick} onClick={() => { onPick(m.text); actions.countPick(m.text); }}>
                 {m.label && <span className={styles.pickLabel}>{m.label}</span>}
                 <span className={styles.pickText}>{m.text}</span>
               </button>
@@ -82,21 +104,54 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
           ))}
         </ul>
       )}
+      {saved.length > 1 && (
+        <label className={styles.sort}>
+          <input type="checkbox" checked={byUsage} disabled={saving} onChange={(e) => { const on = e.target.checked; void run(() => actions.setByUsage(on)); }} />
+          {t('messages.quick_messages_most_used', 'Show the most used first')}
+        </label>
+      )}
+      {confirmDrop && (
+        <p className={styles.hint} role="alert">
+          {t('messages.quick_messages_drop_warning', "This deletes {{channel}}'s own list. It will use the shared list again.", { channel })}
+        </p>
+      )}
+      {failure}
       <div className={styles.footer}>
-        <button type="button" className={styles.button} onClick={startEdit}>
+        <button type="button" className={styles.button} onClick={() => startEdit(hasOwn)}>
           <UiIcon name="edit" size={14} />{' '}
           {saved.length === 0
             ? t('messages.quick_messages_add', 'Add quick message')
             : t('messages.quick_messages_manage', 'Manage quick messages')}
         </button>
+        {canHaveOwn && !hasOwn && (
+          <button type="button" className={styles.button} onClick={() => startEdit(true)}>
+            {t('messages.quick_messages_make_own', 'Make a list for this channel')}
+          </button>
+        )}
+        {hasOwn && (
+          <button type="button" className={styles.button} disabled={saving} onClick={() => (confirmDrop ? void run(actions.dropOwn) : setConfirmDrop(true))}>
+            {confirmDrop
+              ? t('messages.quick_messages_drop_confirm', 'Delete this list')
+              : t('messages.quick_messages_use_shared', 'Use the shared list')}
+          </button>
+        )}
       </div>
     </>
   );
 
   const editor = rows && (
     <>
+      {canHaveOwn && (
+        <p className={styles.hint}>
+          {toOwn
+            ? t('messages.quick_messages_editing_own', 'These messages show only in {{channel}}.', { channel })
+            : t('messages.quick_messages_editing_shared', 'These messages show in direct messages and in every channel without its own list.')}
+        </p>
+      )}
       <p className={styles.hint}>
-        {t('messages.quick_messages_help', 'The first {{count}} show as buttons above the message box.', {
+        {byUsage ? t('messages.quick_messages_help_usage', 'Your {{count}} most used show as buttons above the message box. This order breaks ties.', {
+          count: QUICK_MESSAGE_CHIPS,
+        }) : t('messages.quick_messages_help', 'The first {{count}} show as buttons above the message box.', {
           count: QUICK_MESSAGE_CHIPS,
         })}
       </p>
@@ -146,11 +201,7 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
           );
         })}
       </ol>
-      {saveFailed && (
-        <p className={styles.error} role="alert">
-          {t('messages.quick_messages_save_failed', 'Could not save your quick messages. Try again.')}
-        </p>
-      )}
+      {failure}
       <div className={styles.footer}>
         <button
           type="button"
@@ -161,7 +212,7 @@ const QuickMessagesDialog: React.FC<QuickMessagesDialogProps> = ({ onPick, onClo
           <UiIcon name="plus" size={14} /> {t('messages.quick_messages_add', 'Add quick message')}
         </button>
         <span className={styles.spacer} />
-        <button type="button" className={styles.button} disabled={saving} onClick={() => setRows(null)}>
+        <button type="button" className={styles.button} disabled={saving} onClick={() => { setRows(null); setSaveFailed(false); }}>
           {t('common.cancel', 'Cancel')}
         </button>
         <button type="button" className={styles.primary} disabled={!canSave} onClick={() => void save()}>

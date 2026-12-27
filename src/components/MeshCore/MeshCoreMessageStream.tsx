@@ -72,6 +72,8 @@ interface MeshCoreMessageStreamProps {
    *  view-only channel such as a MeshCore virtual channel whose key is not on
    *  the radio (#6159). The stream still renders its messages. */
   hideComposer?: boolean;
+  /** The channel's name, for its own quick messages (#6955). Unset for a DM or room. */
+  quickMessageChannel?: string;
   onSend: (text: string) => Promise<boolean>;
   onNodeNameClick?: (publicKey: string) => void;
   /** When provided, received channel messages show a Reply button (#3851). The
@@ -260,6 +262,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
   disabled,
   disabledReason,
   hideComposer = false,
+  quickMessageChannel,
   onSend,
   onNodeNameClick,
   onReply,
@@ -1211,6 +1214,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
       >
         <MessageComposeInput
           listId="meshcore-mention-list"
+          quickMessageChannel={quickMessageChannel}
           textareaRef={inputRef}
           draftStore={draftStore}
           mentionCandidates={mentionCandidates}

@@ -167,6 +167,20 @@
 }
 
 /* Stays in view while a long list scrolls. */
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.sort input {
+  width: auto;
+  margin: 0;
+}
+
 .footer {
   position: sticky;
   bottom: 0;

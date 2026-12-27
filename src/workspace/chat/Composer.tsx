@@ -143,6 +143,7 @@ export default function Composer(props: ComposerProps) {
       <div className={`${styles.input} message-input-container`}>
         <MessageComposeInput
           listId="workspace-mention-list"
+          quickMessageChannel={target.kind === 'channel' ? target.name : undefined}
           textareaRef={textareaRef}
           mentionCandidates={props.mentionCandidates}
           homoglyphEnabled={props.homoglyphEnabled}

@@ -5,7 +5,16 @@ import {
   MAX_TELEMETRY_ORDER_PANELS,
   MAX_TELEMETRY_ORDER_KEY_LENGTH,
 } from '../../utils/telemetryPanelOrder.js';
-import { QUICK_MESSAGES_KEY, validateQuickMessages } from '../../utils/quickMessages.js';
+import {
+  QUICK_MESSAGES_BY_CHANNEL_KEY,
+  QUICK_MESSAGES_KEY,
+  QUICK_MESSAGE_SORT_KEY,
+  QUICK_MESSAGE_USAGE_KEY,
+  validateQuickMessages,
+  validateQuickMessagesByChannel,
+  validateQuickMessageSort,
+  validateQuickMessageUsage,
+} from '../../utils/quickMessages.js';
 
 export const MAX_PREFERENCE_BYTES = 65536;
 /** Per-user caps: distinct keys, and total stored value bytes across them. */
@@ -15,12 +24,19 @@ export const MAX_PREFERENCE_TOTAL_BYTES = 1024 * 1024;
 const KEY_PATTERNS = [/^workspace\.[a-z0-9.-]{1,64}$/i, /^dashboard\.(overview|[A-Za-z0-9_-]{1,64})$/];
 
 
+const QUICK_MESSAGE_VALIDATORS = new Map<string, (value: unknown) => string | null>([
+  [QUICK_MESSAGES_KEY, validateQuickMessages],
+  [QUICK_MESSAGES_BY_CHANNEL_KEY, validateQuickMessagesByChannel],
+  [QUICK_MESSAGE_SORT_KEY, validateQuickMessageSort],
+  [QUICK_MESSAGE_USAGE_KEY, validateQuickMessageUsage],
+]);
+
 export function isAllowedUserPreferenceKey(key: string): boolean {
   return (
     key === 'layout' ||
     key === 'settings.pins' ||
     key === TELEMETRY_PANEL_ORDER_KEY ||
-    key === QUICK_MESSAGES_KEY ||
+    QUICK_MESSAGE_VALIDATORS.has(key) ||
     KEY_PATTERNS.some(p => p.test(key))
   );
 }
@@ -53,8 +69,9 @@ export function validateUserPreferenceValue(key: string, value: unknown): string
     const err = validateTelemetryPanelOrder(value);
     if (err) return err;
   }
-  if (key === QUICK_MESSAGES_KEY) {
-    const err = validateQuickMessages(value);
+  const validateQuickMessageKey = QUICK_MESSAGE_VALIDATORS.get(key);
+  if (typeof validateQuickMessageKey === 'function') {
+    const err = validateQuickMessageKey(value);
     if (err) return err;
   }
   const json = JSON.stringify(value);
