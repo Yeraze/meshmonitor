@@ -74,7 +74,8 @@ To set it up:
 2. Open the app's settings in the Pebble phone app, and enter your server address and API token. Your phone must be able to reach that address. The app needs MeshMonitor 4.14 or later.
 
 ::: tip Before you install it
-- **Give the watch its own user.** This app sends messages, so a read-only user is not enough. Create a non-admin user with `messages` read on the source, plus read and write on only the channels you want. Add `messages` write only for direct messages, position, info, and telemetry requests, and `traceroute` only for traceroutes. The project's README lists every permission.
+- **Give the watch its own user.** This app sends messages, so a read-only user is not enough. Create a non-admin user with `messages` read on the source, plus read and write on only the channels you want. Add `messages` write only for direct messages, position, info, and telemetry requests, and `traceroute` only for traceroutes. The project's [README](https://github.com/mcmasterp/pebble-meshmonitor#set-up) lists every permission.
+- **The token sits in plain text** in the Pebble phone app's storage on your phone.
 - **Use an `https://` address outside your home network.** Plain `http://` sends the token unencrypted.
 - **It polls only while the app is open on the watch**, every 15 seconds by default. It gives no alerts while closed.
 - **Messages, traceroutes, and requests from the watch use airtime**, the same as ones you send from MeshMonitor.
