@@ -271,6 +271,16 @@ describe('issue #6007: MQTT exclusion, manual picks, sample count, local fill', 
       expect(r.skipped).toEqual([expect.objectContaining({ nodeNum: 1, reason: 'mqtt' })]);
     });
 
+    it('counts an MQTT-last node our radio also hears over RF (#6953)', () => {
+      const both = n({ nodeNum: 1, viaMqtt: true, rfHeard: 'direct' });
+      const relayed = n({ nodeNum: 2, viaMqtt: true, rfHeard: 'relayed' });
+      expect(isPickableInfrastructureNode(both)).toBe(true);
+      expect(isPickableInfrastructureNode(relayed)).toBe(true);
+      expect(manual([both, relayed], [1, 2]).contributors.map((c) => c.nodeNum)).toEqual([1, 2]);
+      // Auto trusts the hop count only for a direct hearing.
+      expect(auto([both, relayed]).contributors.map((c) => c.nodeNum)).toEqual([1]);
+    });
+
     it('isPickableInfrastructureNode drops MQTT and non-infrastructure nodes', () => {
       expect(isPickableInfrastructureNode(n({}))).toBe(true);
       expect(isPickableInfrastructureNode(n({ viaMqtt: true }))).toBe(false);
