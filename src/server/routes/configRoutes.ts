@@ -40,6 +40,8 @@ import { checkMqttRootSave, failInvalidMqttRoot } from '../utils/mqttRootGuard.j
 const env = getEnvironmentConfig();
 const BASE_URL = env.baseUrl;
 
+import { preserveConfigFields } from '../utils/preserveConfigFields.js';
+import { isValidWebAllowedOrigin, WEB_ALLOWED_ORIGIN_MAX_BYTES } from '../../utils/webAllowedOrigin.js';
 const router = express.Router();
 
 // Configuration endpoint for frontend
@@ -179,8 +181,12 @@ router.post('/device', requireDeviceSourcePermission('configuration', 'write', '
 router.post('/network', requireDeviceSourcePermission('configuration', 'write', 'body'), async (req, res) => {
   try {
     const { sourceId: _sourceId, ...config } = req.body;
+    if (config.webAllowedOrigin !== undefined && !isValidWebAllowedOrigin(config.webAllowedOrigin)) {
+      return fail(res, 400, 'INVALID_WEB_ORIGIN',
+        `webAllowedOrigin must be empty or http(s)://host[:port], at most ${WEB_ALLOWED_ORIGIN_MAX_BYTES} bytes`);
+    }
     const { manager: cfgNetManager } = getDeviceSourceTarget(req);
-    await cfgNetManager.setNetworkConfig(config);
+    await cfgNetManager.setNetworkConfig(preserveConfigFields(cfgNetManager.getActualDeviceConfig()?.network, config));
     res.json({ success: true, message: 'Network configuration sent' });
   } catch (error) {
     logger.error('Error setting network config:', error);
@@ -290,7 +296,7 @@ router.post('/power', requireDeviceSourcePermission('configuration', 'write', 'b
   try {
     const { sourceId: _sourceId, ...config } = req.body;
     const { manager: cfgPwrManager } = getDeviceSourceTarget(req);
-    await cfgPwrManager.setPowerConfig(config);
+    await cfgPwrManager.setPowerConfig(preserveConfigFields(cfgPwrManager.getActualDeviceConfig()?.power, config));
     res.json({ success: true, message: 'Power configuration sent' });
   } catch (error) {
     logger.error('Error setting power config:', error);
@@ -302,7 +308,7 @@ router.post('/display', requireDeviceSourcePermission('configuration', 'write', 
   try {
     const { sourceId: _sourceId, ...config } = req.body;
     const { manager: cfgDispManager } = getDeviceSourceTarget(req);
-    await cfgDispManager.setDisplayConfig(config);
+    await cfgDispManager.setDisplayConfig(preserveConfigFields(cfgDispManager.getActualDeviceConfig()?.display, config));
     res.json({ success: true, message: 'Display configuration sent' });
   } catch (error) {
     logger.error('Error setting display config:', error);
@@ -314,7 +320,7 @@ router.post('/module/telemetry', requireDeviceSourcePermission('configuration', 
   try {
     const { sourceId: _sourceId, ...config } = req.body;
     const { manager: cfgTelManager } = getDeviceSourceTarget(req);
-    await cfgTelManager.setTelemetryConfig(config);
+    await cfgTelManager.setTelemetryConfig(preserveConfigFields(cfgTelManager.getActualModuleConfig()?.telemetry, config));
     res.json({ success: true, message: 'Telemetry configuration sent' });
   } catch (error) {
     logger.error('Error setting telemetry config:', error);

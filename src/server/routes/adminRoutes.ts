@@ -15,6 +15,7 @@
 import express from 'express';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
+import { preserveConfigFields } from '../utils/preserveConfigFields.js';
 import { requireAdmin } from '../auth/authMiddleware.js';
 import { resolveSourceManager } from '../utils/resolveSourceManager.js';
 import { requireMeshtasticDeviceSource } from '../utils/requireMeshtasticDeviceSource.js';
@@ -30,7 +31,7 @@ import {
 } from '../constants/meshtastic.js';
 import { CONFIG_TYPE_MAP, MODULE_FIELD_BY_ID, DEVICE_FIELD_BY_ID } from '../constants/configTypes.js';
 import { autoFavoriteManagementScheduler } from '../services/autoFavoriteManagementService.js';
-import protobufService from '../protobufService.js';
+import protobufService, { convertIpv4ConfigToStrings } from '../protobufService.js';
 import { normalizeTakConfig, validateTakConfigPayload } from '../../utils/takConfig.js';
 import { fail, ok } from '../utils/apiResponse.js';
 import {
@@ -614,8 +615,12 @@ router.post('/load-config', extendRequestTimeout(LOAD_CONFIG_TIMEOUT_MS), requir
             };
             break;
           // Additional device configs - return raw config
-          case 'power':
           case 'network':
+            // Dotted-decimal, as the local branch returns it. The raw numbers
+            // showed as such in the form and saved back as 0.0.0.0.
+            config = { ...remoteConfig, ipv4Config: convertIpv4ConfigToStrings(remoteConfig.ipv4Config) };
+            break;
+          case 'power':
           case 'display':
           case 'bluetooth':
           case 'sessionkey':
@@ -2044,6 +2049,12 @@ router.post('/commands', requireAdmin(), requireMeshtasticDeviceSource('body'), 
     // Seconds recorded in the audit entry for the timed device actions.
     let auditSeconds: number | undefined;
 
+    // What the target node last reported, for saves that must not clear the
+    // fields this form does not show (#6947).
+    const storedConfig = () => (isLocalNode
+      ? { deviceConfig: acManager.getActualDeviceConfig(), moduleConfig: acManager.getActualModuleConfig() }
+      : acManager.getRemoteNodeConfig(destinationNodeNum));
+
     // Create the appropriate admin message based on command type
     switch (command) {
       case 'reboot':
@@ -2204,7 +2215,10 @@ router.post('/commands', requireAdmin(), requireMeshtasticDeviceSource('body'), 
         if (!params.config) {
           return res.status(400).json({ error: 'config is required for setNetworkConfig' });
         }
-        buildAdminMessage = (passkey) => protobufService.createSetNetworkConfigMessage(params.config, passkey);
+        {
+          const networkConfig = preserveConfigFields(storedConfig()?.deviceConfig?.network, params.config);
+          buildAdminMessage = (passkey) => protobufService.createSetNetworkConfigMessage(networkConfig, passkey);
+        }
         break;
       case 'setNeighborInfoConfig':
         if (!params.config) {
@@ -2216,7 +2230,10 @@ router.post('/commands', requireAdmin(), requireMeshtasticDeviceSource('body'), 
         if (!params.config) {
           return res.status(400).json({ error: 'config is required for setTelemetryConfig' });
         }
-        buildAdminMessage = (passkey) => protobufService.createSetModuleConfigMessageGeneric('telemetry', params.config, passkey);
+        {
+          const telemetryConfig = preserveConfigFields(storedConfig()?.moduleConfig?.telemetry, params.config);
+          buildAdminMessage = (passkey) => protobufService.createSetModuleConfigMessageGeneric('telemetry', telemetryConfig, passkey);
+        }
         break;
       case 'setStatusMessageConfig':
         if (!params.config) {

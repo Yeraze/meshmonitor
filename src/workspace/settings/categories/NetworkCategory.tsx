@@ -5,6 +5,7 @@
  * bridged node, and today's notice when the firmware build has no network
  * module (view only). Edits queue as the `network` section.
  */
+import { WEB_ALLOWED_ORIGIN_MAX_BYTES } from '../../../utils/webAllowedOrigin.js';
 import { ADDRESS_MODE_OPTIONS, UDP_BROADCAST_FLAG } from '../../../components/configuration/constants';
 import StateView from '../../patterns/StateView';
 import SettingGroup from '../kit/SettingGroup';
@@ -50,6 +51,11 @@ export default function NetworkCategory({ target }: CategoryProps) {
         {r.text('ntpServer', 'network_config.ntp_server', { maxLength: 32, placeholder: 'meshtastic.pool.ntp.org' })}
         {/* Admin Commands neither reads nor sends these for a remote node. */}
         {target.kind === 'local' && r.text('rsyslogServer', 'network_config.rsyslog_server', { maxLength: 32, placeholder: '192.168.1.100:514' })}
+        {target.kind === 'local' &&
+          r.text('webAllowedOrigin', 'network_config.web_allowed_origin', {
+            maxLength: WEB_ALLOWED_ORIGIN_MAX_BYTES,
+            placeholder: 'http://192.168.1.10:8080',
+          })}
         {target.kind === 'local' &&
           r.toggle('enabledProtocols', 'network_config.udp_broadcast', {
             checked: (s.enabledProtocols & UDP_BROADCAST_FLAG) !== 0,

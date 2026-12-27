@@ -108,7 +108,7 @@ export const REGION_OPTIONS: RegionOption[] = [
   { value: 3, label: 'EU_868 - European Union 868MHz' },
   { value: 4, label: 'CN - China' },
   { value: 5, label: 'JP - Japan' },
-  { value: 6, label: 'ANZ - Australia / New Zealand 915MHz' },
+  { value: 6, label: 'ANZ - Australia / Brazil / New Zealand 915MHz' },
   { value: 7, label: 'KR - Korea' },
   { value: 8, label: 'TW - Taiwan' },
   { value: 9, label: 'RU - Russia' },
@@ -933,6 +933,6 @@ export const SERIAL_MODE_OPTIONS = [
   { value: 4, name: 'NMEA', description: 'NMEA GPS mode' },
   { value: 5, name: 'CALTOPO', description: 'CalTopo mode' },
   { value: 6, name: 'WS85', description: 'WS85 weather station' },
-  { value: 7, name: 'VE_DIRECT', description: 'VE.Direct (Victron)' },
+  { value: 7, name: 'VE_DIRECT', description: 'VE.Direct (deprecated, never worked in firmware)' },
   { value: 8, name: 'MS_CONFIG', description: 'Config mode' }
 ];

@@ -18,21 +18,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import protobuf from 'protobufjs';
 import { REGION_MAP, REGION_OPTIONS } from './constants';
 
 /** Name -> value, straight from `enum RegionCode`. */
 function protobufRegions(): Record<string, number> {
   const proto = readFileSync(resolve('protobufs/meshtastic/config.proto'), 'utf8');
-  const block = /enum RegionCode\s*\{([\s\S]*?)\n\s*\}/.exec(proto);
-  expect(block, 'RegionCode enum not found — did the protobuf layout change?').toBeTruthy();
-  const out: Record<string, number> = {};
-  // The trailing `[...]` allows for option annotations such as
-  // `UA_868 = 15 [deprecated = true];`, which a naive pattern skips — and
-  // skipping one would make this guard quietly under-report.
-  for (const m of block![1].matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\d+)\s*(?:\[[^\]]*\])?\s*;/gm)) {
-    out[m[1]] = Number(m[2]);
-  }
-  return out;
+  return protobuf.parse(proto).root.lookupEnum('meshtastic.Config.LoRaConfig.RegionCode').values;
 }
 
 describe('REGION_MAP stays in step with the protobuf', () => {
