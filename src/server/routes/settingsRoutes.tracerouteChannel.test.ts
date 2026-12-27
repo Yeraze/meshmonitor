@@ -34,7 +34,7 @@ describe('per-node traceroute channels', () => {
     expect((await agent.get(nodesUrl(harness.sourceA))).body.nodeChannels).toEqual({ 100: 2 });
   });
 
-  it.each([[{ 100: 8 }], [{ 100: '2' }], [[1]], [null]])('rejects %j', async (nodeChannels) => {
+  it.each([[{ 100: 8 }], [{ 100: '2' }], [{ '!00000064': 2 }], [[1]], [null]])('rejects %j', async (nodeChannels) => {
     const agent = await harness.loginAs(harness.admin);
     expect((await agent.post(nodesUrl(harness.sourceA)).send(body({ nodeChannels }))).status).toBe(400);
   });

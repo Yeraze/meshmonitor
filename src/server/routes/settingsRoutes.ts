@@ -2083,6 +2083,7 @@ router.post('/traceroute-nodes', perSourceSettings('write'), async (req, res) =>
     // Per-node channel overrides (#6954). Omitted: the stored ones are kept.
     if (nodeChannels !== undefined && (
       typeof nodeChannels !== 'object' || nodeChannels === null || Array.isArray(nodeChannels) ||
+      !Object.keys(nodeChannels).every((nodeNum) => /^\d+$/.test(nodeNum)) ||
       !Object.values(nodeChannels).every(isValidChannelIndex)
     )) {
       return fail(res, 400, 'INVALID_REQUEST', 'Invalid nodeChannels value. Must map node numbers to channel slots 0-7.');
