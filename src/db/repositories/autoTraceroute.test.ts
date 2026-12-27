@@ -29,12 +29,13 @@ const POSTGRES_CREATE = `
     enabled BOOLEAN DEFAULT true,
     "createdAt" BIGINT NOT NULL,
     "sourceId" TEXT,
+    channel INTEGER,
     UNIQUE("nodeNum", "sourceId")
   );
   DROP TABLE IF EXISTS auto_traceroute_log CASCADE;
   CREATE TABLE auto_traceroute_log (
     id SERIAL PRIMARY KEY, timestamp BIGINT NOT NULL, to_node_num BIGINT NOT NULL, to_node_name TEXT,
-    success INTEGER, created_at BIGINT, "sourceId" TEXT, reason TEXT
+    success INTEGER, created_at BIGINT, "sourceId" TEXT, reason TEXT, channel INTEGER
   );
   DROP TABLE IF EXISTS traceroutes CASCADE;
   CREATE TABLE traceroutes (
@@ -52,12 +53,13 @@ const MYSQL_CREATE = `
     enabled BOOLEAN DEFAULT true,
     createdAt BIGINT NOT NULL,
     sourceId VARCHAR(64),
+    channel INT,
     UNIQUE(nodeNum, sourceId)
   );
   DROP TABLE IF EXISTS auto_traceroute_log;
   CREATE TABLE auto_traceroute_log (
     id SERIAL PRIMARY KEY, timestamp BIGINT NOT NULL, to_node_num BIGINT NOT NULL, to_node_name TEXT,
-    success INT, created_at BIGINT, sourceId VARCHAR(64), reason VARCHAR(64)
+    success INT, created_at BIGINT, sourceId VARCHAR(64), reason VARCHAR(64), channel INT
   );
   DROP TABLE IF EXISTS traceroutes;
   CREATE TABLE traceroutes (
@@ -115,6 +117,34 @@ function runAutoTracerouteTests(getBackend: () => TestBackend) {
     await repo.setAutoTracerouteNodes([]);
     const nodes = await repo.getAutoTracerouteNodes();
     expect(nodes).toHaveLength(0);
+  });
+
+  it('per-node channels: stored per source, kept when omitted, and remapped on a swap (#6954)', async () => {
+    const backend = getBackend();
+    if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+    await repo.setAutoTracerouteNodes([100, 200, 300], 'src-a', { 100: 2, 200: 3, 999: 1 });
+    await repo.setAutoTracerouteNodes([100], 'src-b', { 100: 2 });
+    expect(await repo.getAutoTracerouteNodeChannels('src-a')).toEqual({ 100: 2, 200: 3 });
+
+    // A caller that knows nothing of channels keeps those of the nodes that stay.
+    await repo.setAutoTracerouteNodes([100, 200], 'src-a');
+    expect(await repo.getAutoTracerouteNodeChannels('src-a')).toEqual({ 100: 2, 200: 3 });
+
+    await repo.remapAutoTracerouteNodeChannels(new Map([[2, 3], [3, 2]]), 'src-a');
+    expect(await repo.getAutoTracerouteNodeChannels('src-a')).toEqual({ 100: 3, 200: 2 });
+    expect(await repo.getAutoTracerouteNodeChannels('src-b')).toEqual({ 100: 2 });
+
+    await repo.setAutoTracerouteNodes([100, 200], 'src-a', {});
+    expect(await repo.getAutoTracerouteNodeChannels('src-a')).toEqual({});
+  });
+
+  it('logs the channel an attempt used (#6954)', async () => {
+    const backend = getBackend();
+    if (!backend.available) { console.log(`⚠ Skipped: ${backend.skipReason}`); return; }
+
+    await repo.logAutoTracerouteAttempt(100, 'A', 'src-a', 'scheduled', 0);
+    expect((await repo.getAutoTracerouteLog(10, 'src-a'))[0]).toMatchObject({ toNodeNum: 100, channel: 0 });
   });
 
   it('addAutoTracerouteNode - adds single node', async () => {

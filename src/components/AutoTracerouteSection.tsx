@@ -65,6 +65,8 @@ const asFilterMode = (raw: unknown): FilterMode => (raw === 'and' ? 'and' : 'or'
 interface FilterSettings {
   enabled: boolean;
   nodeNums: number[];
+  /** Per-node traceroute channel, nodeNum → slot; missing = automatic (#6954). */
+  nodeChannels?: Record<number, number>;
   filterChannels: number[];
   filterRoles: number[];
   filterHwModels: number[];
@@ -112,7 +114,13 @@ interface TracerouteLogEntry {
   success: boolean | null;
   /** #6740: why the node was picked; null on rows from before the column. */
   reason?: string | null;
+  /** #6954: slot it went out on; null on rows from before the column. */
+  channel?: number | null;
 }
+
+/** Overrides of the nodes still in the list, so a deselected node's one is dropped. */
+const keepSelected = (channels: Record<number, number> | undefined, nodeNums: number[]): Record<number, number> =>
+  Object.fromEntries(Object.entries(channels ?? {}).filter(([nodeNum]) => nodeNums.includes(Number(nodeNum))));
 
 /**
  * Per-filter AND/OR switch (#5230).
@@ -174,6 +182,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
   // Node filter states
   const [filterEnabled, setFilterEnabled] = useState(false);
   const [selectedNodeNums, setSelectedNodeNums] = useState<number[]>([]);
+  const [nodeChannels, setNodeChannels] = useState<Record<number, number>>({});
+  const [deviceSlots, setDeviceSlots] = useState<number[]>([]);
   const [filterChannels, setFilterChannels] = useState<number[]>([]);
   const [filterRoles, setFilterRoles] = useState<number[]>([]);
   const [filterHwModels, setFilterHwModels] = useState<number[]>([]);
@@ -298,6 +308,11 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
             rows.forEach((c: { id?: number; name?: string }) => {
               if (typeof c?.id === 'number' && c.name) names.set(c.id, c.name);
             });
+            // Slots a traceroute can go out on: enabled device channels only.
+            setDeviceSlots(rows
+              .filter((c: { id?: number; role?: number }) => typeof c?.id === 'number' && c.id >= 0 && c.id <= 7 && c.role !== 0)
+              .map((c: { id: number }) => c.id)
+              .sort((a: number, b: number) => a - b));
           }
         }
         if (dbRes.ok) {
@@ -332,6 +347,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
           const data: FilterSettings = await filterResponse.json();
           setFilterEnabled(data.enabled);
           setSelectedNodeNums(data.nodeNums || []);
+          setNodeChannels(data.nodeChannels ?? {});
           setFilterChannels(data.filterChannels || []);
           setFilterRoles(data.filterRoles || []);
           setFilterHwModels(data.filterHwModels || []);
@@ -460,6 +476,8 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     const intervalChanged = currentInterval !== baselineInterval;
     const filterEnabledChanged = filterEnabled !== initialSettings.enabled;
     const nodesChanged = JSON.stringify([...selectedNodeNums].sort()) !== JSON.stringify([...(initialSettings.nodeNums || [])].sort());
+    const nodeChannelsChanged = JSON.stringify(keepSelected(nodeChannels, selectedNodeNums)) !==
+      JSON.stringify(keepSelected(initialSettings.nodeChannels, initialSettings.nodeNums || []));
     const channelsChanged = JSON.stringify([...filterChannels].sort()) !== JSON.stringify([...(initialSettings.filterChannels || [])].sort());
     const rolesChanged = JSON.stringify([...filterRoles].sort()) !== JSON.stringify([...(initialSettings.filterRoles || [])].sort());
     const hwModelsChanged = JSON.stringify([...filterHwModels].sort()) !== JSON.stringify([...(initialSettings.filterHwModels || [])].sort());
@@ -502,13 +520,13 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
       eventDrivenCooldownHours !== (initialSettings.eventDrivenCooldownHours ?? TRACEROUTE_EVENT_COOLDOWN_HOURS.default) ||
       dailyCap !== (initialSettings.dailyCap ?? TRACEROUTE_DAILY_CAP.default);
 
-    const changed = intervalChanged || filterEnabledChanged || nodesChanged || channelsChanged || rolesChanged || hwModelsChanged || regexChanged ||
+    const changed = intervalChanged || filterEnabledChanged || nodesChanged || nodeChannelsChanged || channelsChanged || rolesChanged || hwModelsChanged || regexChanged ||
       modesChanged || filterNodesEnabledChanged || filterChannelsEnabledChanged || filterRolesEnabledChanged || filterHwModelsEnabledChanged || filterRegexEnabledChanged ||
       filterLastHeardEnabledChanged || filterLastHeardHoursChanged || filterHopsEnabledChanged || filterHopsMinChanged || filterHopsMaxChanged ||
       expirationHoursChanged || sortByHopsChanged || scheduleEnabledChanged || scheduleStartChanged || scheduleEndChanged ||
       eventDrivenChanged;
     setHasChanges(changed);
-  }, [localEnabled, localInterval, intervalMinutes, initialInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, initialSettings,
+  }, [localEnabled, localInterval, intervalMinutes, initialInterval, filterEnabled, selectedNodeNums, nodeChannels, filterChannels, filterRoles, filterHwModels, filterNameRegex, initialSettings,
       filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled,
       filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterRegexEnabled,
       filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax,
@@ -524,6 +542,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     if (initialSettings) {
       setFilterEnabled(initialSettings.enabled);
       setSelectedNodeNums(initialSettings.nodeNums || []);
+      setNodeChannels(initialSettings.nodeChannels ?? {});
       setFilterChannels(initialSettings.filterChannels || []);
       setFilterRoles(initialSettings.filterRoles || []);
       setFilterHwModels(initialSettings.filterHwModels || []);
@@ -701,6 +720,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         body: JSON.stringify({
           enabled: filterEnabled,
           nodeNums: selectedNodeNums,
+          nodeChannels: keepSelected(nodeChannels, selectedNodeNums),
           filterChannels,
           filterRoles,
           filterHwModels,
@@ -739,6 +759,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
       setInitialSettings({
         enabled: filterEnabled,
         nodeNums: selectedNodeNums,
+        nodeChannels: keepSelected(nodeChannels, selectedNodeNums),
         filterChannels,
         filterRoles,
         filterHwModels,
@@ -778,7 +799,7 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, eventDrivenEnabled, eventDrivenCooldownHours, dailyCap, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
+  }, [localEnabled, localInterval, filterEnabled, selectedNodeNums, nodeChannels, filterChannels, filterRoles, filterHwModels, filterNameRegex, filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled, filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode, filterLastHeardEnabled, filterLastHeardHours, filterHopsEnabled, filterHopsMin, filterHopsMax, expirationHours, sortByHops, scheduleEnabled, scheduleStart, scheduleEnd, eventDrivenEnabled, eventDrivenCooldownHours, dailyCap, baseUrl, csrfFetch, showToast, t, onIntervalChange, sourceQuery]);
 
   // Register with SaveBar
   const numberScope = useNumberInputScope();
@@ -815,6 +836,16 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         : [...prev, nodeNum]
     );
   };
+
+  const setNodeChannel = (nodeNum: number, value: string) => {
+    setNodeChannels(prev => {
+      const { [nodeNum]: _previous, ...rest } = prev;
+      return value === '' ? rest : { ...rest, [nodeNum]: Number(value) };
+    });
+  };
+
+  const slotLabel = (slot: number) =>
+    t('automation.auto_traceroute.channel_slot', '{{slot}}: {{name}}', { slot, name: channelNames.get(slot) ?? t('channels_config.unnamed') });
 
   const handleSelectAll = () => {
     const newSelection = new Set([...selectedNodeNums, ...filteredNodes.map(n => n.nodeNum)]);
@@ -1185,10 +1216,30 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
                             <span style={{ color: 'var(--color-text)' }}>
                               {node.user?.longName || node.longName || node.user?.shortName || node.shortName || node.nodeId || 'Unknown'}
                             </span>
+                            {selectedNodeNums.includes(node.nodeNum) && (
+                              <select
+                                className={styles.nodeChannel}
+                                data-testid={`node-channel-${node.nodeNum}`}
+                                aria-label={t('automation.auto_traceroute.node_channel', 'Traceroute channel')}
+                                title={t('automation.auto_traceroute.node_channel', 'Traceroute channel')}
+                                value={nodeChannels[node.nodeNum] ?? ''}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => setNodeChannel(node.nodeNum, e.target.value)}
+                              >
+                                <option value="">{t('automation.auto_traceroute.node_channel_auto', 'Channel: automatic')}</option>
+                                {/* A saved slot that is now disabled stays visible so it can be changed. */}
+                                {[...new Set([...deviceSlots, ...(node.nodeNum in nodeChannels ? [nodeChannels[node.nodeNum]] : [])])].map((slot) => (
+                                  <option key={slot} value={slot}>{slotLabel(slot)}</option>
+                                ))}
+                              </select>
+                            )}
                           </div>
                         ))
                       )}
                     </div>
+                    <p className={styles.nodeChannelHint}>
+                      {t('automation.auto_traceroute.node_channel_hint', 'Pick a channel for a node that answers only on a private one. Relays without that channel\'s key show as "Unknown" hops.')}
+                    </p>
                   </div>
                 )}
               </div>
@@ -1629,6 +1680,9 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
                       <th style={{ padding: '0.5rem 0.75rem', textAlign: 'left', fontWeight: 500 }}>
                         {t('automation.auto_traceroute.log_reason')}
                       </th>
+                      <th style={{ padding: '0.5rem 0.75rem', textAlign: 'left', fontWeight: 500 }}>
+                        {t('automation.auto_traceroute.log_channel', 'Channel')}
+                      </th>
                       <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center', fontWeight: 500 }}>
                         {t('automation.auto_traceroute.log_status')}
                       </th>
@@ -1645,6 +1699,9 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
                         </td>
                         <td style={{ padding: '0.4rem 0.75rem', color: 'var(--color-text-subtle)' }}>
                           {formatPickReason(entry.reason, t)}
+                        </td>
+                        <td style={{ padding: '0.4rem 0.75rem', color: 'var(--color-text-subtle)' }}>
+                          {entry.channel == null ? '—' : slotLabel(entry.channel)}
                         </td>
                         <td style={{ padding: '0.4rem 0.75rem', textAlign: 'center' }}>
                           {entry.success === null ? (

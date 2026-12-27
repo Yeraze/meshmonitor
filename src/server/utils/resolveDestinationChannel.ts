@@ -178,3 +178,65 @@ export async function resolveBroadcastChannel(
   );
   return 0;
 }
+
+/** Per-source setting (#6954): `auto`, or the slot (0-7) every traceroute goes out on. */
+export const TRACEROUTE_CHANNEL_SETTING = 'tracerouteChannel';
+
+/** Parse a stored or submitted `tracerouteChannel`; null means automatic. */
+export function parseTracerouteChannel(raw: unknown): number | null {
+  return /^[0-7]$/.test(String(raw ?? '')) ? Number(raw) : null;
+}
+
+/**
+ * The channel for a traceroute when the caller did not name one (#6954):
+ *  1. this node's override from the Auto Traceroute target list,
+ *  2. the source's "Use for traceroutes" channel,
+ *  3. {@link resolveBroadcastChannel}, the automatic choice.
+ *
+ * Meshes whose routers hold only a private key need 1 or 2: they never answer
+ * on the default-keyed channel. An override whose slot is gone or disabled is
+ * skipped, because the firmware would refuse to send on it (NO_CHANNEL, #4173).
+ */
+export async function resolveTracerouteChannel(
+  destinationNum: number,
+  manager: { sourceId: string },
+  db: typeof databaseService,
+): Promise<number> {
+  try {
+    const [nodeChannels, sourceSetting] = await Promise.all([
+      db.autoTraceroute.getAutoTracerouteNodeChannels(manager.sourceId),
+      db.settings.getSettingForSource(manager.sourceId, TRACEROUTE_CHANNEL_SETTING),
+    ]);
+    const overrides = [nodeChannels[destinationNum], parseTracerouteChannel(sourceSetting)].filter(isValidChannelIndex);
+    if (overrides.length > 0) {
+      const channels = await db.channels.getAllChannels(manager.sourceId);
+      const usable = overrides.find((slot) => channels.some((ch) => ch.id === slot && ch.role !== 0));
+      if (usable !== undefined) return usable;
+      logger.warn(`Traceroute channel override (slot ${overrides.join(', ')}) is not enabled on source ${manager.sourceId}; using the automatic channel`);
+    }
+  } catch (error) {
+    logger.warn(`Could not read traceroute channel overrides for source ${manager.sourceId}; using the automatic channel:`, error);
+  }
+  return resolveBroadcastChannel(manager, db);
+}
+
+/**
+ * Keep both overrides on the same channel after it moved to another slot
+ * (#6954). Best-effort, like the other channel-move migrations.
+ */
+export async function migrateTracerouteChannelForMoves(
+  moves: ReadonlyArray<{ from: number; to: number }>,
+  sourceId: string | undefined,
+  db: typeof databaseService,
+): Promise<void> {
+  if (!sourceId || moves.length === 0) return;
+  try {
+    const slotMap = new Map(moves.map((m) => [m.from, m.to]));
+    const current = parseTracerouteChannel(await db.settings.getSettingForSource(sourceId, TRACEROUTE_CHANNEL_SETTING));
+    const next = current === null ? undefined : slotMap.get(current);
+    if (next !== undefined) await db.settings.setSourceSettings(sourceId, { [TRACEROUTE_CHANNEL_SETTING]: String(next) });
+    await db.autoTraceroute.remapAutoTracerouteNodeChannels(slotMap, sourceId);
+  } catch (error) {
+    logger.error(`Failed to move traceroute channel overrides for source ${sourceId}:`, error);
+  }
+}

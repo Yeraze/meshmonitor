@@ -163,6 +163,15 @@ one using the well-known default key (`AQ==`, what LongFast uses by default) or
 an unencrypted channel — rather than a hardcoded channel slot 0. If no
 channel is mesh-readable, it falls back to channel 0.
 
+Some meshes run their main channel on a private key, and their routers never
+answer on the default one. There, open **Configuration → Channels** and press
+**Use for traceroutes** on that channel. Automatic traceroutes, the
+**Traceroute** button, the auto-responder and the API then use it for that
+source. You can also set a channel for one node in the
+[Auto Traceroute](/features/automation-upkeep#auto-traceroute) node list, and
+that choice comes first. Relays without the channel's key show as "Unknown"
+hops.
+
 The **Traceroute** and **Exchange Node Info** actions in the messages/node UI
 are split buttons with a `▾` channel-selection dropdown (shown when more than
 one channel exists, mirroring the **Exchange Position** control). Use it to

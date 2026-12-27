@@ -93,6 +93,7 @@ import { clampIntervalSetting, GEOFENCE_WHILE_INSIDE_MINUTES } from '../utils/sc
 import { normalizeTracerouteIntervalMinutes } from '../utils/tracerouteInterval.js';
 import { clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven.js';
 import { clampTracerouteDailyCap } from '../../constants/autoTracerouteLimits.js';
+import { isValidChannelIndex, parseTracerouteChannel } from '../utils/resolveDestinationChannel.js';
 import { GEOFENCE_RADIUS_KM_MAX } from '../../utils/geofenceLimits.js';
 import { keepServerRunState, parseStoredTriggers } from '../utils/timerRunState.js';
 import { findSplitTimerTooFrequent, findTimerTooManyChannels } from '../utils/timerSplitGuard.js';
@@ -1408,6 +1409,10 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
     if ('tracerouteDailyCap' in filteredSettings) {
       filteredSettings.tracerouteDailyCap = String(clampTracerouteDailyCap(filteredSettings.tracerouteDailyCap));
     }
+    // Traceroute channel (#6954): a slot 0-7, anything else is automatic.
+    if ('tracerouteChannel' in filteredSettings) {
+      filteredSettings.tracerouteChannel = String(parseTracerouteChannel(filteredSettings.tracerouteChannel) ?? 'auto');
+    }
     if ('tracerouteEventDrivenEnabled' in filteredSettings) {
       filteredSettings.tracerouteEventDrivenEnabled =
         String(filteredSettings.tracerouteEventDrivenEnabled) === 'true' ? 'true' : 'false';
@@ -2026,7 +2031,7 @@ router.get('/traceroute-nodes', perSourceSettings('read'), async (req, res) => {
 router.post('/traceroute-nodes', perSourceSettings('write'), async (req, res) => {
   try {
     const {
-      enabled, nodeNums, filterChannels, filterRoles, filterHwModels, filterNameRegex,
+      enabled, nodeNums, nodeChannels, filterChannels, filterRoles, filterHwModels, filterNameRegex,
       filterNodesEnabled, filterChannelsEnabled, filterRolesEnabled, filterHwModelsEnabled, filterRegexEnabled,
       filterNodesMode, filterChannelsMode, filterRolesMode, filterHwModelsMode, filterRegexMode,
       expirationHours, sortByHops,
@@ -2073,6 +2078,14 @@ router.post('/traceroute-nodes', perSourceSettings('write'), async (req, res) =>
       validatedHwModels = validateIntArray(filterHwModels, 'filterHwModels');
     } catch (error) {
       return fail(res, 400, 'INVALID_REQUEST', (error as Error).message);
+    }
+
+    // Per-node channel overrides (#6954). Omitted: the stored ones are kept.
+    if (nodeChannels !== undefined && (
+      typeof nodeChannels !== 'object' || nodeChannels === null || Array.isArray(nodeChannels) ||
+      !Object.values(nodeChannels).every(isValidChannelIndex)
+    )) {
+      return fail(res, 400, 'INVALID_REQUEST', 'Invalid nodeChannels value. Must map node numbers to channel slots 0-7.');
     }
 
     // Current stored settings — needed to decide whether the regex must be
@@ -2211,6 +2224,7 @@ router.post('/traceroute-nodes', perSourceSettings('write'), async (req, res) =>
     await databaseService.setTracerouteFilterSettingsAsync({
       enabled,
       nodeNums,
+      nodeChannels,
       filterChannels: validatedChannels,
       filterRoles: validatedRoles,
       filterHwModels: validatedHwModels,

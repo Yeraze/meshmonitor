@@ -32,6 +32,7 @@ import { detectChannelCollisions } from '../utils/channelCollision.js';
 import { resolveSourceManager, resolveOwnMeshtasticManager } from '../utils/resolveSourceManager.js';
 import { requireMeshtasticDeviceSource } from '../utils/requireMeshtasticDeviceSource.js';
 import { migrateAutomationChannels } from '../utils/automationChannelMigration.js';
+import { migrateTracerouteChannelForMoves } from '../utils/resolveDestinationChannel.js';
 import { detectChannelMoves, snapshotFromDecodedChannels, type ChannelSnapshot } from '../utils/channelMoveDetection.js';
 import { modemPresetChannelName, CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { getEncryptionStatus, getRoleName } from '../utils/channelView.js';
@@ -479,6 +480,7 @@ async function migrateMessagesIfChannelsMoved(
         (key) => databaseService.settings.getSetting(key),
         (key, value) => databaseService.settings.setSetting(key, value)
       );
+      await migrateTracerouteChannelForMoves(moves, typeof sourceId === 'string' ? sourceId : undefined, databaseService);
     }
   } catch (error) {
     logger.error('📦 Failed to migrate messages after channel change:', error);
@@ -1520,6 +1522,7 @@ router.post('/import-config', requireSourceId('body'), requireDeviceSourcePermis
             (key) => databaseService.settings.getSetting(key),
             (key, value) => databaseService.settings.setSetting(key, value)
           );
+          await migrateTracerouteChannelForMoves(moves, configScopedSourceId, databaseService);
         } catch (error) {
           logger.error('📦 Failed to migrate messages after config import:', error);
         }
