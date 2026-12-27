@@ -1164,6 +1164,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
           // #6159: a virtual channel's key is not on the radio — hide the send
           // bar entirely (receive-only), rather than just disabling it.
           hideComposer={active?.virtual === true}
+          quickMessageChannel={active?.name}
           disabled={!connected || !canSend || receiveOnly || active?.readOnly === true}
           disabledReason={receiveOnly
             ? t('meshcore.receive_only.control_tooltip', 'Receive-only mode is on for this MeshCore source. Turn it off in MeshCore Settings to use this.')
