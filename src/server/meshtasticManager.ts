@@ -3944,6 +3944,14 @@ class MeshtasticManager implements ISourceManager {
     const rxTime = meshPacket.rxTime != null ? Number(meshPacket.rxTime) : undefined;
     if (!isLiveReception(rxTime, now) || isFirmwareReplayPacket(fromNum, meshPacket.id, rxTime ?? null)) return;
     this.lastRfHeardAt.set(fromNum, now);
+    // Reads prune too, but nothing reads while the cutoff uses the local node.
+    if (this.lastRfHeardAt.size > 2000) this.pruneRfHearings(now - 24 * 60 * 60 * 1000);
+  }
+
+  private pruneRfHearings(before: number): void {
+    for (const [nodeNum, at] of this.lastRfHeardAt) {
+      if (at < before) this.lastRfHeardAt.delete(nodeNum);
+    }
   }
 
   /** Nodes this radio heard directly over RF since `sinceMs`. A failed read means no evidence. */
@@ -3967,9 +3975,7 @@ class MeshtasticManager implements ISourceManager {
     const localNodeNum = this.localNodeInfo?.nodeNum;
     const now = Date.now();
     const rfSince = now - 24 * 60 * 60 * 1000;
-    for (const [nodeNum, at] of this.lastRfHeardAt) {
-      if (at < rfSince) this.lastRfHeardAt.delete(nodeNum);
-    }
+    this.pruneRfHearings(rfSince);
     const [nodes, samples, directRf] = await Promise.all([
       databaseService.nodes.getActiveNodes(1, this.sourceId),
       databaseService.telemetry.getLatestTelemetrySampleForAllNodes('channelUtilization', this.sourceId),

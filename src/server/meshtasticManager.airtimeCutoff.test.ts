@@ -311,6 +311,7 @@ describe('MeshtasticManager - airtime cutoff gate', () => {
         expect(list.map((c: any) => [c.nodeNum, c.hopsAway, c.rfAndMqtt])).toEqual([
           [0x44440001, 0, true], [0x44440002, 3, true], [0x44440003, 3, true],
         ]);
+        expect(manager.lastRfHeardAt.has(0x44440004)).toBe(false);
         expect(mockGetContacts).toHaveBeenCalledWith(expect.objectContaining({ sourceId: manager.sourceId }));
       });
 
@@ -318,6 +319,13 @@ describe('MeshtasticManager - airtime cutoff gate', () => {
         mockGetActiveNodes.mockResolvedValue([node(1), ...mqttLast.slice(1)]);
         mockGetContacts.mockRejectedValue(new Error('db'));
         expect(await nums()).toEqual([0x44440001]);
+      });
+
+      it('drops old entries on receive too, so the map stays small when nothing reads it', () => {
+        const old = Date.now() - 25 * 60 * 60 * 1000;
+        for (let i = 1; i <= 2000; i++) manager.lastRfHeardAt.set(i, old);
+        manager.noteRfHearing({ from: 0x44440001, id: 5, rxTime: Math.floor(Date.now() / 1000), rxRssi: -90, transportMechanism: 1 }, undefined);
+        expect([...manager.lastRfHeardAt.keys()]).toEqual([0x44440001]);
       });
 
       it('records only live RF packets', async () => {
