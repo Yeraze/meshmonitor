@@ -154,6 +154,8 @@ function validTestValue(key: string, suffix = ''): string {
     tracerouteEventDrivenCooldownHours: '6',
     // Clamped to 0-480 server-side (#4959)
     tracerouteDailyCap: '96',
+    // A slot, else stored as 'auto' (#6954)
+    tracerouteChannel: '2',
     inactiveNodeThresholdHours: '24',
     inactiveNodeCheckIntervalMinutes: '60',
     inactiveNodeCooldownHours: '24',
