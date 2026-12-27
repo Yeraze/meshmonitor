@@ -42,6 +42,7 @@ import { Channel } from '../../types/device';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useResolvedSourceId } from '../../hooks/useResolvedSourceId';
+import { useTracerouteChannel } from './useTracerouteChannel';
 import { formatPrecisionAccuracy } from '../../utils/distance';
 import { NumberInput } from '../common/NumberInput';
 import Modal from '../common/Modal';
@@ -137,6 +138,10 @@ const ChannelsConfigSection: React.FC<ChannelsConfigSectionProps> = ({
   const sourceId = useResolvedSourceId();
   // The server also checks channel_N:write on each channel write.
   const canWrite = hasPermission('configuration', 'write', { sourceId });
+
+  // #6954: which slot this source's traceroutes use; null = automatic.
+  const canWriteSettings = hasPermission('settings', 'write', { sourceId });
+  const traceroute = useTracerouteChannel(sourceId);
 
   const collisionDbNamesByChannelId = useChannelCollisions(sourceId, channels);
   const channelBySlot = useChannelBySlot(channels);
@@ -434,6 +439,9 @@ const ChannelsConfigSection: React.FC<ChannelsConfigSectionProps> = ({
     if (channel.downlinkEnabled) {
       chips.push({ label: <><UiIcon name="sortDescending" size={12} /> {t('channels_config.downlink')}</>, tone: 'info' });
     }
+    if (slotId === traceroute.slot) {
+      chips.push({ label: <><UiIcon name="route" size={12} /> {t('channels_config.traceroutes', 'Traceroutes')}</>, tone: 'info' });
+    }
     if ((channel.positionPrecision ?? 0) > 0) {
       const auto = slotId === autoPositionChannelId;
       chips.push({
@@ -534,6 +542,15 @@ const ChannelsConfigSection: React.FC<ChannelsConfigSectionProps> = ({
                             title={reorderBlockReason}
                           >
                             <UiIcon name="upload" size={14} /> {t('common.import')}
+                          </ConfigItemCardButton>
+                          <ConfigItemCardButton
+                            onClick={() => { void traceroute.setSlot(slotId === traceroute.slot ? null : slotId); }}
+                            disabled={!canWriteSettings || traceroute.isSaving || hasReorderChanges}
+                            title={reorderBlockReason ?? t('channels_config.traceroute_help', 'Sends this source\'s traceroutes on this channel unless you pick another one. Without a choice, MeshMonitor uses the default-key channel. Relays without this channel\'s key show as "Unknown" hops.')}
+                          >
+                            <UiIcon name="route" size={14} /> {slotId === traceroute.slot
+                              ? t('channels_config.traceroute_auto', 'Traceroutes: back to automatic')
+                              : t('channels_config.traceroute_use', 'Use for traceroutes')}
                           </ConfigItemCardButton>
                         </>
                       }

@@ -29,7 +29,9 @@ import {
 } from '../../../components/configuration/channelSlots';
 import { channelKeyByteLength, generateChannelKey, isValidChannelKey } from '../../../components/shared/config/channelKey';
 import { useSettings } from '../../../contexts/SettingsContext';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useSource } from '../../../contexts/SourceContext';
+import { useTracerouteChannel } from '../../../components/configuration/useTracerouteChannel';
 import type { Channel } from '../../../types/device';
 import { formatPrecisionAccuracy } from '../../../utils/distance';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
@@ -87,6 +89,8 @@ export default function ChannelEditPage({ base, sourceId, slot, channels, aeadSu
   const remoteNode = useRemoteTarget()?.node;
   const local = useChannelActions(sourceId);
   const actions = remote?.actions ?? local;
+  const { hasPermission } = useAuth();
+  const traceroute = useTracerouteChannel(sourceId);
   const sends = remote?.sends ?? t('workspace.settings.savebar.sends_nothing');
   const bySlot = useChannelBySlot(channels);
   const channel = bySlot.get(slot);
@@ -246,6 +250,18 @@ export default function ChannelEditPage({ base, sourceId, slot, channels, aeadSu
         </SettingRow>
         {json}
       </SettingGroup>
+
+      {!isNew && !remote && original.role !== 0 && (
+        <SettingGroup title={t('channels_config.traceroutes')}>
+          <SettingRow id="channel.traceroute" label={t('channels_config.traceroute_use')} help={t('channels_config.traceroute_help')}>
+            <SettingToggle
+              checked={traceroute.slot === slot}
+              readOnly={traceroute.isSaving || !hasPermission('settings', 'write', { sourceId })}
+              onChange={(on) => void traceroute.setSlot(on ? slot : null)}
+            />
+          </SettingRow>
+        </SettingGroup>
+      )}
 
       {!isNew && slot > 0 && (
         <DangerZone title={t('config.danger_zone')}>

@@ -29,7 +29,7 @@ import { logger } from '../../../utils/logger.js';
 import { PortNum, TransportMechanism } from '../../constants/meshtastic.js';
 import { attachSource, resolvedSourceIdFromPath } from './sourceParam.js';
 import { isTxDisabledError } from '../../errors/txDisabledError.js';
-import { resolveBroadcastChannel, isValidChannelIndex } from '../../utils/resolveDestinationChannel.js';
+import { resolveTracerouteChannel, isValidChannelIndex } from '../../utils/resolveDestinationChannel.js';
 import { resolveTransmitTarget } from '../../utils/transmitTarget.js';
 import { parseMeshcoreNodeId } from '../../utils/protocolRows.js';
 import { ok, fail } from '../../utils/apiResponse.js';
@@ -172,11 +172,12 @@ router.post('/traceroute', attachSource('traceroute', 'write'), deviceLimit, asy
     // Traceroutes must traverse a channel every intermediate node can decrypt
     // and relay, or those nodes can't append to the route and show up as
     // "Unknown" (issue #3696, #4691). A valid explicit channel wins; otherwise
-    // resolve the well-known channel the whole mesh shares — never the
+    // use the node or source override (#6954), else resolve the well-known
+    // channel the whole mesh shares — never the
     // target's raw stored channel, which may be a private secondary.
     const channel = isValidChannelIndex(req.body.channel)
       ? req.body.channel
-      : await resolveBroadcastChannel(manager, databaseService);
+      : await resolveTracerouteChannel(destinationNum, manager, databaseService);
 
     await manager.sendTraceroute(destinationNum, channel);
 

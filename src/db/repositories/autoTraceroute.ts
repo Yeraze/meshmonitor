@@ -68,11 +68,14 @@ export class AutoTracerouteRepository extends BaseRepository {
 
   /**
    * Set auto-traceroute nodes (replaces all existing entries for the given
-   * source, or globally when sourceId is omitted).
+   * source, or globally when sourceId is omitted). `nodeChannels` replaces the
+   * per-node channel overrides (#6954); when omitted, a node that stays in the
+   * list keeps the override it had.
    */
-  async setAutoTracerouteNodes(nodeNums: number[], sourceId?: string): Promise<void> {
+  async setAutoTracerouteNodes(nodeNums: number[], sourceId?: string, nodeChannels?: Record<number, number>): Promise<void> {
     const now = this.now();
     const { autoTracerouteNodes } = this.tables;
+    const channels = nodeChannels ?? (sourceId ? await this.getAutoTracerouteNodeChannels(sourceId) : {});
 
     // Delete existing entries scoped to this source (or all when unscoped).
     if (sourceId) {
@@ -86,7 +89,33 @@ export class AutoTracerouteRepository extends BaseRepository {
     for (const nodeNum of nodeNums) {
       await this.db
         .insert(autoTracerouteNodes)
-        .values({ nodeNum, createdAt: now, sourceId: sourceId ?? null });
+        .values({ nodeNum, createdAt: now, sourceId: sourceId ?? null, channel: channels[nodeNum] ?? null });
+    }
+  }
+
+  /** This source's per-node traceroute channel overrides, nodeNum → slot (#6954). */
+  async getAutoTracerouteNodeChannels(sourceId: string): Promise<Record<number, number>> {
+    const { autoTracerouteNodes } = this.tables;
+    const rows = await this.db
+      .select({ nodeNum: autoTracerouteNodes.nodeNum, channel: autoTracerouteNodes.channel })
+      .from(autoTracerouteNodes)
+      .where(and(eq(autoTracerouteNodes.sourceId, sourceId), isNotNull(autoTracerouteNodes.channel)));
+    return Object.fromEntries(
+      (rows as Array<{ nodeNum: number; channel: number }>).map((r) => [Number(r.nodeNum), Number(r.channel)]),
+    );
+  }
+
+  /** Point this source's overrides at the new slots after its channels moved (#6954). */
+  async remapAutoTracerouteNodeChannels(slotMap: ReadonlyMap<number, number>, sourceId: string): Promise<void> {
+    const { autoTracerouteNodes } = this.tables;
+    // Read first, then write per node, so a swap (2→3 and 3→2) cannot chain.
+    for (const [nodeNum, channel] of Object.entries(await this.getAutoTracerouteNodeChannels(sourceId))) {
+      const to = slotMap.get(channel);
+      if (to === undefined || to === channel) continue;
+      await this.db
+        .update(autoTracerouteNodes)
+        .set({ channel: to })
+        .where(and(eq(autoTracerouteNodes.sourceId, sourceId), eq(autoTracerouteNodes.nodeNum, Number(nodeNum))));
     }
   }
 
@@ -145,6 +174,7 @@ export class AutoTracerouteRepository extends BaseRepository {
     toNodeName: string | null;
     success: boolean | null;
     reason: string | null;
+    channel: number | null;
   }>> {
     try {
       const { autoTracerouteLog } = this.tables;
@@ -156,6 +186,7 @@ export class AutoTracerouteRepository extends BaseRepository {
           toNodeName: autoTracerouteLog.toNodeName,
           success: autoTracerouteLog.success,
           reason: autoTracerouteLog.reason,
+          channel: autoTracerouteLog.channel,
         })
         .from(autoTracerouteLog);
       const scoped = sourceId !== undefined
@@ -171,6 +202,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         toNodeName: r.toNodeName ?? null,
         success: r.success === null || r.success === undefined ? null : Boolean(r.success),
         reason: r.reason ?? null,
+        channel: r.channel == null ? null : Number(r.channel),
       }));
     } catch (error) {
       logger.error(`[AutoTracerouteRepository] Failed to get auto traceroute log: ${error}`);
@@ -182,7 +214,7 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Insert an auto-traceroute attempt row and prune rows past the retention window.
    * Returns the inserted row id. Works for SQLite/Postgres/MySQL.
    */
-  async logAutoTracerouteAttempt(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): Promise<number> {
+  async logAutoTracerouteAttempt(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null, channel?: number | null): Promise<number> {
     try {
       const { autoTracerouteLog } = this.tables;
       const now = Date.now();
@@ -194,6 +226,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         createdAt: now,
         sourceId: sourceId ?? null,
         reason: reason ?? null,
+        channel: channel ?? null,
       };
 
       let insertedId = 0;
@@ -388,7 +421,7 @@ export class AutoTracerouteRepository extends BaseRepository {
    * Synchronously insert an auto-traceroute attempt row and prune rows
    * past the retention window (SQLite only). Returns the inserted row id.
    */
-  logAutoTracerouteAttemptSync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): number {
+  logAutoTracerouteAttemptSync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null, channel?: number | null): number {
     const db = this.getSqliteDb();
     const { autoTracerouteLog } = this.tables;
     const now = Date.now();
@@ -402,6 +435,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         createdAt: now,
         sourceId: sourceId ?? null,
         reason: reason ?? null,
+        channel: channel ?? null,
       } as any)
       .run() as any;
 
@@ -449,6 +483,7 @@ export class AutoTracerouteRepository extends BaseRepository {
     toNodeName: string | null;
     success: boolean | null;
     reason: string | null;
+    channel: number | null;
   }> {
     const db = this.getSqliteDb();
     const { autoTracerouteLog } = this.tables;
@@ -460,6 +495,7 @@ export class AutoTracerouteRepository extends BaseRepository {
         toNodeName: autoTracerouteLog.toNodeName,
         success: autoTracerouteLog.success,
         reason: autoTracerouteLog.reason,
+        channel: autoTracerouteLog.channel,
       })
       .from(autoTracerouteLog);
     const rows = (sourceId !== undefined
@@ -475,6 +511,7 @@ export class AutoTracerouteRepository extends BaseRepository {
       toNodeName: r.toNodeName ?? null,
       success: r.success === null || r.success === undefined ? null : r.success === 1,
       reason: r.reason ?? null,
+      channel: r.channel == null ? null : Number(r.channel),
     }));
   }
 }

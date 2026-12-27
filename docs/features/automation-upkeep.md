@@ -148,6 +148,7 @@ The line under **Recent Auto-Traceroutes** shows how many automatic traceroutes 
 
 - **Enable Filter**: Toggle to restrict traceroutes to selected nodes only
 - **Node Selection**: Choose specific nodes from your network to trace
+- **Traceroute channel** (per selected node): the channel to trace that node on. **Automatic** uses the source's [traceroute channel](/features/maps#channel-routing), or the default-key channel when none is set. Pick a channel for a router that answers only on a private one. Relays without its key show as "Unknown" hops, which does not matter for a direct neighbour.
 - **Search**: Filter available nodes by name or ID for easy selection
 - **Benefits**:
   - Reduces network congestion in large networks
@@ -179,7 +180,7 @@ A queued node must still pass every Auto Traceroute filter (node, channel, role,
 
 The queue holds up to 256 nodes per source and drops the oldest when full. It lives in memory: a restart empties it, which can only skip a trace, never add one.
 
-The **Recent Auto-Traceroutes** log shows why each node was picked: **Scheduled** (the normal pick), **Queued: no route**, or **Queued: hops 2 → 4**.
+The **Recent Auto-Traceroutes** log shows why each node was picked: **Scheduled** (the normal pick), **Queued: no route**, or **Queued: hops 2 → 4**. It also shows the channel each one went out on.
 
 ### Side Effects
 

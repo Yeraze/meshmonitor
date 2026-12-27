@@ -31,6 +31,7 @@ import {
 } from '../../../components/configuration/channelSlots';
 import { useSettings } from '../../../contexts/SettingsContext';
 import { useSource } from '../../../contexts/SourceContext';
+import { useTracerouteChannel } from '../../../components/configuration/useTracerouteChannel';
 import { usePoll } from '../../../hooks/usePoll';
 import type { Channel } from '../../../types/device';
 import { formatPrecisionAccuracy } from '../../../utils/distance';
@@ -102,6 +103,7 @@ function ChannelList({ base, sourceId, channels, onChannelsUpdated, remote }: Li
   const bySlot = useChannelBySlot(channels);
   const collisions = useChannelCollisions(sourceId, channels);
   const reorder = useChannelReorder(channels, sourceId, onChannelsUpdated);
+  const traceroute = useTracerouteChannel(sourceId);
   const [reordering, setReordering] = useState(false);
   const [importSlot, setImportSlot] = useState<number | null>(null);
   useClaimDock(reordering);
@@ -133,6 +135,7 @@ function ChannelList({ base, sourceId, channels, onChannelsUpdated, remote }: Li
       </span>,
       ch.uplinkEnabled && <span key="up" className={styles.chip} data-tone="on">{t('channels_config.uplink')}</span>,
       ch.downlinkEnabled && <span key="down" className={styles.chip} data-tone="on">{t('channels_config.downlink')}</span>,
+      !remote && traceroute.slot === ch.id && <span key="tr" className={styles.chip} data-tone="on">{t('channels_config.traceroutes')}</span>,
       precision > 0 && (
         <span key="pos" className={styles.chip}>
           {`${ch.id === autoPosition ? t('channels_config.location_auto_broadcast') : t('channels_config.location_enabled')} (${formatPrecisionAccuracy(precision, distanceUnit)})`}

@@ -302,6 +302,8 @@ export const VALID_SETTINGS_KEYS = [
   'tracerouteEventDrivenEnabled',
   'tracerouteEventDrivenCooldownHours',
   'tracerouteDailyCap',
+  // 'auto' or the slot (0-7) traceroutes go out on (#6954) — per source
+  'tracerouteChannel',
   'remoteAdminScheduleEnabled',
   'remoteAdminScheduleStart',
   'remoteAdminScheduleEnd',
@@ -939,6 +941,8 @@ export const PER_SOURCE_SETTINGS_KEYS = [
   'tracerouteEventDrivenEnabled',
   'tracerouteEventDrivenCooldownHours',
   'tracerouteDailyCap',
+  // 'auto' or the slot (0-7) traceroutes go out on (#6954) — per source
+  'tracerouteChannel',
   'tracerouteNodeFilterEnabled',
   'tracerouteFilterChannels',
   'tracerouteFilterRoles',

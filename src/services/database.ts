@@ -3319,6 +3319,8 @@ class DatabaseService {
   async getTracerouteFilterSettingsAsync(sourceId?: string): Promise<{
     enabled: boolean;
     nodeNums: number[];
+    /** Per-node traceroute channel overrides, nodeNum → slot (#6954). */
+    nodeChannels: Record<number, number>;
     filterChannels: number[];
     filterRoles: number[];
     filterHwModels: number[];
@@ -3342,6 +3344,7 @@ class DatabaseService {
     filterHopsMax: number;
   }> {
     const nodeNums = await this.autoTraceroute.getAutoTracerouteNodes(sourceId);
+    const nodeChannels = sourceId ? await this.autoTraceroute.getAutoTracerouteNodeChannels(sourceId) : {};
     const read = (key: string) =>
       this.settings.getSettingForSource(sourceId ?? null, key);
     const [
@@ -3390,6 +3393,7 @@ class DatabaseService {
     return {
       enabled: enabledStr === 'true',
       nodeNums,
+      nodeChannels,
       filterChannels: parseJsonArray(channelsStr),
       filterRoles: parseJsonArray(rolesStr),
       filterHwModels: parseJsonArray(hwModelsStr),
@@ -3417,6 +3421,8 @@ class DatabaseService {
   async setTracerouteFilterSettingsAsync(settings: {
     enabled: boolean;
     nodeNums: number[];
+    /** Omit to keep the stored overrides of nodes that stay in the list (#6954). */
+    nodeChannels?: Record<number, number>;
     filterChannels: number[];
     filterRoles: number[];
     filterHwModels: number[];
@@ -3470,7 +3476,7 @@ class DatabaseService {
       if (settings.filterHopsMin !== undefined) kv.tracerouteFilterHopsMin = String(settings.filterHopsMin);
       if (settings.filterHopsMax !== undefined) kv.tracerouteFilterHopsMax = String(settings.filterHopsMax);
       await this.settings.setSourceSettings(sourceId, kv);
-      await this.autoTraceroute.setAutoTracerouteNodes(settings.nodeNums, sourceId);
+      await this.autoTraceroute.setAutoTracerouteNodes(settings.nodeNums, sourceId, settings.nodeChannels);
       logger.debug(`✅ Updated per-source traceroute filter settings (source=${sourceId})`);
       return;
     }
@@ -3546,6 +3552,7 @@ class DatabaseService {
     toNodeName: string | null;
     success: boolean | null;
     reason: string | null;
+    channel: number | null;
   }[]> {
     // #6806: a row with no reply after the timeout is a failure. Resolve it
     // here so stuck rows clear even when no new traceroute is sent.
@@ -3598,12 +3605,12 @@ class DatabaseService {
   /**
    * Async version of logAutoTracerouteAttempt - works with all database backends
    */
-  async logAutoTracerouteAttemptAsync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null): Promise<number> {
+  async logAutoTracerouteAttemptAsync(toNodeNum: number, toNodeName: string | null, sourceId?: string, reason?: string | null, channel?: number | null): Promise<number> {
     if (!this.drizzleDatabase || this.drizzleDbType === 'sqlite') {
       // Fallback to sync for SQLite
-      return this.autoTraceroute!.logAutoTracerouteAttemptSync(toNodeNum, toNodeName, sourceId, reason);
+      return this.autoTraceroute!.logAutoTracerouteAttemptSync(toNodeNum, toNodeName, sourceId, reason, channel);
     }
-    return this.autoTraceroute!.logAutoTracerouteAttempt(toNodeNum, toNodeName, sourceId, reason);
+    return this.autoTraceroute!.logAutoTracerouteAttempt(toNodeNum, toNodeName, sourceId, reason, channel);
   }
 
   /**

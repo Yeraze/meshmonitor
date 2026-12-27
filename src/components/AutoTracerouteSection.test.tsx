@@ -526,3 +526,48 @@ describe('AutoTracerouteSection — confirm before enabling (mesh impact)', () =
   });
 });
 
+
+describe('AutoTracerouteSection — per-node channel (#6954)', () => {
+  const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const latestSaveBar = () => mockUseSaveBar.mock.calls[mockUseSaveBar.mock.calls.length - 1][0];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    posts.length = 0;
+    mockCsrfFetch.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
+      const reply = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
+      if (init?.method === 'POST') {
+        posts.push({ url, body: JSON.parse(init.body ?? '{}') });
+        return reply({ success: true });
+      }
+      if (url.includes('/traceroute-nodes')) return reply({ enabled: true, nodeNums: [5], nodeChannels: { 5: 2 }, expirationHours: 24 });
+      if (url.includes('/traceroute-log')) {
+        return reply({ log: [{ id: 1, timestamp: 0, toNodeNum: 5, toNodeName: 'Five', success: true, reason: 'scheduled', channel: 2 }] });
+      }
+      if (url.includes('/api/channels')) return reply([{ id: 0, name: '', role: 1 }, { id: 2, name: 'Infra', role: 2 }, { id: 3, name: 'Off', role: 0 }]);
+      if (url.includes('/api/nodes')) return reply([{ nodeNum: 5, longName: 'Five' }, { nodeNum: 6, longName: 'Six' }]);
+      if (url.includes('/api/settings')) return reply({ tracerouteIntervalMinutes: '15' });
+      return reply([]);
+    });
+    render(
+      <SourceProvider sourceId="src-1" sourceName="Source 1">
+        <AutoTracerouteSection intervalMinutes={15} baseUrl="" onIntervalChange={vi.fn()} />
+      </SourceProvider>
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers enabled slots for selected nodes and saves the choice', async () => {
+    fireEvent.click(await screen.findByText('automation.auto_traceroute.specific_nodes'));
+    const select = await screen.findByTestId('node-channel-5') as HTMLSelectElement;
+    await waitFor(() => expect([...select.options].map((o) => o.value)).toEqual(['', '0', '2']));
+    expect(select.value).toBe('2');
+    expect(screen.queryByTestId('node-channel-6')).toBeNull();
+    await waitFor(() => expect(latestSaveBar().hasChanges).toBe(false));
+
+    fireEvent.change(select, { target: { value: '0' } });
+    await waitFor(() => expect(latestSaveBar().hasChanges).toBe(true));
+    await latestSaveBar().onSave();
+    expect(posts.find((p) => p.url.includes('/traceroute-nodes'))?.body).toMatchObject({ nodeNums: [5], nodeChannels: { 5: 0 } });
+  });
+});
