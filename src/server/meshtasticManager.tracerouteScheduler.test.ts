@@ -577,7 +577,7 @@ describe('MeshtasticManager - Traceroute Scheduler', () => {
       expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
       expect(manager.sendTraceroute.mock.calls[0][0]).toBe(QUEUED.nodeNum);
       expect(mockLogAutoTracerouteAttemptAsync).toHaveBeenCalledWith(
-        QUEUED.nodeNum, 'Queued Node', manager.sourceId, 'queued: no route');
+        QUEUED.nodeNum, 'Queued Node', manager.sourceId, 'queued: no route', expect.any(Number));
       expect(manager.tracerouteEventTrigger.size).toBe(0);
     });
 
@@ -592,7 +592,7 @@ describe('MeshtasticManager - Traceroute Scheduler', () => {
       expect(manager.sendTraceroute).toHaveBeenCalledTimes(1);
       expect(manager.sendTraceroute.mock.calls[0][0]).toBe(mockTargetNode.nodeNum);
       expect(mockLogAutoTracerouteAttemptAsync).toHaveBeenCalledWith(
-        mockTargetNode.nodeNum, 'Target Node', manager.sourceId, 'scheduled');
+        mockTargetNode.nodeNum, 'Target Node', manager.sourceId, 'scheduled', expect.any(Number));
       expect(manager.tracerouteEventTrigger.size).toBe(0);
     });
 

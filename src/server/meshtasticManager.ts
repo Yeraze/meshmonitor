@@ -147,7 +147,7 @@ import { migrateAutomationChannels } from './utils/automationChannelMigration.js
 import { detectChannelMoves } from './utils/channelMoveDetection.js';
 import { detectLocalNodeSpoof, SentPacketIdCache, type SpoofDetectionResult } from './utils/spoofDetection.js';
 import { automationPacketTracker, randomPacketId, type SendOrigin } from './utils/automationPacketTracker.js';
-import { resolveBroadcastChannel } from './utils/resolveDestinationChannel.js';
+import { resolveTracerouteChannel, migrateTracerouteChannelForMoves } from './utils/resolveDestinationChannel.js';
 import { applyHomoglyphOptimization } from '../utils/homoglyph.js';
 import { PortNum, RoutingError, isPkiError, getRoutingErrorName, CHANNEL_DB_OFFSET, TransportMechanism, resolveRadioPacketTransport, isViaMqtt, MIN_TRACEROUTE_INTERVAL_MS, StoreForwardRequestResponse, getStoreForwardRequestResponseName, isUdpBroadcastEnabled, resolveHopLimit, PacketSignaturePolicy, WANT_CONFIG_NONCE_FULL, WANT_CONFIG_NONCE_ONLY_CONFIG, modemPresetChannelName, MAX_MESSAGE_BYTES, readIsAutomationBit } from './constants/meshtastic.js';
 import { SPLIT_PART_GAP_MS } from '../utils/messageSplitLimits.js';
@@ -3305,10 +3305,10 @@ class MeshtasticManager implements ISourceManager {
             ?? await databaseService.getNodeNeedingTracerouteAsync(this.localNodeInfo.nodeNum, this.sourceId);
           const pickReason = queuedPick?.reason ?? 'scheduled';
           if (targetNode) {
-            // Resolve the well-known channel every intermediate node can
-            // decrypt and relay, rather than the target's raw stored channel
-            // (which may be a private secondary) — issues #3696, #4691.
-            const channel = await resolveBroadcastChannel(this, databaseService);
+            // The node or source override (#6954), else the well-known channel
+            // every intermediate node can decrypt and relay, rather than the
+            // target's raw stored channel — issues #3696, #4691.
+            const channel = await resolveTracerouteChannel(Number(targetNode.nodeNum), this, databaseService);
             const targetName = targetNode.longName || targetNode.nodeId;
             logger.debug(`🗺️ Auto-traceroute: Sending traceroute to ${targetName} (${targetNode.nodeId}) on channel ${channel} (${pickReason})`);
 
@@ -3324,7 +3324,7 @@ class MeshtasticManager implements ISourceManager {
               logger.error('❌ Error checking auto-traceroute timeouts:', err);
             }
 
-            await databaseService.logAutoTracerouteAttemptAsync(targetNode.nodeNum, targetName, this.sourceId, pickReason);
+            await databaseService.logAutoTracerouteAttemptAsync(targetNode.nodeNum, targetName, this.sourceId, pickReason, channel);
             this.pendingAutoTraceroutes.add(targetNode.nodeNum);
             this.pendingTracerouteTimestamps.set(targetNode.nodeNum, Date.now());
 
@@ -14781,10 +14781,9 @@ class MeshtasticManager implements ISourceManager {
 
             // Send the actual traceroute packet
             try {
-              // Resolve the well-known channel every intermediate node can
-              // decrypt and relay, rather than the target's raw stored channel
-              // (which may be a private secondary) — issues #3696, #4691.
-              const channel = await resolveBroadcastChannel(this, databaseService);
+              // The node or source override (#6954), else the well-known channel
+              // every intermediate node can decrypt and relay — #3696, #4691.
+              const channel = await resolveTracerouteChannel(targetNodeNum, this, databaseService);
               await this.sendTraceroute(targetNodeNum, channel, { origin: 'automation' });
               logger.debug(`🔍 Auto-responder traceroute to ${targetName} (${targetNode.nodeId}) initiated by ${nodeId}`);
 
@@ -17157,6 +17156,7 @@ class MeshtasticManager implements ISourceManager {
         } catch (error) {
           logger.error('🔄 Failed to migrate automation channels on startup:', error);
         }
+        await migrateTracerouteChannelForMoves(moves, this.sourceId, databaseService);
       }
 
       // 4. Set new/unknown channels to no permissions for non-admin users

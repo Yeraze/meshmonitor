@@ -421,3 +421,33 @@ describe('ChannelsConfigSection AEAD (#5248 Phase 2b)', () => {
     expect(screen.getByText('channels_config.aead_needs_key')).toBeTruthy();
   });
 });
+
+describe('ChannelsConfigSection traceroute channel (#6954)', () => {
+  const button = (card: string, name: string) => within(cardFor(card)).getByRole('button', { name }) as HTMLButtonElement;
+
+  it('marks the saved channel and lets only one be set', async () => {
+    vi.spyOn(apiService, 'get').mockImplementation((async (url: string) =>
+      url.startsWith('/api/settings') ? { tracerouteChannel: '4' } : []) as never);
+    const post = vi.spyOn(apiService, 'post').mockResolvedValue({} as never);
+    renderSection();
+    await waitFor(() => expect(cardFor('Four').textContent).toContain('channels_config.traceroute_auto'));
+    expect(cardFor('Primary').textContent).not.toContain('channels_config.traceroute_auto');
+
+    fireEvent.click(button('Primary', 'channels_config.traceroute_use'));
+    await waitFor(() => expect(cardFor('Primary').textContent).toContain('channels_config.traceroute_auto'));
+    expect(post).toHaveBeenCalledWith('/api/settings?sourceId=src-1', { tracerouteChannel: '0' });
+    expect(cardFor('Four').textContent).toContain('channels_config.traceroute_use');
+
+    fireEvent.click(button('Primary', 'channels_config.traceroute_auto'));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/settings?sourceId=src-1', { tracerouteChannel: 'auto' }));
+  });
+
+  it('keeps the old choice when the save fails', async () => {
+    vi.spyOn(apiService, 'post').mockRejectedValue(new Error('nope'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderSection();
+    fireEvent.click(button('Four', 'channels_config.traceroute_use'));
+    await waitFor(() => expect(toast.calls).toContainEqual(['automation.settings_save_failed', 'error']));
+    expect(cardFor('Four').textContent).toContain('channels_config.traceroute_use');
+  });
+});

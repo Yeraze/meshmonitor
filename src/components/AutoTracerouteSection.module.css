@@ -10,3 +10,22 @@
   color: var(--color-text-subtle);
   font-size: 0.85rem;
 }
+
+/* Per-node traceroute channel (#6954). */
+.nodeChannel {
+  margin-left: auto;
+  width: auto;
+  max-width: 45%;
+  padding: 0.15rem 0.35rem;
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-active);
+  border-radius: 4px;
+}
+
+.nodeChannelHint {
+  margin: 0.4rem 0 0;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}

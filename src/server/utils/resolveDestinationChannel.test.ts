@@ -10,7 +10,9 @@
  * This helper scopes the lookup to the manager's real `sourceId` and clamps to 0–7.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { resolveDestinationChannel, resolveBroadcastChannel } from './resolveDestinationChannel.js';
+import {
+  resolveDestinationChannel, resolveBroadcastChannel, resolveTracerouteChannel, migrateTracerouteChannelForMoves, parseTracerouteChannel,
+} from './resolveDestinationChannel.js';
 
 type DbFacade = Parameters<typeof resolveDestinationChannel>[2];
 
@@ -212,5 +214,63 @@ describe('resolveBroadcastChannel', () => {
       { id: 3, psk: 'AQ==', role: 2, name: 'LongFast' },         // enabled default-key SECONDARY
     ]);
     expect(await resolveBroadcastChannel(manager, db)).toBe(3);
+  });
+});
+
+describe('resolveTracerouteChannel (#6954)', () => {
+  const NODE = 0x1234;
+  const setup = (opts: { source?: string | null; node?: Record<number, number> }) => {
+    const setSourceSettings = vi.fn().mockResolvedValue(undefined);
+    const remap = vi.fn().mockResolvedValue(undefined);
+    const db = {
+      channels: {
+        // A private main channel in slot 0, the default key in 1, private in 2, 3 disabled.
+        getAllChannels: vi.fn().mockResolvedValue([
+          { id: 0, psk: 'cHJpdmF0ZQ==', role: 1, name: 'Main' },
+          { id: 1, psk: 'AQ==', role: 2, name: 'LongFast' },
+          { id: 2, psk: 'cHJpdmF0ZQ==', role: 2, name: 'Infra' },
+          { id: 3, psk: null, role: 0, name: '' },
+        ]),
+      },
+      settings: { getSettingForSource: vi.fn().mockResolvedValue(opts.source ?? null), setSourceSettings },
+      autoTraceroute: {
+        getAutoTracerouteNodeChannels: vi.fn().mockResolvedValue(opts.node ?? {}),
+        remapAutoTracerouteNodeChannels: remap,
+      },
+    } as unknown as DbFacade;
+    return { db, setSourceSettings, remap };
+  };
+
+  it.each([
+    ['nothing set: automatic', {}, 1],
+    ['"auto": automatic', { source: 'auto' }, 1],
+    ['the source channel', { source: '0' }, 0],
+    ['the node override before the source channel', { source: '0', node: { [NODE]: 2 } }, 2],
+    ['another node\'s override is ignored', { node: { 99: 2 } }, 1],
+    ['a disabled node slot falls to the source channel', { source: '0', node: { [NODE]: 3 } }, 0],
+    ['a disabled source slot falls to automatic', { source: '3' }, 1],
+  ])('%s', async (_name, opts, expected) => {
+    expect(await resolveTracerouteChannel(NODE, manager, setup(opts).db)).toBe(expected);
+  });
+
+  it('uses the automatic channel when the overrides cannot be read', async () => {
+    const { db } = setup({ source: '0' });
+    (db.settings.getSettingForSource as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('db'));
+    expect(await resolveTracerouteChannel(NODE, manager, db)).toBe(1);
+  });
+
+  it('parses only slots 0-7', () => {
+    expect(['0', 7, '8', '-1', '', null, 'auto', '1.5'].map(parseTracerouteChannel)).toEqual([0, 7, null, null, null, null, null, null]);
+  });
+
+  it('follows a channel that moved, and leaves automatic alone', async () => {
+    const moved = setup({ source: '2' });
+    await migrateTracerouteChannelForMoves([{ from: 2, to: 4 }, { from: 4, to: 2 }], 'src', moved.db);
+    expect(moved.setSourceSettings).toHaveBeenCalledWith('src', { tracerouteChannel: '4' });
+    expect(moved.remap).toHaveBeenCalledWith(new Map([[2, 4], [4, 2]]), 'src');
+
+    const auto = setup({ source: 'auto' });
+    await migrateTracerouteChannelForMoves([{ from: 2, to: 4 }], 'src', auto.db);
+    expect(auto.setSourceSettings).not.toHaveBeenCalled();
   });
 });

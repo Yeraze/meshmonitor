@@ -207,6 +207,8 @@ export const autoTracerouteNodesSqlite = sqliteTable('auto_traceroute_nodes', {
   enabled: integer('enabled', { mode: 'boolean' }).default(true),
   createdAt: integer('createdAt').notNull(),
   sourceId: text('sourceId'),
+  // #6954: slot 0-7 to trace this node on; null = automatic.
+  channel: integer('channel'),
 });
 
 export const autoTracerouteNodesPostgres = pgTable('auto_traceroute_nodes', {
@@ -215,6 +217,7 @@ export const autoTracerouteNodesPostgres = pgTable('auto_traceroute_nodes', {
   enabled: pgBoolean('enabled').default(true),
   createdAt: pgBigint('createdAt', { mode: 'number' }).notNull(),
   sourceId: pgText('sourceId'),
+  channel: pgInteger('channel'),
 });
 
 // ============ MESHCORE PATHFINDING TARGETS (#4024) ============
@@ -266,6 +269,8 @@ export const autoTracerouteLogSqlite = sqliteTable('auto_traceroute_log', {
   sourceId: text('sourceId'),
   // #6740: why the target was picked ('queued: no route', 'scheduled', ...).
   reason: text('reason'),
+  // #6954: slot the attempt went out on; null on older rows.
+  channel: integer('channel'),
 });
 
 export const autoTracerouteLogPostgres = pgTable('auto_traceroute_log', {
@@ -277,6 +282,7 @@ export const autoTracerouteLogPostgres = pgTable('auto_traceroute_log', {
   createdAt: pgBigint('created_at', { mode: 'number' }),
   sourceId: pgText('sourceId'),
   reason: pgText('reason'),
+  channel: pgInteger('channel'),
 });
 
 // ============ AUTO KEY REPAIR STATE ============
@@ -454,6 +460,7 @@ export const autoTracerouteNodesMysql = mysqlTable('auto_traceroute_nodes', {
   enabled: myBoolean('enabled').default(true),
   createdAt: myBigint('createdAt', { mode: 'number' }).notNull(),
   sourceId: myVarchar('sourceId', { length: 64 }),
+  channel: myInt('channel'),
 });
 
 export const meshcorePathfindingTargetsMysql = mysqlTable('meshcore_pathfinding_targets', {
@@ -480,6 +487,7 @@ export const autoTracerouteLogMysql = mysqlTable('auto_traceroute_log', {
   createdAt: myBigint('created_at', { mode: 'number' }),
   sourceId: myVarchar('sourceId', { length: 64 }),
   reason: myVarchar('reason', { length: 64 }),
+  channel: myInt('channel'),
 });
 
 export const autoKeyRepairStateMysql = mysqlTable('auto_key_repair_state', {

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
-import { resolveDestinationChannel, resolveBroadcastChannel, isValidChannelIndex } from '../utils/resolveDestinationChannel.js';
+import { resolveDestinationChannel, resolveTracerouteChannel, isValidChannelIndex } from '../utils/resolveDestinationChannel.js';
 import { PortNum, TransportMechanism } from '../constants/meshtastic.js';
 import { fail } from '../utils/apiResponse.js';
 import { meshtasticDeviceLimiter } from '../middleware/rateLimiters.js';
@@ -54,12 +54,13 @@ router.post('/traceroute', meshRequestGate('traceroute'), async (req: Request, r
     // Traceroutes must traverse a channel every intermediate node can decrypt,
     // or those nodes can't append to the route and show up as "Unknown" (issue
     // #3696). A valid explicit user choice (the channel dropdown) wins; otherwise
-    // resolve the channel whose PSK is the well-known default key — NOT a
+    // use the node or source override (#6954), else resolve the channel whose
+    // PSK is the well-known default key — NOT a
     // hardcoded slot 0, which breaks if the user gave channel 0 a private key.
     // (The node's stored channel is deliberately never used here.)
     const channel = isValidChannelIndex(req.body.channel)
       ? req.body.channel
-      : await resolveBroadcastChannel(traceManager, databaseService);
+      : await resolveTracerouteChannel(destinationNum, traceManager, databaseService);
     await traceManager.sendTraceroute(destinationNum, channel);
     res.json({
       success: true,

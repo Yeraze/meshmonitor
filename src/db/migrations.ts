@@ -291,6 +291,7 @@ import { migration as rebuildLegacyUserMapPrefsMigration, runMigration269Postgre
 import { migration as meshcoreAclLoginMigration, runMigration270Postgres, runMigration270Mysql } from '../server/migrations/270_add_meshcore_acl_login_self_key.js';
 import { migration as meshcoreNeighborSnrMigration, runMigration271Postgres, runMigration271Mysql } from '../server/migrations/271_create_meshcore_neighbor_snr.js';
 import { migration as nodesXeddsaSignedMigration, runMigration272Postgres, runMigration272Mysql } from '../server/migrations/272_add_nodes_xeddsa_signed.js';
+import { migration as tracerouteChannelColumnsMigration, runMigration273Postgres, runMigration273Mysql } from '../server/migrations/273_add_traceroute_channel_columns.js';
 
 // =====================================================================
 // Registry
@@ -4345,4 +4346,18 @@ registry.register({
   sqlite: (db) => nodesXeddsaSignedMigration.up(db),
   postgres: (client) => runMigration272Postgres(client),
   mysql: (pool) => runMigration272Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 273: channel on auto_traceroute_nodes (per-node override) and
+// auto_traceroute_log (slot used) (#6954).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 273,
+  name: 'add_traceroute_channel_columns',
+  settingsKey: 'migration_273_add_traceroute_channel_columns',
+  sqlite: (db) => tracerouteChannelColumnsMigration.up(db),
+  postgres: (client) => runMigration273Postgres(client),
+  mysql: (pool) => runMigration273Mysql(pool),
 });
