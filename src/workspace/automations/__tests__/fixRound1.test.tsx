@@ -74,7 +74,7 @@ describe('I1: the controls the canvas notes name', () => {
     expect(await screen.findByText('Infrastructure nodes in calculation')).toBeInTheDocument();
     expect(screen.getByText('Hymettus Relay')).toBeInTheDocument();
     expect(screen.getByText('12.5% · -88 dBm')).toBeInTheDocument();
-    expect(screen.getByText(/Penteli Hiker \(heard over MQTT\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Penteli Hiker \(heard only over MQTT\)/)).toBeInTheDocument();
   });
 
   it('the responder\'s pattern examples fill the trigger\'s pattern', async () => {
