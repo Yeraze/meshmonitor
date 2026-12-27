@@ -29,6 +29,7 @@ export function useQuickMessages(channel: string | undefined) {
 
   // Sort by the counts as they stood when the conversation opened, so a pick
   // never moves a button under the user's finger.
+  // Set during render on purpose: an effect would paint the old order first.
   const opened = `${isSuccess}:${scope}`;
   const [frozen, setFrozen] = useState({ opened, usage });
   if (frozen.opened !== opened) setFrozen({ opened, usage });
@@ -51,7 +52,7 @@ export function useQuickMessages(channel: string | undefined) {
         ? setPref(QUICK_MESSAGES_BY_CHANNEL_KEY, { ...(prefs[QUICK_MESSAGES_BY_CHANNEL_KEY] as object | undefined), [scope]: list })
         : setPref(QUICK_MESSAGES_KEY, list),
     dropOwn: () => {
-      const { [scope]: _dropped, ...rest } = prefs[QUICK_MESSAGES_BY_CHANNEL_KEY] as Record<string, unknown>;
+      const { [scope]: _dropped, ...rest } = (prefs[QUICK_MESSAGES_BY_CHANNEL_KEY] ?? {}) as Record<string, unknown>;
       return setPref(QUICK_MESSAGES_BY_CHANNEL_KEY, rest);
     },
     /** Count a pick. A lost count only affects sorting, so a failure is ignored. */

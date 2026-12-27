@@ -69,8 +69,11 @@ export function validateUserPreferenceValue(key: string, value: unknown): string
     const err = validateTelemetryPanelOrder(value);
     if (err) return err;
   }
-  const quickMessageError = QUICK_MESSAGE_VALIDATORS.get(key)?.(value);
-  if (quickMessageError) return quickMessageError;
+  const validateQuickMessageKey = QUICK_MESSAGE_VALIDATORS.get(key);
+  if (typeof validateQuickMessageKey === 'function') {
+    const err = validateQuickMessageKey(value);
+    if (err) return err;
+  }
   const json = JSON.stringify(value);
   if (json === undefined) return 'value must be JSON-serializable';
   if (Buffer.byteLength(json, 'utf8') > MAX_PREFERENCE_BYTES) return 'too large';
