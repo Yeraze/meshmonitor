@@ -127,8 +127,16 @@ export interface NeighborUtilCandidate {
   channelUtilization?: number | null;
   /** Epoch ms of the newest `channelUtilization` sample, when known (issue #6007). */
   channelUtilizationAt?: number | null;
-  /** Heard over MQTT: its ChUtil describes a different RF area, so never counted (issue #6007). */
+  /**
+   * The node's LAST packet came over MQTT. Last-packet-wins, so on its own it
+   * does not mean the node is out of RF range: see `rfHeard` (issue #6953).
+   */
   viaMqtt?: boolean | number | null;
+  /**
+   * How our own radio heard this node over RF lately, whatever its last packet
+   * used (issue #6953): `direct` (zero hops), `relayed`, or null for no evidence.
+   */
+  rfHeard?: 'direct' | 'relayed' | null;
 }
 
 /** An infrastructure neighbour that contributed to the averaged ChUtil. */
@@ -147,15 +155,21 @@ export function isViaMqtt(n: NeighborUtilCandidate): boolean {
   return n.viaMqtt === true || n.viaMqtt === 1;
 }
 
-/** An infrastructure role, not MQTT-heard: what the manual picker may list (issue #6007). */
+/** Heard only over MQTT: its ChUtil describes a different RF area, so it never counts (issues #6007, #6953). */
+export function isMqttOnly(n: NeighborUtilCandidate): boolean {
+  return isViaMqtt(n) && !n.rfHeard;
+}
+
+/** An infrastructure role, not MQTT-only: what the manual picker may list (issue #6007). */
 export function isPickableInfrastructureNode(n: NeighborUtilCandidate): boolean {
-  return n.role != null && INFRASTRUCTURE_ROLES.has(n.role) && !isViaMqtt(n);
+  return n.role != null && INFRASTRUCTURE_ROLES.has(n.role) && !isMqttOnly(n);
 }
 
 /**
  * Average the Channel Utilization of the strongest-RSSI infrastructure
- * neighbours. Candidates must be an infrastructure role, not heard over MQTT
- * (issue #6007), reached within
+ * neighbours. Candidates must be an infrastructure role, not MQTT-only
+ * (issue #6007; when the last packet came over MQTT the hop count may be some
+ * other gateway's, so only a direct RF hearing qualifies, #6953), reached within
  * `maxHops` (default 0, i.e. directly heard), and have both an RSSI and a
  * Channel Utilization reading. The strongest `count` (highest / least-negative
  * RSSI) are averaged.
@@ -180,6 +194,7 @@ export function averageStrongestNeighborUtilization(
   const candidates = nodes.filter(
     (n) =>
       isPickableInfrastructureNode(n) &&
+      (!isViaMqtt(n) || n.rfHeard === 'direct') &&
       typeof n.hopsAway === 'number' &&
       Number.isFinite(n.hopsAway) &&
       n.hopsAway >= 0 &&
@@ -279,9 +294,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  *
  * Under-reading lets automations keep sending on a busy channel, so every rule
  * here leans toward the real local load:
- *  - MQTT-heard nodes never count, in either mode.
+ *  - MQTT-only nodes never count, in either mode.
  *  - Auto: the strongest-RSSI `sampleCount` candidates (as before).
- *  - Manual: only the picked nodes; a pick that is gone, MQTT-heard, no longer
+ *  - Manual: only the picked nodes; a pick that is gone, MQTT-only, no longer
  *    infrastructure, or has no ChUtil sample within `freshMs` is skipped and
  *    reported in `skipped`.
  *  - Fill the gap: when fewer nodes qualify than wanted, the result is
@@ -314,7 +329,7 @@ export function computeNeighborUtilization(
           reason,
         });
       if (!n) { skip('not_found'); continue; }
-      if (isViaMqtt(n)) { skip('mqtt'); continue; }
+      if (isMqttOnly(n)) { skip('mqtt'); continue; }
       if (n.role == null || !INFRASTRUCTURE_ROLES.has(n.role)) { skip('not_infrastructure'); continue; }
       if (
         !finite(n.channelUtilization) ||

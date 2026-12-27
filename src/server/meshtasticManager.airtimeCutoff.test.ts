@@ -12,6 +12,7 @@ const mockSetSetting = vi.fn();
 const mockGetActiveNodes = vi.fn();
 const mockGetLatestSamples = vi.fn();
 const mockGetSettingForSource = vi.fn();
+const mockGetContacts = vi.fn();
 
 vi.mock('../services/database.js', () => ({
   default: {
@@ -27,6 +28,7 @@ vi.mock('../services/database.js', () => ({
       getAllNodes: vi.fn().mockResolvedValue([]),
       getActiveNodes: mockGetActiveNodes,
     },
+    directRfContacts: { getContacts: mockGetContacts },
     telemetry: {
       insertTelemetry: vi.fn().mockResolvedValue(undefined),
       getLatestTelemetrySampleForAllNodes: mockGetLatestSamples,
@@ -50,6 +52,7 @@ describe('MeshtasticManager - airtime cutoff gate', () => {
     vi.clearAllMocks();
     mockGetActiveNodes.mockResolvedValue([]);
     mockGetLatestSamples.mockResolvedValue(new Map());
+    mockGetContacts.mockResolvedValue([]);
     mockGetSettingForSource.mockImplementation((_sourceId: string, key: string) => mockGetSetting(key));
     manager = managerModule.fallbackManager;
     // Reset gate-related state between tests
@@ -60,6 +63,8 @@ describe('MeshtasticManager - airtime cutoff gate', () => {
     manager.neighborUtilCache = null;
     manager.lastAirtimeGateLogTime = 0;
     manager.localNodeInfo = { nodeNum: 0x11111111 };
+    manager.lastRfHeardAt.clear();
+    manager.deviceNodeFlags.clear();
   });
 
   describe('setAutomationAirtimeCutoffThreshold', () => {
@@ -290,6 +295,48 @@ describe('MeshtasticManager - airtime cutoff gate', () => {
       const list = await manager.getAirtimeCutoffCandidates();
       expect(list.map((c: any) => c.nodeNum)).toEqual([0x44440004, 0x44440001]);
       expect(list[1]).toMatchObject({ role: 2, hopsAway: 2, channelUtilization: 40, channelUtilizationAt: 123 });
+    });
+
+    describe('nodes heard over both RF and MQTT (#6953)', () => {
+      const mqttLast = [1, 2, 3, 4].map((b) => node(b, { viaMqtt: true, hopsAway: 3 }));
+      const nums = async () => (await manager.getAirtimeCutoffCandidates()).map((c: any) => c.nodeNum).sort();
+
+      it('lists a node with any RF evidence and tags it, and hides MQTT-only ones', async () => {
+        mockGetActiveNodes.mockResolvedValue(mqttLast);
+        mockGetContacts.mockResolvedValue([{ nodeNum: 0x44440001 }]);
+        manager.deviceNodeFlags.set(0x44440002, { heardOnCurrentLora: true });
+        manager.lastRfHeardAt.set(0x44440003, Date.now() - 60_000);
+        manager.lastRfHeardAt.set(0x44440004, Date.now() - 25 * 60 * 60 * 1000); // too old
+        const list = await manager.getAirtimeCutoffCandidates();
+        expect(list.map((c: any) => [c.nodeNum, c.hopsAway, c.rfAndMqtt])).toEqual([
+          [0x44440001, 0, true], [0x44440002, 3, true], [0x44440003, 3, true],
+        ]);
+        expect(manager.lastRfHeardAt.has(0x44440004)).toBe(false);
+        expect(mockGetContacts).toHaveBeenCalledWith(expect.objectContaining({ sourceId: manager.sourceId }));
+      });
+
+      it('still works when the contacts read fails', async () => {
+        mockGetActiveNodes.mockResolvedValue([node(1), ...mqttLast.slice(1)]);
+        mockGetContacts.mockRejectedValue(new Error('db'));
+        expect(await nums()).toEqual([0x44440001]);
+      });
+
+      it('drops old entries on receive too, so the map stays small when nothing reads it', () => {
+        const old = Date.now() - 25 * 60 * 60 * 1000;
+        for (let i = 1; i <= 2000; i++) manager.lastRfHeardAt.set(i, old);
+        manager.noteRfHearing({ from: 0x44440001, id: 5, rxTime: Math.floor(Date.now() / 1000), rxRssi: -90, transportMechanism: 1 }, undefined);
+        expect([...manager.lastRfHeardAt.keys()]).toEqual([0x44440001]);
+      });
+
+      it('records only live RF packets', async () => {
+        const rx = { id: 5, rxTime: Math.floor(Date.now() / 1000), rxRssi: -90, transportMechanism: 1 };
+        mockGetActiveNodes.mockResolvedValue(mqttLast);
+        manager.noteRfHearing({ ...rx, from: 0x44440001 }, undefined);
+        manager.noteRfHearing({ ...rx, from: 0x44440002, viaMqtt: true }, undefined);
+        manager.noteRfHearing({ ...rx, from: 0x44440003, rxTime: rx.rxTime - 3600 }, undefined);
+        manager.noteRfHearing({ ...rx, from: 0x44440004 }, { fromMqttProxy: true });
+        expect(await nums()).toEqual([0x44440001]);
+      });
     });
 
     it('loads the new settings per source with defaults and clamps', async () => {

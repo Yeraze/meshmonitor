@@ -73,7 +73,7 @@ The cutoff only reads Meshtastic sources. MeshCore, Reticulum and MQTT sources h
 
 Rules that apply in both modes:
 
-- **Nodes heard over MQTT never count.** Their ChUtil describes a different RF area. The picker does not list them, and a saved pick that later becomes MQTT-only is skipped and named in the status line.
+- **Nodes heard only over MQTT never count.** Their ChUtil describes a different RF area. A node your own radio also heard over RF in the last day does count, even when its latest packet came over MQTT; the picker marks it **RF + MQTT**. In Auto, such a node must have been heard directly. The picker does not list MQTT-only nodes, and a saved pick that later becomes MQTT-only is skipped and named in the status line.
 - **The local reading fills the gap.** When fewer nodes qualify than wanted (the sample count in Auto, the pick count in Manual), the gate uses the higher of the local node's ChUtil and their average. With none qualifying it uses the local ChUtil. The status line says so, for example "2 of 3 infrastructure nodes qualify; using local 31% (higher than their average 18%)". If the local ChUtil is not known yet either, the gate stays open as before.
 
 ![Airtime cutoff manual infrastructure picker](/images/features/6007-airtime-manual-infra.png)
