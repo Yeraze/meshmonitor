@@ -16,6 +16,7 @@ import express from 'express';
 import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { preserveConfigFields } from '../utils/preserveConfigFields.js';
+import { isValidWebAllowedOrigin, WEB_ALLOWED_ORIGIN_ERROR } from '../../utils/webAllowedOrigin.js';
 import { requireAdmin } from '../auth/authMiddleware.js';
 import { resolveSourceManager } from '../utils/resolveSourceManager.js';
 import { requireMeshtasticDeviceSource } from '../utils/requireMeshtasticDeviceSource.js';
@@ -2214,6 +2215,9 @@ router.post('/commands', requireAdmin(), requireMeshtasticDeviceSource('body'), 
       case 'setNetworkConfig':
         if (!params.config) {
           return res.status(400).json({ error: 'config is required for setNetworkConfig' });
+        }
+        if (params.config.webAllowedOrigin !== undefined && !isValidWebAllowedOrigin(params.config.webAllowedOrigin)) {
+          return fail(res, 400, 'INVALID_WEB_ORIGIN', WEB_ALLOWED_ORIGIN_ERROR);
         }
         {
           const networkConfig = preserveConfigFields(storedConfig()?.deviceConfig?.network, params.config);

@@ -89,6 +89,15 @@ describe('config saves keep the fields MeshMonitor does not show (#6947)', () =>
     expect(save.setNetworkConfig).not.toHaveBeenCalled();
   });
 
+  it('refuses the same origin on the admin command path', async () => {
+    const res = await post('/admin/commands', {
+      command: 'setNetworkConfig', nodeNum: REMOTE, config: { webAllowedOrigin: 'http://host/path' },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_WEB_ORIGIN');
+    expect(sendAdminCommand).not.toHaveBeenCalled();
+  });
+
   const remoteNetworkSave = async (config: Record<string, unknown>) => {
     const res = await post('/admin/commands', { command: 'setNetworkConfig', nodeNum: REMOTE, config });
     expect(res.status).toBe(202);
