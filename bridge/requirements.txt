@@ -1,7 +1,7 @@
 # Originally pinned per WP0 spike evidence (docs/internal/dev-notes/RETICULUM_WP0_SPIKE_EVIDENCE.md)
 # at rns==1.4.2. Bumped to 1.6.1 in #6711 so the bridge tracks the RNS releases
 # people run (Sideband / MeshChat on 1.6.x). Re-verified for 1.6.1:
-#   - `pip install --only-binary=:all: -r requirements.txt` on python:3.12-alpine
+#   - `pip install --only-binary=:all: -r requirements.txt` on python:3.15-alpine
 #     resolves entirely from prebuilt wheels (cryptography, rns's only compiled
 #     dependency, ships musllinux_1_2 wheels), so no compiler is needed at build time.
 #   - Every RNS internal the bridge touches (RNS.Transport remote_status_handler /
