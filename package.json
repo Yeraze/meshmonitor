@@ -181,6 +181,18 @@
     "serialport": "^13.0.0"
   },
   "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.28"
+    },
+    "vitepress": {
+      "vite": "^6.4.6"
+    },
+    "workbox-build": {
+      "glob": "^14.0.9"
+    },
     "express-mysql-session": {
       "mysql2": "$mysql2"
     }
