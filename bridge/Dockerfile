@@ -2,7 +2,7 @@
 # MeshMonitor `node:24` image. RNS/LXMF carry the non-OSI Reticulum License and must
 # NEVER ship in the main image or package.json -- see NOTICE. This is its own image.
 #
-# python:3.12-alpine is viable per the WP0 spike (RETICULUM_WP0_SPIKE_EVIDENCE.md §2):
+# python:3.15-alpine is viable per the WP0 spike (RETICULUM_WP0_SPIKE_EVIDENCE.md §2):
 # rns's only compiled dependency (cryptography, via cffi) ships musllinux_1_2 wheels,
 # so `pip install` resolves entirely from prebuilt wheels on Alpine -- no compiler
 # toolchain needed at build time, keeping the image small.
