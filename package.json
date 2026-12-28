@@ -46,7 +46,7 @@
     "@homebridge/ciao": "^1.4.2",
     "@liamcottle/meshcore.js": "github:Yeraze/meshcore.js#bd710fccbe56e86258c37a3d0e4ddcc905d1ec2c",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
-    "@michaelhart/meshcore-decoder": "^0.3.0",
+    "@michaelhart/meshcore-decoder": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@noble/curves": "2.5.1",
     "@photostructure/tz-lookup": "11.8.0",
