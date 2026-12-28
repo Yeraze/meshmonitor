@@ -149,6 +149,8 @@ const HARDWARE_IMAGES: Record<number, string | null> = {
   152: null, // HELTEC_MESH_POCKET_V2
   153: null, // MESHNOLOGY_W15
   154: null, // M5STACK_SOLAR_NODE
+  155: null, // RAK11722
+  254: null, // VIRTUAL_NODE
 };
 
 const BASE_IMAGE_URL = 'https://raw.githubusercontent.com/meshtastic/web-flasher/main/public/img/devices/';

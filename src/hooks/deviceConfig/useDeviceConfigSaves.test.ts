@@ -103,7 +103,7 @@ const SAVE_CASES: Array<[ConfigSaveSection, keyof typeof h.api, unknown[]]> = [
   }, SRC]],
   ['neighborinfo', 'setNeighborInfoConfig', [{ enabled: false, updateInterval: 14400, transmitOverLora: false }, SRC]],
   ['network', 'setNetworkConfig', [{
-    wifiEnabled: false, wifiSsid: '', wifiPsk: '', ntpServer: '', rsyslogServer: '', addressMode: 0,
+    wifiEnabled: false, wifiSsid: '', wifiPsk: '', ntpServer: '', rsyslogServer: '', webAllowedOrigin: '', addressMode: 0,
     enabledProtocols: 0, ipv4Config: undefined,
   }, SRC]],
   ['power', 'setPowerConfig', [{

@@ -8,6 +8,8 @@ import { ConfigSection } from '../shared/config/ConfigSection';
 import { PasswordField } from '../shared/config/PasswordField';
 import { ADDRESS_MODE_OPTIONS, UDP_BROADCAST_FLAG } from './constants';
 
+import { WEB_ALLOWED_ORIGIN_MAX_BYTES } from '../../utils/webAllowedOrigin.js';
+
 interface NetworkConfigSectionProps {
   /** False disables every control: no configuration:write on this source (#5830). */
   canWrite?: boolean;
@@ -21,6 +23,8 @@ interface NetworkConfigSectionProps {
   setNtpServer: (value: string) => void;
   rsyslogServer: string;
   setRsyslogServer: (value: string) => void;
+  webAllowedOrigin: string;
+  setWebAllowedOrigin: (value: string) => void;
   addressMode: number;
   setAddressMode: (value: number) => void;
   // enabled_protocols bitmask (Config.NetworkConfig.ProtocolFlags) — UDP_BROADCAST is the only defined bit
@@ -59,6 +63,8 @@ const NetworkConfigSection: React.FC<NetworkConfigSectionProps> = ({
   setNtpServer,
   rsyslogServer,
   setRsyslogServer,
+  webAllowedOrigin,
+  setWebAllowedOrigin,
   addressMode,
   setAddressMode,
   enabledProtocols,
@@ -79,7 +85,7 @@ const NetworkConfigSection: React.FC<NetworkConfigSectionProps> = ({
 
   // What the node holds; moves on a successful save or a reload (#5797)
   const values = {
-    wifiEnabled, wifiSsid, wifiPsk, ntpServer, rsyslogServer, addressMode, enabledProtocols,
+    wifiEnabled, wifiSsid, wifiPsk, ntpServer, rsyslogServer, webAllowedOrigin, addressMode, enabledProtocols,
     ipv4Address, ipv4Gateway, ipv4Subnet, ipv4Dns
   };
   const { baseline, hasChanges, commit } = useSectionBaseline(values, { reseedKey: configVersion });
@@ -91,13 +97,14 @@ const NetworkConfigSection: React.FC<NetworkConfigSectionProps> = ({
     setWifiPsk(baseline.wifiPsk);
     setNtpServer(baseline.ntpServer);
     setRsyslogServer(baseline.rsyslogServer);
+    setWebAllowedOrigin(baseline.webAllowedOrigin);
     setAddressMode(baseline.addressMode);
     setEnabledProtocols(baseline.enabledProtocols);
     setIpv4Address(baseline.ipv4Address);
     setIpv4Gateway(baseline.ipv4Gateway);
     setIpv4Subnet(baseline.ipv4Subnet);
     setIpv4Dns(baseline.ipv4Dns);
-  }, [baseline, setWifiEnabled, setWifiSsid, setWifiPsk, setNtpServer, setRsyslogServer, setAddressMode, setEnabledProtocols,
+  }, [baseline, setWifiEnabled, setWifiSsid, setWifiPsk, setNtpServer, setRsyslogServer, setWebAllowedOrigin, setAddressMode, setEnabledProtocols,
       setIpv4Address, setIpv4Gateway, setIpv4Subnet, setIpv4Dns]);
 
   // Move the baseline only when the node took the save
@@ -333,6 +340,24 @@ const NetworkConfigSection: React.FC<NetworkConfigSectionProps> = ({
           onChange={(e) => setRsyslogServer(e.target.value)}
           placeholder="192.168.1.100:514"
           maxLength={32}
+          className="setting-input"
+          style={{ width: '400px', maxWidth: '100%' }}
+        />
+      </div>
+
+      {/* Additional web origin (firmware 2.8.4+) */}
+      <div className="setting-item">
+        <label htmlFor="webAllowedOrigin">
+          {t('network_config.web_allowed_origin')}
+          <span className="setting-description">{t('network_config.web_allowed_origin_description')}</span>
+        </label>
+        <input
+          id="webAllowedOrigin"
+          type="text"
+          value={webAllowedOrigin}
+          onChange={(e) => setWebAllowedOrigin(e.target.value)}
+          placeholder="http://192.168.1.10:8080"
+          maxLength={WEB_ALLOWED_ORIGIN_MAX_BYTES}
           className="setting-input"
           style={{ width: '400px', maxWidth: '100%' }}
         />

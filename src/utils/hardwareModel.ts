@@ -161,6 +161,8 @@ export const HARDWARE_MODELS: Record<number, string> = {
   152: 'HELTEC_MESH_POCKET_V2',
   153: 'MESHNOLOGY_W15',
   154: 'M5STACK_SOLAR_NODE',
+  155: 'RAK11722',
+  254: 'VIRTUAL_NODE',
   255: 'PRIVATE_HW',
 };
 

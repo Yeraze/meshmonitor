@@ -14,6 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import protobuf from 'protobufjs';
 import {
   PRESET_MAP,
   MODEM_PRESET_OPTIONS,
@@ -26,16 +27,7 @@ import { MODEM_PRESET_PARAMS } from '../../utils/linkBudget';
 /** Name -> value, straight from `enum ModemPreset`. */
 function protobufPresets(): Record<string, number> {
   const proto = readFileSync(resolve('protobufs/meshtastic/config.proto'), 'utf8');
-  const block = /enum ModemPreset\s*\{([\s\S]*?)\n\s*\}\s*\n/.exec(proto); // annotation closers are `}];`, so a bare `}` line ends the enum
-  expect(block, 'ModemPreset enum not found: did the protobuf layout change?').toBeTruthy();
-  const out: Record<string, number> = {};
-  // Entries carry multi-line `[(meshtastic.enum_value_metadata) = {...}]`
-  // annotations, so match only the `NAME = N` head of each entry. Comment
-  // lines inside the block start with `*` and never match.
-  for (const m of block![1].matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\d+)\b/gm)) {
-    out[m[1]] = Number(m[2]);
-  }
-  return out;
+  return protobuf.parse(proto).root.lookupEnum('meshtastic.Config.LoRaConfig.ModemPreset').values;
 }
 
 /**

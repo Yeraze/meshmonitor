@@ -116,7 +116,7 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
     setMqttMapShouldReportLocation, neighborInfoEnabled, setNeighborInfoEnabled, neighborInfoInterval,
     setNeighborInfoInterval, neighborInfoTransmitOverLora, setNeighborInfoTransmitOverLora, wifiEnabled,
     setWifiEnabled, wifiSsid, setWifiSsid, wifiPsk, setWifiPsk, ntpServer, setNtpServer, rsyslogServer,
-    setRsyslogServer, addressMode, setAddressMode, ipv4Address, setIpv4Address, ipv4Gateway, setIpv4Gateway,
+    setRsyslogServer, webAllowedOrigin, setWebAllowedOrigin, addressMode, setAddressMode, ipv4Address, setIpv4Address, ipv4Gateway, setIpv4Gateway,
     ipv4Subnet, setIpv4Subnet, ipv4Dns, setIpv4Dns, enabledProtocols, setEnabledProtocols, isPowerSaving,
     setIsPowerSaving, onBatteryShutdownAfterSecs, setOnBatteryShutdownAfterSecs, adcMultiplierOverride,
     setAdcMultiplierOverride, waitBluetoothSecs, setWaitBluetoothSecs, sdsSecs, setSdsSecs, lsSecs, setLsSecs,
@@ -738,6 +738,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
               setNtpServer={setNtpServer}
               rsyslogServer={rsyslogServer}
               setRsyslogServer={setRsyslogServer}
+              webAllowedOrigin={webAllowedOrigin}
+              setWebAllowedOrigin={setWebAllowedOrigin}
               addressMode={addressMode}
               setAddressMode={setAddressMode}
               enabledProtocols={enabledProtocols}

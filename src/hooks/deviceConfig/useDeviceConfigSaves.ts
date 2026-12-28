@@ -84,7 +84,7 @@ export function useDeviceConfigSaves(state: DeviceConfigState, opts: DeviceConfi
     setMqttMapPositionPrecision, mqttMapShouldReportLocation, setMqttMapShouldReportLocation,
     neighborInfoEnabled, setNeighborInfoEnabled, neighborInfoInterval, setNeighborInfoInterval,
     neighborInfoTransmitOverLora, setNeighborInfoTransmitOverLora, wifiEnabled, setWifiEnabled, wifiSsid,
-    setWifiSsid, wifiPsk, setWifiPsk, ntpServer, setNtpServer, rsyslogServer, setRsyslogServer, addressMode,
+    setWifiSsid, wifiPsk, setWifiPsk, ntpServer, setNtpServer, rsyslogServer, setRsyslogServer, webAllowedOrigin, setWebAllowedOrigin, addressMode,
     setAddressMode, ipv4Address, setIpv4Address, ipv4Gateway, setIpv4Gateway, ipv4Subnet, setIpv4Subnet,
     ipv4Dns, setIpv4Dns, enabledProtocols, setEnabledProtocols, fullNetworkConfig, setFullNetworkConfig,
     isPowerSaving, setIsPowerSaving, onBatteryShutdownAfterSecs, setOnBatteryShutdownAfterSecs,
@@ -399,6 +399,7 @@ export function useDeviceConfigSaves(state: DeviceConfigState, opts: DeviceConfi
         wifiPsk,
         ntpServer,
         rsyslogServer,
+        webAllowedOrigin: webAllowedOrigin.trim(),
         addressMode,
         enabledProtocols,
         // Static IP config - only include if using static address mode
@@ -1237,6 +1238,7 @@ export function useDeviceConfigSaves(state: DeviceConfigState, opts: DeviceConfi
         if (net.wifiPsk !== undefined) setWifiPsk(net.wifiPsk);
         if (net.ntpServer !== undefined) setNtpServer(net.ntpServer);
         if (net.rsyslogServer !== undefined) setRsyslogServer(net.rsyslogServer);
+        if (net.webAllowedOrigin !== undefined) setWebAllowedOrigin(net.webAllowedOrigin);
         if (net.enabledProtocols !== undefined) setEnabledProtocols(net.enabledProtocols);
         if (net.ipv4Config) {
           if (net.ipv4Config.ip !== undefined) setIpv4Address(net.ipv4Config.ip);

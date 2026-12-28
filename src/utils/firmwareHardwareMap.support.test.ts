@@ -188,6 +188,8 @@ const DECISIONS: Record<string, Decision> = {
   HELTEC_MESH_POCKET_V2: no('unmapped-board'),
   MESHNOLOGY_W15: no('unmapped-board'),
   M5STACK_SOLAR_NODE: no('unmapped-board'),
+  RAK11722: no('unmapped-board'),
+  VIRTUAL_NODE: no('unmapped-board'),
   PRIVATE_HW: no('unmapped-board'),
 };
 

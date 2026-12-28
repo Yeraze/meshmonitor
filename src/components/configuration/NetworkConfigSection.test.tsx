@@ -32,6 +32,8 @@ const baseProps = {
   ntpServer: '',
   setNtpServer: vi.fn(),
   rsyslogServer: '',
+  webAllowedOrigin: '',
+  setWebAllowedOrigin: vi.fn(),
   setRsyslogServer: vi.fn(),
   addressMode: 0,
   setAddressMode: vi.fn(),
