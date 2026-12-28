@@ -149,6 +149,13 @@ updates:
       - "docker"
     cooldown:
       default-days: 7
+    ignore:
+      # Move Node majors by hand. Dockerfile.armv7 must stay on Node 22, the
+      # last line with an ARMv7 image, and the main image's major must match
+      # what CI tests. Dependabot bumps every Dockerfile to the same major, so
+      # its PR can never pass "Verify Base Images Exist" (#6978).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   # Enable version updates for the Reticulum bridge sidecar's Python deps
   # (bridge/requirements.txt). rns and lxmf must move together -- lxmf pins a
