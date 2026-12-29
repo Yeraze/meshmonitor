@@ -9025,6 +9025,8 @@
   "meshcore.heard_by_tooltip": "Repeaters that relayed this message",
   "meshcore.route_detail_best_guess": "best guess of",
   "meshcore.route_detail_candidates": "{{count}} candidates",
+  "meshcore.route_detail_confidence": "{{percent}}% sure of {{name}}",
+  "meshcore.route_detail_other_matches": "Other repeaters with this hash",
   "meshcore.route_detail_matches": "matches",
   "meshcore.route_detail_signal": "Last hop signal",
   "meshcore.route_detail_signal_hop": "from hop #{{n}}",

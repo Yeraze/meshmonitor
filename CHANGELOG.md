@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MeshCore: **Log in without a password** for nodes that list your radio as an admin. Time Sync, Neighbours and telemetry subscriptions can use it too. Adds migration 270 (#6939).
 - Meshtastic: node details show the node's **MAC address** with a copy button. MeshMonitor now also stores it for nodes heard over a direct connection, not only MQTT (#6942).
 - Meshtastic: a node that never reported its firmware version now shows **2.8+** or **Pre-2.8 identity**, worked out from its node number, public key and packet signatures. Adds a **Firmware 2.8+** node filter and upgrade-progress counts in the Firmware Status report. Adds migration 272 (#6950).
+- MeshCore: when several repeaters share a route hash, MeshMonitor now picks the ones that fit the **whole route** best, from neighbour lists, traces and learned links. The route popup shows how sure it is and lists the others. `{ROUTE_NAMES}` uses it too. (#6991)
 
 ### Fixed
 - Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).

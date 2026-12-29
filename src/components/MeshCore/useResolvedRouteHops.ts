@@ -19,7 +19,11 @@ import {
   type CrossSourceHopPool,
   type PathHop,
   type ResolvedRouteHopWithFallback,
+  type RoutePick,
 } from '../../utils/meshcorePath';
+import { MESHCORE_ROUTE_FLOOD, MESHCORE_ROUTE_TRANSPORT_FLOOD } from '../../utils/coverage';
+import type { DecodedMeshCorePacket } from '../../utils/meshcorePacketDecode';
+import { ROUTE_HOP_CONFIDENT } from '../../utils/meshcoreRouteChain';
 import apiService from '../../services/api';
 
 interface HopCandidatesResponse {
@@ -59,6 +63,53 @@ export function useCrossSourceHopPool(
   return pool;
 }
 
+/** What the caller knows about a route's two ends (#6991). */
+export interface RouteEnds {
+  /** The route ends at this source's own radio: a flood packet it heard. */
+  endsAtUs?: boolean;
+  /** The sender's key, when the packet names it. */
+  senderKey?: string | null;
+}
+
+/** The ends of a packet a radio heard. Only a flood path runs up to the radio that heard it. */
+export function routeEndsOf(decoded: DecodedMeshCorePacket | null): RouteEnds {
+  const routeType = decoded?.header.routeType;
+  return {
+    endsAtUs: routeType === MESHCORE_ROUTE_FLOOD || routeType === MESHCORE_ROUTE_TRANSPORT_FLOOD,
+    senderKey: decoded?.payload.advert?.publicKey,
+  };
+}
+
+/**
+ * The server's whole-route choice for hops several repeaters share (#6991).
+ * Skips the call when no hop is shared. Null until it answers, and on failure:
+ * the distance guess stands in.
+ */
+export function useRoutePicks(sourceId: string | undefined, hops: PathHop[], shared: boolean, ends: RouteEnds): RoutePick[] | null {
+  const [picks, setPicks] = useState<{ query: string; hops: RoutePick[] } | null>(null);
+  const sender = /^[0-9a-f]{64}$/i.test(ends.senderKey ?? '') ? ends.senderKey : null;
+  const query = sourceId && shared
+    ? `/api/sources/${encodeURIComponent(sourceId)}/meshcore/route-picks?hops=${hops.join(',')}${ends.endsAtUs ? '&receiver=1' : ''}${sender ? `&sender=${sender}` : ''}`
+    : null;
+  useEffect(() => {
+    if (!query) return;
+    let cancelled = false;
+    apiService
+      .get<{ data?: { hops?: RoutePick[] } }>(query)
+      .then((res) => {
+        if (!cancelled) setPicks({ query, hops: res?.data?.hops ?? [] });
+      })
+      .catch(() => {
+        // Best effort: resolveRoute falls back to its distance guess.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [query]);
+  // An answer for another route must not name this one's hops.
+  return picks && picks.query === query ? picks.hops : null;
+}
+
 /** A usable contact position: finite coords, excluding null island. */
 export function contactPosition(c: MeshCoreContact | undefined): { lat: number; lon: number } | null {
   if (!c) return null;
@@ -79,6 +130,7 @@ export function useResolvedRouteHops(
   hops: PathHop[],
   sourceId: string | undefined,
   contacts: MeshCoreContact[],
+  ends: RouteEnds = {},
 ): { rows: ResolvedRouteHopWithFallback[]; width: 1 | 2 | 3 } {
   const width = pathHashBytesOf(hops);
   const ownRows = useMemo(() => resolveRoute(hops, contacts), [hops, contacts]);
@@ -87,18 +139,24 @@ export function useResolvedRouteHops(
     [ownRows],
   );
   const pool = useCrossSourceHopPool(sourceId, unknownHops);
+  const picks = useRoutePicks(sourceId, hops, ownRows.some((r) => r.matchCount > 1), ends);
   const receiverPos = useMemo(() => contactPosition(contacts.find((c) => c.isLocal === true)), [contacts]);
   const rows = useMemo(
-    () => resolveRouteWithFallback(hops, contacts, pool, receiverPos),
-    [hops, contacts, pool, receiverPos],
+    () => resolveRouteWithFallback(hops, contacts, pool, receiverPos, picks ?? undefined),
+    [hops, contacts, pool, receiverPos, picks],
   );
   return { rows, width };
+}
+
+/** An own-contact hop the whole-route search could not settle (#6991). */
+export function isUnsureHop(r: ResolvedRouteHopWithFallback): boolean {
+  return r.confidence !== undefined && r.confidence < ROUTE_HOP_CONFIDENT;
 }
 
 /** Plain-text label for map tooltips: the resolved name, "name?" for a guess. */
 export function hopText(r: ResolvedRouteHopWithFallback): string {
   if (!r.name) return r.byte;
-  if (r.tentative) return `${r.name}?`;
+  if (r.tentative || isUnsureHop(r)) return `${r.name}?`;
   return r.name;
 }
 

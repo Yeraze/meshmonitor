@@ -11,14 +11,14 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolvedRouteHopWithFallback } from '../../utils/meshcorePath';
-import { candidatesTitle } from './useResolvedRouteHops';
+import { candidatesTitle, isUnsureHop } from './useResolvedRouteHops';
 import { UiIcon } from '../icons';
 import styles from './MeshCoreRouteHops.module.css';
 
 /** One hop's name, styled by where it came from. */
 const HopName: React.FC<{ row: ResolvedRouteHopWithFallback }> = ({ row }) => {
   const { t } = useTranslation();
-  if (row.origin === 'own') return <>{row.name}</>;
+  if (row.origin === 'own') return isUnsureHop(row) ? <span className={styles.tentativeName}>{row.name}?</span> : <>{row.name}</>;
   if (row.origin === 'none') return <>{t('meshcore.route_detail_unknown', 'unknown repeater')}</>;
   const count = row.candidates.length;
   const via = row.via?.sourceName ?? '';
@@ -104,6 +104,17 @@ export const RouteHopRows: React.FC<{ rows: ResolvedRouteHopWithFallback[] }> = 
             <span className={styles.bestGuess}>
               {' '}({t('meshcore.route_detail_best_guess', 'best guess of')} {r.matchCount} {t('meshcore.route_detail_matches', 'matches')})
             </span>
+          )}
+          {r.alternatives && r.alternatives.length > 0 && (
+            <details className={styles.candidates}>
+              <summary>
+                {t('meshcore.route_detail_other_matches', 'Other repeaters with this hash')}{' '}
+                ({t('meshcore.route_detail_confidence', '{{percent}}% sure of {{name}}', { percent: Math.round((r.confidence ?? 0) * 100), name: r.name })})
+              </summary>
+              <ol className={styles.candidateList}>
+                {r.alternatives.map((name, k) => <li key={`${name}-${k}`}>{name}</li>)}
+              </ol>
+            </details>
           )}
           <CandidateList row={r} />
         </Row>

@@ -120,6 +120,18 @@ export function buildTracePathHops(
   return full.length > MAX_TRACE_PATH_HOPS ? outHops : full;
 }
 
+/** Repeaters (advType 2) and room servers (advType 3): the nodes that can relay. */
+export function isMeshCoreRelayContact(c: Pick<MeshCoreContact, 'advType'>): boolean {
+  return c.advType === 2 || c.advType === 3;
+}
+
+/** The server's choice for one hop, made over the whole route (`meshcoreRouteChain.ts`, #6991). */
+export interface RoutePick {
+  publicKey: string | null;
+  confidence: number;
+  alternatives: string[];
+}
+
 export interface RepeaterOption {
   publicKey: string;
   name: string;
@@ -140,7 +152,7 @@ export function repeaterHopOptions(
   hashBytes: 1 | 2 | 3 = 1,
 ): RepeaterOption[] {
   return contacts
-    .filter((c) => c.advType === 2 || c.advType === 3)
+    .filter(isMeshCoreRelayContact)
     .map((c) => ({
       publicKey: c.publicKey,
       name: c.advName || c.name || `${c.publicKey.slice(0, 8)}…`,
@@ -187,6 +199,10 @@ export interface ResolvedRouteHop {
   matchCount: number;
   /** Chosen candidate's position, when it has usable coordinates. */
   position: { lat: number; lon: number } | null;
+  /** 0–1, when the whole-route search chose among several matches. */
+  confidence?: number;
+  /** The other matches' names, best first; set with `confidence`. */
+  alternatives?: string[];
 }
 
 /**
@@ -204,8 +220,11 @@ export interface ResolvedRouteHop {
  *     matches uniquely); falls back to the alphabetically-first match when no
  *     candidate/neighbour has coordinates
  *   - no match           → `name: null` (callers render the raw hex hash)
+ *
+ * `picks` holds the whole-route search's choice per hop (#6991) and replaces
+ * the distance guess wherever it names one of the matches.
  */
-export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[]): ResolvedRouteHop[] {
+export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[], picks?: readonly RoutePick[]): ResolvedRouteHop[] {
   const width = pathHashBytesOf(hops);
   const options = repeaterHopOptions(contacts, width);
   const matchesPerHop = hops.map((h) => options.filter((o) => o.hopByte === h));
@@ -219,6 +238,19 @@ export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[]): Reso
     const ms = matchesPerHop[i];
     if (ms.length === 0) {
       resolved.push({ byte: hops[i], name: null, matchCount: 0, position: null });
+      continue;
+    }
+    const pick = ms.length > 1 ? picks?.[i] : undefined;
+    const picked = pick && ms.find((m) => m.publicKey.toLowerCase() === pick.publicKey);
+    if (pick && picked) {
+      resolved.push({
+        byte: hops[i],
+        name: picked.name,
+        matchCount: ms.length,
+        position: optionPosition(picked),
+        confidence: pick.confidence,
+        alternatives: pick.alternatives.flatMap((key) => ms.find((m) => m.publicKey.toLowerCase() === key)?.name ?? []),
+      });
       continue;
     }
     let best = ms[0];
@@ -247,8 +279,8 @@ export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[]): Reso
  * back to the raw hex (compact — these strings ride in airtime-limited
  * MeshCore replies).
  */
-export function resolveRouteNames(hops: PathHop[], contacts: MeshCoreContact[]): string[] {
-  return resolveRoute(hops, contacts).map((r) => r.name ?? r.byte);
+export function resolveRouteNames(hops: PathHop[], contacts: MeshCoreContact[], picks?: readonly RoutePick[]): string[] {
+  return resolveRoute(hops, contacts, picks).map((r) => r.name ?? r.byte);
 }
 
 /**
@@ -265,10 +297,10 @@ export function formatRoute(route: string | null | undefined, hops: number | nul
 
 /** {@link formatRoute} with each hop hash resolved to a relay name where known. */
 export function formatRouteNames(
-  route: string | null | undefined, hops: number | null | undefined, contacts: MeshCoreContact[],
+  route: string | null | undefined, hops: number | null | undefined, contacts: MeshCoreContact[], picks?: readonly RoutePick[],
 ): string | undefined {
   const pathHops = parsePathHops(route);
-  return pathHops.length > 0 ? resolveRouteNames(pathHops, contacts).join('→') : formatRoute(route, hops);
+  return pathHops.length > 0 ? resolveRouteNames(pathHops, contacts, picks).join('→') : formatRoute(route, hops);
 }
 
 // ---------------------------------------------------------------------------
@@ -338,8 +370,9 @@ export function resolveRouteWithFallback(
   contacts: MeshCoreContact[],
   pool: CrossSourceHopPool | null | undefined,
   receiver?: { lat: number; lon: number } | null,
+  picks?: readonly RoutePick[],
 ): ResolvedRouteHopWithFallback[] {
-  const own = resolveRoute(hops, contacts);
+  const own = resolveRoute(hops, contacts, picks);
   const candsFor = (i: number): CrossSourceHopCandidate[] => {
     if (!pool || own[i].matchCount > 0) return [];
     const byte = hops[i];

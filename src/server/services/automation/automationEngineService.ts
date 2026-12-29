@@ -1400,10 +1400,14 @@ export class AutomationEngineService {
       : null;
     // Naming the relays reads the source's contacts, so only do it for a rule that can use it (#6937).
     const wantsRouteNames = (this.index.get('trigger.message') ?? []).some((a) => a.usesRouteNames);
-    const routeNames = wantsRouteNames
-      ? formatRouteNames(msg.routePath, msg.hopCount,
-        msg.routePath && this.data.getMeshCoreContacts ? await this.data.getMeshCoreContacts(sourceId) : [])
-      : undefined;
+    let routeNames: string | undefined;
+    if (wantsRouteNames) {
+      const contacts = msg.routePath && this.data.getMeshCoreContacts ? await this.data.getMeshCoreContacts(sourceId) : [];
+      const picks = msg.routePath && contacts.length > 0
+        ? await this.data.getMeshCoreRoutePicks?.(sourceId, msg.routePath, contacts, msg.fromPublicKey)
+        : undefined;
+      routeNames = formatRouteNames(msg.routePath, msg.hopCount, contacts, picks);
+    }
     const ctx = buildMeshCoreMessageContext(msg, sourceId, this.now(), { channelName, reactionTarget, hopEmojis, routeNames });
     return this.runTrigger(
       ctx,

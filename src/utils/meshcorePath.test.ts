@@ -262,3 +262,24 @@ describe('buildTracePathHops (#5485)', () => {
     expect(buildTracePathHops([], TARGET, 1, { autoReturn: true, targetForwards: true })).toEqual([]);
   });
 });
+
+describe('resolveRoute with whole-route picks (#6991)', () => {
+  const A = 'a3' + '1'.repeat(62);
+  const B = 'a3' + '2'.repeat(62);
+  const contacts = [mk(A, 2, 'Alpha'), mk(B, 2, 'Bravo')];
+
+  it('takes the pick, its confidence and the other names', () => {
+    const [hop] = resolveRoute(['a3'], contacts, [{ publicKey: B, confidence: 0.8, alternatives: [A] }]);
+    expect(hop).toMatchObject({ name: 'Bravo', matchCount: 2, confidence: 0.8, alternatives: ['Alpha'] });
+  });
+
+  it('keeps the distance guess when the pick is not a contact we hold', () => {
+    const [hop] = resolveRoute(['a3'], contacts, [{ publicKey: 'a3' + '9'.repeat(62), confidence: 1, alternatives: [] }]);
+    expect(hop.name).toBe('Alpha');
+    expect(hop.confidence).toBeUndefined();
+  });
+
+  it('names the pick in {ROUTE_NAMES}', () => {
+    expect(formatRouteNames('a3', 1, contacts, [{ publicKey: B, confidence: 0.8, alternatives: [A] }])).toBe('Bravo');
+  });
+});

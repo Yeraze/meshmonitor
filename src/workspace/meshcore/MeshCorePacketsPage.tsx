@@ -37,7 +37,7 @@ import TimeWindowSelect from '../../components/packets/TimeWindowSelect';
 import { windowToSince, type TimeWindowKey } from '../../components/packets/timeWindow';
 import { toChartEntries } from '../../components/packetStatsChartData';
 import { formatTime, observerLabel, payloadLabel, resolvePacketFrom, routeLabel, validHash } from '../../components/MeshCore/meshcorePacketRows';
-import { candidatesTitle, hopText, useResolvedRouteHops } from '../../components/MeshCore/useResolvedRouteHops';
+import { routeEndsOf, candidatesTitle, hopText, useResolvedRouteHops } from '../../components/MeshCore/useResolvedRouteHops';
 import { isSourceNotConnectedError } from '../../utils/sourceNotConnected';
 import { formatDate, formatDateTime } from '../../utils/datetime';
 import { formatPacketTimestamp } from '../../utils/packetFormat';
@@ -581,7 +581,7 @@ function Decode({ packet, sourceId, contacts, grouped, nameOf }: {
   const decoded = useMemo(() => decodeMeshCorePacket(rawHex), [rawHex]);
   const group = decoded?.payload.groupText ?? decoded?.payload.groupData;
   const relayHops = useMemo(() => (decoded && !decoded.path.direct ? decoded.path.hops : []), [decoded]);
-  const { rows: relayRows } = useResolvedRouteHops(relayHops, sourceId, contacts);
+  const { rows: relayRows } = useResolvedRouteHops(relayHops, sourceId, contacts, routeEndsOf(decoded));
   // Today's decrypt-on-read (#5567): one request per opened frame. The reply has plaintext and the key's place, never the key.
   const { data: plainReply, isError, isLoading } = useQuery({
     queryKey: ['meshcore-decode', sourceId, rawHex],

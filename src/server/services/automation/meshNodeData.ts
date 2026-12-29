@@ -16,6 +16,8 @@ import { CHANNEL_DB_OFFSET } from '../../constants/meshtastic.js';
 import { parseHopEmojiOverrides } from '../../../utils/hopEmoji.js';
 import { sanitizeReticulumName } from '../../../utils/reticulumName.js';
 import { isOwnNodeNum as isOwnedByAnySource, isOwnPublicKey as isOwnedPubkeyByAnySource, isOwnMeshCoreName as isOwnMeshCoreNameAnySource } from '../../utils/ownNodes.js';
+import { getRouteLinks, pickRouteHops } from '../meshcoreRouteEvidence.js';
+import { parsePathHops } from '../../../utils/meshcorePath.js';
 
 function nodeIdOf(nodeNum: number): string {
   return `!${(nodeNum >>> 0).toString(16).padStart(8, '0')}`;
@@ -111,6 +113,22 @@ export function createMeshNodeDataProvider(): NodeDataProvider {
         return row ? { text: row.text, fromName: row.fromName ?? null } : null;
       } catch {
         return null;
+      }
+    },
+
+    async getMeshCoreRoutePicks(sourceId, route, contacts, senderKey) {
+      if (!sourceId) return undefined;
+      try {
+        const manager = sourceManagerRegistry.getManager(sourceId);
+        return pickRouteHops({
+          hops: parsePathHops(route),
+          contacts,
+          links: await getRouteLinks(sourceId),
+          receiverKey: manager && isMeshCoreManager(manager) ? manager.getLocalTelemetryNodeId() : null,
+          senderKey,
+        });
+      } catch {
+        return undefined;
       }
     },
 
