@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Meshtastic: node details show the node's **MAC address** with a copy button. MeshMonitor now also stores it for nodes heard over a direct connection, not only MQTT (#6942).
 - Meshtastic: a node that never reported its firmware version now shows **2.8+** or **Pre-2.8 identity**, worked out from its node number, public key and packet signatures. Adds a **Firmware 2.8+** node filter and upgrade-progress counts in the Firmware Status report. Adds migration 272 (#6950).
 
+### Fixed
+- Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).
+
 ## [4.18.4] - 2026-12-25
 
 The Christmas Edition. Adds quick messages, a Paths view in the Traceroute Explorer, and missed-message replay for the MeshCore Virtual Node. Caps subscriptions on the embedded MQTT broker (GHSA-7rcr-g932-x8pv). See the [v4.18.4 release notes](https://github.com/Yeraze/meshmonitor/releases/tag/v4.18.4) and the [release post](https://meshmonitor.org/blog/2026-12-25-v4.18.4-release) for the full list.

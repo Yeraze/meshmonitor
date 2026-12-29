@@ -991,7 +991,10 @@ export class VirtualNodeServer extends EventEmitter {
         isFavorite: node.isFavorite ? true : false,
         isKeyManuallyVerified: flags?.isKeyManuallyVerified,
         isMuted: flags?.isMuted,
-        hasXeddsaSigned: flags?.hasXeddsaSigned,
+        // The radio's flag is a snapshot from the last full NodeDB sync, so it
+        // misses a node first verified since then (#6992). The stored flag is
+        // set live by this source's radio and never cleared.
+        hasXeddsaSigned: flags?.hasXeddsaSigned || node.hasXeddsaSigned ? true : undefined,
         heardOnCurrentLora: flags?.heardOnCurrentLora ?? !node.viaMqtt,
       });
 
