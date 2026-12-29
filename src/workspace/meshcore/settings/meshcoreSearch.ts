@@ -35,6 +35,7 @@ export const MESHCORE_SECTION_TO_CATEGORY: Readonly<Record<string, string>> = {
   'meshcore-local-console': 'console',
   'meshcore-observer': 'observer',
   'meshcore-node-purge': 'maintenance',
+  'meshcore-config-security': 'maintenance',
   'meshcore-config-backup': 'maintenance',
   'meshcore-device-management': 'maintenance',
 };
@@ -49,6 +50,7 @@ export interface MeshCoreField {
 
 export const MESHCORE_FIELDS: MeshCoreField[] = [
   { id: 'meshcore.name', categoryId: 'name', labelKey: 'meshcore.config.name_label' },
+  { id: 'meshcore.publicKey', categoryId: 'name', labelKey: 'security_config.public_key' },
   { id: 'meshcore.lat', categoryId: 'location', labelKey: 'meshcore.config.latitude', fallback: 'Latitude' },
   { id: 'meshcore.lon', categoryId: 'location', labelKey: 'meshcore.config.longitude', fallback: 'Longitude' },
   { id: 'meshcore.advLoc', categoryId: 'location', labelKey: 'meshcore.config.advert_loc_policy' },

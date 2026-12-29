@@ -12,6 +12,7 @@ export function useMcDevice() {
   const scope = { sourceId };
   const status = meshCore.status;
   const local = status?.localNode ?? undefined;
+  const isRepeater = status?.deviceType === REPEATER || local?.advType === REPEATER;
   return {
     sourceId,
     deviceName,
@@ -23,7 +24,9 @@ export function useMcDevice() {
     loading: meshCore.loading,
     connected: status?.connected ?? false,
     isCompanion: status?.deviceType === COMPANION,
-    isRepeater: status?.deviceType === REPEATER || local?.advType === REPEATER,
+    isRepeater,
+    /** The device's real key; a Repeater's `localNode.publicKey` is a placeholder (#6964). */
+    publicKey: status?.publicKey ?? (isRepeater ? null : local?.publicKey ?? null),
     isAdmin: authStatus?.user?.isAdmin === true,
     canWriteConfig: hasPermission('configuration', 'write', scope),
     canReadConfig: hasPermission('configuration', 'read', scope),

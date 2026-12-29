@@ -47,6 +47,7 @@ const ALL_IDS = [
   'meshcore-device-actions',
   'meshcore-local-console',
   'meshcore-observer',
+  'meshcore-config-security',
   'meshcore-config-backup',
   'meshcore-device-management',
 ];
@@ -174,6 +175,7 @@ describe('MeshCore Device Configuration section nav', () => {
       'meshcore-config-telemetry',
       'meshcore-device-actions',
       'meshcore-local-console',
+      'meshcore-config-security',
       'meshcore-device-management',
     ]);
     expectChipsMatchPage(container);

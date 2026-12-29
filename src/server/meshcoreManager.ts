@@ -96,7 +96,7 @@ import {
 import { remapMeshCoreChannelReferences, type ChannelRemapSummary } from './services/meshcoreChannelRemapService.js';
 import { TxDisabledError } from './errors/txDisabledError.js';
 import { MeshCoreReactionError } from './errors/meshcoreReactionError.js';
-import { MeshCoreDeviceCommandError } from './errors/meshcoreDeviceCommandError.js';
+import { MeshCoreDeviceCommandError, isMeshCoreDeviceCommandError } from './errors/meshcoreDeviceCommandError.js';
 import { derivePublicKeyFromPrivateHex } from './utils/meshcoreKeyDerive.js';
 import {
   isReactionsOutboundEnabled,
@@ -11074,7 +11074,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * hex string, or null on failure. Companion only. SECURITY-SENSITIVE —
    * the caller is responsible for gating access.
    */
-  async exportPrivateKey(): Promise<string | null> {
+  async exportPrivateKey(opts: { reportDisabled?: boolean } = {}): Promise<string | null> {
     if (this.deviceType === MeshCoreDeviceType.REPEATER) {
       if (!this.connected) return null;
       this.requireRepeaterGate('keyExport', 'Private key export', '1.8.0');
@@ -11096,6 +11096,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       const response = await this.sendBridgeCommand('export_private_key', {});
       if (!response.success) {
         logger.warn(`[MeshCore] export_private_key failed: ${response.error}`);
+        // meshcore.js rejects with this word on RESP_CODE_DISABLED: the build
+        // has no ENABLE_PRIVATE_KEY_EXPORT (#6964).
+        if (opts.reportDisabled && response.error === 'disabled') {
+          throw new MeshCoreDeviceCommandError('FIRMWARE_UNSUPPORTED', 'This firmware build does not allow private key export');
+        }
         return null;
       }
       const hex = response.data?.private_key;
@@ -11103,6 +11108,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       logger.debug(`[MeshCore:${this.sourceId}] Private key exported`);
       return hex;
     } catch (error) {
+      if (isMeshCoreDeviceCommandError(error)) throw error;
       logger.error('[MeshCore] exportPrivateKey threw:', error);
       return null;
     }

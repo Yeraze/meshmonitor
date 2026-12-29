@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWorkspace } from '../../../test/renderWorkspace';
 import { athensFixture, SOURCE_IDS } from '../../../__fixtures__/athens';
@@ -7,6 +7,8 @@ import { SettingsProvider } from '../../../../contexts/SettingsContext';
 import { appBasename } from '../../../../init';
 import { RuntimeContext } from '../../runtime';
 import ObserverCategory from '../ObserverCategory';
+
+vi.mock('../../../../components/ToastContainer', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
 const TOKEN_URL = 'wss://tok.example:443';
 const PASSWORD_URL = 'wss://pw.example:443';

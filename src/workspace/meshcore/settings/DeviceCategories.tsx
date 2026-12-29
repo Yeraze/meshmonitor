@@ -22,6 +22,8 @@ import SettingText from '../../settings/kit/SettingText';
 import SettingToggle from '../../settings/kit/SettingToggle';
 import { Warn } from '../../settings/categories/RowParts';
 import { DeviceNotes, McDock, McPage } from './mcShared';
+import { UiIcon } from '../../../components/icons';
+import { useCopyWithToast } from '../../../hooks/useCopyWithToast';
 import { useMcDevice } from './useMcDevice';
 import styles from './McSettings.module.css';
 
@@ -34,6 +36,7 @@ function useDraft<T>() {
 
 export function NameCategory(_props: CategoryProps) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const d = useMcDevice();
   const saved = d.local?.name ?? '';
   const [draft, setDraft] = useDraft<string>();
@@ -57,6 +60,14 @@ export function NameCategory(_props: CategoryProps) {
         <SettingRow id="meshcore.name" label={label} help={t('meshcore.config.device_name_hint')} was={changed ? saved : undefined}>
           <SettingText value={name} maxLength={NAME_MAX} readOnly={!d.connected || !d.canWriteConfig || saving} onChange={setDraft} />
         </SettingRow>
+        {d.publicKey && (
+          <SettingRow id="meshcore.publicKey" label={t('security_config.public_key')} help={t('meshcore.security.public_key_description')}>
+            <span className={styles.mono} title={d.publicKey}>{`${d.publicKey.slice(0, 8)}…${d.publicKey.slice(-8)}`}</span>
+            <button type="button" className={styles.button} onClick={() => void copyWithToast(d.publicKey ?? '')}>
+              <UiIcon name="copy" size={16} /> {t('common.copy')}
+            </button>
+          </SettingRow>
+        )}
       </SettingGroup>
       <McDock
         changes={changed ? [label] : []}

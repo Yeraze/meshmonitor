@@ -8,33 +8,34 @@ import { ConfirmDialog } from '../shared/automation/ConfirmDialog';
 import { TypedConfirmDialog } from '../common/TypedConfirmDialog';
 import styles from './MeshCoreDeviceManagement.module.css';
 import type { DeviceManagementCapabilities } from './deviceManagementCapabilities';
-import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface Props {
   actions: Pick<
     MeshCoreActions,
-    'rebootDevice' | 'exportPrivateKey' | 'importPrivateKey' | 'factoryReset'
+    'rebootDevice' | 'factoryReset'
   > & Partial<Pick<MeshCoreActions, 'powerOffDevice'>>;
   deviceName?: string;
   publicKey?: string;
   capabilities: DeviceManagementCapabilities;
-  /** Admin only: the server enforces `requireAdmin` on factory reset, power-off and key restore. */
+  /** Admin only: the server enforces `requireAdmin` on factory reset and power-off. */
   isAdmin: boolean;
   isCompanion: boolean;
   firmwareVer?: number;
   /** The source reaches the device over TCP / WiFi. */
   overNetwork: boolean;
-  /** Fired after a successful restore, power-off or reboot, so the parent can refresh. */
+  /** "Back up first" in the factory reset dialog: reads the private key in the Security section. */
+  onBackupKey: () => void;
+  /** Fired after a successful power-off or reboot, so the parent can refresh. */
   onDeviceChanged?: () => void;
 }
 
 /**
- * Danger-zone device management: reboot, power off, key backup / restore and
- * (Companion) factory reset. Shared by the Companion and the Repeater: the
+ * Danger-zone device management: reboot, power off and (Companion)
+ * factory reset. Key backup and restore are in MeshCoreSecuritySection. Shared by the Companion and the Repeater: the
  * parent passes the capabilities its device offers.
  *
- * Every destructive action confirms in an in-app dialog (#5830). Power-off,
- * key restore and factory reset need the device name typed. The hook sends
+ * Every destructive action confirms in an in-app dialog (#5830). Power-off
+ * and factory reset need the device name typed. The hook sends
  * `confirm: true` for the server's DANGER_CONFIRM_REQUIRED check, so these
  * dialogs are the only guard.
  */
@@ -47,19 +48,12 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
   isCompanion,
   firmwareVer,
   overNetwork,
+  onBackupKey,
   onDeviceChanged,
 }) => {
   const { t } = useTranslation();
   const [rebooting, setRebooting] = useState(false);
   const [rebootConfirmOpen, setRebootConfirmOpen] = useState(false);
-  const [exportingKey, setExportingKey] = useState(false);
-  const [exportedKey, setExportedKey] = useState<string | null>(null);
-  const [importKeyOpen, setImportKeyOpen] = useState(false);
-  const [importKeyDraft, setImportKeyDraft] = useState('');
-  const [importingKey, setImportingKey] = useState(false);
-  const [importKeyError, setImportKeyError] = useState<string | null>(null);
-  // The validated key waiting on the typed-name dialog.
-  const [pendingImportKey, setPendingImportKey] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [powerOffOpen, setPowerOffOpen] = useState(false);
@@ -109,64 +103,7 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
     }
   };
 
-  const handleExportKey = async () => {
-    setExportingKey(true);
-    setExportedKey(null);
-    try {
-      const hex = await actions.exportPrivateKey();
-      if (hex) {
-        setExportedKey(hex);
-      }
-    } finally {
-      setExportingKey(false);
-    }
-  };
-
-  const handleCopyKey = async () => {
-    if (!exportedKey) return;
-    try {
-      if (!(await copyTextToClipboard(exportedKey))) throw new Error('Clipboard copy failed');
-    } catch {
-      window.prompt('Copy this private key:', exportedKey);
-    }
-  };
-
-  /** Validates the draft, then asks for the typed name. Sends nothing. */
-  const requestImportKey = () => {
-    if (importingKey) return;
-    const hex = importKeyDraft.trim();
-    if (!/^[0-9a-fA-F]{128}$/.test(hex)) {
-      setImportKeyError(t('meshcore.config.import_key_invalid', 'Key must be a 128-character hex string.'));
-      return;
-    }
-    setImportKeyError(null);
-    setPendingImportKey(hex);
-  };
-
-  const handleImportKey = async () => {
-    const hex = pendingImportKey;
-    if (!hex || importingKey) return;
-    setImportingKey(true);
-    setImportKeyError(null);
-    try {
-      const ok = await actions.importPrivateKey(hex, { confirm: true });
-      if (ok) {
-        setImportKeyOpen(false);
-        setImportKeyDraft('');
-        onDeviceChanged?.();
-      } else {
-        setImportKeyError(t('meshcore.config.import_key_failed', 'Import failed.'));
-      }
-    } finally {
-      setImportingKey(false);
-      setPendingImportKey(null);
-    }
-  };
-
   const showPowerOff = capabilities.powerOff && isAdmin && !!actions.powerOffDevice;
-  const showImport = capabilities.keyImport && isAdmin;
-  // Export is admin-only on the server too (#6649).
-  const showExport = capabilities.keyExport && isAdmin;
 
   return (
     // The id wraps the whole zone so the section filter hides all of it.
@@ -197,29 +134,6 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
             </DangerZoneButton>
           )}
 
-          {showExport && (
-            <DangerZoneButton
-              variant="plain"
-              onClick={handleExportKey}
-              disabled={exportingKey}
-              title={capabilities.reasons?.keyExport}
-            >
-              {exportingKey
-                ? t('meshcore.config.exporting_key', 'Exporting…')
-                : t('meshcore.config.export_key_button', 'Backup Private Key')}
-            </DangerZoneButton>
-          )}
-
-          {showImport && (
-            <DangerZoneButton
-              onClick={() => { setImportKeyDraft(''); setImportKeyError(null); setImportKeyOpen(true); }}
-              title={capabilities.reasons?.keyImport}
-              data-testid="meshcore-import-key-button"
-            >
-              {t('meshcore.config.import_key_button', 'Restore Private Key')}
-            </DangerZoneButton>
-          )}
-
           {capabilities.factoryReset && isAdmin && (
             <DangerZoneButton
               onClick={() => setResetOpen(true)}
@@ -231,52 +145,6 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
             </DangerZoneButton>
           )}
         </DangerZoneActions>
-
-        {exportedKey && (
-          <div className={styles.panel}>
-            <div className={styles.warn}>
-              {t('meshcore.config.export_key_warning', 'Store this key securely. Anyone with it can impersonate this device.')}
-            </div>
-            <div className={styles.mono}>{exportedKey}</div>
-            <button
-              type="button"
-              className={`btn-secondary ${styles.smallBtn}`}
-              onClick={handleCopyKey}
-            >
-              {t('meshcore.config.copy_key', 'Copy to clipboard')}
-            </button>
-          </div>
-        )}
-
-        {importKeyOpen && (
-          <div className={styles.panel}>
-            <div className={styles.error}>
-              {t('meshcore.config.import_key_warning', 'This replaces the device identity. All contacts will need to re-discover this node.')}
-            </div>
-            <input
-              type="text"
-              value={importKeyDraft}
-              onChange={(e) => setImportKeyDraft(e.target.value)}
-              disabled={importingKey}
-              placeholder="128-character hex private key"
-              aria-label={t('meshcore.config.import_key_input', 'Private key (hex)')}
-              className={styles.keyInput}
-            />
-            {importKeyError && (
-              <div className={styles.errorGap} role="alert">{importKeyError}</div>
-            )}
-            <div className={styles.row}>
-              <button type="button" className="btn-secondary" onClick={() => setImportKeyOpen(false)} disabled={importingKey}>
-                {t('meshcore.config.cancel', 'Cancel')}
-              </button>
-              <button type="button" className={`btn-primary ${styles.errorText}`} onClick={requestImportKey} disabled={importingKey || importKeyDraft.trim().length === 0}>
-                {importingKey
-                  ? t('meshcore.config.importing_key', 'Importing…')
-                  : t('meshcore.config.import_key_confirm_button', 'Import Key')}
-              </button>
-            </div>
-          </div>
-        )}
 
         {rebootConfirmOpen && (
           <ConfirmDialog
@@ -347,7 +215,7 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
             <button
               type="button"
               className="btn-link"
-              onClick={() => { setResetOpen(false); void handleExportKey(); }}
+              onClick={() => { setResetOpen(false); onBackupKey(); }}
               data-testid="meshcore-factory-reset-backup"
             >
               {t('meshcore.config.export_key_button', 'Backup Private Key')}
@@ -355,37 +223,6 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
           </p>
         </TypedConfirmDialog>
 
-        <TypedConfirmDialog
-          isOpen={pendingImportKey !== null}
-          title={t('meshcore.config.import_key_dialog_title', 'Replace the device identity?')}
-          confirmWord={typedWord}
-          confirmLabel={t('meshcore.config.import_key_confirm_button', 'Import Key')}
-          danger
-          busy={importingKey}
-          onConfirm={() => { void handleImportKey(); }}
-          onCancel={() => setPendingImportKey(null)}
-        >
-          <p>
-            {t(
-              'meshcore.config.import_key_dialog_body',
-              'This REPLACES the device identity with the imported private key. Every contact will need to re-discover this node. It cannot be undone without the old key.',
-            )}
-          </p>
-          {!isCompanion && (
-            <p>
-              {t(
-                'meshcore.config.import_key_repeater_note',
-                'The repeater reboots to apply the key. Saved remote-admin credentials for the old key stop working.',
-              )}
-            </p>
-          )}
-          <p>
-            {t('meshcore.config.import_key_type_name', {
-              name: shownName,
-              defaultValue: 'Type the device name to confirm.',
-            })}
-          </p>
-        </TypedConfirmDialog>
       </DangerZone>
     </div>
   );
