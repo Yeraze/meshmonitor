@@ -35,6 +35,7 @@ import DestinationPanel from './DestinationPanel';
 import { peerMark, peerTone, shortHash, useRnsRuntime } from './runtime';
 import styles from './Reticulum.module.css';
 import { needsPermission } from '../patterns/permissionNeeds';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 const nullable = (v: number | null, digits = 0) => (v === null || v === undefined ? '—' : digits > 0 ? v.toFixed(digits) : String(v));
 
@@ -91,7 +92,7 @@ export default function DestinationsPage() {
 
   const copy = async (hash: string) => {
     try {
-      await navigator.clipboard.writeText(hash);
+      if (!(await copyTextToClipboard(hash))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt(t('reticulum.destinations.copy_fallback', 'Copy this destination hash:'), hash);
     }

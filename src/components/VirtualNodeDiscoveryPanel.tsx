@@ -15,6 +15,7 @@ import { AVAHI_CHECK_COMMAND, buildAvahiInstallCommand, buildAvahiServiceFile } 
 import { UiIcon } from './icons';
 import { NumberInput } from './common/NumberInput';
 import styles from './VirtualNodeDiscoveryPanel.module.css';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface MdnsStatus {
   state: 'announced' | 'off' | 'unavailable';
@@ -86,7 +87,7 @@ const VirtualNodeDiscoveryPanel: React.FC<VirtualNodeDiscoveryPanelProps> = ({ s
   const handleCopy = async () => {
     if (!file) return;
     try {
-      await navigator.clipboard.writeText(buildAvahiInstallCommand(file));
+      if (!(await copyTextToClipboard(buildAvahiInstallCommand(file)))) throw new Error('Clipboard copy failed');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {

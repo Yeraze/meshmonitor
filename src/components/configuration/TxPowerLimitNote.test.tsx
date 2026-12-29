@@ -4,9 +4,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, o?: object) => (o ? `${key} ${JSON.stringify(o)}` : key) }),
-}));
+vi.mock('react-i18next', () => {
+  const t = (key: string, o?: object) => (o ? `${key} ${JSON.stringify(o)}` : key);
+  return { useTranslation: () => ({ t }) };
+});
 
 import { TxPowerLimitNote } from './TxPowerLimitNote';
 import { maxTxPowerDbm, regionPowerLimitDbm } from './constants';

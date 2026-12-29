@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../shared/automation/ConfirmDialog';
 import { TypedConfirmDialog } from '../common/TypedConfirmDialog';
 import styles from './MeshCoreDeviceManagement.module.css';
 import type { DeviceManagementCapabilities } from './deviceManagementCapabilities';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface Props {
   actions: Pick<
@@ -124,7 +125,7 @@ export const MeshCoreDeviceManagement: React.FC<Props> = ({
   const handleCopyKey = async () => {
     if (!exportedKey) return;
     try {
-      await navigator.clipboard.writeText(exportedKey);
+      if (!(await copyTextToClipboard(exportedKey))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt('Copy this private key:', exportedKey);
     }
