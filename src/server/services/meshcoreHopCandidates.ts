@@ -69,7 +69,7 @@ export async function isCrossSourceHopResolutionEnabled(): Promise<boolean> {
 }
 
 /** The node's display position: an enabled override wins, then the advert fix. */
-function nodePosition(n: DbMeshCoreNode): { latitude: number; longitude: number } | null {
+export function nodePosition(n: DbMeshCoreNode): { latitude: number; longitude: number } | null {
   const useOverride = n.positionOverrideEnabled === true
     && typeof n.latitudeOverride === 'number' && typeof n.longitudeOverride === 'number';
   const lat = useOverride ? n.latitudeOverride : n.latitude;

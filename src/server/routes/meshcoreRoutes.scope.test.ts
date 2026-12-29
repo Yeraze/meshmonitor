@@ -72,6 +72,7 @@ const { default: ingestReadRoutes } = await import('./meshcoreIngestReadRoutes.j
 const { default: filterRoutes } = await import('./meshcoreFilterRoutes.js');
 const { default: traceRoutes } = await import('./meshcoreTraceRoutes.js');
 const { default: hopCandidatesRoutes } = await import('./meshcoreHopCandidatesRoutes.js');
+const { default: routePicksRoutes } = await import('./meshcoreRoutePicksRoutes.js');
 const { default: estimatedPositionRoutes } = await import('./meshcoreEstimatedPositionRoutes.js');
 const { default: pathLinksRoutes } = await import('./meshcorePathLinksRoutes.js');
 const { perSourceCliHistoryRouter } = await import('./meshcoreCliHistoryRoutes.js');
@@ -784,6 +785,10 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
   hopCandidates: {
     'GET /hop-candidates': 'read',
   },
+  // #6991: which repeater a shared route hash names. Stored data; sends nothing.
+  routePicks: {
+    'GET /route-picks': 'read',
+  },
   // #6260: estimated positions solved on read from stored neighbour/trace data; sends nothing.
   estimatedPositions: {
     'GET /estimated-positions': 'read',
@@ -840,6 +845,7 @@ describe('guard: every MeshCore route is classified', () => {
     filter: filterRoutes,
     trace: traceRoutes,
     hopCandidates: hopCandidatesRoutes,
+    routePicks: routePicksRoutes,
     estimatedPositions: estimatedPositionRoutes,
     pathLinks: pathLinksRoutes,
     cliHistory: perSourceCliHistoryRouter,

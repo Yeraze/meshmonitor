@@ -65,4 +65,16 @@ describe('RouteHopRows', () => {
     render(<RouteHopRows rows={[]} />);
     expect(screen.getByText('Direct (no relays)')).toBeTruthy();
   });
+
+  it('marks a hop the whole-route search could not settle, and lists the others (#6991)', () => {
+    render(<RouteHopRows rows={[{ ...ownHop('a3', 'Twin One', 2), confidence: 0.3, alternatives: ['Twin Two'] }]} />);
+    expect(screen.getByText('Twin One?')).toBeTruthy();
+    expect(screen.getByText('Twin Two')).toBeTruthy();
+  });
+
+  it('shows a settled hop without the question mark', () => {
+    render(<RouteHopRows rows={[{ ...ownHop('a3', 'Twin One', 2), confidence: 0.95, alternatives: ['Twin Two'] }]} />);
+    expect(screen.getByText('Twin One')).toBeTruthy();
+    expect(screen.queryByText('Twin One?')).toBeNull();
+  });
 });

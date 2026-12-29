@@ -54,7 +54,7 @@ const MeshCoreMessageRouteModal: React.FC<Props> = ({ message, fromLabel, contac
   const { contentRef, onKeyDown } = useDialogA11y(onClose);
 
   const hops = useMemo(() => parsePathHops(message.routePath), [message.routePath]);
-  const { rows, width } = useResolvedRouteHops(hops, sourceId, contacts);
+  const { rows, width } = useResolvedRouteHops(hops, sourceId, contacts, { endsAtUs: true, senderKey: message.fromPublicKey });
 
   // The flow line (sender → relays → local node); see routeFlowPoints.
   const flowPoints = useMemo(

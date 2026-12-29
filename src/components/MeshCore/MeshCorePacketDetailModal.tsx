@@ -18,7 +18,7 @@ import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { UiIcon } from '../icons';
 import apiService, { type MeshCoreGroupPacketPlaintext } from '../../services/api';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
-import { useResolvedRouteHops } from './useResolvedRouteHops';
+import { routeEndsOf, useResolvedRouteHops } from './useResolvedRouteHops';
 import { RouteHopRows } from './MeshCoreRouteHops';
 import styles from './MeshCorePacketDetailModal.module.css';
 
@@ -82,7 +82,7 @@ const MeshCorePacketDetailModal: React.FC<Props> = ({ packet, sourceId, contacts
     () => (decoded && !decoded.path.direct ? decoded.path.hops : []),
     [decoded],
   );
-  const { rows: relayRows } = useResolvedRouteHops(relayHops, sourceId, contacts);
+  const { rows: relayRows } = useResolvedRouteHops(relayHops, sourceId, contacts, routeEndsOf(decoded));
 
   const [groupDecode, setGroupDecode] = useState<GroupDecodeState>({ status: 'idle' });
   useEffect(() => {
