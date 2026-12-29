@@ -62,10 +62,12 @@ export function NameCategory(_props: CategoryProps) {
         </SettingRow>
         {d.publicKey && (
           <SettingRow id="meshcore.publicKey" label={t('security_config.public_key')} help={t('meshcore.security.public_key_description')}>
-            <span className={styles.mono} title={d.publicKey}>{`${d.publicKey.slice(0, 8)}…${d.publicKey.slice(-8)}`}</span>
-            <button type="button" className={styles.button} onClick={() => void copyWithToast(d.publicKey ?? '')}>
-              <UiIcon name="copy" size={16} /> {t('common.copy')}
-            </button>
+            <span className={styles.keyValue}>
+              <span className={styles.mono} title={d.publicKey}>{`${d.publicKey.slice(0, 8)}…${d.publicKey.slice(-8)}`}</span>
+              <button type="button" className={styles.button} onClick={() => void copyWithToast(d.publicKey ?? '')}>
+                <UiIcon name="copy" size={16} /> {t('common.copy')}
+              </button>
+            </span>
           </SettingRow>
         )}
       </SettingGroup>
