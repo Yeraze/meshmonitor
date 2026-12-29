@@ -71,7 +71,7 @@ import { loadMqttConsentHiddenSet, dropMessagesNamingHiddenNodes } from '../util
 import { deleteCoverageImportsForSource } from '../services/coverageImportService.js';
 import { reticulumBlocklist } from '../services/reticulumBlocklist.js';
 import { meshcorePathLinkRecorder } from '../services/meshcorePathLinks.js';
-import { discardRouteLinks } from '../services/meshcoreRouteEvidence.js';
+import { discardRouteEvidence } from '../services/meshcoreRouteEvidence.js';
 import { discardPathHashCollisionSource } from '../services/meshcorePathHashCollisionWatch.js';
 import { relayByteOf } from '../../utils/relayByte.js';
 
@@ -2219,7 +2219,7 @@ router.delete('/:id', requirePermission('sources', 'write'), async (req: Request
     // anything still pending in memory first so a later flush can't re-add rows.
     try {
       meshcorePathLinkRecorder.discardSource(req.params.id);
-      discardRouteLinks(req.params.id);
+      discardRouteEvidence(req.params.id);
       await databaseService.meshcorePathLinks.deleteBySourceId(req.params.id);
     } catch (pathLinksError) {
       logger.warn(`Failed to purge MeshCore path links for deleted source ${req.params.id}:`, pathLinksError);

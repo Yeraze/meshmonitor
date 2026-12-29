@@ -269,17 +269,25 @@ describe('resolveRoute with whole-route picks (#6991)', () => {
   const contacts = [mk(A, 2, 'Alpha'), mk(B, 2, 'Bravo')];
 
   it('takes the pick, its confidence and the other names', () => {
-    const [hop] = resolveRoute(['a3'], contacts, [{ publicKey: B, confidence: 0.8, alternatives: [A] }]);
+    const [hop] = resolveRoute(['a3'], contacts, [{ publicKey: B, name: 'Bravo', confidence: 0.8, alternatives: ['Alpha'] }]);
     expect(hop).toMatchObject({ name: 'Bravo', matchCount: 2, confidence: 0.8, alternatives: ['Alpha'] });
   });
 
-  it('keeps the distance guess when the pick is not a contact we hold', () => {
-    const [hop] = resolveRoute(['a3'], contacts, [{ publicKey: 'a3' + '9'.repeat(62), confidence: 1, alternatives: [] }]);
-    expect(hop.name).toBe('Alpha');
-    expect(hop.confidence).toBeUndefined();
+  it('names a repeater the contact list does not hold', () => {
+    const pick = { publicKey: 'a3' + '9'.repeat(62), name: 'Old Hill', confidence: 0.9, alternatives: ['Alpha'] };
+    expect(resolveRoute(['a3'], [contacts[0]], [pick])[0]).toMatchObject({ name: 'Old Hill', matchCount: 2, position: null });
+    expect(resolveRoute(['a3'], [], [pick])[0].name).toBe('Old Hill');
+  });
+
+  it('keeps the distance guess when the pick is empty or redacted', () => {
+    for (const publicKey of [null, 'a3' + '9'.repeat(62)]) {
+      const [hop] = resolveRoute(['a3'], contacts, [{ publicKey, name: null, confidence: 0, alternatives: [] }]);
+      expect(hop.name).toBe('Alpha');
+      expect(hop.confidence).toBeUndefined();
+    }
   });
 
   it('names the pick in {ROUTE_NAMES}', () => {
-    expect(formatRouteNames('a3', 1, contacts, [{ publicKey: B, confidence: 0.8, alternatives: [A] }])).toBe('Bravo');
+    expect(formatRouteNames('a3', 1, contacts, [{ publicKey: B, name: 'Bravo', confidence: 0.8, alternatives: ['Alpha'] }])).toBe('Bravo');
   });
 });

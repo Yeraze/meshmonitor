@@ -152,6 +152,7 @@ function accuracy(seed: number, learnedShare: number): { before: number; after: 
       hops, relays, links: learned, now: NOW,
       receiver: { publicKey: receiver.publicKey, position: { lat: receiver.lat, lon: receiver.lon } },
     });
+    expect(chain.every((h) => h.confidence >= 0 && h.confidence <= 1)).toBe(true);
     route.forEach((r, i) => {
       hopCount++;
       if (old[i].name === r.name) before++;

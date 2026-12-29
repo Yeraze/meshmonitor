@@ -76,10 +76,8 @@ export interface NodeDataProvider {
   getMeshCoreMessage?(sourceId: string | null, messageId: string): Promise<{ text: string; fromName: string | null } | null>;
   /** Contacts of a MeshCore source, to name the relays of a route (#6937). Optional; absent = raw hop hashes. */
   getMeshCoreContacts?(sourceId: string | null): Promise<MeshCoreContact[]>;
-  /** The whole-route choice for hops that several of `contacts` share (#6991). */
-  getMeshCoreRoutePicks?(
-    sourceId: string | null, route: string, contacts: MeshCoreContact[], senderKey?: string | null,
-  ): Promise<RoutePick[] | undefined>;
+  /** The repeater each hop of a received route names, chosen over the whole route (#6991). */
+  getMeshCoreRoutePicks?(sourceId: string | null, route: string, senderKey?: string | null): Promise<RoutePick[] | undefined>;
   /** True when `name` is the local node name of any MeshCore source (#5763 self guard). */
   isOwnMeshCoreName?(name: string): Promise<boolean>;
   /**

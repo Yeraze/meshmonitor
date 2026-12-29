@@ -1403,8 +1403,8 @@ export class AutomationEngineService {
     let routeNames: string | undefined;
     if (wantsRouteNames) {
       const contacts = msg.routePath && this.data.getMeshCoreContacts ? await this.data.getMeshCoreContacts(sourceId) : [];
-      const picks = msg.routePath && contacts.length > 0
-        ? await this.data.getMeshCoreRoutePicks?.(sourceId, msg.routePath, contacts, msg.fromPublicKey)
+      const picks = msg.routePath
+        ? await this.data.getMeshCoreRoutePicks?.(sourceId, msg.routePath, msg.fromPublicKey)
         : undefined;
       routeNames = formatRouteNames(msg.routePath, msg.hopCount, contacts, picks);
     }

@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRouteTestApp, type RouteTestHarness } from '../test-helpers/routeTestApp.js';
 import routePicksRoutes from './meshcoreRoutePicksRoutes.js';
-import { discardRouteLinks } from '../services/meshcoreRouteEvidence.js';
+import { discardRouteEvidence } from '../services/meshcoreRouteEvidence.js';
 
 const OWN = 'rt-picks-own';
 const OTHER = 'rt-picks-other';
@@ -29,7 +29,7 @@ beforeEach(async () => {
   for (const id of [OWN, OTHER]) {
     await harness.db.sources.deleteSource(id).catch(() => {});
     await harness.db.sources.createSource({ id, name: id, type: 'meshcore', config: {}, enabled: true });
-    discardRouteLinks(id);
+    discardRouteEvidence(id);
   }
   const lastHeard = Date.now();
   // Only the positions tell the two 7f repeaters apart.
@@ -42,7 +42,7 @@ afterEach(async () => {
   await harness.db.meshcore.deleteAllNodes();
   for (const id of [OWN, OTHER]) {
     await harness.db.sources.deleteSource(id).catch(() => {});
-    discardRouteLinks(id);
+    discardRouteEvidence(id);
   }
   await harness.cleanup();
 });
@@ -50,14 +50,15 @@ afterEach(async () => {
 const path = (query = 'hops=7f,a3', id = OWN) => `/api/sources/${id}/meshcore/route-picks?${query}`;
 
 describe('GET /route-picks', () => {
-  it('names the repeater that fits the route, by key only', async () => {
+  it('names the repeater that fits the route, and gives no position', async () => {
     const agent = await harness.loginAs(harness.limited);
     await grantReadAndMap(harness.limited.id, OWN);
     const res = await agent.get(path());
     expect(res.status).toBe(200);
     expect(res.body.data.hops.map((h: { publicKey: string }) => h.publicKey)).toEqual([NEAR, NEXT]);
     expect(res.body.data.hops[0].confidence).toBeGreaterThan(0.9);
-    expect(res.body.data.hops[0].alternatives).toEqual([FAR]);
+    expect(res.body.data.hops[0].alternatives).toEqual(['Far']);
+    expect(res.body.data.hops[0].name).toBe('Near');
     expect(JSON.stringify(res.body)).not.toMatch(/lat|lon|position/i);
   });
 
@@ -75,10 +76,10 @@ describe('GET /route-picks', () => {
     expect((await agent.get(path())).status).toBe(403);
   });
 
-  it('answers with no picks when no hop is shared', async () => {
+  it('answers a hop nobody matches with a null key', async () => {
     const agent = await harness.loginAs(harness.limited);
     await grantReadAndMap(harness.limited.id, OWN);
-    expect((await agent.get(path('hops=a3'))).body.data).toEqual({ hops: [] });
+    expect((await agent.get(path('hops=01'))).body.data.hops).toEqual([{ publicKey: null, name: null, confidence: 0, alternatives: [] }]);
   });
 
   it.each(['', 'hops=', 'hops=zz', 'hops=7f,7', `hops=${Array(65).fill('7f').join(',')}`])('rejects bad hops (%#)', async (query) => {

@@ -195,7 +195,7 @@ import { maybeRecordMeshCoreLink } from './services/crossSourceLinkRecorder.js';
 import { maybeRecordMeshCoreDirectRf } from './services/directRfContactRecorder.js';
 import { walkaboutService } from './services/walkaboutService.js';
 import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
-import { peekRouteLinks, pickRouteHops } from './services/meshcoreRouteEvidence.js';
+import { peekRouteEvidence, pickRouteHops } from './services/meshcoreRouteEvidence.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { parsePathHops, pathHashBytesOf, formatRoute, formatRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
@@ -15849,12 +15849,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // path_len's top two bits — inferred from the hop hex width.
     const routeHops = parsePathHops(route);
     const hashSizeStr = routeHops.length > 0 ? String(pathHashBytesOf(routeHops)) : '—';
-    const contacts = this.getContacts();
-    const links = routeHops.length > 0 ? peekRouteLinks(this.sourceId) : null;
-    const picks = links
-      ? pickRouteHops({ hops: routeHops, contacts, links, receiverKey: this.getLocalTelemetryNodeId() })
+    const evidence = routeHops.length > 0 ? peekRouteEvidence(this.sourceId) : null;
+    const picks = evidence
+      ? pickRouteHops({ hops: routeHops, evidence, receiverKey: this.getLocalTelemetryNodeId() })
       : undefined;
-    const routeNamesStr = formatRouteNames(route, hops, contacts, picks) ?? '—';
+    const routeNamesStr = formatRouteNames(route, hops, this.getContacts(), picks) ?? '—';
     // {SCOPE} resolves to the region name when known, "(unscoped)" when the
     // message was explicitly unscoped (scopeCode === 0), or "—" otherwise (#3865).
     let scopeStr: string;

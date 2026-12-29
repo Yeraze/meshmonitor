@@ -128,7 +128,10 @@ export function isMeshCoreRelayContact(c: Pick<MeshCoreContact, 'advType'>): boo
 /** The server's choice for one hop, made over the whole route (`meshcoreRouteChain.ts`, #6991). */
 export interface RoutePick {
   publicKey: string | null;
+  /** Null when nothing matches, or redacted for an anonymous viewer. */
+  name: string | null;
   confidence: number;
+  /** The other matches' names, best first. */
   alternatives: string[];
 }
 
@@ -147,6 +150,11 @@ export interface RepeaterOption {
  * (advType 3) — the relay infrastructure a path traverses — with display names
  * and their hop hash at the active `hashBytes` width, sorted by name.
  */
+/** The name a hop shows: the node's own, else the start of its key. */
+export function hopNameOf(c: Pick<MeshCoreContact, 'publicKey' | 'advName' | 'name'>): string {
+  return c.advName || c.name || `${c.publicKey.slice(0, 8)}…`;
+}
+
 export function repeaterHopOptions(
   contacts: MeshCoreContact[],
   hashBytes: 1 | 2 | 3 = 1,
@@ -155,7 +163,7 @@ export function repeaterHopOptions(
     .filter(isMeshCoreRelayContact)
     .map((c) => ({
       publicKey: c.publicKey,
-      name: c.advName || c.name || `${c.publicKey.slice(0, 8)}…`,
+      name: hopNameOf(c),
       hopByte: hopByteForKey(c.publicKey, hashBytes),
       latitude: c.latitude,
       longitude: c.longitude,
@@ -222,7 +230,8 @@ export interface ResolvedRouteHop {
  *   - no match           → `name: null` (callers render the raw hex hash)
  *
  * `picks` holds the whole-route search's choice per hop (#6991) and replaces
- * the distance guess wherever it names one of the matches.
+ * the distance guess. The server knows more repeaters than `contacts` holds, so
+ * a pick can also name a hop that no contact matches.
  */
 export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[], picks?: readonly RoutePick[]): ResolvedRouteHop[] {
   const width = pathHashBytesOf(hops);
@@ -236,21 +245,21 @@ export function resolveRoute(hops: PathHop[], contacts: MeshCoreContact[], picks
   const resolved: ResolvedRouteHop[] = [];
   for (let i = 0; i < hops.length; i++) {
     const ms = matchesPerHop[i];
-    if (ms.length === 0) {
-      resolved.push({ byte: hops[i], name: null, matchCount: 0, position: null });
-      continue;
-    }
-    const pick = ms.length > 1 ? picks?.[i] : undefined;
-    const picked = pick && ms.find((m) => m.publicKey.toLowerCase() === pick.publicKey);
-    if (pick && picked) {
+    const pick = picks?.[i];
+    const held = pick && ms.find((m) => m.publicKey.toLowerCase() === pick.publicKey);
+    const pickedName = held?.name ?? pick?.name;
+    if (pick && pickedName) {
       resolved.push({
         byte: hops[i],
-        name: picked.name,
-        matchCount: ms.length,
-        position: optionPosition(picked),
-        confidence: pick.confidence,
-        alternatives: pick.alternatives.flatMap((key) => ms.find((m) => m.publicKey.toLowerCase() === key)?.name ?? []),
+        name: pickedName,
+        matchCount: pick.alternatives.length + 1,
+        position: held ? optionPosition(held) : null,
+        ...(pick.alternatives.length > 0 ? { confidence: pick.confidence, alternatives: pick.alternatives } : null),
       });
+      continue;
+    }
+    if (ms.length === 0) {
+      resolved.push({ byte: hops[i], name: null, matchCount: 0, position: null });
       continue;
     }
     let best = ms[0];

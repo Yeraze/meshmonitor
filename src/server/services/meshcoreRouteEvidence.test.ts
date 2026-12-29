@@ -26,24 +26,22 @@ describe('buildRouteLinks (#6991)', () => {
 });
 
 describe('pickRouteHops', () => {
-  const contacts = [
-    { publicKey: A, advType: 2, lastSeen: NOW },
-    { publicKey: B, advType: 3, lastSeen: NOW },
-    { publicKey: key('aa03'), advType: 1, lastSeen: NOW },
-  ];
-  const links = new Map([[routeLinkKey(B, US), 0.9]]);
+  const node = (publicKey: string, name: string, relay = true) => ({ publicKey, name, relay, position: null, lastHeardMs: NOW });
+  const evidence = {
+    nodes: [node(A, 'Alpha'), node(B, 'Bravo'), node(key('aa03'), 'Phone', false)],
+    links: new Map([[routeLinkKey(B, US), 0.9]]),
+  };
 
   it('picks among relays only, using the receiver', () => {
-    const picks = pickRouteHops({ hops: ['aa'], contacts, links, receiverKey: US, now: NOW })!;
-    expect(picks[0].publicKey).toBe(B);
-    expect(picks[0].alternatives).toEqual([A]);
+    const [hop] = pickRouteHops({ hops: ['aa'], evidence, receiverKey: US, now: NOW });
+    expect(hop).toMatchObject({ publicKey: B, name: 'Bravo', alternatives: ['Alpha'] });
   });
 
-  it('does no work when no hop is shared', () => {
-    expect(pickRouteHops({ hops: ['aa01'], contacts, links, now: NOW })).toBeUndefined();
+  it('is sure of a hop only one relay matches', () => {
+    expect(pickRouteHops({ hops: ['aa01'], evidence, now: NOW })).toEqual([{ publicKey: A, name: 'Alpha', confidence: 1, alternatives: [] }]);
   });
 
   it('ignores a channel pseudo-key as the sender', () => {
-    expect(pickRouteHops({ hops: ['aa'], contacts, links, receiverKey: US, senderKey: 'channel-0', now: NOW })![0].publicKey).toBe(B);
+    expect(pickRouteHops({ hops: ['aa'], evidence, receiverKey: US, senderKey: 'channel-0', now: NOW })[0].publicKey).toBe(B);
   });
 });

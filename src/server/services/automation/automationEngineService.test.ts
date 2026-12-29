@@ -294,7 +294,7 @@ describe('AutomationEngineService', () => {
 
   describe('MeshCore route tokens (#6937)', () => {
     const contacts = vi.fn(async () => [{ publicKey: 'a3'.padEnd(64, '0'), advType: 2, advName: 'Hilltop' }]);
-    const run = async (text: string, msg: Parameters<typeof mcMessage>[0]) => {
+    const run = async (text: string, msg: Parameters<typeof mcMessage>[0], more: Partial<typeof data> = {}) => {
       contacts.mockClear();
       const { calls, deps } = recorder();
       await createEnabled('mc-route', {
@@ -303,7 +303,7 @@ describe('AutomationEngineService', () => {
         edges: [{ from: 't', to: 's' }],
       });
       const engine = new AutomationEngineService({
-        automationsRepo: autos, varResolver: resolver, deps, data: { ...data, getMeshCoreContacts: contacts }, now: () => clock,
+        automationsRepo: autos, varResolver: resolver, deps, data: { ...data, getMeshCoreContacts: contacts, ...more }, now: () => clock,
       });
       await engine.load();
       await engine.onMeshCoreMessage(mcMessage(msg), 'default');
@@ -314,6 +314,12 @@ describe('AutomationEngineService', () => {
       expect(await run('{{ trigger.route }} | {{ trigger.routeNames }}', { routePath: 'a3,7f', hopCount: 2 }))
         .toBe('a3→7f | Hilltop→7f');
       expect(contacts).toHaveBeenCalledWith('default');
+    });
+
+    it('names a shared hash from the whole-route pick (#6991)', async () => {
+      const getMeshCoreRoutePicks = vi.fn(async () => [{ publicKey: 'a3'.padEnd(64, '1'), name: 'Valley', confidence: 0.9, alternatives: ['Hilltop'] }]);
+      expect(await run('{{ trigger.routeNames }}', { routePath: 'a3', hopCount: 1 }, { getMeshCoreRoutePicks })).toBe('Valley');
+      expect(getMeshCoreRoutePicks).toHaveBeenCalledWith('default', 'a3', expect.anything());
     });
 
     it('shows direct at 0 hops', async () => {

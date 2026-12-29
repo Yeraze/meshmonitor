@@ -81,14 +81,14 @@ export function routeEndsOf(decoded: DecodedMeshCorePacket | null): RouteEnds {
 }
 
 /**
- * The server's whole-route choice for hops several repeaters share (#6991).
- * Skips the call when no hop is shared. Null until it answers, and on failure:
- * the distance guess stands in.
+ * The server's whole-route choice of repeaters (#6991). It knows more of them
+ * than the contact list holds, so it is asked for every relayed route. Null
+ * until it answers, and on failure: the distance guess stands in.
  */
-export function useRoutePicks(sourceId: string | undefined, hops: PathHop[], shared: boolean, ends: RouteEnds): RoutePick[] | null {
+export function useRoutePicks(sourceId: string | undefined, hops: PathHop[], ends: RouteEnds): RoutePick[] | null {
   const [picks, setPicks] = useState<{ query: string; hops: RoutePick[] } | null>(null);
   const sender = /^[0-9a-f]{64}$/i.test(ends.senderKey ?? '') ? ends.senderKey : null;
-  const query = sourceId && shared
+  const query = sourceId && hops.length > 0
     ? `/api/sources/${encodeURIComponent(sourceId)}/meshcore/route-picks?hops=${hops.join(',')}${ends.endsAtUs ? '&receiver=1' : ''}${sender ? `&sender=${sender}` : ''}`
     : null;
   useEffect(() => {
@@ -139,7 +139,7 @@ export function useResolvedRouteHops(
     [ownRows],
   );
   const pool = useCrossSourceHopPool(sourceId, unknownHops);
-  const picks = useRoutePicks(sourceId, hops, ownRows.some((r) => r.matchCount > 1), ends);
+  const picks = useRoutePicks(sourceId, hops, ends);
   const receiverPos = useMemo(() => contactPosition(contacts.find((c) => c.isLocal === true)), [contacts]);
   const rows = useMemo(
     () => resolveRouteWithFallback(hops, contacts, pool, receiverPos, picks ?? undefined),

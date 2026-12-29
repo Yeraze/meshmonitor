@@ -78,7 +78,7 @@ function linkCost(a: RouteChainNode, b: RouteChainNode, links: RouteLinks): numb
 }
 
 function ageCost(node: RouteChainNode, now: number): number {
-  if (!node.lastHeardMs) return MAX_AGE_PENALTY / 2;
+  if (node.lastHeardMs == null) return MAX_AGE_PENALTY / 2;
   return MAX_AGE_PENALTY * Math.min(1, Math.max(0, now - node.lastHeardMs) / AGE_FULL_PENALTY_MS);
 }
 
@@ -133,7 +133,7 @@ export function resolveRouteChain(input: RouteChainInput): RouteChainHop[] {
     const others = stage.map((_, k) => k).filter((k) => k !== picks[i]).sort((a, b) => cost(a) - cost(b));
     return {
       publicKey: pick.publicKey,
-      confidence: others.length === 0 ? 1 : 1 - Math.exp(cost(picks[i]) - cost(others[0])),
+      confidence: others.length === 0 ? 1 : Math.max(0, 1 - Math.exp(cost(picks[i]) - cost(others[0]))),
       alternatives: others.map((k) => stage[k]!.publicKey),
     };
   });

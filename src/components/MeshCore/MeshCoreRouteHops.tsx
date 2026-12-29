@@ -100,7 +100,7 @@ export const RouteHopRows: React.FC<{ rows: ResolvedRouteHopWithFallback[] }> = 
           {r.byte}
           {' '}<UiIcon name="forward" size={12} />{' '}
           <span title={candidatesTitle(r)}><HopName row={r} /></span>
-          {r.origin === 'own' && r.matchCount > 1 && (
+          {r.origin === 'own' && r.matchCount > 1 && r.confidence === undefined && (
             <span className={styles.bestGuess}>
               {' '}({t('meshcore.route_detail_best_guess', 'best guess of')} {r.matchCount} {t('meshcore.route_detail_matches', 'matches')})
             </span>
