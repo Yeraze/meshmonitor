@@ -77,7 +77,7 @@ export const MeshCoreSecuritySection: React.FC<Props> = ({
   };
 
   return (
-    <div id={MESHCORE_SECURITY_SECTION_ID}>
+    <div id={MESHCORE_SECURITY_SECTION_ID} className={styles.section}>
       <ConfigSection title={t('security_config.title')}>
         <PublicKeyField
           id="meshcorePublicKey"
