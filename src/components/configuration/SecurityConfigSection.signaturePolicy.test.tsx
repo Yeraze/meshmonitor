@@ -18,6 +18,7 @@ interface SaveBarOptions {
 }
 
 const h = vi.hoisted(() => ({ saveBar: null as unknown }));
+vi.mock('../ToastContainer', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../hooks/useSaveBar', () => ({
   useSaveBar: (options: unknown) => {
     h.saveBar = options;

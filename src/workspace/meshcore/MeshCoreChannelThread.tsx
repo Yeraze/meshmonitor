@@ -27,7 +27,6 @@ import { useTranslation } from 'react-i18next';
 import { meshcoreChannelDataAvailable } from '../../utils/mcoImage/imageBudget';
 import { useQueryClient } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
-import { useToast } from '../../components/ToastContainer';
 import { MuteMenu } from '../../components/notifications/MuteMenu';
 import { MeshCoreClockOffset } from '../../components/MeshCore/MeshCoreClockOffset';
 import { heardByModel } from '../../components/MeshCore/HeardByBubble';
@@ -71,15 +70,16 @@ import { useMeshCoreChannel } from './useMeshCoreChannel';
 import threadStyles from '../chat/ChannelThread.module.css';
 import styles from './MeshCoreChannelThread.module.css';
 import { needsPermission } from '../patterns/permissionNeeds';
+import { useCopyWithToast } from '../../hooks/useCopyWithToast';
 
 /** Today's resend clock (MeshCoreMessageStream): only while something could change. */
 const RESEND_TICK_MS = 5_000;
 
 export default function MeshCoreChannelThread({ idx }: { idx: number }) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const isPhone = useIsPhone();
   const navigate = useNavigate();
-  const { showToast } = useToast();
   const queryClient = useQueryClient();
   const { authStatus } = useAuth();
   const signedIn = authStatus?.authenticated === true;
@@ -236,10 +236,7 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
         if (row.senderKey) void navigate(`${base}/node/${encodeURIComponent(row.senderKey)}`);
         break;
       case 'copy':
-        void navigator.clipboard
-          .writeText(m.text)
-          .then(() => showToast(t('toast.copied_clipboard'), 'success'))
-          .catch(() => showToast(t('errors.generic'), 'error'));
+        void copyWithToast(m.text);
         break;
       case 'delete':
         setDeleteFor(m);

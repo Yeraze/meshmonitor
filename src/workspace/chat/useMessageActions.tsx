@@ -23,6 +23,7 @@ import { focusAfterDelete, rememberDeleteFocus, type DeleteFocus } from './delet
 import EmojiPickerSheet from './EmojiPickerSheet';
 import MessageDetailsPanel from './MessageDetailsPanel';
 import type { MessageActionKind } from './messageActions';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface UseMessageActionsOptions {
   actions: MeshtasticMessageActions;
@@ -93,7 +94,7 @@ export function useMessageActions(opts: UseMessageActionsOptions) {
         case 'copy':
           void (async () => {
             try {
-              await navigator.clipboard.writeText(msg.text);
+              if (!(await copyTextToClipboard(msg.text))) throw new Error('Clipboard copy failed');
               showToast(t('toast.copied_clipboard'), 'success');
             } catch {
               showToast(t('errors.generic'), 'error');

@@ -11,6 +11,7 @@ import { usePolicyChangeConfirm } from '../../hooks/usePolicyChangeConfirm';
 import { PacketSignaturePolicyPicker } from './PacketSignaturePolicyPicker';
 import { PacketSignaturePolicyConfirmDialog } from './PacketSignaturePolicyConfirmDialog';
 import { ConfigSection } from '../shared/config/ConfigSection';
+import { CopyPrivateKeyButton, PublicKeyField } from '../shared/config/DeviceKeyFields';
 
 interface SecurityConfigSectionProps {
   /** False disables every control: no configuration:write on this source (#5830). */
@@ -206,57 +207,10 @@ const SecurityConfigSection: React.FC<SecurityConfigSectionProps> = ({
     }
   };
 
-  const handleCopyPrivateKey = useCallback(() => {
-    if (!privateKey) return;
-    const confirmed = window.confirm(t('security_config.copy_private_key_confirm'));
-    if (confirmed) {
-      void navigator.clipboard.writeText(privateKey);
-    }
-  }, [privateKey, t]);
-
   return (
     <ConfigSection canWrite={canWrite} title={t('security_config.title')} docsUrl="https://meshtastic.org/docs/configuration/radio/security/">
 
-      {/* Public Key (Read-only) */}
-      <div className="setting-item">
-        <label htmlFor="publicKey">
-          {t('security_config.public_key')}
-          <span className="setting-description">{t('security_config.public_key_description')}</span>
-        </label>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <input
-            id="publicKey"
-            type="text"
-            value={publicKey || t('common.na')}
-            readOnly
-            className="setting-input"
-            style={{
-              flex: 1,
-              backgroundColor: 'var(--color-surface)',
-              color: 'var(--color-text-subtle)',
-              fontFamily: 'monospace',
-              fontSize: '0.85rem'
-            }}
-          />
-          {publicKey && (
-            <button
-              type="button"
-              onClick={() => navigator.clipboard.writeText(publicKey)}
-              style={{
-                padding: '0.5rem',
-                backgroundColor: 'var(--color-surface-hover)',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                color: 'var(--color-text)'
-              }}
-              title={t('common.copy_to_clipboard')}
-            >
-              <UiIcon name="copy" />
-            </button>
-          )}
-        </div>
-      </div>
+      <PublicKeyField id="publicKey" value={publicKey} description={t('security_config.public_key_description')} />
 
       {/* Private Key (Read-only, masked by default) */}
       <div className="setting-item">
@@ -284,23 +238,7 @@ const SecurityConfigSection: React.FC<SecurityConfigSectionProps> = ({
               borderColor: privateKeyChanged && !privateKeyValid ? 'var(--color-error)' : undefined
             }}
           />
-          {!isEditingPrivateKey && privateKey && (
-            <button
-              type="button"
-              onClick={handleCopyPrivateKey}
-              style={{
-                padding: '0.5rem',
-                backgroundColor: 'var(--color-surface-hover)',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                color: 'var(--color-text)'
-              }}
-              title={t('common.copy_to_clipboard')}
-            >
-              <UiIcon name="copy" />
-            </button>
-          )}
+          {!isEditingPrivateKey && privateKey && <CopyPrivateKeyButton value={privateKey} />}
           {canSetPrivateKey && !isEditingPrivateKey && (
             <button
               type="button"

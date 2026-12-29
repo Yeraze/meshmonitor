@@ -15,6 +15,7 @@ import { useIsPhone } from '../shell/useIsPhone';
 import { fullJson } from '../overview/packetRows';
 import mc from '../meshcore/McTools.module.css';
 import styles from './Tools.module.css';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export default function PacketSheet({ packet, sourceId, onClose }: { packet: PacketLog; sourceId: string; onClose(): void }) {
   const { t } = useTranslation();
@@ -25,7 +26,7 @@ export default function PacketSheet({ packet, sourceId, onClose }: { packet: Pac
   const sender = packet.from_node_id && packet.from_node_id !== '!ffffffff' ? packet.from_node_id : null;
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(fullJson(packet));
+      if (!(await copyTextToClipboard(fullJson(packet)))) throw new Error('Clipboard copy failed');
       showToast(t('common.copied_to_clipboard'), 'success');
     } catch {
       showToast(t('workspace.tools.copy_failed'), 'error');

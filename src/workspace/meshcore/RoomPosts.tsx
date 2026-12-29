@@ -10,7 +10,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useToast } from '../../components/ToastContainer';
 import MessageDetailsModal from '../../components/diagnostics/MessageDetailsModal';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
 import { directSendLabel } from '../../components/MeshCore/meshcoreSendLabel';
@@ -34,13 +33,14 @@ import type { useMeshCoreRoom } from './useMeshCoreRoom';
 import threadStyles from '../chat/ChannelThread.module.css';
 import styles from './Room.module.css';
 import { needsPermission } from '../patterns/permissionNeeds';
+import { useCopyWithToast } from '../../hooks/useCopyWithToast';
 
 type Room = ReturnType<typeof useMeshCoreRoom>;
 
 export default function RoomPosts({ room, name, roomKey, readOnly = false }: { room: Room; name: string; roomKey: string; readOnly?: boolean }) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const navigate = useNavigate();
-  const { showToast } = useToast();
   const { authStatus } = useAuth();
   const { sources } = useShellDevices();
   const { sourceId, deviceName, meshCore, receiveOnly } = useMeshCoreRuntime();
@@ -86,11 +86,7 @@ export default function RoomPosts({ room, name, roomKey, readOnly = false }: { r
     if (kind === 'translate') void translateMessage(row.message.id, row.message.text);
     else if (kind === 'details') setDetails(row.message);
     else if (kind === 'node' && row.senderKey) void navigate(`/source/${encodeURIComponent(sourceId)}/node/${encodeURIComponent(row.senderKey)}`);
-    else if (kind === 'copy')
-      void navigator.clipboard
-        .writeText(row.message.text)
-        .then(() => showToast(t('toast.copied_clipboard'), 'success'))
-        .catch(() => showToast(t('errors.generic'), 'error'));
+    else if (kind === 'copy') void copyWithToast(row.message.text);
   };
   const ackLabel = (row: McRow) => {
     const direct = getMeshCoreDirectSendState(row.message, selfKey);

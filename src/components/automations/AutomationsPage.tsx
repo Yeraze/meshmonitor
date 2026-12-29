@@ -30,6 +30,7 @@ import {
 } from './automationsPageLogic';
 import './AutomationsPage.css';
 import WorkspaceBanner from '../WorkspaceBanner/WorkspaceBanner';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export default function AutomationsPage() {
   const [view, setView] = useState<'automations' | 'variables'>('automations');
@@ -78,8 +79,8 @@ function AutomationsList() {
   const remove = async (a: Automation) => { if (!confirm(`Delete automation “${a.name}”?`)) return; await apiService.delete(`/api/automations/${a.id}`); void load(); };
   const exportOne = async (a: Automation) => {
     const data = await apiService.get(`/api/automations/${a.id}/export`);
-    await navigator.clipboard?.writeText(JSON.stringify(data, null, 2));
-    alert('Exported JSON copied to clipboard.');
+    const copied = await copyTextToClipboard(JSON.stringify(data, null, 2));
+    alert(copied ? 'Exported JSON copied to clipboard.' : 'Could not copy to the clipboard.');
   };
   // TODO(#5024): component test for the duplicate handler.
   const duplicate = async (a: Automation) => {

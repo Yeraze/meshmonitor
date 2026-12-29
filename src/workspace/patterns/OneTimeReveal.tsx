@@ -10,6 +10,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './OneTimeReveal.module.css';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface OneTimeRevealProps {
   secrets: string[];
@@ -41,7 +42,7 @@ export default function OneTimeReveal({ secrets, mustAck, title, intro, label, o
     const text = secrets.join('\n');
     if (onCopy) return onCopy(text);
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyTextToClipboard(text))) throw new Error('Clipboard copy failed');
       setCopied(true);
       setCopyFailed(false);
     } catch {

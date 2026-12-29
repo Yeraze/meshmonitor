@@ -47,6 +47,7 @@ import type { McChannelRow } from '../meshcoreLabels';
 import { DeviceNotes, McPage } from './mcShared';
 import { useMcDevice } from './useMcDevice';
 import styles from './McSettings.module.css';
+import { copyTextToClipboard } from '../../../utils/clipboard';
 
 const SECRET_BYTES = 16;
 const MAX_NAME_BYTES = 31;
@@ -743,7 +744,7 @@ function SharePanel({ row, title, sourceId, onClose, inSheet }: { row: McChannel
   }, [row.id, sourceId, t]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      if (!(await copyTextToClipboard(url))) throw new Error('Clipboard copy failed');
       setCopied(true);
     } catch {
       /* the URL stays on screen to copy by hand */

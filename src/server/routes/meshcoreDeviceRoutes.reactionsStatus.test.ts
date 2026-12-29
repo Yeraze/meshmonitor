@@ -11,8 +11,10 @@ vi.mock('../sourceManagerRegistry.js', () => {
   const stubFor = (sourceId: string) => ({
     sourceId,
     sourceType: 'meshcore' as const,
-    getConnectionStatus: () => ({ connected: true, deviceType: 1, config: null }),
-    getLocalNode: () => null,
+    // Source B is a Repeater, whose localNode carries a placeholder key.
+    getConnectionStatus: () => ({ connected: true, deviceType: sourceId === 'rt-source-b' ? 2 : 1, config: null }),
+    getLocalNode: () => ({ publicKey: sourceId === 'rt-source-b' ? 'repeater' : 'a'.repeat(64) }),
+    getRepeaterPublicKey: () => 'b'.repeat(64),
     getContacts: () => [],
     getContactsForView: async () => [],
     getAllNodes: async () => [],
@@ -66,6 +68,16 @@ describe('meshcoreDeviceRoutes — reactionsOutboundEnabled (#5762)', () => {
         path === 'status' ? r.body.data.reactionsOutboundEnabled : r.body.data.status?.reactionsOutboundEnabled;
       expect(pick(a)).toBe(false);
       expect(pick(b)).toBe(true);
+    }
+  });
+
+  it("reports the device's real public key, not a Repeater's placeholder (#6964)", async () => {
+    const agent = await harness.loginAs(harness.admin);
+    for (const [source, key] of [[harness.sourceA, 'a'.repeat(64)], [harness.sourceB, 'b'.repeat(64)]]) {
+      const st = await agent.get(`/sources/${source}/meshcore/status`);
+      expect(st.body.data.publicKey).toBe(key);
+      const snap = await agent.get(`/sources/${source}/meshcore/snapshot`);
+      expect(snap.body.data.status.publicKey).toBe(key);
     }
   });
 });

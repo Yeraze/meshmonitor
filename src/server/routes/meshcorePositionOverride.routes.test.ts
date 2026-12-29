@@ -35,6 +35,7 @@ vi.mock('../sourceManagerRegistry.js', () => {
     sourceType: 'meshcore' as const,
     getConnectionStatus: () => ({ connected: false, deviceType: 2, config: null }),
     getLocalNode: () => null,
+    getRepeaterPublicKey: () => null,
     getContact: (pk: string) => (pk === KEY ? STUB_CONTACT : undefined),
     getContacts: () => [STUB_CONTACT],
     getContactsForView: async () => [STUB_CONTACT],

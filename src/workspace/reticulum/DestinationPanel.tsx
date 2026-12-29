@@ -23,6 +23,7 @@ import { formatRelativeTime, formatTimeOrDate } from '../../utils/datetime';
 import { peerMark, peerTone, peerName, useRnsRuntime } from './runtime';
 import styles from './Reticulum.module.css';
 import { needsPermission } from '../patterns/permissionNeeds';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface DestinationPanelProps {
   destination: ReticulumDestinationRow;
@@ -56,7 +57,7 @@ export default function DestinationPanel({ destination: d, name: nameProp, onClo
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(d.destinationHash);
+      if (!(await copyTextToClipboard(d.destinationHash))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt(t('reticulum.destinations.copy_fallback', 'Copy this destination hash:'), d.destinationHash);
     }

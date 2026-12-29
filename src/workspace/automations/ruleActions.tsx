@@ -18,6 +18,7 @@ import { ruleUrl, rulesQuery } from './engineRules';
 import { readGraph, ruleSends } from './rules';
 import styles from '../meshcore/McTools.module.css';
 import own from './Rules.module.css';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -48,7 +49,7 @@ export function useRuleActions({ afterDelete }: { afterDelete?: string } = {}) {
   const exportRule = async (r: Automation) => {
     try {
       const data = await apiService.get(`/api/automations/${encodeURIComponent(r.id)}/export`);
-      await navigator.clipboard?.writeText(JSON.stringify(data, null, 2));
+      if (!(await copyTextToClipboard(JSON.stringify(data, null, 2)))) throw new Error('Clipboard copy failed');
       showToast(t('workspace.rules.exported'), 'success');
     } catch (e) {
       showToast(errorText(e, t('workspace.rules.export_failed')), 'error');

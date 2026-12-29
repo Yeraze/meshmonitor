@@ -45,6 +45,7 @@ import SignalTrendBadge from '../SignalTrendBadge';
 import SmartHopsGraphs from '../SmartHopsGraphs';
 import LinkQualityGraph from '../LinkQualityGraph';
 import { isClockNotSet, formatCompactSpan } from '../../utils/securityClock';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 /** Stand-in so the fetch hook can run unconditionally when no actions are wired. */
 const NO_NEIGHBOURS_FETCH_ACTIONS: MeshCoreNeighboursFetchActions = {
@@ -845,7 +846,7 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
         // the on-screen confirmation is suppressed, since that would otherwise
         // appear on the newly-selected contact's card.
         try {
-          await navigator.clipboard.writeText(url);
+          if (!(await copyTextToClipboard(url))) throw new Error('Clipboard copy failed');
         } catch {
           window.prompt(
             t('meshcore.contact_details.export_contact_copy_fallback', 'Copy this meshcore:// URL:'),

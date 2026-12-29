@@ -39,6 +39,7 @@ import { useRadioSaveQueue } from '../useRadioSaveQueue';
 import type { CategoryProps } from '../categories';
 import { useWas } from './useWas';
 import styles from './SettingsPages.module.css';
+import { useCopyWithToast } from '../../../hooks/useCopyWithToast';
 
 const MAX_ADMIN_KEYS = 3;
 const DESCRIPTION_KEYS: Record<number, string> = {
@@ -49,6 +50,7 @@ const DESCRIPTION_KEYS: Record<number, string> = {
 
 export default function SecurityCategory({ sourceId, target }: CategoryProps) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const config = useSharedDeviceConfig();
   const base = useRadioSaveQueue()?.baseline('security');
   const was = useWas('security');
@@ -60,7 +62,6 @@ export default function SecurityCategory({ sourceId, target }: CategoryProps) {
   if (!config || config.state.loading) return <StateView kind="loading" />;
   const s = config.state;
   const savedKey = String(base?.securityPrivateKey ?? s.securityPrivateKey);
-  const copy = (text: string) => void navigator.clipboard?.writeText(text);
 
   // The paste field holds what was typed; the state takes it only once there is something, so an empty box is never a change.
   const typeKey = (value: string) => {
@@ -103,7 +104,7 @@ export default function SecurityCategory({ sourceId, target }: CategoryProps) {
             <span className={styles.inline}>
               <code className={styles.keyBox}>{s.securityPublicKey || t('common.na')}</code>
               {s.securityPublicKey && (
-                <button type="button" className={styles.button} onClick={() => copy(s.securityPublicKey)}>
+                <button type="button" className={styles.button} onClick={() => void copyWithToast(s.securityPublicKey)}>
                   <UiIcon name="copy" size={16} /> {t('common.copy')}
                 </button>
             )}
@@ -273,7 +274,7 @@ export default function SecurityCategory({ sourceId, target }: CategoryProps) {
         body={ask === 'copy' ? t('security_config.copy_private_key_confirm') : t('security_config.private_key_warning')}
         confirmLabel={t(ask === 'copy' ? 'common.copy' : 'channel_key.show')}
         onConfirm={() => {
-          if (ask === 'copy') copy(s.securityPrivateKey);
+          if (ask === 'copy') void copyWithToast(s.securityPrivateKey);
           else setShown(true);
           setAsk(null);
         }}

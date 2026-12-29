@@ -37,6 +37,13 @@ const CONNECT_TIMEOUT_MS = 90_000;
 
 const router = Router({ mergeParams: true });
 
+/** The device's real key: a Repeater's `localNode.publicKey` is the 'repeater' placeholder (#6964). */
+function ownPublicKey(manager: ReturnType<typeof managerFor>): string | null {
+  return manager.getConnectionStatus().deviceType === MeshCoreDeviceType.REPEATER
+    ? manager.getRepeaterPublicKey()
+    : manager.getLocalNode()?.publicKey ?? null;
+}
+
 /**
  * GET /api/meshcore/status
  * Get connection status and local node info
@@ -52,6 +59,7 @@ router.get('/status', optionalAuth(), requirePermission('connection', 'read', { 
       data: {
         ...status,
         localNode,
+        publicKey: ownPublicKey(manager),
         deviceTypeName: MeshCoreDeviceType[status.deviceType],
         reactionsOutboundEnabled: await isReactionsOutboundEnabled(req.params.id),
       },
@@ -285,6 +293,7 @@ router.get('/snapshot', optionalAuth(), requirePermission('connection', 'read', 
         status: {
           ...status,
           localNode,
+          publicKey: ownPublicKey(manager),
           deviceTypeName: MeshCoreDeviceType[status.deviceType],
           reactionsOutboundEnabled: await isReactionsOutboundEnabled(req.params.id),
         },
