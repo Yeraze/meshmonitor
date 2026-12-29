@@ -32,7 +32,7 @@ export const MeshCoreSecuritySection: React.FC<Props> = ({
   isCompanion,
 }) => {
   const { t } = useTranslation();
-  const { exportedKey, exporting, readKey, forgetKey } = keyExport;
+  const { exportedKey, exporting, failed, readKey, forgetKey } = keyExport;
   const [shown, setShown] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -129,7 +129,7 @@ export const MeshCoreSecuritySection: React.FC<Props> = ({
                   type="button"
                   className="btn-secondary"
                   onClick={() => setEditing(true)}
-                  disabled={!capabilities.keyImport}
+                  disabled={!capabilities.keyImport || typedWord === ''}
                   title={capabilities.reasons?.keyImport}
                   data-testid="meshcore-import-key-button"
                 >
@@ -162,6 +162,11 @@ export const MeshCoreSecuritySection: React.FC<Props> = ({
               )}
             </div>
             {error && <div className={styles.error} role="alert">{error}</div>}
+            {failed && !editing && (
+              <div className={styles.error} role="alert">
+                {t('meshcore.security.read_failed', 'The device did not give its private key. The message at the top of the page says why.')}
+              </div>
+            )}
             <span className={`setting-description ${styles.warning}`}>
               <UiIcon name="alert" />{' '}
               {editing

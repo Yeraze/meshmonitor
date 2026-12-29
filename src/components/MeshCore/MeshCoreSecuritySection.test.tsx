@@ -65,6 +65,17 @@ describe('MeshCoreSecuritySection', () => {
     expect(field.type).toBe('text');
   });
 
+  it('says so by the button when the device gives no key', async () => {
+    setup({}, null);
+    fireEvent.click(backup());
+    expect((await screen.findByRole('alert')).textContent).toContain('meshcore.security.read_failed');
+  });
+
+  it('offers no restore while there is no name or key to type', () => {
+    setup({ deviceName: undefined, publicKey: null });
+    expect((screen.getByTestId('meshcore-import-key-button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('forgets the private key when the connection drops', async () => {
     const { reconnect } = setup();
     fireEvent.click(backup());

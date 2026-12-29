@@ -7183,6 +7183,7 @@
   "meshcore.config.copy_key": "Copy to clipboard",
   "meshcore.security.public_key_description": "This device's public key. Other nodes know the device by it and use it to send encrypted direct messages.",
   "meshcore.security.private_key_description": "This device's private key. It is the device's identity. MeshMonitor reads it from the radio only when you ask.",
+  "meshcore.security.read_failed": "The device did not give its private key. The message at the top of the page says why.",
   "meshcore.security.private_key_placeholder": "Paste a hex private key (128 characters)",
   "meshcore.config.export_key_button": "Backup Private Key",
   "meshcore.config.export_key_warning": "Store this key securely. Anyone with it can impersonate this device.",

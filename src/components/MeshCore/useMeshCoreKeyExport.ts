@@ -15,18 +15,24 @@ export function useMeshCoreKeyExport(
 ) {
   const [exportedKey, setExportedKey] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => setExportedKey(null), [sourceId, connected]);
+  useEffect(() => {
+    setExportedKey(null);
+    setFailed(false);
+  }, [sourceId, connected]);
 
   const readKey = useCallback(async () => {
     setExporting(true);
     try {
-      setExportedKey(await exportPrivateKey());
+      const key = await exportPrivateKey();
+      setExportedKey(key);
+      setFailed(key === null);
     } finally {
       setExporting(false);
     }
   }, [exportPrivateKey]);
 
   const forgetKey = useCallback(() => setExportedKey(null), []);
-  return { exportedKey, exporting, readKey, forgetKey };
+  return { exportedKey, exporting, failed, readKey, forgetKey };
 }
