@@ -83,7 +83,7 @@
     "leaflet.heat": "^1.0.1",
     "leaflet.markercluster": "^1.5.3",
     "lucide-react": "^1.94.0",
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.1",
     "morgan": "^1.12.1",
     "mqtt": "^5.18.1",
     "mysql2": "^3.27.0",
