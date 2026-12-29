@@ -186,6 +186,8 @@ Received channel and DM messages show a route line beneath the body, derived fro
 
 When **every** relay hop resolves to a contact with a known position, the popup also shows a **Packet flow** mini map: a dashed line tracing the packet geospatially across the relays, each hop marked and labeled (`#1 Hilltop`, `#2 Downtown`, …). The sender and your local node are added as endpoints when their positions are known. If any hop is unknown or unpositioned the map is omitted entirely — a partial line would misrepresent the path.
 
+**When repeaters share a hash.** A 1-byte hash often fits several of your repeaters. MeshMonitor then looks at the whole route and picks the repeaters that fit together best. It uses neighbour lists, trace results, links learned from earlier paths, distance, and how recently it heard each repeater. This sends nothing over the air. A name with a `?` is a guess the evidence did not settle. Open **Other repeaters with this hash** to see the rest and how sure the pick is. `{ROUTE_NAMES}` uses the same picks.
+
 **Naming hops from other sources.** When a relay hash matches none of this source's contacts, MeshMonitor can look it up in the MeshCore nodes of other sources you can read, including MQTT feeds. Turn it on with **Use other sources to resolve unknown hops** under **Settings → MeshCore Messaging**. It is off by default. It changes only what you see: nothing goes over the air.
 
 - Your own contacts always win. Other sources fill in only hops with no match of your own.

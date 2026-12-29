@@ -31,6 +31,7 @@ import traceRoutes from './meshcoreTraceRoutes.js';
 import estimatedPositionRoutes from './meshcoreEstimatedPositionRoutes.js';
 import pathLinksRoutes from './meshcorePathLinksRoutes.js';
 import hopCandidatesRoutes from './meshcoreHopCandidatesRoutes.js';
+import routePicksRoutes from './meshcoreRoutePicksRoutes.js';
 import { perSourceCliHistoryRouter } from './meshcoreCliHistoryRoutes.js';
 import positionOverrideRoutes from './meshcorePositionOverrideRoutes.js';
 
@@ -55,6 +56,7 @@ router.use(estimatedPositionRoutes);
 router.use(pathLinksRoutes);
 // Cross-source hop names (#5909): stored data, read-only, off by default.
 router.use(hopCandidatesRoutes);
+router.use(routePicksRoutes);
 // CLI command history (#5892): stored data, readable while disconnected.
 router.use(perSourceCliHistoryRouter);
 // Location override (#5842): MeshMonitor-only data, so an ingest source can

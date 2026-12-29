@@ -30,6 +30,8 @@ vi.mock('react-leaflet', () => ({
 }));
 
 const apiGet = vi.fn();
+/** The cross-source lookups, without the route-picks call every relayed route makes (#6991). */
+const crossSourceCalls = () => apiGet.mock.calls.map((c) => String(c[0])).filter((url) => url.includes('/hop-candidates'));
 vi.mock('../../services/api', () => ({
   default: { get: (...a: unknown[]) => apiGet(...a) },
 }));
@@ -289,8 +291,7 @@ describe('MeshCoreMessageRouteModal', () => {
         <MeshCoreMessageRouteModal message={msg()} fromLabel="Sender" contacts={own} sourceId="src-1" onClose={() => {}} />,
       );
       await waitFor(() => expect(screen.getByText('NL-RTM-RPT-01')).toBeTruthy());
-      expect(apiGet).toHaveBeenCalledTimes(1);
-      expect(apiGet.mock.calls[0][0]).toBe('/api/sources/src-1/meshcore/hop-candidates?prefixes=7f');
+      expect(crossSourceCalls()).toEqual(['/api/sources/src-1/meshcore/hop-candidates?prefixes=7f']);
       expect(screen.getByText('(via DutchMeshcore)')).toBeTruthy();
       // The own match is unchanged and carries no "via".
       expect(screen.getAllByText('Hilltop').length).toBeGreaterThan(0);
@@ -347,13 +348,13 @@ describe('MeshCoreMessageRouteModal', () => {
       const both: MeshCoreContact[] = [...own, { publicKey: '7f' + 'c'.repeat(62), advType: 3, advName: 'Downtown Room' }];
       render(<MeshCoreMessageRouteModal message={msg()} fromLabel="Sender" contacts={both} sourceId="src-1" onClose={() => {}} />);
       render(<MeshCoreMessageRouteModal message={msg()} fromLabel="Sender" contacts={own} onClose={() => {}} />);
-      expect(apiGet).not.toHaveBeenCalled();
+      expect(crossSourceCalls()).toEqual([]);
     });
 
     it('keeps the hop unknown when the server reports the toggle off', async () => {
       apiGet.mockReset().mockResolvedValue(envelope({ '7f': [{ name: 'Leak', publicKey: otherKey('7f', 'a'), sourceId: 'mq', sourceName: 'X' }] }, false));
       render(<MeshCoreMessageRouteModal message={msg()} fromLabel="Sender" contacts={own} sourceId="src-1" onClose={() => {}} />);
-      await waitFor(() => expect(apiGet).toHaveBeenCalled());
+      await waitFor(() => expect(crossSourceCalls()).toHaveLength(1));
       expect(screen.queryByText('Leak')).toBeNull();
       expect(screen.getByText('unknown repeater')).toBeTruthy();
     });

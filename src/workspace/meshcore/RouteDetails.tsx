@@ -33,7 +33,7 @@ export default function RouteDetails({ row, onClose }: { row: McRow; onClose(): 
   const m = row.message;
   const contacts = meshCore.contacts;
   const hops = useMemo(() => parsePathHops(m.routePath), [m.routePath]);
-  const { rows, width } = useResolvedRouteHops(hops, sourceId, contacts);
+  const { rows, width } = useResolvedRouteHops(hops, sourceId, contacts, { endsAtUs: true, senderKey: m.fromPublicKey });
   const flow = useMemo(
     () => routeFlowPoints(rows, contacts, m.fromPublicKey, row.name, t('meshcore.route_detail_you', 'You')),
     [rows, contacts, m.fromPublicKey, row.name, t],

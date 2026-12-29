@@ -195,6 +195,7 @@ import { maybeRecordMeshCoreLink } from './services/crossSourceLinkRecorder.js';
 import { maybeRecordMeshCoreDirectRf } from './services/directRfContactRecorder.js';
 import { walkaboutService } from './services/walkaboutService.js';
 import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
+import { peekRouteEvidence, pickRouteHops } from './services/meshcoreRouteEvidence.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { parsePathHops, pathHashBytesOf, formatRoute, formatRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
@@ -15887,13 +15888,17 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // list (e.g. "a3→7f→02"), "direct" at zero hops, or "—" when unknown.
     const routeStr = formatRoute(route, hops) ?? '—';
     // {ROUTE_NAMES} is {ROUTE} with each relay hash resolved to a repeater /
-    // room-server name from the contact list (raw hex when unknown; nearest-
-    // to-neighbours best guess on hash collisions). {HASH_SIZE} is the per-hop
+    // room-server name from the contact list (raw hex when unknown; the
+    // best-fitting whole route on hash collisions, #6991). {HASH_SIZE} is the per-hop
     // path-hash width in bytes (1–3) the original sender stamped into
     // path_len's top two bits — inferred from the hop hex width.
     const routeHops = parsePathHops(route);
     const hashSizeStr = routeHops.length > 0 ? String(pathHashBytesOf(routeHops)) : '—';
-    const routeNamesStr = formatRouteNames(route, hops, this.getContacts()) ?? '—';
+    const evidence = routeHops.length > 0 ? peekRouteEvidence(this.sourceId) : null;
+    const picks = evidence
+      ? pickRouteHops({ hops: routeHops, evidence, receiverKey: this.getLocalTelemetryNodeId() })
+      : undefined;
+    const routeNamesStr = formatRouteNames(route, hops, this.getContacts(), picks) ?? '—';
     // {SCOPE} resolves to the region name when known, "(unscoped)" when the
     // message was explicitly unscoped (scopeCode === 0), or "—" otherwise (#3865).
     let scopeStr: string;
