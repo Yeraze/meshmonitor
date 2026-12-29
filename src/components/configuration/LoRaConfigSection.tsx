@@ -10,9 +10,11 @@ import {
   getPresetIllegalReason,
   getRecipeIllegalReason,
   LORA_CUSTOM_RECIPES,
+  maxTxPowerDbm,
   UNKNOWN_MODEM_PRESET,
   type LoRaCustomRecipe
 } from './constants';
+import { TxPowerLimitNote } from './TxPowerLimitNote';
 import { MODEM_PRESET_NAMES } from '../../utils/loraFrequency';
 import { useSaveBar } from '../../hooks/useSaveBar';
 import { useSectionBaseline } from '../../hooks/useSectionBaseline';
@@ -45,6 +47,8 @@ interface LoRaConfigSectionProps {
   region: number;
   hopLimit: number;
   txPower: number;
+  /** Licensed (HAM) owner: the firmware skips the region power limit. */
+  isLicensed?: boolean;
   channelNum: number;
   femLnaMode: number;
   sx126xRxBoostedGain: boolean;
@@ -98,6 +102,7 @@ const LoRaConfigSection: React.FC<LoRaConfigSectionProps> = ({
   region,
   hopLimit,
   txPower,
+  isLicensed = false,
   channelNum,
   femLnaMode,
   sx126xRxBoostedGain,
@@ -545,10 +550,15 @@ const LoRaConfigSection: React.FC<LoRaConfigSectionProps> = ({
         <label htmlFor="txPower">
           {t('lora_config.tx_power')}
           <span className="setting-description">{t('lora_config.tx_power_description')}</span>
+          <TxPowerLimitNote region={region} txPower={txPower} isLicensed={isLicensed} />
         </label>
         <NumberInput
           id="txPower"
           integer
+          max={maxTxPowerDbm(region, isLicensed)}
+          // A stored value above the limit must not block saving the rest.
+          alsoValid={[baseline.txPower]}
+          showReason
           value={txPower}
           onChange={setTxPower}
           className="setting-input"
