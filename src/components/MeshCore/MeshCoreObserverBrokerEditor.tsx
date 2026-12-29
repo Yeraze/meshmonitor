@@ -21,13 +21,13 @@ import {
   MAX_OBSERVER_BROKERS,
   OBSERVER_BLOCK_FIELDS,
   OBSERVER_BROKER_FIELDS,
-  OBSERVER_BROKER_PRESETS,
   OWNER_EMAIL_INVALID_FALLBACK,
   OWNER_KEY_INVALID_FALLBACK,
   type ObserverBrokerForm,
   type ObserverForm,
 } from './observerConfig';
 import { isValidOwnerEmailInput, isValidOwnerPublicKeyInput } from '../../utils/observerOwnerClaims';
+import { useSavedObserverBrokerActions } from './hooks/useSavedObserverBrokerActions';
 import styles from './MeshCoreObserverBrokerEditor.module.css';
 
 export interface MeshCoreObserverBrokerEditorProps {
@@ -59,6 +59,9 @@ export const MeshCoreObserverBrokerEditor: React.FC<MeshCoreObserverBrokerEditor
 }) => {
   const { t } = useTranslation();
   const [pendingRemove, setPendingRemove] = useState<{ id: string; name: string } | null>(null);
+  const [pendingDeleteSaved, setPendingDeleteSaved] = useState<{ id: number; name: string } | null>(null);
+  const [morePick, setMorePick] = useState('');
+  const savedBrokers = useSavedObserverBrokerActions();
   const atCap = form.brokers.length >= MAX_OBSERVER_BROKERS;
   const ownerKeyInvalid = !isValidOwnerPublicKeyInput(form.ownerPublicKey);
   const ownerEmailInvalid = !isValidOwnerEmailInput(form.ownerEmail);
@@ -169,21 +172,40 @@ export const MeshCoreObserverBrokerEditor: React.FC<MeshCoreObserverBrokerEditor
                   {t('meshcore.form.observer_broker_heading', 'Broker {{index}}', { index })}
                   {row.label.trim() ? ` — ${row.label.trim()}` : ''}
                 </span>
-                {canEdit && (
-                  <button
-                    type="button"
-                    className={styles.removeButton}
-                    onClick={() =>
-                      setPendingRemove({
-                        id: row.id,
-                        name: name || t('meshcore.form.observer_broker_heading', 'Broker {{index}}', { index }),
-                      })
-                    }
-                    aria-label={t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index })}
-                  >
-                    <UiIcon name="delete" size={14} />
-                  </button>
-                )}
+                <span className={styles.headActions}>
+                  {canEdit && savedBrokers.canManage && (
+                    <button
+                      type="button"
+                      className={styles.inlineButton}
+                      disabled={savedBrokers.busy || !row.url.trim() || !!savedBrokers.savedFor(row)}
+                      onClick={() => void savedBrokers.saveRow(row)}
+                      title={t(
+                        'meshcore.observer.saved_save_help',
+                        'Add this broker to the saved brokers offered on every MeshCore source. Its login, if any, is not saved.',
+                      )}
+                      data-testid={`observer-broker-save-${index}`}
+                    >
+                      {savedBrokers.savedFor(row)
+                        ? t('meshcore.observer.saved_already', 'Saved')
+                        : t('meshcore.observer.saved_save', 'Save broker')}
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className={styles.removeButton}
+                      onClick={() =>
+                        setPendingRemove({
+                          id: row.id,
+                          name: name || t('meshcore.form.observer_broker_heading', 'Broker {{index}}', { index }),
+                        })
+                      }
+                      aria-label={t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index })}
+                    >
+                      <UiIcon name="delete" size={14} />
+                    </button>
+                  )}
+                </span>
               </div>
               {OBSERVER_BROKER_FIELDS.filter(
                 (f) => (f.key !== 'tokenAudience' && f.key !== 'tokenTtlSeconds') || row.authMode === 'token',
@@ -322,14 +344,102 @@ export const MeshCoreObserverBrokerEditor: React.FC<MeshCoreObserverBrokerEditor
               ? t('meshcore.observer.broker_cap', 'At most {{max}} brokers.', { max: MAX_OBSERVER_BROKERS })
               : undefined
           }
-          options={OBSERVER_BROKER_PRESETS.map((p) => ({
-            id: p.id,
-            label: t(p.labelKey, p.labelFallback),
-            title: p.url || undefined,
-          }))}
+          options={savedBrokers.groups.featured}
           onPick={onAddBroker}
           disabled={atCap}
           data-testid="observer-preset-picker"
+        />
+      )}
+
+      {canEdit && (
+        <div className={styles.field}>
+          <label htmlFor="mc-observer-more-brokers">
+            {t('meshcore.observer.more_brokers', 'More brokers')}
+          </label>
+          <select
+            id="mc-observer-more-brokers"
+            className={styles.select}
+            value={morePick}
+            disabled={atCap}
+            onChange={(e) => {
+              const id = e.target.value;
+              setMorePick('');
+              if (id) onAddBroker(id);
+            }}
+            data-testid="observer-more-brokers"
+          >
+            <option value="" disabled>
+              {t('meshcore.observer.more_brokers_pick', 'Pick a regional or saved broker…')}
+            </option>
+            {savedBrokers.groups.saved.length > 0 && (
+              <optgroup label={t('meshcore.observer.saved_group', 'Saved brokers')}>
+                {savedBrokers.groups.saved.map((o) => (
+                  <option key={o.id} value={o.id} title={o.title}>
+                    {o.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label={t('meshcore.observer.regional_group', 'Regional analyzers')}>
+              {savedBrokers.groups.regional.map((o) => (
+                <option key={o.id} value={o.id} title={o.title}>
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <p className={styles.help}>
+            {t(
+              'meshcore.observer.more_brokers_help',
+              'Regional analyzers use a signed token, like the presets above. Saved brokers are ones an admin saved from a broker card.',
+            )}
+          </p>
+        </div>
+      )}
+
+      {canEdit && savedBrokers.canManage && savedBrokers.saved.length > 0 && (
+        <div className={styles.field} data-testid="observer-saved-brokers">
+          <span className={styles.savedHeading}>{t('meshcore.observer.saved_group', 'Saved brokers')}</span>
+          <ul className={styles.savedList}>
+            {savedBrokers.saved.map((p) => (
+              <li key={p.id} className={styles.savedItem}>
+                <span title={p.url}>{p.name}</span>
+                <button
+                  type="button"
+                  className={styles.removeButton}
+                  disabled={savedBrokers.busy}
+                  onClick={() => setPendingDeleteSaved({ id: p.id, name: p.name })}
+                  aria-label={t('meshcore.observer.saved_delete', 'Delete saved broker {{name}}', { name: p.name })}
+                >
+                  <UiIcon name="delete" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {savedBrokers.error && (
+        <p className={styles.fieldError} role="alert" data-testid="observer-saved-error">
+          {savedBrokers.error}
+        </p>
+      )}
+
+      {pendingDeleteSaved && (
+        <ConfirmDialog
+          title={t('meshcore.observer.saved_delete_title', 'Delete saved broker {{name}}?', { name: pendingDeleteSaved.name })}
+          message={t(
+            'meshcore.observer.saved_delete_confirm',
+            'It is no longer offered when adding a broker. Sources that already use it keep it.',
+          )}
+          confirmLabel={t('common.delete', 'Delete')}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          danger
+          onConfirm={() => {
+            void savedBrokers.deleteSaved(pendingDeleteSaved.id);
+            setPendingDeleteSaved(null);
+          }}
+          onCancel={() => setPendingDeleteSaved(null)}
         />
       )}
 
