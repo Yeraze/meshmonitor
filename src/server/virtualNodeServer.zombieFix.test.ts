@@ -566,6 +566,29 @@ describe('VirtualNodeServer.sendNodeInfosFromDb — radio NodeDB flags (#5921)',
     expect(mqtt.heardOnCurrentLora).toBe(false);
   });
 
+  it('sends a signature verified since the last NodeDB sync (#6992)', async () => {
+    getActiveNodesMock.mockResolvedValue([
+      node(1, { hasXeddsaSigned: true }),
+      node(2, { hasXeddsaSigned: true }),
+      node(3, { hasXeddsaSigned: null }),
+    ]);
+    const mgr = makeFakeManager();
+    // Nodes 1 and 3: listed by the radio before it had verified a signature.
+    // Node 2: not listed by the radio at all.
+    mgr.getDeviceNodeFlags.mockImplementation((n: number) => n === 2
+      ? undefined
+      : { isKeyManuallyVerified: false, isMuted: false, hasXeddsaSigned: false, heardOnCurrentLora: true });
+    const vn = new VirtualNodeServer({ port: 4505, meshtasticManager: mgr });
+    attachFakeClient(vn);
+
+    await (vn as any).sendNodeInfosFromDb('client-1');
+
+    const [stale, unlisted, unsigned] = createNodeInfoMock.mock.calls.map((c) => c[0]);
+    expect(stale.hasXeddsaSigned).toBe(true);
+    expect(unlisted.hasXeddsaSigned).toBe(true);
+    expect(unsigned.hasXeddsaSigned).toBeFalsy();
+  });
+
   it('forwards is_licensed and is_unmessagable on the User (#6575)', async () => {
     getActiveNodesMock.mockResolvedValue([
       node(1, { isLicensed: true, isUnmessagable: false }),
