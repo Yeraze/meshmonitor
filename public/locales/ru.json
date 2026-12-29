@@ -11836,5 +11836,14 @@
     "messages.quick_messages_no_text": "Добавьте текст сообщения",
     "messages.quick_messages_meshcore": "Слишком длинно для MeshCore",
     "messages.quick_messages_save_failed": "Не удалось сохранить быстрые сообщения. Попробуйте ещё раз.",
-    "messages.quick_messages_load_failed": "Не удалось загрузить быстрые сообщения."
+    "messages.quick_messages_load_failed": "Не удалось загрузить быстрые сообщения.",
+    "lora_config.tx_power_limit": "Предел для региона: {{limit}} дБм. Прошивка снижает большее значение до него. Плата может ограничить мощность ещё сильнее.",
+    "lora_config.tx_power_limit_licensed": "Предел для региона: {{limit}} дБм. Прошивка не применяет его к лицензированному узлу. Плата может ограничить мощность ещё сильнее.",
+    "lora_config.tx_power_over_limit": "{{power}} дБм выше предела для региона. Радио работает на {{limit}} дБм.",
+    "meshcore.security.public_key_description": "Открытый ключ этого устройства. Другие узлы узнают по нему устройство и шифруют им личные сообщения.",
+    "meshcore.security.private_key_description": "Закрытый ключ этого устройства. Это его удостоверение. MeshMonitor читает его с радио только по вашему запросу.",
+    "meshcore.security.read_failed": "Устройство не выдало закрытый ключ. Причина указана в сообщении вверху страницы.",
+    "meshcore.security.private_key_placeholder": "Вставьте закрытый ключ в формате hex (128 символов)",
+    "meshcore.route_detail_confidence": "{{name}}: уверенность {{percent}}%",
+    "meshcore.route_detail_other_matches": "Другие ретрансляторы с этим хешем"
 }
