@@ -1,0 +1,33 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row .key {
+  flex: 1 1 16rem;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+}
+
+.danger {
+  color: var(--color-error);
+}
+
+.error {
+  margin-top: 0.25rem;
+  color: var(--color-error);
+}
+
+.warning {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-warning);
+}
+
+/* The MeshCore form view makes labels display: block, so the description needs its own line. */
+.section label :global(.setting-description) {
+  display: block;
+  margin-top: 0.25rem;
+}

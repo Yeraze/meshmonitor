@@ -6,6 +6,7 @@ import { contactShareRefused } from './meshtasticContactShareAccess';
 import { QrCodeCanvas } from './common/QrCodeCanvas';
 import { UiIcon } from './icons';
 import styles from './MeshtasticContactShare.module.css';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface MeshtasticContactShareProps {
   nodeNum: number;
@@ -80,23 +81,7 @@ export const MeshtasticContactShare: React.FC<MeshtasticContactShareProps> = ({
 
     setError(null);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = url;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        document.body.appendChild(textArea);
-        let copySucceeded = false;
-        try {
-          textArea.select();
-          copySucceeded = document.execCommand('copy');
-        } finally {
-          document.body.removeChild(textArea);
-        }
-        if (!copySucceeded) throw new Error('Clipboard copy was rejected');
-      }
+      if (!(await copyTextToClipboard(url))) throw new Error('Clipboard copy failed');
       setCopied(true);
     } catch {
       setCopied(false);

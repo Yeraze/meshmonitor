@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useToast } from '../ToastContainer';
 import { logger } from '../../utils/logger';
 import api from '../../services/api';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface APITokenInfo {
   id: number;
@@ -89,7 +90,7 @@ export function useApiToken() {
   /** Says "copied" only once the clipboard took the text; a refusal (or no clipboard) says so. */
   const copy = async (text: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyTextToClipboard(text))) throw new Error('Clipboard copy failed');
       showToast(t('api_token.copied'), 'success');
     } catch (error) {
       logger.error('Failed to copy API token:', error);
