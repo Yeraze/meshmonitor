@@ -14,7 +14,8 @@ import { isTxDisabledError } from '../utils/txDisabled';
 import { parseAdminDeepLink } from '../utils/adminDeepLink';
 import { floorKeepingZero, NODE_INFO_BROADCAST_FLOOR_SECS, POSITION_BROADCAST_FLOOR_SECS } from '../utils/broadcastIntervalFloor';
 import { appBasename } from '../init';
-import { REGION_OPTIONS, femLnaModeOptionsFor, getLegalPresetOptions } from './configuration/constants';
+import { REGION_OPTIONS, TX_POWER_MAX_DBM, femLnaModeOptionsFor, getLegalPresetOptions } from './configuration/constants';
+import { TxPowerLimitNote } from './configuration/TxPowerLimitNote';
 import type { Channel } from '../types/device';
 import { ImportConfigModal } from './configuration/ImportConfigModal';
 import { ExportConfigModal } from './configuration/ExportConfigModal';
@@ -2557,9 +2558,15 @@ const AdminCommandsTab: React.FC<AdminCommandsTabProps> = ({ nodes, currentNodeI
             integer
             value={configState.lora.txPower}
             onChange={(v) => setLoRaConfig({ txPower: v })}
+            max={TX_POWER_MAX_DBM}
             disabled={isExecuting}
             className="setting-input"
             style={{ width: '200px' }}
+          />
+          <TxPowerLimitNote
+            region={configState.lora.region}
+            txPower={configState.lora.txPower}
+            isLicensed={configState.owner.isLicensed}
           />
         </div>
         <div className="setting-item">

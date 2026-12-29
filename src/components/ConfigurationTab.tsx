@@ -494,6 +494,7 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
         <div id="config-lora">
           <LoRaConfigSection
             canWrite={canWrite}
+            isLicensed={isLicensed}
             configVersion={configVersion}
             usePreset={usePreset}
             setUsePreset={setUsePreset}

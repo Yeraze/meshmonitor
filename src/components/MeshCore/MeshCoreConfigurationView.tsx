@@ -14,6 +14,8 @@ import { MeshCoreDefaultScopeSection } from './MeshCoreDefaultScopeSection';
 import { MeshCoreSenderNamesSection } from './MeshCoreSenderNamesSection';
 import { MeshCoreBlePinSection } from './MeshCoreBlePinSection';
 import { MeshCoreDeviceManagement } from './MeshCoreDeviceManagement';
+import { MeshCoreSecuritySection } from './MeshCoreSecuritySection';
+import { MESHCORE_SECURITY_SECTION_ID, useMeshCoreKeyExport } from './useMeshCoreKeyExport';
 import { companionCapabilities, type DeviceManagementCapabilities } from './deviceManagementCapabilities';
 import { RepeaterSettingsForm } from './RepeaterSettingsForm';
 import { MeshCoreMultiAcksSection } from './MeshCoreMultiAcksSection';
@@ -309,6 +311,10 @@ export const MeshCoreConfigurationView: React.FC<MeshCoreConfigurationViewProps>
   // Device backups (#6285): Companion only. Stored files stay reachable while
   // the radio is offline, so this does not wait for a connection.
   const showBackups = !!sourceId && canReadConfig && !isRepeater && notCompanionOnlyDevice;
+  // The real key: a Repeater's `localNode.publicKey` is a placeholder (#6964).
+  const devicePublicKey = status?.publicKey ?? (isRepeater ? null : local?.publicKey ?? null);
+  const showSecurity = connected || !!devicePublicKey;
+  const keyExport = useMeshCoreKeyExport(actions.exportPrivateKey, sourceId, connected);
   const showRepeaterClock = repeaterActive;
   // Its chips need a section to jump to, so they wait for the read.
   const showRepeaterSettings = repeaterActive && repeaterSnapshot !== null;
@@ -321,6 +327,7 @@ export const MeshCoreConfigurationView: React.FC<MeshCoreConfigurationViewProps>
     showConsole,
     showObserver: showObserver && canReadObserver,
     showDangerZone,
+    showSecurity,
     showBackups,
     showRepeaterSettings,
     showRepeaterClock,
@@ -940,6 +947,18 @@ export const MeshCoreConfigurationView: React.FC<MeshCoreConfigurationViewProps>
         />
       )}
 
+      {showSecurity && (
+        <MeshCoreSecuritySection
+          actions={actions}
+          keyExport={keyExport}
+          deviceName={local?.name}
+          publicKey={devicePublicKey}
+          capabilities={deviceCapabilities}
+          canManagePrivateKey={isAdmin && showDangerZone}
+          isCompanion={isCompanion}
+        />
+      )}
+
       {/* Device backups (#6285): list, download, schedule always; create and
           restore need a live radio. */}
       {showBackups && (
@@ -958,12 +977,16 @@ export const MeshCoreConfigurationView: React.FC<MeshCoreConfigurationViewProps>
         <MeshCoreDeviceManagement
           actions={actions}
           deviceName={local?.name}
-          publicKey={local?.publicKey}
+          publicKey={devicePublicKey ?? undefined}
           capabilities={deviceCapabilities}
           isAdmin={isAdmin}
           isCompanion={isCompanion}
           firmwareVer={local?.firmwareVer}
           overNetwork={status?.config?.connectionType === 'tcp' || !!status?.config?.tcpHost}
+          onBackupKey={() => {
+            void keyExport.readKey();
+            document.getElementById(MESHCORE_SECURITY_SECTION_ID)?.scrollIntoView?.({ block: 'start' });
+          }}
         />
       )}
       </div>

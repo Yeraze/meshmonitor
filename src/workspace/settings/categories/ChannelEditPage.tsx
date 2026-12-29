@@ -52,6 +52,7 @@ import { useClaimDock, usePendingEdit, useSettingsHeader } from '../settingsDock
 import { useRadioSaveQueue } from '../useRadioSaveQueue';
 import styles from './SettingsPages.module.css';
 import bar from '../RadioSaveBar.module.css';
+import { useCopyWithToast } from '../../../hooks/useCopyWithToast';
 
 export interface ChannelEditPageProps {
   base: string;
@@ -401,6 +402,7 @@ function SaveButton({ saving, disabled, onSave }: { saving: boolean; disabled: b
 /** The key: masked until Show, with Copy and Generate (a new random key of the chosen size), as today's ChannelKeyField. */
 function KeyField({ value, shown, onShow, onChange, onGenerate }: { value: string; shown: boolean; onShow(): void; onChange(v: string): void; onGenerate(): void }) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const row = useSettingRow();
   const readOnly = useReadOnly();
   return (
@@ -421,7 +423,7 @@ function KeyField({ value, shown, onShow, onChange, onGenerate }: { value: strin
       <button type="button" className={styles.button} onClick={onShow} aria-pressed={shown}>
         <UiIcon name={shown ? 'visibilityOff' : 'visibility'} size={16} /> {t(shown ? 'channel_key.hide' : 'channel_key.show')}
       </button>
-      <button type="button" className={styles.button} onClick={() => void navigator.clipboard?.writeText(value)} disabled={!value}>
+      <button type="button" className={styles.button} onClick={() => void copyWithToast(value)} disabled={!value}>
         <UiIcon name="copy" size={16} /> {t('channel_key.copy')}
       </button>
       <button type="button" className={styles.button} onClick={onGenerate} disabled={readOnly}>

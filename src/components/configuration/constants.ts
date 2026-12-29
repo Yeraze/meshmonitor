@@ -278,6 +278,59 @@ const REGION_FREQ_INFO: Record<number, RegionFreqInfo> = {
 // Re-exported here so this module's existing public API is unchanged.
 export { getPresetBandwidthKHz };
 
+/** `Config.LoRaConfig.tx_power` max_value in the protobufs. */
+export const TX_POWER_MAX_DBM = 36;
+
+// RegionCode value -> transmit power limit in dBm: the `power_limit` argument of
+// each RDEF(...) in firmware develop src/mesh/RadioInterface.cpp (2026-12-29).
+// Regions firmware no longer defines (UA_868, EU_874, EU_917) are left out.
+const REGION_POWER_LIMIT_DBM: Record<number, number> = {
+  1: 30,  // US
+  2: 10,  // EU_433
+  3: 27,  // EU_868
+  4: 19,  // CN
+  5: 13,  // JP
+  6: 30,  // ANZ
+  7: 23,  // KR
+  8: 27,  // TW
+  9: 20,  // RU
+  10: 30, // IN
+  11: 36, // NZ_865
+  12: 27, // TH
+  13: 10, // LORA_24
+  14: 10, // UA_433
+  16: 20, // MY_433
+  17: 27, // MY_919
+  18: 20, // SG_923
+  19: 10, // PH_433
+  20: 14, // PH_868
+  21: 24, // PH_915
+  22: 14, // ANZ_433
+  23: 10, // KZ_433
+  24: 30, // KZ_863
+  25: 30, // NP_865
+  26: 30, // BR_902
+  27: 30, // ITU1_2M
+  28: 30, // ITU2_2M
+  29: 27, // EU_866
+  32: 27, // EU_N_868
+  33: 30, // ITU3_2M
+  34: 30, // ITU1_70CM
+  35: 30, // ITU2_70CM
+  36: 30, // ITU3_70CM
+  37: 30, // ITU2_125CM
+};
+
+/** The region's transmit power limit in dBm, or null when it is not known. */
+export function regionPowerLimitDbm(region: number): number | null {
+  return REGION_POWER_LIMIT_DBM[region] ?? null;
+}
+
+/** The highest value to accept: firmware skips the region limit for a licensed node. */
+export function maxTxPowerDbm(region: number, isLicensed: boolean): number {
+  return isLicensed ? TX_POWER_MAX_DBM : regionPowerLimitDbm(region) ?? TX_POWER_MAX_DBM;
+}
+
 /**
  * Representative frequency for a region, in Hz — the centre of its band.
  *

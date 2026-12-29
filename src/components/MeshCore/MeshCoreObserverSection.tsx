@@ -38,6 +38,7 @@ import { useObserverConfigDraft } from './hooks/useObserverConfigDraft';
 import { ConfirmDialog } from '../shared/automation/ConfirmDialog';
 import type { ObserverBrokerStatus } from '../../services/api';
 import styles from './MeshCoreObserverSection.module.css';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface MeshCoreObserverSectionProps {
   /** Source UUID. Required by the hook + status lookup — the caller's mount
@@ -227,7 +228,7 @@ export const MeshCoreObserverSection: React.FC<MeshCoreObserverSectionProps> = (
 
   const handleCopyPublicKey = async (pk: string) => {
     try {
-      await navigator.clipboard.writeText(pk);
+      if (!(await copyTextToClipboard(pk))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt(t('meshcore.observer.copy_public_key', 'Copy public key'), pk);
     }

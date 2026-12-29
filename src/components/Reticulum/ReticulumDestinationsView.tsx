@@ -27,6 +27,7 @@ import {
 import { useDismissOnOutside } from './useDismissOnOutside';
 import { ReticulumBlockDialog } from './ReticulumBlockDialog';
 import styles from './ReticulumDestinationsView.module.css';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface ReticulumDestinationsViewProps {
   destinations: ReticulumDestinationRow[];
@@ -186,7 +187,7 @@ export const ReticulumDestinationsView: React.FC<ReticulumDestinationsViewProps>
 
   const handleCopyHash = useCallback(async (hash: string) => {
     try {
-      await navigator.clipboard.writeText(hash);
+      if (!(await copyTextToClipboard(hash))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt(t('reticulum.destinations.copy_fallback', 'Copy this destination hash:'), hash);
     }

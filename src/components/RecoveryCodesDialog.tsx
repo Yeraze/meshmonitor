@@ -10,6 +10,7 @@ import { UiIcon } from './icons';
 import { logger } from '../utils/logger';
 import { downloadRecoveryCodes } from './account/recoveryCodes';
 import styles from './PasskeyManagement.module.css';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface RecoveryCodesDialogProps {
   codes: string[];
@@ -26,7 +27,7 @@ const RecoveryCodesDialog: React.FC<RecoveryCodesDialogProps> = ({ codes, userna
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyTextToClipboard(text))) throw new Error('Clipboard copy failed');
       setCopied(true);
     } catch (err) {
       logger.error('Could not copy recovery codes:', err);

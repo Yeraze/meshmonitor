@@ -19,8 +19,10 @@ import {
   getPresetIllegalReason,
   getRecipeIllegalReason,
   isAmateurRadioRegion,
+  maxTxPowerDbm,
   type LoRaCustomRecipe,
 } from '../../components/configuration/constants';
+import { TxPowerLimitNote } from '../../components/configuration/TxPowerLimitNote';
 import { MODEM_PRESET_NAMES } from '../../utils/loraFrequency';
 import ConfirmSheet from '../patterns/ConfirmSheet';
 import StateView from '../patterns/StateView';
@@ -248,8 +250,23 @@ export default function LoraCategory({ target }: CategoryProps) {
             <SettingToggle checked={s.transparentMode} onChange={() => {}} readOnly />
           </SettingRow>
         )}
-        <SettingRow id="lora.txPower" label={t('lora_config.tx_power')} help={t('lora_config.tx_power_description')} was={was('txPower')}>
-          <SettingNumber value={s.txPower} onChange={s.setTxPower} />
+        <SettingRow
+          id="lora.txPower"
+          label={t('lora_config.tx_power')}
+          help={
+            <>
+              {t('lora_config.tx_power_description')}
+              <TxPowerLimitNote region={s.region} txPower={s.txPower} isLicensed={s.isLicensed} />
+            </>
+          }
+          was={was('txPower')}
+        >
+          <SettingNumber
+            value={s.txPower}
+            onChange={s.setTxPower}
+            max={maxTxPowerDbm(s.region, s.isLicensed)}
+            alsoValid={typeof base?.txPower === 'number' ? [base.txPower] : undefined}
+          />
         </SettingRow>
         {!isPhone && ignoreMqtt}
         <SettingRow id="lora.okToMqtt" label={t('lora_config.ok_to_mqtt')} help={t('lora_config.ok_to_mqtt_description')} was={was('configOkToMqtt')}>

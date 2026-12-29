@@ -35,6 +35,7 @@ import { useSettingsHeader } from '../../settings/settingsDock';
 import { McPage } from '../../meshcore/settings/mcShared';
 import mc from '../../meshcore/settings/McSettings.module.css';
 import styles from '../Reticulum.module.css';
+import { copyTextToClipboard } from '../../../utils/clipboard';
 
 export default function IdentityCategory({ sourceId }: CategoryProps) {
   const { t } = useTranslation();
@@ -64,7 +65,7 @@ export default function IdentityCategory({ sourceId }: CategoryProps) {
   const copy = async () => {
     if (!settings?.destinationHash) return;
     try {
-      await navigator.clipboard.writeText(settings.destinationHash);
+      if (!(await copyTextToClipboard(settings.destinationHash))) throw new Error('Clipboard copy failed');
     } catch {
       window.prompt(t('reticulum.destinations.copy_fallback', 'Copy this destination hash:'), settings.destinationHash);
     }

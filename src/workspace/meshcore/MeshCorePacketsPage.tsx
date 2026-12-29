@@ -51,6 +51,7 @@ import StateView from '../patterns/StateView';
 import { useIsPhone } from '../shell/useIsPhone';
 import ToolHead from './ToolHead';
 import styles from './McTools.module.css';
+import { useCopyWithToast } from '../../hooks/useCopyWithToast';
 
 const PacketStatsChart = lazy(() => import('../../components/PacketStatsChart'));
 
@@ -83,6 +84,7 @@ export interface MeshCorePacketsPageProps {
 
 export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, embedded = false }: MeshCorePacketsPageProps) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const timeFormat = useSettingsOptional()?.timeFormat ?? '24';
   // A public instance refuses exports to signed-out viewers; Classic hides the button.
   const canExport = !usePublicInstanceView().active;
@@ -412,7 +414,7 @@ export default function MeshCorePacketsPage({ sourceId, contacts = NO_CONTACTS, 
   );
   const decodeFooter = selected && (
     <div className={styles.footerButtons}>
-      <button type="button" className={styles.button} onClick={() => void navigator.clipboard?.writeText(JSON.stringify(selected, null, 2))}>{t('workspace.meshcore.copy_json')}</button>
+      <button type="button" className={styles.button} onClick={() => void copyWithToast(JSON.stringify(selected, null, 2))}>{t('workspace.meshcore.copy_json')}</button>
       <button type="button" className={`${styles.button} ${styles.primary}`} disabled={!fromOfSelected?.publicKey}
         onClick={() => fromOfSelected?.publicKey && void navigate(`${base}/node/${encodeURIComponent(fromOfSelected.publicKey)}`)}>
         {t('workspace.meshcore.show_sender')}
