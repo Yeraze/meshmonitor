@@ -168,6 +168,9 @@ import {
   mqttBrokerPresetsSqlite, mqttBrokerPresetsPostgres, mqttBrokerPresetsMysql,
 } from './schema/mqttBrokerPresets.js';
 import {
+  meshcoreObserverBrokerPresetsSqlite, meshcoreObserverBrokerPresetsPostgres, meshcoreObserverBrokerPresetsMysql,
+} from './schema/meshcoreObserverBrokerPresets.js';
+import {
   meshcoreCliHistorySqlite, meshcoreCliHistoryPostgres, meshcoreCliHistoryMysql,
 } from './schema/meshcoreCliHistory.js';
 import {
@@ -448,6 +451,9 @@ export interface ActiveSchema {
   // Saved MQTT broker presets (#5794)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5794 matches the existing ActiveSchema per-dialect table pattern
   mqttBrokerPresets: any;
+  // Saved MeshCore Analyzer Observer brokers (migration 274)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches the existing ActiveSchema per-dialect table pattern; the repository queries it like mqttBrokerPresets
+  meshcoreObserverBrokerPresets: any;
   // MeshCore CLI command history (#5892)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #5892 matches the existing ActiveSchema per-dialect table pattern
   meshcoreCliHistory: any;
@@ -667,6 +673,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsSqlite,
     nodeNameHistory: nodeNameHistorySqlite,
     mqttBrokerPresets: mqttBrokerPresetsSqlite,
+    meshcoreObserverBrokerPresets: meshcoreObserverBrokerPresetsSqlite,
     meshcoreCliHistory: meshcoreCliHistorySqlite,
     meshcoreAdminSessions: meshcoreAdminSessionsSqlite,
     coverageReceptions: coverageReceptionsSqlite,
@@ -782,6 +789,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsPostgres,
     nodeNameHistory: nodeNameHistoryPostgres,
     mqttBrokerPresets: mqttBrokerPresetsPostgres,
+    meshcoreObserverBrokerPresets: meshcoreObserverBrokerPresetsPostgres,
     meshcoreCliHistory: meshcoreCliHistoryPostgres,
     meshcoreAdminSessions: meshcoreAdminSessionsPostgres,
     coverageReceptions: coverageReceptionsPostgres,
@@ -897,6 +905,7 @@ const SCHEMA_MAP: Record<DatabaseType, ActiveSchema> = {
     meshcoreDmPathAttempts: meshcoreDmPathAttemptsMysql,
     nodeNameHistory: nodeNameHistoryMysql,
     mqttBrokerPresets: mqttBrokerPresetsMysql,
+    meshcoreObserverBrokerPresets: meshcoreObserverBrokerPresetsMysql,
     meshcoreCliHistory: meshcoreCliHistoryMysql,
     meshcoreAdminSessions: meshcoreAdminSessionsMysql,
     coverageReceptions: coverageReceptionsMysql,

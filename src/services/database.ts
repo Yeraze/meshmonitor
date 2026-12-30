@@ -92,6 +92,7 @@ import {
   NodeNameHistoryRepository,
   MeshCoreCliHistoryRepository,
   MqttBrokerPresetsRepository,
+  MeshCoreObserverBrokerPresetsRepository,
   MeshCoreAdminSessionsRepository,
   PasskeysRepository,
   CoverageReceptionsRepository,
@@ -683,6 +684,7 @@ class DatabaseService {
   public nodeNameHistoryRepo: NodeNameHistoryRepository | null = null;
   public meshcoreCliHistoryRepo: MeshCoreCliHistoryRepository | null = null;
   public mqttBrokerPresetsRepo: MqttBrokerPresetsRepository | null = null;
+  public meshcoreObserverBrokerPresetsRepo: MeshCoreObserverBrokerPresetsRepository | null = null;
   public meshcoreAdminSessionsRepo: MeshCoreAdminSessionsRepository | null = null;
   public passkeysRepo: PasskeysRepository | null = null;
   public coverageReceptionsRepo: CoverageReceptionsRepository | null = null;
@@ -876,6 +878,11 @@ class DatabaseService {
   get mqttBrokerPresets(): MqttBrokerPresetsRepository {
     if (!this.mqttBrokerPresetsRepo) throw new Error('Database not initialized');
     return this.mqttBrokerPresetsRepo;
+  }
+
+  get meshcoreObserverBrokerPresets(): MeshCoreObserverBrokerPresetsRepository {
+    if (!this.meshcoreObserverBrokerPresetsRepo) throw new Error('Database not initialized');
+    return this.meshcoreObserverBrokerPresetsRepo;
   }
 
   /** Remembered MeshCore remote-admin logins (#5785). */
@@ -1429,6 +1436,7 @@ class DatabaseService {
       this.nodeNameHistoryRepo = new NodeNameHistoryRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreCliHistoryRepo = new MeshCoreCliHistoryRepository(drizzleDb, this.drizzleDbType);
       this.mqttBrokerPresetsRepo = new MqttBrokerPresetsRepository(drizzleDb, this.drizzleDbType);
+      this.meshcoreObserverBrokerPresetsRepo = new MeshCoreObserverBrokerPresetsRepository(drizzleDb, this.drizzleDbType);
       this.meshcoreAdminSessionsRepo = new MeshCoreAdminSessionsRepository(drizzleDb, this.drizzleDbType);
       this.passkeysRepo = new PasskeysRepository(drizzleDb, this.drizzleDbType);
       this.coverageReceptionsRepo = new CoverageReceptionsRepository(drizzleDb, this.drizzleDbType);

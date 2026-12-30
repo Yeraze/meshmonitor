@@ -120,3 +120,44 @@
   line-height: 1.4;
   color: var(--color-error);
 }
+
+/* "More brokers" select: regional analyzers and saved brokers. */
+.select {
+  max-width: 24rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.savedHeading {
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.savedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.savedItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+
+.headActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}

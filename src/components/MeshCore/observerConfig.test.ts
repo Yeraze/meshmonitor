@@ -17,6 +17,13 @@ import {
   observerBrokerFormKey,
   emptyObserverBrokerForm,
   OBSERVER_BROKER_PRESETS,
+  OBSERVER_REGIONAL_BROKER_PRESETS,
+  ALL_OBSERVER_BROKER_PRESETS,
+  findObserverBrokerPreset,
+  savedObserverPresetId,
+  parseSavedObserverPresetId,
+  observerBrokerFormFromSaved,
+  savedObserverBrokerFromForm,
   MAX_OBSERVER_BROKERS,
   type ObserverForm,
   type ObserverBrokerForm,
@@ -845,5 +852,118 @@ describe('buildObserverConfig — a token lifetime is not a blank row', () => {
       params: { index: 1 },
     });
     expect(result.config).toBeUndefined();
+  });
+});
+
+describe('OBSERVER_REGIONAL_BROKER_PRESETS', () => {
+  it('lists 25 regional analyzers, none a featured broker', () => {
+    expect(OBSERVER_REGIONAL_BROKER_PRESETS).toHaveLength(25);
+    const featuredKeys = new Set(
+      OBSERVER_BROKER_PRESETS.filter((p) => p.id !== 'custom').map((p) => observerBrokerFormKey(p.url)),
+    );
+    for (const preset of OBSERVER_REGIONAL_BROKER_PRESETS) {
+      expect(featuredKeys.has(observerBrokerFormKey(preset.url)), preset.id).toBe(false);
+    }
+  });
+
+  it.each(OBSERVER_REGIONAL_BROKER_PRESETS.map((p) => [p.id, p] as const))(
+    '%s is WSS on 443 with the broker host as audience, and builds a valid row',
+    (_id, preset) => {
+      const parsed = new URL(preset.url);
+      expect(parsed.protocol).toBe('wss:');
+      expect(preset.url).toMatch(/:443(\/mqtt)?$/);
+      expect(preset.tokenAudience).toBe(parsed.hostname);
+      expect(preset.label).toBe(preset.labelFallback);
+      const result = buildObserverConfig({ enabled: true, iataCode: 'MIA', brokers: [observerBrokerFormFromPreset(preset)] });
+      expect(result.error).toBeUndefined();
+    },
+  );
+
+  it('keeps the WebSocket path the reference client sets', () => {
+    const withPath = OBSERVER_REGIONAL_BROKER_PRESETS.filter((p) => p.url.endsWith('/mqtt')).map((p) => p.id);
+    expect(withPath).toEqual(['corecomms', 'idahomesh', 'meshomatic', 'meshtexas', 'upstatemesh']);
+  });
+
+  it('ids, label keys and broker URLs are unique across every built-in preset', () => {
+    const unique = (values: string[]) => new Set(values).size === values.length;
+    expect(unique(ALL_OBSERVER_BROKER_PRESETS.map((p) => p.id))).toBe(true);
+    expect(unique(ALL_OBSERVER_BROKER_PRESETS.map((p) => p.labelKey))).toBe(true);
+    expect(
+      unique(ALL_OBSERVER_BROKER_PRESETS.filter((p) => p.url).map((p) => observerBrokerFormKey(p.url))),
+    ).toBe(true);
+  });
+
+  it('every regional label is in en.json and matches its fallback', () => {
+    const en = JSON.parse(readFileSync(resolve(process.cwd(), 'public/locales/en.json'), 'utf8')) as Record<string, string>;
+    for (const preset of OBSERVER_REGIONAL_BROKER_PRESETS) {
+      expect(en[preset.labelKey], preset.labelKey).toBe(preset.labelFallback);
+    }
+  });
+
+  it('findObserverBrokerPreset finds featured and regional presets', () => {
+    expect(findObserverBrokerPreset('meshmapper')?.label).toBe('MeshMapper');
+    expect(findObserverBrokerPreset('flmesh_us')?.url).toBe('wss://mcmqtt.jntconnections.com:443');
+    expect(findObserverBrokerPreset('meshomatic')?.tokenAudience).toBe('us-east.meshomatic.net');
+    expect(findObserverBrokerPreset('nope')).toBeUndefined();
+  });
+});
+
+describe('saved observer brokers', () => {
+  it('round-trips a picker id', () => {
+    expect(savedObserverPresetId(7)).toBe('saved:7');
+    expect(parseSavedObserverPresetId('saved:7')).toBe(7);
+    expect(parseSavedObserverPresetId('meshmapper')).toBeNull();
+    expect(parseSavedObserverPresetId('saved:0')).toBeNull();
+    expect(parseSavedObserverPresetId('saved:abc')).toBeNull();
+  });
+
+  it('builds a row from a signed-token saved broker', () => {
+    const row = observerBrokerFormFromSaved({
+      name: 'FL Mesh',
+      url: 'wss://mcmqtt.jntconnections.com:443',
+      authMode: 'token',
+      tokenAudience: 'mcmqtt.jntconnections.com',
+      verifyTls: true,
+    });
+    expect(row).toMatchObject({
+      url: 'wss://mcmqtt.jntconnections.com:443',
+      authMode: 'token',
+      tokenAudience: 'mcmqtt.jntconnections.com',
+      label: 'FL Mesh',
+      verifyTls: true,
+      ownerPublicKey: '',
+      ownerEmail: '',
+    });
+    const result = buildObserverConfig({ enabled: true, iataCode: 'MIA', brokers: [row] });
+    expect(result.error).toBeUndefined();
+  });
+
+  it('builds a row from a username/password saved broker, with no audience', () => {
+    const row = observerBrokerFormFromSaved({
+      name: 'Regional',
+      url: 'mqtts://broker.example.org:8883',
+      authMode: 'password',
+      tokenAudience: 'ignored',
+      verifyTls: false,
+    });
+    expect(row).toMatchObject({ authMode: 'password', tokenAudience: '', verifyTls: false, label: 'Regional' });
+  });
+
+  it('saves only the reusable fields, named by label or else host', () => {
+    const row = {
+      ...observerBrokerFormFromPreset(findObserverBrokerPreset('meshomatic')!),
+      ownerPublicKey: 'AB'.repeat(32),
+      ownerEmail: 'me@example.org',
+      tokenTtlSeconds: '3600',
+    };
+    expect(savedObserverBrokerFromForm(row)).toEqual({
+      name: 'Meshomatic US East',
+      url: 'wss://us-east.meshomatic.net:443/mqtt',
+      authMode: 'token',
+      tokenAudience: 'us-east.meshomatic.net',
+      verifyTls: true,
+    });
+    expect(savedObserverBrokerFromForm({ ...row, label: '' }).name).toBe('us-east.meshomatic.net');
+    expect(savedObserverBrokerFromForm({ ...row, authMode: 'password' }).tokenAudience).toBeNull();
   });
 });

@@ -292,6 +292,7 @@ import { migration as meshcoreAclLoginMigration, runMigration270Postgres, runMig
 import { migration as meshcoreNeighborSnrMigration, runMigration271Postgres, runMigration271Mysql } from '../server/migrations/271_create_meshcore_neighbor_snr.js';
 import { migration as nodesXeddsaSignedMigration, runMigration272Postgres, runMigration272Mysql } from '../server/migrations/272_add_nodes_xeddsa_signed.js';
 import { migration as tracerouteChannelColumnsMigration, runMigration273Postgres, runMigration273Mysql } from '../server/migrations/273_add_traceroute_channel_columns.js';
+import { migration as meshcoreObserverBrokerPresetsMigration, runMigration274Postgres, runMigration274Mysql } from '../server/migrations/274_create_meshcore_observer_broker_presets.js';
 
 // =====================================================================
 // Registry
@@ -4360,4 +4361,18 @@ registry.register({
   sqlite: (db) => tracerouteChannelColumnsMigration.up(db),
   postgres: (client) => runMigration273Postgres(client),
   mysql: (pool) => runMigration273Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 274: `meshcore_observer_broker_presets`. GLOBAL. MeshCore Analyzer
+// Observer brokers an admin saved for reuse on every MeshCore source (no secrets).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 274,
+  name: 'create_meshcore_observer_broker_presets',
+  settingsKey: 'migration_274_create_meshcore_observer_broker_presets',
+  sqlite: (db) => meshcoreObserverBrokerPresetsMigration.up(db),
+  postgres: (client) => runMigration274Postgres(client),
+  mysql: (pool) => runMigration274Mysql(pool),
 });

@@ -148,6 +148,7 @@ export type { NodeNameHistoryRow, NodeNameProtocol } from './nodeNameHistory.js'
 export { MeshCoreCliHistoryRepository } from './meshcoreCliHistory.js';
 export type { MeshCoreCliHistoryRow, MeshCoreCliHistoryScope, MeshCoreCliHistoryQuery, MeshCoreCliTargetKind, MeshCoreCliOrigin, MeshCoreCliOutcome } from './meshcoreCliHistory.js';
 export { MqttBrokerPresetsRepository } from './mqttBrokerPresets.js';
+export { MeshCoreObserverBrokerPresetsRepository } from './meshcoreObserverBrokerPresets.js';
 export type { MqttBrokerPreset, MqttBrokerPresetInput } from './mqttBrokerPresets.js';
 export { MeshCoreAdminSessionsRepository } from './meshcoreAdminSessions.js';
 export type { MeshCoreAdminSessionRow } from './meshcoreAdminSessions.js';

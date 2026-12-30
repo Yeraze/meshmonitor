@@ -86,6 +86,53 @@ The **RF Lab** preset is the broker behind [RF Lab](https://rflab.io/)'s analyze
 
 A preset chip just appends a pre-filled broker — every field on it stays editable afterward, including switching it to username/password mode. Clicking the same preset twice adds a duplicate URL, which is rejected on save; remove the extra row instead.
 
+### Regional analyzers
+
+![The More brokers menu and the Saved brokers list on the MeshCore Configuration page](/images/features/meshcore-observer-more-brokers.png)
+
+Below the chips, **More brokers** lists more analyzers in one menu: these regional ones, plus any [saved brokers](#saved-brokers). Every regional analyzer uses a **signed token** over secure WebSocket on port 443, with the broker host as the token audience, exactly like the presets above.
+
+| Analyzer | Broker URL | Token audience |
+|---|---|---|
+| Atviras Tinklas | `wss://mqtt-mc.atvirastinklas.lt:443` | `mqtt-mc.atvirastinklas.lt` |
+| Boston Mesh | `wss://mqttmc01.bostonme.sh:443` | `mqttmc01.bostonme.sh` |
+| Cascadia Mesh | `wss://mqtt-v1.cascadiamesh.org:443` | `mqtt-v1.cascadiamesh.org` |
+| ChiMesh | `wss://mqtt.chimesh.org:443` | `mqtt.chimesh.org` |
+| Colorado Mesh | `wss://mqtt.meshcore.coloradomesh.org:443` | `mqtt.meshcore.coloradomesh.org` |
+| ComChan | `wss://obs.comchan.net:443` | `obs.comchan.net` |
+| CoreComms | `wss://mqtt.corecomms.net:443/mqtt` | `mqtt.corecomms.net` |
+| Czech Mesh 1 | `wss://mqtt1.meshcore.cz:443` | `mqtt1.meshcore.cz` |
+| Czech Mesh 2 | `wss://mqtt2.meshcore.website:443` | `mqtt2.meshcore.website` |
+| Dutch MeshCore 1 | `wss://collector1.dutchmeshcore.nl:443` | `collector1.dutchmeshcore.nl` |
+| Dutch MeshCore 2 | `wss://collector2.dutchmeshcore.nl:443` | `collector2.dutchmeshcore.nl` |
+| FL Mesh | `wss://mcmqtt.jntconnections.com:443` | `mcmqtt.jntconnections.com` |
+| GoMesh | `wss://mqtt.gomesh.dev:443` | `mqtt.gomesh.dev` |
+| Idaho Mesh | `wss://mqtt.idahomesh.org:443/mqtt` | `mqtt.idahomesh.org` |
+| IPNT UK | `wss://mqtt.ipnt.uk:443` | `mqtt.ipnt.uk` |
+| Meshat.se | `wss://meshcore-mqtt.meshat.se:443` | `meshcore-mqtt.meshat.se` |
+| MeshCore Finland | `wss://mc-mqtt.meshcore.fi:443` | `mc-mqtt.meshcore.fi` |
+| Meshloom | `wss://mqtt.meshloom.app:443` | `mqtt.meshloom.app` |
+| Meshomatic US East | `wss://us-east.meshomatic.net:443/mqtt` | `us-east.meshomatic.net` |
+| Mesh Texas | `wss://mqtt.meshtexas.org:443/mqtt` | `mqtt.meshtexas.org` |
+| NZ Analyzer | `wss://meshcore-mqtt-1.baird.io:443` | `meshcore-mqtt-1.baird.io` |
+| SacMesh | `wss://mqtt.sacmesh.org:443` | `mqtt.sacmesh.org` |
+| Upstate Mesh | `wss://mqtt.upst8me.sh:443/mqtt` | `mqtt.upst8me.sh` |
+| WAEV | `wss://mqtt.waev.app:443` | `mqtt.waev.app` |
+| WC Mesh | `wss://mqtt.wcmesh.com:443` | `mqtt.wcmesh.com` |
+
+The values come from the preset files of [meshcore-packet-capture](https://github.com/agessaman/meshcore-packet-capture/tree/main/presets), the reference observer client. Only its signed-token, port-443 WebSocket brokers are listed here. Brokers that use a username and password, or no login, aren't built in, because each operator issues its own login: add one with **Custom…** and, if you'll use it again, [save it](#saved-brokers). If an analyzer's own documentation gives a different value, the analyzer wins, and the row is editable.
+
+### Saved brokers
+
+An admin can save any broker card for reuse. Click **Save broker** on the card, and the broker joins the **Saved brokers** group in **More brokers** on every MeshCore source. Use this for a regional broker that isn't built in, or one with a self-signed certificate.
+
+- A saved broker keeps the card's label (or, with no label, the broker host), URL, authentication mode, token audience and **Verify TLS** setting.
+- It **never** keeps a username or password, owner claims or a token lifetime. A URL with a login or query string in it is refused. For a username/password broker, set its login under **Credentials** on each source, as usual.
+- Picking a saved broker copies its values into the list; save the source to use it. Deleting a saved broker (the trash icon in the **Saved brokers** list) only removes it from the menu: sources that already use it keep it.
+- Only admins can save or delete saved brokers. Anyone who can edit a source's broker list can pick them.
+
+### Saving your changes
+
 Check the enable box, fill in the fields, and save. Saving an Analyzer Observer change hot-swaps the publisher once — it starts, stops, or reconfigures every broker without bouncing the radio link, so your MeshCore connection stays up the whole time.
 
 ::: tip Upgrading from a single-broker config
