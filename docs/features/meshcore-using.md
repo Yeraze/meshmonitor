@@ -260,7 +260,7 @@ MeshCore does not prove who sent a channel message. Anyone with write access to 
 
 MeshMonitor reads emoji reactions sent by [MeshCore One](https://github.com/Avi0n/MeshCoreOne) (1.4.1 and later) and meshcore-open. MeshCore has no reaction packet: these apps send a short text message that names the target by a hash, so without this support a reaction shows as a line like `@[Alice]👍` followed by eight odd characters.
 
-- A reaction shows as a **chip** under the message it answers. The chip carries a count when more than one node sent the same emoji; hover it for the names.
+- A reaction shows as a **chip** under the message it answers. Each sender gets a chip, with the emoji and then the sender's name.
 - When this source never heard the target message, the reaction shows as one dim line: *"Bob reacted 👍 to a message not seen here"*. Hover it for the original text. If the target arrives later, the line turns into a chip.
 - A reaction is not a message. It does not mark a channel or DM unread, raise a mention alert, or trigger Auto-Responder or Forwarding. It fires an automation only when that rule has **Also fire on MeshCore reactions** ticked (see [Automation Engine](/features/automation-engine)).
 - Reactions are matched per source. A reaction heard on one source does not attach to a message only another source heard.
@@ -270,11 +270,11 @@ MeshMonitor reads emoji reactions sent by [MeshCore One](https://github.com/Avi0
 
 - **CSV export** leaves reactions out unless you tick **Include emoji reactions**. A reaction row has `reaction` = 1 and `reply_to_id` = the id of the message it answers.
 - **Search** leaves reactions out.
-- To **send** a reaction, use the react button on a message and pick an emoji, or click a chip another node left to add the same one. Your own reaction shows with an accent border. MeshMonitor sends the MeshCore One format.
+- To **send** a reaction, use the react button on a message and pick an emoji, or click a chip another node left to add the same one. Once you have sent that emoji, its chips are no longer buttons. Your own reaction shows with an accent border. MeshMonitor sends the MeshCore One format.
 - You can send each emoji once per message. A reaction is never resent, and there is no way to take one back (MeshCore One has none either).
 - You cannot react to a room post, to another reaction, or to a message stored before reactions were supported.
 
-![MeshCore reaction chips under a message](/images/features/5761-meshcore-reaction-chips.png)
+![MeshCore reaction chips under a message](/images/features/7005-meshcore-reaction-names.png)
 
 ![Reaction picker](/images/features/5762-meshcore-react-picker.png)
 

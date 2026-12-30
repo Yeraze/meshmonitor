@@ -22,7 +22,7 @@ describe('groupUnifiedMeshCoreReactions', () => {
     expect(out.chipsByTarget.size).toBe(0);
   });
 
-  it('puts a chip on the target, counting two reactors', () => {
+  it('puts a chip on the target for each reactor', () => {
     const out = groupUnifiedMeshCoreReactions([
       plain('t', ['r1']),
       react('x1', 'Ann', ['r1']),
@@ -30,9 +30,7 @@ describe('groupUnifiedMeshCoreReactions', () => {
     ]);
     expect(out.rows.map(r => r.dedupKey)).toEqual(['t']);
     const chips = out.chipsByTarget.get('t')!;
-    expect(chips).toHaveLength(1);
-    expect(chips[0].count).toBe(2);
-    expect(chips[0].reactors).toEqual(['Ann', 'Bob']);
+    expect(chips.map(c => c.reactor)).toEqual(['Ann', 'Bob']);
   });
 
   it('counts one reactor once across two entries', () => {
@@ -41,7 +39,7 @@ describe('groupUnifiedMeshCoreReactions', () => {
       react('x1', 'Ann', ['r1']),
       react('x2', 'Ann', ['r1']),
     ]);
-    expect(out.chipsByTarget.get('t')![0].count).toBe(1);
+    expect(out.chipsByTarget.get('t')).toHaveLength(1);
   });
 
   it('hides a reaction whose target is not loaded, then shows it once loaded', () => {

@@ -103,7 +103,7 @@ function sameData(a: unknown, b: unknown): boolean {
 const sameMessage = (a: UnifiedMessage | null, b: UnifiedMessage | null) => sameData(a, b);
 
 const sameChip = (a: ReactionChip, b: ReactionChip) =>
-  a.emoji === b.emoji && a.count === b.count && a.mine === b.mine && a.pending === b.pending && sameList(a.reactors, b.reactors);
+  a.key === b.key && a.emoji === b.emoji && a.reactor === b.reactor && a.mine === b.mine && a.sent === b.sent && a.pending === b.pending;
 
 interface FeedRowProps {
   message: UnifiedMessage;
