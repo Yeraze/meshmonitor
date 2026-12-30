@@ -132,7 +132,7 @@ The AI Responder is configured via environment variables:
 | `CONNECTION_RETRY_INTERVAL` | `10` | Seconds between reconnection attempts |
 
 ::: warning Pick the channel with your mesh
-AI replies are long and take a lot of airtime. Set `ALLOWED_CHANNELS` to a bot channel your mesh has agreed on, not channel 0 (the primary channel), and keep `CHUNK_DELAY` generous. Encourage people to use DM sessions. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
+AI replies are long and take a lot of airtime. Set `ALLOWED_CHANNELS` to a bot channel your mesh has agreed on (some meshes use one named `bots`), not channel 0 (the primary channel), and keep `CHUNK_DELAY` generous. Encourage people to use DM sessions. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
 :::
 
 ## Supported AI Providers
