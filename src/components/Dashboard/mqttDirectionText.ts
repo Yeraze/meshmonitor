@@ -33,7 +33,7 @@ export const MQTT_DIRECTION_TEXT: Record<MqttDirection, { icon: UiIconName; titl
   client_proxy: {
     icon: 'mqttClientProxy',
     title:
-      "Client proxy: this node's MQTT traffic goes through a MeshMonitor broker or bridge. The node transmits broker traffic only on channels with Downlink Enabled.",
+      "Client proxy: MeshMonitor logs into MQTT for this node through a linked MQTT source, the way the phone app does. The node transmits broker traffic only on channels with Downlink Enabled.",
   },
 };
 

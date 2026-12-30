@@ -1,0 +1,31 @@
+/* Guide at the top of a Meshtastic node's MQTT Module settings. */
+.guide {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.guide p {
+  margin: 4px 0 0;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 6px;
+}
