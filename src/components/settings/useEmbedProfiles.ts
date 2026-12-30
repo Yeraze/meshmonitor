@@ -13,6 +13,7 @@ import { useNumberInputScope } from '../common/numberInputScopeContext';
 import { getAllTilesets } from '../../config/tilesets';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useDashboardSources } from '../../hooks/useDashboardData';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 /** Shape matching the backend EmbedProfile */
 export interface EmbedProfile {
@@ -274,7 +275,7 @@ export function useEmbedProfiles() {
 
   const copyToClipboard = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyTextToClipboard(text))) throw new Error('Clipboard copy failed');
       showToast(t('settings.embed.copied', 'Copied to clipboard'), 'success');
     } catch {
       showToast(t('settings.embed.copy_failed', 'Failed to copy'), 'error');

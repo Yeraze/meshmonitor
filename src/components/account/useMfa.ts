@@ -10,6 +10,7 @@ import { useToast } from '../ToastContainer';
 import { logger } from '../../utils/logger';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export type MfaState = 'loading' | 'disabled' | 'setup' | 'enabled';
 
@@ -106,7 +107,7 @@ export function useMfa() {
   const copyBackupCodes = async (): Promise<void> => {
     if (!setupData) return;
     try {
-      await navigator.clipboard.writeText(setupData.backupCodes.join('\n'));
+      if (!(await copyTextToClipboard(setupData.backupCodes.join('\n')))) throw new Error('Clipboard copy failed');
       showToast(t('mfa.backup_codes_copied'), 'success');
       setBackupCodesCopied(true);
     } catch (error) {

@@ -14,6 +14,7 @@ The **Device Configuration** tab is where you change the device's settings:
 - **Radio contact list** and **Device actions** — contact list, adverts, and node discovery
 - **Bluetooth PIN** (Companion) — keep the firmware default (`0`) or set a fixed six-digit PIN (100000–999999). The radio applies it at the next boot, and only Bluetooth builds use it.
 - **Multi-ACKs** (Companion, firmware 1.7.4 or later) — on or off. When on, the radio sends one extra ACK for each direct message it receives, and every hop on the return path repeats it: about one extra transmission per hop per DM. Leave it off on a busy mesh.
+- **Security** — the device's public key with a copy button, for a Companion and a Repeater. An admin can also read the private key from the radio (**Backup Private Key**) or replace it (**Restore Private Key**, which needs the device name typed). MeshMonitor reads the private key only when you press the button. Some firmware builds do not allow the export, and the page says so.
 - **Factory reset** (Companion, firmware 1.7.3 or later, admins only) — in the danger zone. Type the device name to confirm. It erases the identity key (the node gets a new public key, so peers lose it), every setting, all channels, the contact list and the WiFi credentials, then reboots. MeshMonitor keeps its own history and records the new key in the audit log instead of raising a key-change alert. Export the private key first if you may want it back. On a WiFi or TCP source you may lose network access to the radio.
 
 ### Share a channel
@@ -53,7 +54,7 @@ A MeshCore Companion source has the same **Backup** section as a Meshtastic sour
 - Every configured channel slot with its **secret key**, and each channel's region scope
 - A fixed set of MeshMonitor settings for the source: default region, default path hash size and "respond to discovery"
 
-A backup **never** contains the radio's private key or its contacts. To bring an identity back, use **Private key import** in Device Management. The file is plain YAML, so treat it as a secret: it is saved with mode `0600`, kept out of system backups, and downloading it needs `configuration:write` on the source.
+A backup **never** contains the radio's private key or its contacts. To bring an identity back, use **Restore Private Key** in the **Security** section. The file is plain YAML, so treat it as a secret: it is saved with mode `0600`, kept out of system backups, and downloading it needs `configuration:write` on the source.
 
 ### Creating a backup
 

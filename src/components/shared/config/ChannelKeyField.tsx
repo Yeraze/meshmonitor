@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../icons';
 import { type ChannelKeyFormat, generateChannelKey, isValidChannelKey } from './channelKey';
 import styles from './ChannelKeyField.module.css';
+import { copyTextToClipboard } from '../../../utils/clipboard';
 
 export interface ChannelKeyFieldProps {
   id: string;
@@ -71,7 +72,7 @@ export const ChannelKeyField: React.FC<ChannelKeyFieldProps> = ({
   const handleCopy = async () => {
     if (!value) return;
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyTextToClipboard(value))) throw new Error('Clipboard copy failed');
       setCopied(true);
     } catch {
       setCopied(false);

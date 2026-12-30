@@ -96,7 +96,7 @@ import {
 import { remapMeshCoreChannelReferences, type ChannelRemapSummary } from './services/meshcoreChannelRemapService.js';
 import { TxDisabledError } from './errors/txDisabledError.js';
 import { MeshCoreReactionError } from './errors/meshcoreReactionError.js';
-import { MeshCoreDeviceCommandError } from './errors/meshcoreDeviceCommandError.js';
+import { MeshCoreDeviceCommandError, isMeshCoreDeviceCommandError } from './errors/meshcoreDeviceCommandError.js';
 import { derivePublicKeyFromPrivateHex } from './utils/meshcoreKeyDerive.js';
 import {
   isReactionsOutboundEnabled,
@@ -195,6 +195,7 @@ import { maybeRecordMeshCoreLink } from './services/crossSourceLinkRecorder.js';
 import { maybeRecordMeshCoreDirectRf } from './services/directRfContactRecorder.js';
 import { walkaboutService } from './services/walkaboutService.js';
 import { recordMeshCorePathLinks, meshcorePathLinkRecorder } from './services/meshcorePathLinks.js';
+import { peekRouteEvidence, pickRouteHops } from './services/meshcoreRouteEvidence.js';
 import { buildMeshCoreFlight, emitPacketFlight } from './services/packetFlights.js';
 import { parsePathHops, pathHashBytesOf, formatRoute, formatRouteNames, buildTracePathHops, rewidthPathHops, hopByteForKey } from '../utils/meshcorePath.js';
 import { parseRepeaterNameResponse } from '../utils/meshcoreRepeaterName.js';
@@ -307,6 +308,31 @@ function parseTelemetryMode(value: unknown): TelemetryMode | undefined {
   if (value === 1) return 'device';
   if (value === 2) return 'always';
   return undefined;
+}
+
+/** Direct route types: each relay removes its own hash from the path. */
+const MESHCORE_ROUTE_DIRECT = 0x02;
+const MESHCORE_ROUTE_TRANSPORT_DIRECT = 0x03;
+
+/** A DM we sent, waiting for a repeater's copy of it (#6194). */
+interface PendingDmSend {
+  toPublicKey: string;
+  sentAt: number;
+  senderTimestamp: number;
+  text?: string;
+  /** The contact's stored path at send time; empty when it had none (#6962). */
+  sentPath?: string[];
+}
+
+/**
+ * The hops of a direct route that have already relayed: those missing from the
+ * front of `remaining`. Empty when `remaining` is not the tail of `sentPath`,
+ * or when no hop is gone.
+ */
+function relayedDirectHops(sentPath: string[], remaining: string[]): string[] {
+  const gone = sentPath.length - remaining.length;
+  if (gone <= 0 || !remaining.every((hash, i) => hash === sentPath[gone + i])) return [];
+  return sentPath.slice(0, gone);
 }
 
 /**
@@ -1931,7 +1957,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * additive to and independent of the DM ACK/retry machine
    * ({@link pendingDmRetries}).
    */
-  private pendingDmSends: Map<string, { toPublicKey: string; sentAt: number; senderTimestamp: number; text?: string }> = new Map();
+  private pendingDmSends: Map<string, PendingDmSend> = new Map();
 
   /**
    * De-dup guard so a single received copy of an echoed DM packet is attributed
@@ -3692,7 +3718,9 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   private registerPendingDmSend(messageId: string, toPublicKey: string, senderTimestamp: number, text?: string): void {
     const now = Date.now();
     this.prunePendingDmSends(now);
-    this.pendingDmSends.set(messageId, { toPublicKey, sentAt: now, senderTimestamp, text });
+    const contact = this.contacts.get(toPublicKey) ?? this.contacts.get(toPublicKey.toLowerCase());
+    const sentPath = parsePathHops(contact?.outPath);
+    this.pendingDmSends.set(messageId, { toPublicKey, sentAt: now, senderTimestamp, text, sentPath });
   }
 
   /** Drop pending DM sends (and stale DM attribution guards) older than the
@@ -4100,14 +4128,19 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    *
    * A match requires ALL of:
    *  - `payload_type === TXT_MSG` (0x02);
-   *  - a non-empty `path_hops` relay chain (a direct/zero-hop packet names no
-   *    repeaters, so there is nothing to credit);
+   *  - on a flood, a non-empty `path_hops` relay chain (a zero-hop packet
+   *    names no repeaters, so there is nothing to credit);
    *  - a known local public key whose first byte equals the echo's `src_hash`
    *    (proves WE sent it);
    *  - a decodable `raw_hex` that yields the plaintext `dest_hash` / `src_hash`
    *    prefixes and the encrypted body; and
    *  - EXACTLY ONE pending DM send, within the window, whose recipient public
    *    key's first byte equals the echo's `dest_hash`.
+   *
+   * Route type decides who gets the credit (#6962). A flood relay APPENDS its
+   * hash, so `path_hops` names the repeaters that relayed. A direct relay
+   * REMOVES its own hash, so `path_hops` names the ones that have NOT relayed
+   * yet: the credit goes to the leading hops of `sentPath` that are gone.
    *
    * CRITICAL — skip on ambiguity: the hashes are only 1 byte, so two pending DMs
    * addressed to recipients that share a first byte collide. We CANNOT decrypt
@@ -4118,7 +4151,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   static findDmEchoMatch(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- #6194 raw bridge OTA event, same shape as findEchoMatch
     data: any,
-    pendingDmSends: Map<string, { toPublicKey: string; sentAt: number; senderTimestamp: number; text?: string }>,
+    pendingDmSends: Map<string, PendingDmSend>,
     now: number,
     windowMs: number,
     opts: {
@@ -4137,7 +4170,10 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (!data || data.payload_type !== MeshCoreManager.PAYLOAD_TYPE_TXT_MSG) return null;
 
     const rawHops: unknown = data.path_hops;
-    if (!Array.isArray(rawHops) || rawHops.length === 0) return null;
+    const isDirect = data.route_type === MESHCORE_ROUTE_DIRECT || data.route_type === MESHCORE_ROUTE_TRANSPORT_DIRECT;
+    // An empty direct path is a real echo: the last repeater on the route has
+    // removed its own hash.
+    if (!Array.isArray(rawHops) || (rawHops.length === 0 && !isDirect)) return null;
     // De-dup while preserving order; normalise to lowercase hex. `fullPath` keeps
     // every hop in order: it names this physical copy in `echoKey`, and its last
     // entry is the repeater we heard directly.
@@ -4152,7 +4188,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       seen.add(hash);
       pathHops.push(hash);
     }
-    if (pathHops.length === 0) return null;
+    if (pathHops.length === 0 && !isDirect) return null;
 
     // Without our own public key we can't confirm self-origin — bail.
     const selfPrefix = MeshCoreManager.firstKeyByte(opts.selfPublicKey);
@@ -4177,15 +4213,19 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       .filter(([, e]) => now - e.sentAt <= windowMs)
       .filter(([, e]) => MeshCoreManager.firstKeyByte(e.toPublicKey) === destHash);
 
-    const build = (messageId: string) => ({
-      messageId,
-      pathHops,
-      lastHop: fullPath[fullPath.length - 1],
-      echoKey: channelEchoKey(encryptedHex, fullPath),
-    });
+    const build = ([messageId, entry]: [string, PendingDmSend]) => {
+      const relayed = isDirect ? relayedDirectHops(entry.sentPath ?? [], fullPath) : fullPath;
+      if (relayed.length === 0) return null;
+      return {
+        messageId,
+        pathHops: isDirect ? [...new Set(relayed)] : pathHops,
+        lastHop: relayed[relayed.length - 1],
+        echoKey: channelEchoKey(encryptedHex, fullPath),
+      };
+    };
 
     // Exactly one candidate: the #6194 heuristic match — unchanged.
-    if (candidates.length === 1) return build(candidates[0][0]);
+    if (candidates.length === 1) return build(candidates[0]);
 
     // #6195: more than one pending send collides on the 1-byte dest prefix.
     // When we hold the device key, decrypt the echo against each candidate's
@@ -4201,7 +4241,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         return false;
       });
       // Only a unique confirmed match is safe; anything else stays ambiguous.
-      if (confirmed.length === 1) return build(confirmed[0][0]);
+      if (confirmed.length === 1) return build(confirmed[0]);
       return null;
     }
 
@@ -11035,7 +11075,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
    * hex string, or null on failure. Companion only. SECURITY-SENSITIVE —
    * the caller is responsible for gating access.
    */
-  async exportPrivateKey(): Promise<string | null> {
+  async exportPrivateKey(opts: { reportDisabled?: boolean } = {}): Promise<string | null> {
     if (this.deviceType === MeshCoreDeviceType.REPEATER) {
       if (!this.connected) return null;
       this.requireRepeaterGate('keyExport', 'Private key export', '1.8.0');
@@ -11057,6 +11097,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       const response = await this.sendBridgeCommand('export_private_key', {});
       if (!response.success) {
         logger.warn(`[MeshCore] export_private_key failed: ${response.error}`);
+        // meshcore.js rejects with this word on RESP_CODE_DISABLED: the build
+        // has no ENABLE_PRIVATE_KEY_EXPORT (#6964).
+        if (opts.reportDisabled && response.error === 'disabled') {
+          throw new MeshCoreDeviceCommandError('FIRMWARE_UNSUPPORTED', 'This firmware build does not allow private key export');
+        }
         return null;
       }
       const hex = response.data?.private_key;
@@ -11064,6 +11109,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       logger.debug(`[MeshCore:${this.sourceId}] Private key exported`);
       return hex;
     } catch (error) {
+      if (isMeshCoreDeviceCommandError(error)) throw error;
       logger.error('[MeshCore] exportPrivateKey threw:', error);
       return null;
     }
@@ -15842,13 +15888,17 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     // list (e.g. "a3→7f→02"), "direct" at zero hops, or "—" when unknown.
     const routeStr = formatRoute(route, hops) ?? '—';
     // {ROUTE_NAMES} is {ROUTE} with each relay hash resolved to a repeater /
-    // room-server name from the contact list (raw hex when unknown; nearest-
-    // to-neighbours best guess on hash collisions). {HASH_SIZE} is the per-hop
+    // room-server name from the contact list (raw hex when unknown; the
+    // best-fitting whole route on hash collisions, #6991). {HASH_SIZE} is the per-hop
     // path-hash width in bytes (1–3) the original sender stamped into
     // path_len's top two bits — inferred from the hop hex width.
     const routeHops = parsePathHops(route);
     const hashSizeStr = routeHops.length > 0 ? String(pathHashBytesOf(routeHops)) : '—';
-    const routeNamesStr = formatRouteNames(route, hops, this.getContacts()) ?? '—';
+    const evidence = routeHops.length > 0 ? peekRouteEvidence(this.sourceId) : null;
+    const picks = evidence
+      ? pickRouteHops({ hops: routeHops, evidence, receiverKey: this.getLocalTelemetryNodeId() })
+      : undefined;
+    const routeNamesStr = formatRouteNames(route, hops, this.getContacts(), picks) ?? '—';
     // {SCOPE} resolves to the region name when known, "(unscoped)" when the
     // message was explicitly unscoped (scopeCode === 0), or "—" otherwise (#3865).
     let scopeStr: string;

@@ -19,6 +19,7 @@ import type {
   ZeroHopPingResult,
 } from '../../components/MeshCore/hooks/useMeshCore';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 /** Today's Discover Path progress (#5508); the countdown sends nothing. */
 export type DiscoverState =
@@ -186,7 +187,7 @@ export function useContactActions(publicKey: string, contact: MeshCoreContact | 
       if (!bytes) return;
       const url = `meshcore://${bytes.map((b) => b.toString(16).padStart(2, '0')).join('')}`;
       try {
-        await navigator.clipboard.writeText(url);
+        if (!(await copyTextToClipboard(url))) throw new Error('Clipboard copy failed');
       } catch {
         window.prompt(t('meshcore.contact_details.export_contact_copy_fallback', 'Copy this meshcore:// URL:'), url);
       }

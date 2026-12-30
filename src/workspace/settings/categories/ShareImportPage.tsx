@@ -28,6 +28,7 @@ import { useReadOnly } from '../kit/useFieldRegistry';
 import { useSharedDeviceConfig } from '../sharedDeviceConfig';
 import { useSettingsHeader } from '../settingsDock';
 import styles from './SettingsPages.module.css';
+import { useCopyWithToast } from '../../../hooks/useCopyWithToast';
 
 interface DecodedChannel {
   psk?: string;
@@ -55,6 +56,7 @@ const shortKey = (psk: string) => (psk.length > 10 ? `${psk.slice(0, 4)}…${psk
 
 export default function ShareImportPage({ base, sourceId, channels, onImported }: ShareImportPageProps) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const { sourceName } = useSource();
   const { showToast } = useToast();
   const readOnly = useReadOnly();
@@ -204,7 +206,7 @@ export default function ShareImportPage({ base, sourceId, channels, onImported }
             <div className={styles.qrSide}>
               <code className={styles.url}>{url}</code>
               <span className={styles.inline}>
-                <button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void navigator.clipboard?.writeText(url)}>
+                <button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void copyWithToast(url)}>
                   <UiIcon name="copy" size={16} /> {t('export_config.copy')}
                 </button>
                 {share && (

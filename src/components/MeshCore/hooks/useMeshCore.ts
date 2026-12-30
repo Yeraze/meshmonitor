@@ -367,6 +367,8 @@ export interface ConnectionStatus {
     tcpHost?: string;
     tcpPort?: number;
   } | null;
+  /** The device's real key: a Repeater's `localNode.publicKey` is a placeholder. Absent on older servers. */
+  publicKey?: string | null;
   localNode: MeshCoreNode | null;
 }
 

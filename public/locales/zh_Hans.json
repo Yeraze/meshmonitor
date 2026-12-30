@@ -11892,5 +11892,14 @@
     "messages.quick_messages_load_failed": "无法加载快捷消息。",
     "meshcore.neighbor_snr.title": "邻居 SNR 随时间变化",
     "meshcore.neighbor_snr.chart_label": "邻居 SNR：{{name}}",
-    "meshcore.neighbor_snr.heard_before_poll": "最近一次轮询前 {{age}} 听到"
+    "meshcore.neighbor_snr.heard_before_poll": "最近一次轮询前 {{age}} 听到",
+    "lora_config.tx_power_limit": "地区上限：{{limit}} dBm。固件会将更高的值降到此上限。主板的上限可能更低。",
+    "lora_config.tx_power_limit_licensed": "地区上限：{{limit}} dBm。固件不会对持证节点应用此上限。主板的上限可能更低。",
+    "lora_config.tx_power_over_limit": "{{power}} dBm 超过地区上限。电台以 {{limit}} dBm 运行。",
+    "meshcore.security.public_key_description": "此设备的公钥。其他节点用它识别此设备，并向其发送加密私信。",
+    "meshcore.security.private_key_description": "此设备的私钥，即设备的身份。只有在您要求时，MeshMonitor 才会从电台读取它。",
+    "meshcore.security.read_failed": "设备未提供私钥。原因见页面顶部的消息。",
+    "meshcore.security.private_key_placeholder": "粘贴十六进制私钥（128 个字符）",
+    "meshcore.route_detail_confidence": "{{name}}：{{percent}}% 确定",
+    "meshcore.route_detail_other_matches": "使用此哈希的其他中继器"
 }

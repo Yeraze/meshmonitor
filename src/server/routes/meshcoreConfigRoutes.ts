@@ -407,7 +407,7 @@ router.get(
   requireAdmin(),
   async (req: Request, res: Response) => {
     try {
-      const hex = await managerFor(req, res).exportPrivateKey();
+      const hex = await managerFor(req, res).exportPrivateKey({ reportDisabled: true });
       if (!hex) {
         return res.status(409).json({
           success: false,

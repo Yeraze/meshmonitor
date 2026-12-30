@@ -1,0 +1,23 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row .input {
+  flex: 1;
+  background-color: var(--color-surface);
+  color: var(--color-text-subtle);
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.button {
+  padding: 0.5rem;
+  background-color: var(--color-surface-hover);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--color-text);
+}

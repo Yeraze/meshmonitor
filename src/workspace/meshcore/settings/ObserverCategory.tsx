@@ -45,6 +45,7 @@ import { Warn } from '../../settings/categories/RowParts';
 import { McDock, McPage } from './mcShared';
 import { useMcDevice } from './useMcDevice';
 import styles from './McSettings.module.css';
+import { useCopyWithToast } from '../../../hooks/useCopyWithToast';
 
 interface ObserverLive {
   configured: boolean;
@@ -62,6 +63,7 @@ type Confirm = { kind: 'removeBroker'; id: string; name: string } | { kind: 'del
 
 export default function ObserverCategory({ sourceId }: CategoryProps) {
   const { t } = useTranslation();
+  const copyWithToast = useCopyWithToast();
   const { timeFormat, dateFormat } = useSettings();
   const d = useMcDevice();
   const { hasPermission } = useAuth();
@@ -312,7 +314,7 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             >
               <span className={styles.inline}>
                 <span className={styles.mono} title={publicKey ?? ''}>{shortPk}</span>
-                <button type="button" className={styles.button} onClick={() => void navigator.clipboard?.writeText(publicKey ?? '').catch(() => {})}>
+                <button type="button" className={styles.button} onClick={() => void copyWithToast(publicKey ?? '')}>
                   <UiIcon name="copy" size={16} /> {t('meshcore.observer.copy_public_key', 'Copy public key')}
                 </button>
               </span>

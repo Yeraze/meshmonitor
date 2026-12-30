@@ -437,3 +437,42 @@ describe('MeshCoreManager — DM-heard correlation (integration)', () => {
     expect(emitMeshCoreChannelHeard).toHaveBeenCalled();
   });
 });
+
+describe('findDmEchoMatch: direct route (#6962)', () => {
+  const DIRECT = 0x02;
+  const SENT = ['0b41', 'd551', 'bb1e', 'dd45'];
+
+  function match(hops: string[], sentPath: string[] | undefined, routeType = DIRECT) {
+    const now = 1_000_000;
+    // The raw frame only supplies the hash prefixes; path_hops is what is read.
+    const echo = { ...makeDmEcho({ hops: [] }), path_hops: hops, route_type: routeType };
+    const pending = new Map([['m1', { toPublicKey: PEER_BB, sentAt: now, senderTimestamp: 1, sentPath }]]);
+    return MeshCoreManager.findDmEchoMatch(echo, pending, now, 60_000, { selfPublicKey: SELF_KEY });
+  }
+
+  it('credits the first hop, not the hops that have not relayed yet', () => {
+    expect(match(SENT.slice(1), SENT)).toMatchObject({ messageId: 'm1', pathHops: ['0b41'], lastHop: '0b41' });
+  });
+
+  it('credits every removed hop and gives the SNR to the last of them', () => {
+    expect(match(SENT.slice(2), SENT)).toMatchObject({ pathHops: ['0b41', 'd551'], lastHop: 'd551' });
+  });
+
+  it('credits a one-hop route, whose echo has an empty path', () => {
+    expect(match([], ['0b41'])).toMatchObject({ pathHops: ['0b41'], lastHop: '0b41' });
+  });
+
+  it('handles the transport direct route type', () => {
+    expect(match(SENT.slice(1), SENT, 0x03)).toMatchObject({ pathHops: ['0b41'] });
+  });
+
+  it('credits nobody when the path does not match what we sent', () => {
+    expect(match(['ffff', 'bb1e', 'dd45'], SENT)).toBeNull();
+    expect(match(SENT, SENT)).toBeNull();
+    expect(match(SENT.slice(1), undefined)).toBeNull();
+  });
+
+  it('still credits path_hops on a flood', () => {
+    expect(match(['88e6', 'ed54'], SENT, 0x01)).toMatchObject({ pathHops: ['88e6', 'ed54'], lastHop: 'ed54' });
+  });
+});

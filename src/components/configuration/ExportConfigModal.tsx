@@ -5,6 +5,7 @@ import { QrCodeCanvas } from '../common/QrCodeCanvas';
 import apiService from '../../services/api';
 import type { Channel } from '../../types/device';
 import { useResolvedSourceId } from '../../hooks/useResolvedSourceId';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 /** What the modal needs from a channel row; a full `Channel` fits. */
 type ShareChannel = Pick<Channel, 'id' | 'name'> & Partial<Channel>;
@@ -152,44 +153,14 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
     setSelectedChannels(newSelected);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!generatedUrl) return;
-
-    // Try modern clipboard API first
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(generatedUrl)
-        .then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        })
-        .catch((err) => {
-          console.error('Failed to copy with clipboard API:', err);
-          fallbackCopy();
-        });
-    } else {
-      // Fallback for older browsers or non-HTTPS
-      fallbackCopy();
-    }
-  };
-
-  const fallbackCopy = () => {
-    const textArea = document.createElement('textarea');
-    textArea.value = generatedUrl;
-    textArea.style.position = 'fixed';
-    textArea.style.left = '-999999px';
-    textArea.style.top = '-999999px';
-    document.body.appendChild(textArea);
-    textArea.focus();
-    textArea.select();
-    try {
-      document.execCommand('copy');
+    if (await copyTextToClipboard(generatedUrl)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } else {
       setError('Failed to copy to clipboard');
     }
-    document.body.removeChild(textArea);
   };
 
   const handleClose = () => {
