@@ -24,6 +24,7 @@ import { hasPermission, requireAdmin, requireAuth } from '../auth/authMiddleware
 import { ok, fail } from '../utils/apiResponse.js';
 import { logger } from '../../utils/logger.js';
 import { validateBrokerUrlValue } from '../utils/observerBrokerUrl.js';
+import { maskUrlForEditor } from '../utils/sourceConfigRedaction.js';
 import type {
   MeshCoreObserverBrokerPresetInput,
 } from '../../db/repositories/meshcoreObserverBrokerPresets.js';
@@ -61,6 +62,15 @@ export function parseObserverPresetBody(body: unknown): {
   }
   const urlErr = validateBrokerUrlValue(url, 'url');
   if (urlErr) return { error: urlErr.error, code: urlErr.code };
+
+  // Every reader and the audit log get the URL as stored, so it must carry
+  // nothing the source editor would hide (login, query string, fragment).
+  if (maskUrlForEditor(url as string).masked) {
+    return {
+      error: 'A saved broker URL cannot contain a login, query string or fragment. Set the login under Credentials on each source.',
+      code: 'INVALID_BROKER_URL',
+    };
+  }
 
   const authModeRaw = b.authMode === undefined ? 'token' : b.authMode;
   if (authModeRaw !== 'token' && authModeRaw !== 'password') {

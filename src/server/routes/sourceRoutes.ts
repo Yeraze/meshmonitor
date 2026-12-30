@@ -188,12 +188,6 @@ export const MAX_OBSERVER_BROKERS = 8;
  */
 export const MAX_OBSERVER_CONFIG_BYTES = 1536;
 
-// Broker-URL shape check, shared by the legacy `observer.brokerUrl` field and
-// every `observer.brokers[i].url` entry (#5014 Phase 1). `field` names the
-// JSON path in the error message (e.g. 'observer.brokerUrl' or
-// 'observer.brokers[2].url'). Handles the "not even a string" case too, so
-// every call site can just forward the raw value.
-
 // Validate the `observer` (Analyzer Observer, #4457) config block nested
 // inside a source config blob. Returns null on success/absent, or
 // { status, error, code } on failure. Synchronous — unlike

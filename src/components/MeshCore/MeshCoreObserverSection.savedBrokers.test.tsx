@@ -142,7 +142,7 @@ describe('More brokers: regional analyzers and saved brokers', () => {
     renderSection();
     fireEvent.change(more(), { target: { value: 'meshomatic' } });
     expect(rows()).toHaveLength(2);
-    expect(screen.getByDisplayValue('wss://us-east.meshomatic.net:443')).toBeTruthy();
+    expect(screen.getByDisplayValue('wss://us-east.meshomatic.net:443/mqtt')).toBeTruthy();
     expect(screen.getByDisplayValue('us-east.meshomatic.net')).toBeTruthy();
   });
 

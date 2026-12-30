@@ -172,8 +172,8 @@ export function observerBrokerFormKey(url: string): string {
  * a built-in preset is defined, and the server keeps no list of them (a preset
  * row is saved, validated and published exactly as a hand-typed row with the
  * same values). Brokers an admin saves live server-side instead
- * (/api/meshcore-observer-broker-presets) and join the same picker. Adding an analyzer is one entry here,
- * one `labelKey` string in public/locales/en.json, and a row in the presets
+ * (/api/meshcore-observer-broker-presets) and join the same picker.
+ * Adding an analyzer is one entry here, one `labelKey` string in public/locales/en.json, and a row in the presets
  * table of docs/features/meshcore-analyzer-observer.md.
  */
 export interface ObserverBrokerPreset {
@@ -274,7 +274,8 @@ export const OBSERVER_BROKER_PRESETS: readonly ObserverBrokerPreset[] = [
  * Source: agessaman/meshcore-packet-capture (MIT), the reference observer
  * client, `presets/*.toml`, read 2026-12-29. Only its `method = "token"`,
  * `transport = "websockets"`, port 443 entries with `audience` equal to the
- * server are listed; username/password and anonymous brokers are left to the
+ * server are listed, with its `websocket_path` where it sets one (Meshomatic
+ * answers only there); username/password and anonymous brokers are left to the
  * Custom row or a saved broker, because their logins are per operator.
  */
 export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] = [
@@ -330,7 +331,7 @@ export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] =
     id: 'corecomms',
     labelKey: 'meshcore.form.observer_preset_corecomms',
     labelFallback: 'CoreComms',
-    url: 'wss://mqtt.corecomms.net:443',
+    url: 'wss://mqtt.corecomms.net:443/mqtt',
     tokenAudience: 'mqtt.corecomms.net',
     label: 'CoreComms',
   },
@@ -386,7 +387,7 @@ export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] =
     id: 'idahomesh',
     labelKey: 'meshcore.form.observer_preset_idahomesh',
     labelFallback: 'Idaho Mesh',
-    url: 'wss://mqtt.idahomesh.org:443',
+    url: 'wss://mqtt.idahomesh.org:443/mqtt',
     tokenAudience: 'mqtt.idahomesh.org',
     label: 'Idaho Mesh',
   },
@@ -426,7 +427,7 @@ export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] =
     id: 'meshomatic',
     labelKey: 'meshcore.form.observer_preset_meshomatic',
     labelFallback: 'Meshomatic US East',
-    url: 'wss://us-east.meshomatic.net:443',
+    url: 'wss://us-east.meshomatic.net:443/mqtt',
     tokenAudience: 'us-east.meshomatic.net',
     label: 'Meshomatic US East',
   },
@@ -434,7 +435,7 @@ export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] =
     id: 'meshtexas',
     labelKey: 'meshcore.form.observer_preset_meshtexas',
     labelFallback: 'Mesh Texas',
-    url: 'wss://mqtt.meshtexas.org:443',
+    url: 'wss://mqtt.meshtexas.org:443/mqtt',
     tokenAudience: 'mqtt.meshtexas.org',
     label: 'Mesh Texas',
   },
@@ -458,7 +459,7 @@ export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] =
     id: 'upstatemesh',
     labelKey: 'meshcore.form.observer_preset_upstatemesh',
     labelFallback: 'Upstate Mesh',
-    url: 'wss://mqtt.upst8me.sh:443',
+    url: 'wss://mqtt.upst8me.sh:443/mqtt',
     tokenAudience: 'mqtt.upst8me.sh',
     label: 'Upstate Mesh',
   },

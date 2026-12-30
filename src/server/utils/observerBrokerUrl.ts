@@ -3,6 +3,7 @@
  * a bare host:port). Shared by the source config validation (sourceRoutes.ts)
  * and the saved observer brokers (meshcoreObserverBrokerPresetRoutes.ts), so
  * a saved broker is held to exactly the rule a source's broker row is.
+ * `field` names the JSON path in the message (e.g. 'observer.brokers[2].url').
  *
  * Returns null when valid, or { status, error, code } for a 400.
  */

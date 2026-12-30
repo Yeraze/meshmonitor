@@ -39,6 +39,9 @@ describe('parseObserverPresetBody', () => {
     [{ ...FL_MESH, name: 'x'.repeat(65) }, 'INVALID_INPUT'],
     [{ ...FL_MESH, url: 'https://broker.example' }, 'INVALID_BROKER_URL'],
     [{ ...FL_MESH, url: '' }, 'INVALID_PARAMETER'],
+    [{ ...FL_MESH, url: 'mqtts://user:secret@broker.example:8883' }, 'INVALID_BROKER_URL'],
+    [{ ...FL_MESH, url: 'user:secret@broker.example:8883' }, 'INVALID_BROKER_URL'],
+    [{ ...FL_MESH, url: 'wss://broker.example:443/mqtt?token=secret' }, 'INVALID_BROKER_URL'],
     [{ ...FL_MESH, authMode: 'none' }, 'INVALID_OBSERVER_AUTH_MODE'],
     [{ ...FL_MESH, tokenAudience: 'has space' }, 'INVALID_INPUT'],
     [{ ...FL_MESH, verifyTls: 'yes' }, 'INVALID_INPUT'],
@@ -47,6 +50,11 @@ describe('parseObserverPresetBody', () => {
     const result = parseObserverPresetBody(body);
     expect(result.input).toBeUndefined();
     expect(result.code).toBe(code);
+  });
+
+  it('keeps a WebSocket path', () => {
+    const url = 'wss://us-east.meshomatic.net:443/mqtt';
+    expect(parseObserverPresetBody({ ...FL_MESH, url }).input?.url).toBe(url);
   });
 
   it('keeps verifyTls off when asked', () => {

@@ -871,13 +871,18 @@ describe('OBSERVER_REGIONAL_BROKER_PRESETS', () => {
     (_id, preset) => {
       const parsed = new URL(preset.url);
       expect(parsed.protocol).toBe('wss:');
-      expect(preset.url.endsWith(':443')).toBe(true);
+      expect(preset.url).toMatch(/:443(\/mqtt)?$/);
       expect(preset.tokenAudience).toBe(parsed.hostname);
       expect(preset.label).toBe(preset.labelFallback);
       const result = buildObserverConfig({ enabled: true, iataCode: 'MIA', brokers: [observerBrokerFormFromPreset(preset)] });
       expect(result.error).toBeUndefined();
     },
   );
+
+  it('keeps the WebSocket path the reference client sets', () => {
+    const withPath = OBSERVER_REGIONAL_BROKER_PRESETS.filter((p) => p.url.endsWith('/mqtt')).map((p) => p.id);
+    expect(withPath).toEqual(['corecomms', 'idahomesh', 'meshomatic', 'meshtexas', 'upstatemesh']);
+  });
 
   it('ids, label keys and broker URLs are unique across every built-in preset', () => {
     const unique = (values: string[]) => new Set(values).size === values.length;
@@ -953,7 +958,7 @@ describe('saved observer brokers', () => {
     };
     expect(savedObserverBrokerFromForm(row)).toEqual({
       name: 'Meshomatic US East',
-      url: 'wss://us-east.meshomatic.net:443',
+      url: 'wss://us-east.meshomatic.net:443/mqtt',
       authMode: 'token',
       tokenAudience: 'us-east.meshomatic.net',
       verifyTls: true,

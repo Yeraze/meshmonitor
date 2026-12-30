@@ -260,20 +260,22 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             {live && brokerCredentials(live)}
             {canEditBrokers && (
               <div className={styles.groupNote}>
-                {savedBrokers.canManage && (
-                  <button
-                    type="button"
-                    className={styles.plain}
-                    disabled={savedBrokers.busy || !row.url.trim() || !!savedBrokers.savedFor(row)}
-                    title={t('meshcore.observer.saved_save_help', 'Add this broker to the saved brokers offered on every MeshCore source. Its login, if any, is not saved.')}
-                    onClick={() => void savedBrokers.saveRow(row)}
-                  >
-                    {savedBrokers.savedFor(row) ? t('meshcore.observer.saved_already', 'Saved') : t('meshcore.observer.saved_save', 'Save broker')}
+                <div className={styles.buttons}>
+                  {savedBrokers.canManage && (
+                    <button
+                      type="button"
+                      className={styles.plain}
+                      disabled={savedBrokers.busy || !row.url.trim() || !!savedBrokers.savedFor(row)}
+                      title={t('meshcore.observer.saved_save_help', 'Add this broker to the saved brokers offered on every MeshCore source. Its login, if any, is not saved.')}
+                      onClick={() => void savedBrokers.saveRow(row)}
+                    >
+                      {savedBrokers.savedFor(row) ? t('meshcore.observer.saved_already', 'Saved') : t('meshcore.observer.saved_save', 'Save broker')}
+                    </button>
+                  )}
+                  <button type="button" className={styles.danger} onClick={() => setConfirm({ kind: 'removeBroker', id: row.id, name })}>
+                    {t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index: i + 1 })}
                   </button>
-                )}{' '}
-                <button type="button" className={styles.danger} onClick={() => setConfirm({ kind: 'removeBroker', id: row.id, name })}>
-                  {t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index: i + 1 })}
-                </button>
+                </div>
               </div>
             )}
           </SettingGroup>
