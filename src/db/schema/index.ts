@@ -65,6 +65,8 @@ export * from './meshcoreDmPathAttempts.js';
 // Node rename history (#5862)
 export * from './nodeNameHistory.js';
 export * from './mqttBrokerPresets.js';
+// Saved MeshCore Analyzer Observer brokers
+export * from './meshcoreObserverBrokerPresets.js';
 // MeshCore CLI command history (#5892)
 export * from './meshcoreCliHistory.js';
 export * from './meshcoreAdminSessions.js';

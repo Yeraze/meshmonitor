@@ -162,6 +162,8 @@ export const TABLE_ORDER = [
   'node_name_history',
   // #5794: saved MQTT broker presets (global, admin-curated).
   'mqtt_broker_presets',
+  // Saved MeshCore Analyzer Observer brokers (global, admin-curated, no secrets).
+  'meshcore_observer_broker_presets',
   // #5892: MeshCore CLI command history (per-source, redacted).
   'meshcore_cli_history',
   // #5785: remembered MeshCore remote-admin logins (honoured only while the

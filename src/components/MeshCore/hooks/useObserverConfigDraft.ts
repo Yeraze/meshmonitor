@@ -23,17 +23,35 @@ import { useDashboardSources } from '../../../hooks/useDashboardData';
 import { useSaveBar } from '../../../hooks/useSaveBar';
 import apiService, { ApiError } from '../../../services/api';
 import { queryClient } from '../../../config/queryClient';
+import { getSavedObserverBrokers } from '../../../hooks/useSavedObserverBrokers';
 import {
   buildObserverConfig,
   emptyObserverBrokerForm,
   MAX_OBSERVER_BROKERS,
-  OBSERVER_BROKER_PRESETS,
+  findObserverBrokerPreset,
   observerBrokerFormFromPreset,
+  observerBrokerFormFromSaved,
+  parseSavedObserverPresetId,
   observerErrorMessageKey,
   observerFormFromConfig,
   type ObserverBrokerForm,
   type ObserverForm,
 } from '../observerConfig';
+
+/**
+ * The new broker row for a picker id: a saved broker (`saved:<id>`), a
+ * built-in preset, or a blank row ('custom', or a saved broker that has since
+ * been deleted).
+ */
+export function observerBrokerFormForPick(pickId: string): ObserverBrokerForm {
+  const savedId = parseSavedObserverPresetId(pickId);
+  if (savedId !== null) {
+    const saved = getSavedObserverBrokers().presets.find((p) => p.id === savedId);
+    return saved ? observerBrokerFormFromSaved(saved) : emptyObserverBrokerForm();
+  }
+  const preset = findObserverBrokerPreset(pickId);
+  return preset ? observerBrokerFormFromPreset(preset) : emptyObserverBrokerForm();
+}
 
 /** The form without the client-only row ids, for change detection. */
 function comparable(form: ObserverForm): string {
@@ -163,8 +181,7 @@ export function useObserverConfigDraftState(
     addBroker: (presetId) =>
       update((f) => {
         if (f.brokers.length >= MAX_OBSERVER_BROKERS) return f;
-        const preset = OBSERVER_BROKER_PRESETS.find((p) => p.id === presetId);
-        const row = preset ? observerBrokerFormFromPreset(preset) : emptyObserverBrokerForm();
+        const row = observerBrokerFormForPick(presetId);
         return { ...f, brokers: [...f.brokers, row] };
       }),
     updateBroker: (rowId, patch) =>

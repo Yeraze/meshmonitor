@@ -85,6 +85,7 @@ import adminRoutes from './adminRoutes.js';
 import nodesRoutes from './nodesRoutes.js';
 import nodeNameHistoryRoutes from './nodeNameHistoryRoutes.js';
 import mqttBrokerPresetRoutes from './mqttBrokerPresetRoutes.js';
+import meshcoreObserverBrokerPresetRoutes from './meshcoreObserverBrokerPresetRoutes.js';
 import mqttRootFinderRoutes from './mqttRootFinderRoutes.js';
 import mqttOverlapRoutes from './mqttOverlapRoutes.js';
 import ductingRoutes from './ductingRoutes.js';
@@ -373,6 +374,7 @@ export function createApiRouter({ geojsonRouter, mapStyleRouter, includeDebugRou
   apiRouter.use('/', nodeNameHistoryRoutes);
   // #5794: saved MQTT broker presets (global, admin-managed)
   apiRouter.use('/mqtt-broker-presets', mqttBrokerPresetRoutes);
+  apiRouter.use('/meshcore-observer-broker-presets', meshcoreObserverBrokerPresetRoutes);
   // #6287: MQTT root topic finder (subscribe-only sampler, start-and-poll)
   apiRouter.use('/mqtt/root-finder', mqttRootFinderRoutes);
   // #5794 Phase 3: advisory MQTT overlap / loop warnings over the viewer's sources

@@ -168,11 +168,12 @@ export function observerBrokerFormKey(url: string): string {
 /**
  * A one-click starting point for a broker row (#5014 Phase 2).
  *
- * This table is the ONLY place a preset is defined: the chooser in
- * DashboardPage.tsx maps over it, and the server keeps no list of known
- * brokers (a preset row is saved, validated and published exactly as a
- * hand-typed row with the same values). Adding an analyzer is one entry here,
- * one `labelKey` string in public/locales/en.json, and a row in the presets
+ * This table and OBSERVER_REGIONAL_BROKER_PRESETS below are the only places
+ * a built-in preset is defined, and the server keeps no list of them (a preset
+ * row is saved, validated and published exactly as a hand-typed row with the
+ * same values). Brokers an admin saves live server-side instead
+ * (/api/meshcore-observer-broker-presets) and join the same picker.
+ * Adding an analyzer is one entry here, one `labelKey` string in public/locales/en.json, and a row in the presets
  * table of docs/features/meshcore-analyzer-observer.md.
  */
 export interface ObserverBrokerPreset {
@@ -264,6 +265,293 @@ export const OBSERVER_BROKER_PRESETS: readonly ObserverBrokerPreset[] = [
     label: '',
   },
 ];
+
+/**
+ * Regional analyzers: more brokers that clear the same bar as the presets above
+ * (token mode, WSS on 443, host-as-audience, the publisher's default topics).
+ * Offered after the featured presets in the "Add a broker" picker.
+ *
+ * Source: agessaman/meshcore-packet-capture (MIT), the reference observer
+ * client, `presets/*.toml`, read 2026-12-29. Only its `method = "token"`,
+ * `transport = "websockets"`, port 443 entries with `audience` equal to the
+ * server are listed, with its `websocket_path` where it sets one (Meshomatic
+ * answers only there); username/password and anonymous brokers are left to the
+ * Custom row or a saved broker, because their logins are per operator.
+ */
+export const OBSERVER_REGIONAL_BROKER_PRESETS: readonly ObserverBrokerPreset[] = [
+  {
+    id: 'atvirastinklas',
+    labelKey: 'meshcore.form.observer_preset_atvirastinklas',
+    labelFallback: 'Atviras Tinklas',
+    url: 'wss://mqtt-mc.atvirastinklas.lt:443',
+    tokenAudience: 'mqtt-mc.atvirastinklas.lt',
+    label: 'Atviras Tinklas',
+  },
+  {
+    id: 'bostonmesh',
+    labelKey: 'meshcore.form.observer_preset_bostonmesh',
+    labelFallback: 'Boston Mesh',
+    url: 'wss://mqttmc01.bostonme.sh:443',
+    tokenAudience: 'mqttmc01.bostonme.sh',
+    label: 'Boston Mesh',
+  },
+  {
+    id: 'cascadiamesh',
+    labelKey: 'meshcore.form.observer_preset_cascadiamesh',
+    labelFallback: 'Cascadia Mesh',
+    url: 'wss://mqtt-v1.cascadiamesh.org:443',
+    tokenAudience: 'mqtt-v1.cascadiamesh.org',
+    label: 'Cascadia Mesh',
+  },
+  {
+    id: 'chimesh',
+    labelKey: 'meshcore.form.observer_preset_chimesh',
+    labelFallback: 'ChiMesh',
+    url: 'wss://mqtt.chimesh.org:443',
+    tokenAudience: 'mqtt.chimesh.org',
+    label: 'ChiMesh',
+  },
+  {
+    id: 'coloradomesh',
+    labelKey: 'meshcore.form.observer_preset_coloradomesh',
+    labelFallback: 'Colorado Mesh',
+    url: 'wss://mqtt.meshcore.coloradomesh.org:443',
+    tokenAudience: 'mqtt.meshcore.coloradomesh.org',
+    label: 'Colorado Mesh',
+  },
+  {
+    id: 'comchan',
+    labelKey: 'meshcore.form.observer_preset_comchan',
+    labelFallback: 'ComChan',
+    url: 'wss://obs.comchan.net:443',
+    tokenAudience: 'obs.comchan.net',
+    label: 'ComChan',
+  },
+  {
+    id: 'corecomms',
+    labelKey: 'meshcore.form.observer_preset_corecomms',
+    labelFallback: 'CoreComms',
+    url: 'wss://mqtt.corecomms.net:443/mqtt',
+    tokenAudience: 'mqtt.corecomms.net',
+    label: 'CoreComms',
+  },
+  {
+    id: 'czechmesh_1',
+    labelKey: 'meshcore.form.observer_preset_czechmesh_1',
+    labelFallback: 'Czech Mesh 1',
+    url: 'wss://mqtt1.meshcore.cz:443',
+    tokenAudience: 'mqtt1.meshcore.cz',
+    label: 'Czech Mesh 1',
+  },
+  {
+    id: 'czechmesh_2',
+    labelKey: 'meshcore.form.observer_preset_czechmesh_2',
+    labelFallback: 'Czech Mesh 2',
+    url: 'wss://mqtt2.meshcore.website:443',
+    tokenAudience: 'mqtt2.meshcore.website',
+    label: 'Czech Mesh 2',
+  },
+  {
+    id: 'dutchmeshcore_1',
+    labelKey: 'meshcore.form.observer_preset_dutchmeshcore_1',
+    labelFallback: 'Dutch MeshCore 1',
+    url: 'wss://collector1.dutchmeshcore.nl:443',
+    tokenAudience: 'collector1.dutchmeshcore.nl',
+    label: 'Dutch MeshCore 1',
+  },
+  {
+    id: 'dutchmeshcore_2',
+    labelKey: 'meshcore.form.observer_preset_dutchmeshcore_2',
+    labelFallback: 'Dutch MeshCore 2',
+    url: 'wss://collector2.dutchmeshcore.nl:443',
+    tokenAudience: 'collector2.dutchmeshcore.nl',
+    label: 'Dutch MeshCore 2',
+  },
+  {
+    id: 'flmesh_us',
+    labelKey: 'meshcore.form.observer_preset_flmesh_us',
+    labelFallback: 'FL Mesh',
+    url: 'wss://mcmqtt.jntconnections.com:443',
+    tokenAudience: 'mcmqtt.jntconnections.com',
+    label: 'FL Mesh',
+  },
+  {
+    id: 'gomesh',
+    labelKey: 'meshcore.form.observer_preset_gomesh',
+    labelFallback: 'GoMesh',
+    url: 'wss://mqtt.gomesh.dev:443',
+    tokenAudience: 'mqtt.gomesh.dev',
+    label: 'GoMesh',
+  },
+  {
+    id: 'idahomesh',
+    labelKey: 'meshcore.form.observer_preset_idahomesh',
+    labelFallback: 'Idaho Mesh',
+    url: 'wss://mqtt.idahomesh.org:443/mqtt',
+    tokenAudience: 'mqtt.idahomesh.org',
+    label: 'Idaho Mesh',
+  },
+  {
+    id: 'ipnt_uk',
+    labelKey: 'meshcore.form.observer_preset_ipnt_uk',
+    labelFallback: 'IPNT UK',
+    url: 'wss://mqtt.ipnt.uk:443',
+    tokenAudience: 'mqtt.ipnt.uk',
+    label: 'IPNT UK',
+  },
+  {
+    id: 'meshat_se',
+    labelKey: 'meshcore.form.observer_preset_meshat_se',
+    labelFallback: 'Meshat.se',
+    url: 'wss://meshcore-mqtt.meshat.se:443',
+    tokenAudience: 'meshcore-mqtt.meshat.se',
+    label: 'Meshat.se',
+  },
+  {
+    id: 'meshcore_fi',
+    labelKey: 'meshcore.form.observer_preset_meshcore_fi',
+    labelFallback: 'MeshCore Finland',
+    url: 'wss://mc-mqtt.meshcore.fi:443',
+    tokenAudience: 'mc-mqtt.meshcore.fi',
+    label: 'MeshCore Finland',
+  },
+  {
+    id: 'meshloom',
+    labelKey: 'meshcore.form.observer_preset_meshloom',
+    labelFallback: 'Meshloom',
+    url: 'wss://mqtt.meshloom.app:443',
+    tokenAudience: 'mqtt.meshloom.app',
+    label: 'Meshloom',
+  },
+  {
+    id: 'meshomatic',
+    labelKey: 'meshcore.form.observer_preset_meshomatic',
+    labelFallback: 'Meshomatic US East',
+    url: 'wss://us-east.meshomatic.net:443/mqtt',
+    tokenAudience: 'us-east.meshomatic.net',
+    label: 'Meshomatic US East',
+  },
+  {
+    id: 'meshtexas',
+    labelKey: 'meshcore.form.observer_preset_meshtexas',
+    labelFallback: 'Mesh Texas',
+    url: 'wss://mqtt.meshtexas.org:443/mqtt',
+    tokenAudience: 'mqtt.meshtexas.org',
+    label: 'Mesh Texas',
+  },
+  {
+    id: 'nz_analyzer',
+    labelKey: 'meshcore.form.observer_preset_nz_analyzer',
+    labelFallback: 'NZ Analyzer',
+    url: 'wss://meshcore-mqtt-1.baird.io:443',
+    tokenAudience: 'meshcore-mqtt-1.baird.io',
+    label: 'NZ Analyzer',
+  },
+  {
+    id: 'sacmesh',
+    labelKey: 'meshcore.form.observer_preset_sacmesh',
+    labelFallback: 'SacMesh',
+    url: 'wss://mqtt.sacmesh.org:443',
+    tokenAudience: 'mqtt.sacmesh.org',
+    label: 'SacMesh',
+  },
+  {
+    id: 'upstatemesh',
+    labelKey: 'meshcore.form.observer_preset_upstatemesh',
+    labelFallback: 'Upstate Mesh',
+    url: 'wss://mqtt.upst8me.sh:443/mqtt',
+    tokenAudience: 'mqtt.upst8me.sh',
+    label: 'Upstate Mesh',
+  },
+  {
+    id: 'waev',
+    labelKey: 'meshcore.form.observer_preset_waev',
+    labelFallback: 'WAEV',
+    url: 'wss://mqtt.waev.app:443',
+    tokenAudience: 'mqtt.waev.app',
+    label: 'WAEV',
+  },
+  {
+    id: 'wcmesh',
+    labelKey: 'meshcore.form.observer_preset_wcmesh',
+    labelFallback: 'WC Mesh',
+    url: 'wss://mqtt.wcmesh.com:443',
+    tokenAudience: 'mqtt.wcmesh.com',
+    label: 'WC Mesh',
+  },
+];
+
+/** Every built-in preset: featured (with Custom) then regional. */
+export const ALL_OBSERVER_BROKER_PRESETS: readonly ObserverBrokerPreset[] = [
+  ...OBSERVER_BROKER_PRESETS,
+  ...OBSERVER_REGIONAL_BROKER_PRESETS,
+];
+
+/** A built-in preset by id, or undefined. */
+export function findObserverBrokerPreset(id: string): ObserverBrokerPreset | undefined {
+  return ALL_OBSERVER_BROKER_PRESETS.find((p) => p.id === id);
+}
+
+/**
+ * Saved brokers (an admin-curated list, /api/meshcore-observer-broker-presets)
+ * share the picker with the built-in presets. Their picker id is this prefix
+ * plus the row id, so it can never collide with a built-in id.
+ */
+export const SAVED_OBSERVER_PRESET_PREFIX = 'saved:';
+
+export function savedObserverPresetId(id: number): string {
+  return `${SAVED_OBSERVER_PRESET_PREFIX}${id}`;
+}
+
+/** The saved-broker row id in a picker id, or null for a built-in id. */
+export function parseSavedObserverPresetId(pickId: string): number | null {
+  if (!pickId.startsWith(SAVED_OBSERVER_PRESET_PREFIX)) return null;
+  const id = Number(pickId.slice(SAVED_OBSERVER_PRESET_PREFIX.length));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** What a saved broker carries (no secrets). */
+export interface SavedObserverBrokerValues {
+  name: string;
+  url: string;
+  authMode: ObserverAuthMode;
+  tokenAudience: string | null;
+  verifyTls: boolean;
+}
+
+/** Fresh row from a saved broker, with a generated `id`. */
+export function observerBrokerFormFromSaved(saved: SavedObserverBrokerValues): ObserverBrokerForm {
+  return {
+    ...emptyObserverBrokerForm(),
+    url: saved.url,
+    authMode: saved.authMode === 'password' ? 'password' : 'token',
+    tokenAudience: saved.authMode === 'password' ? '' : (saved.tokenAudience ?? ''),
+    label: saved.name.slice(0, 64),
+    verifyTls: saved.verifyTls !== false,
+  };
+}
+
+/**
+ * The saved-broker body for a broker row, named by its label or else its host.
+ * Only the reusable fields travel: owner claims, token lifetime and any login
+ * stay with the source.
+ */
+export function savedObserverBrokerFromForm(row: ObserverBrokerForm): SavedObserverBrokerValues {
+  const url = row.url.trim();
+  let host = url;
+  try {
+    host = new URL(observerBrokerFormKey(url)).hostname || url;
+  } catch {
+    /* keep the raw text; the server rejects an invalid URL */
+  }
+  return {
+    name: (row.label.trim() || host).slice(0, 64),
+    url,
+    authMode: row.authMode,
+    tokenAudience: row.authMode === 'token' ? row.tokenAudience.trim() : null,
+    verifyTls: row.verifyTls,
+  };
+}
 
 /** Fresh row from a preset, with a generated `id`. */
 export function observerBrokerFormFromPreset(preset: ObserverBrokerPreset): ObserverBrokerForm {

@@ -52,7 +52,7 @@ import type { MqttFilterConfig } from '../mqttPacketFilter.js';
 import { ok, fail } from '../utils/apiResponse.js';
 import { checkMqttRootSave, failInvalidMqttRoot } from '../utils/mqttRootGuard.js';
 import { DEFAULT_MESHTASTIC_SOURCE_SETTING, applyDefaultMeshtasticSource, readConfiguredDefaultMeshtasticSourceId } from '../utils/defaultMeshtasticSource.js';
-import { normalizeBrokerUrl } from '../transports/mqttBrokerClient.js';
+import { validateBrokerUrlValue } from '../utils/observerBrokerUrl.js';
 import { observerBrokerKey, isValidObserverTokenTtl } from '../meshcoreConfig.js';
 import { getForwardingSummary } from '../services/forwardingStateService.js';
 import { getMeshCoreObserverCredentialStore } from '../services/meshcoreObserverCredentialStore.js';
@@ -188,45 +188,6 @@ export const MAX_OBSERVER_BROKERS = 8;
  * transport + virtualNode config in the same blob.
  */
 export const MAX_OBSERVER_CONFIG_BYTES = 1536;
-
-// Broker-URL shape check, shared by the legacy `observer.brokerUrl` field and
-// every `observer.brokers[i].url` entry (#5014 Phase 1). `field` names the
-// JSON path in the error message (e.g. 'observer.brokerUrl' or
-// 'observer.brokers[2].url'). Handles the "not even a string" case too, so
-// every call site can just forward the raw value.
-function validateBrokerUrlValue(
-  value: unknown,
-  field: string,
-): { status: number; error: string; code: string } | null {
-  if (typeof value !== 'string' || value.length === 0) {
-    return { status: 400, error: `${field} must be a non-empty string`, code: 'INVALID_PARAMETER' };
-  }
-  // Reject an explicit disallowed scheme BEFORE normalization. normalizeBrokerUrl
-  // (shared with the Phase 2 MQTT client — must not be modified here) only
-  // recognizes mqtt/mqtts/ws/wss/tcp/tls as an explicit passthrough scheme; any
-  // other explicit scheme (http://, https://, ftp://, ...) falls through its
-  // "bare host" branch and gets silently prefixed with mqtt://, laundering a bad
-  // scheme into an apparently-valid URL (e.g. "http://broker.example" would
-  // otherwise normalize to a parseable "mqtt://http://broker.example" whose
-  // hostname is "http"). Catch it here on the raw input instead.
-  const schemeSepIdx = value.indexOf('://');
-  if (schemeSepIdx !== -1) {
-    const scheme = value.slice(0, schemeSepIdx).toLowerCase();
-    if (!['ws', 'wss', 'mqtt', 'mqtts'].includes(scheme)) {
-      return { status: 400, error: `${field} must be a ws/wss/mqtt/mqtts URL`, code: 'INVALID_BROKER_URL' };
-    }
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(normalizeBrokerUrl(value));
-  } catch {
-    return { status: 400, error: `${field} must be a ws/wss/mqtt/mqtts URL`, code: 'INVALID_BROKER_URL' };
-  }
-  if (!['ws:', 'wss:', 'mqtt:', 'mqtts:'].includes(parsed.protocol) || parsed.hostname.length === 0) {
-    return { status: 400, error: `${field} must be a ws/wss/mqtt/mqtts URL`, code: 'INVALID_BROKER_URL' };
-  }
-  return null;
-}
 
 // Validate the `observer` (Analyzer Observer, #4457) config block nested
 // inside a source config blob. Returns null on success/absent, or

@@ -25,7 +25,8 @@ import { useObserverConfigDraftState } from '../../../components/MeshCore/hooks/
 import { useObserverCredentials } from '../../../components/MeshCore/hooks/useObserverCredentials';
 import { useObserverKey, type ObserverKeyAction } from '../../../components/MeshCore/hooks/useObserverKey';
 import { useObserverStatus } from '../../../components/MeshCore/hooks/useObserverStatus';
-import { MAX_OBSERVER_BROKERS, OBSERVER_BLOCK_FIELDS, OBSERVER_BROKER_FIELDS, OBSERVER_BROKER_PRESETS } from '../../../components/MeshCore/observerConfig';
+import { MAX_OBSERVER_BROKERS, OBSERVER_BLOCK_FIELDS, OBSERVER_BROKER_FIELDS } from '../../../components/MeshCore/observerConfig';
+import { useSavedObserverBrokerActions } from '../../../components/MeshCore/hooks/useSavedObserverBrokerActions';
 import { describeObserverError, isPlausibleHexKey } from '../../../components/MeshCore/observerErrors';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useSettings } from '../../../contexts/SettingsContext';
@@ -58,7 +59,7 @@ interface ObserverLive {
   tokenExpiresAt: number | null;
 }
 
-type Confirm = { kind: 'removeBroker'; id: string; name: string } | { kind: 'clearKey' } | { kind: 'clearCreds'; key: string; name: string } | { kind: 'legacy' };
+type Confirm = { kind: 'removeBroker'; id: string; name: string } | { kind: 'deleteSaved'; id: number; name: string } | { kind: 'clearKey' } | { kind: 'clearCreds'; key: string; name: string } | { kind: 'legacy' };
 
 export default function ObserverCategory({ sourceId }: CategoryProps) {
   const { t } = useTranslation();
@@ -81,6 +82,7 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
   const [lastAction, setLastAction] = useState<ObserverKeyAction | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [addPick, setAddPick] = useState('');
+  const savedBrokers = useSavedObserverBrokerActions();
 
   const showKeyBlock = brokers.length > 0 ? brokers.some((b) => b.authMode !== 'password') : live?.authMode !== 'password';
   const hasPasswordBroker = brokers.some((b) => b.authMode === 'password');
@@ -165,7 +167,18 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             <SettingSelect
               value={addPick}
               readOnly={draft.draft.brokers.length >= MAX_OBSERVER_BROKERS}
-              options={[{ value: '', label: t('workspace.meshcore.settings.pick_preset'), disabled: true }, ...OBSERVER_BROKER_PRESETS.map((p) => ({ value: p.id, label: t(p.labelKey, p.labelFallback) }))]}
+              options={[
+                { value: '', label: t('workspace.meshcore.settings.pick_preset'), disabled: true },
+                ...savedBrokers.groups.featured.map((o) => ({ value: o.id, label: o.label })),
+                ...(savedBrokers.groups.saved.length > 0
+                  ? [
+                      { value: '__saved', label: `— ${t('meshcore.observer.saved_group', 'Saved brokers')} —`, disabled: true },
+                      ...savedBrokers.groups.saved.map((o) => ({ value: o.id, label: o.label, help: o.title })),
+                    ]
+                  : []),
+                { value: '__regional', label: `— ${t('meshcore.observer.regional_group', 'Regional analyzers')} —`, disabled: true },
+                ...savedBrokers.groups.regional.map((o) => ({ value: o.id, label: o.label, help: o.title })),
+              ]}
               onChange={(id) => {
                 setAddPick('');
                 if (id) draft.addBroker(id);
@@ -173,6 +186,30 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             />
           </SettingRow>
         )}
+        {draft.loaded && canEditBrokers && savedBrokers.canManage && savedBrokers.saved.length > 0 && (
+          <SettingRow
+            id="meshcore.observer.saved"
+            label={t('meshcore.observer.saved_group', 'Saved brokers')}
+            help={t('meshcore.observer.saved_manage_help', 'Offered on every MeshCore source when adding a broker. Deleting one leaves sources that use it unchanged.')}
+          >
+            <div className={styles.buttons}>
+              {savedBrokers.saved.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={styles.plain}
+                  title={p.url}
+                  disabled={savedBrokers.busy}
+                  onClick={() => setConfirm({ kind: 'deleteSaved', id: p.id, name: p.name })}
+                  aria-label={t('meshcore.observer.saved_delete', 'Delete saved broker {{name}}', { name: p.name })}
+                >
+                  {p.name} <UiIcon name="delete" size={12} />
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+        )}
+        {savedBrokers.error && <p className={styles.error} role="alert">{savedBrokers.error}</p>}
       </SettingGroup>
       {draft.draft.brokers.map((row, i) => {
         const name = brokerName(i, row.label);
@@ -225,9 +262,22 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
             {live && brokerCredentials(live)}
             {canEditBrokers && (
               <div className={styles.groupNote}>
-                <button type="button" className={styles.danger} onClick={() => setConfirm({ kind: 'removeBroker', id: row.id, name })}>
-                  {t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index: i + 1 })}
-                </button>
+                <div className={styles.buttons}>
+                  {savedBrokers.canManage && (
+                    <button
+                      type="button"
+                      className={styles.plain}
+                      disabled={savedBrokers.busy || !row.url.trim() || !!savedBrokers.savedFor(row)}
+                      title={t('meshcore.observer.saved_save_help', 'Add this broker to the saved brokers offered on every MeshCore source. Its login, if any, is not saved.')}
+                      onClick={() => void savedBrokers.saveRow(row)}
+                    >
+                      {savedBrokers.savedFor(row) ? t('meshcore.observer.saved_already', 'Saved') : t('meshcore.observer.saved_save', 'Save broker')}
+                    </button>
+                  )}
+                  <button type="button" className={styles.danger} onClick={() => setConfirm({ kind: 'removeBroker', id: row.id, name })}>
+                    {t('meshcore.form.observer_broker_remove', 'Remove broker {{index}}', { index: i + 1 })}
+                  </button>
+                </div>
               </div>
             )}
           </SettingGroup>
@@ -375,7 +425,9 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
         title={
           confirm?.kind === 'removeBroker'
             ? t('meshcore.observer.remove_broker_title', 'Remove {{broker}}?', { broker: confirm.name })
-            : confirm?.kind === 'clearCreds'
+            : confirm?.kind === 'deleteSaved'
+              ? t('meshcore.observer.saved_delete_title', 'Delete saved broker {{name}}?', { name: confirm.name })
+              : confirm?.kind === 'clearCreds'
               ? t('meshcore.observer.broker_credentials_clear_title', 'Clear credentials for {{broker}}?', { broker: confirm.name })
               : confirm?.kind === 'legacy'
                 ? rotated
@@ -387,7 +439,9 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
           <p className={styles.para}>
             {confirm?.kind === 'removeBroker'
               ? t('meshcore.observer.remove_broker_confirm', 'The observer stops publishing to this broker once you save. A username and password stored for it are no longer used.')
-              : confirm?.kind === 'clearCreds'
+              : confirm?.kind === 'deleteSaved'
+                ? t('meshcore.observer.saved_delete_confirm', 'It is no longer offered when adding a broker. Sources that already use it keep it.')
+                : confirm?.kind === 'clearCreds'
                 ? t('meshcore.observer.broker_credentials_clear_confirm', 'The observer cannot log in to this broker until you set them again.')
                 : confirm?.kind === 'legacy'
                   ? rotated
@@ -396,13 +450,14 @@ export default function ObserverCategory({ sourceId }: CategoryProps) {
                   : t('meshcore.observer.clear_confirm', 'Forget the stored Analyzer Observer signing key? The observer will stop publishing until a new key is added.')}
           </p>
         }
-        confirmLabel={confirm?.kind === 'clearKey' ? t('meshcore.observer.clear_button', 'Clear stored key') : confirm?.kind === 'clearCreds' ? t('meshcore.observer.broker_credentials_clear', 'Clear') : t('meshcore.observer.remove_broker', 'Remove')}
+        confirmLabel={confirm?.kind === 'clearKey' ? t('meshcore.observer.clear_button', 'Clear stored key') : confirm?.kind === 'clearCreds' ? t('meshcore.observer.broker_credentials_clear', 'Clear') : confirm?.kind === 'deleteSaved' ? t('common.delete', 'Delete') : t('meshcore.observer.remove_broker', 'Remove')}
         danger
         submitOnEnter={false}
         onConfirm={async () => {
           const c = confirm!;
           setConfirm(null);
           if (c.kind === 'removeBroker') draft.removeBroker(c.id);
+          else if (c.kind === 'deleteSaved') await savedBrokers.deleteSaved(c.id);
           else if (c.kind === 'clearCreds') await creds.clearCredentials(c.key);
           else if (c.kind === 'legacy') await creds.clearLegacyCredential();
           else {
