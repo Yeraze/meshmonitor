@@ -1059,7 +1059,7 @@ Configure network settings including WiFi, NTP, and static IP addresses.
 
 ## MQTT Configuration
 
-These are the **radio's own** MQTT settings. MeshMonitor writes them to the node, and the node does the rest. With **Proxy to Client** off, the node logs into the broker itself over its WiFi or Ethernet; nothing in MeshMonitor connects to the broker, so there's no bridge. Not sure which MQTT setup you need? See [Which setup do I need?](/features/mqtt-setups#which-setup). For step-by-step settings for a node that logs in by itself, see [Your node logs into MQTT by itself](/features/mqtt-setups#node-direct).
+These are the **radio's own** MQTT settings. MeshMonitor writes them to the node, and the node does the rest. With **Proxy to Client** off, the node logs into the broker itself over its WiFi or Ethernet; nothing in MeshMonitor connects to the broker, so there's no bridge. With it on, MeshMonitor logs in for the node instead, the way the phone app does ([proxy login](/features/mqtt-setups#proxy-login)). Neither needs an embedded broker. Not sure which MQTT setup you need? See [Which setup do I need?](/features/mqtt-setups#which-setup). For step-by-step settings for a node that logs in by itself, see [Your node logs into MQTT by itself](/features/mqtt-setups#node-direct).
 
 ::: warning Ask the broker's operator
 Get the address, login and root topic from whoever runs the broker, and ask which channels they want uplinked. Many community meshes have rules for gateways and don't allow bridges without approval. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
@@ -1203,7 +1203,7 @@ From firmware 2.8.4, nRF52 builds with the lockdown option (`MESHTASTIC_ENABLE_L
 ::: tip MeshMonitor Integration
 With this option on, the node opens no broker connection of its own, so something must carry MQTT for it. Pick one:
 
-- **A linked MQTT source.** Pick an [embedded broker or MQTT bridge](/features/mqtt-broker) in **Quick configure from a MeshMonitor MQTT source** at the top of this section, then save: the save sends the node its MQTT settings and links the sources. MeshMonitor then carries the traffic itself.
+- **A proxy login.** Add an **MQTT Bridge** source with no parent broker that holds the broker's login, pick it in **Quick configure from a MeshMonitor MQTT source** at the top of this section, then save: the save sends the node its MQTT settings and links the sources. MeshMonitor then logs in for the node, like the phone app. See [MeshMonitor logs in for your node](/features/mqtt-setups#proxy-login). You can also pick an [embedded broker](/features/mqtt-broker) to keep the traffic on your own server.
 - **The [MQTT Client Proxy sidecar](/add-ons/mqtt-proxy)**, a separate container by [LN4CY](https://github.com/LN4CY/mqtt-proxy) attached to the source's Virtual Node.
 
 With neither, the node gets no MQTT traffic. MeshMonitor warns you here and on the source's dashboard card.

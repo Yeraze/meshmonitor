@@ -396,12 +396,12 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
           }}
         >
           <strong style={{ color: 'var(--color-accent)' }}>
-            <UiIcon name="network" /> {t('mqtt_config.bridged_recommend_title', 'This is a bridged node')}
+            <UiIcon name="network" /> {t('mqtt_config.bridged_recommend_title', "This node has no network of its own")}
           </strong>
           <div style={{ marginTop: 4 }}>
             {t(
               'mqtt_config.bridged_recommend_body',
-              'This node has no native WiFi or Ethernet — it is reached through a serial/BLE-to-TCP bridge, so it cannot open its own MQTT connection. We strongly recommend enabling "MQTT Client Proxy" below and linking this source to an MQTT broker, so MeshMonitor relays MQTT on the node’s behalf. Without Client Proxy, MQTT will not work on this node.'
+              "This node has no WiFi or Ethernet. It is reached through a serial/BLE-to-TCP adapter, so it can't log into MQTT by itself. To put it on MQTT, turn on Proxy to Client below: MeshMonitor then logs into the broker for this node, the way the Meshtastic phone app does. Pick the MQTT source to log in with in Quick configure, or run the MQTT Proxy add-on."
             )}
           </div>
         </div>
@@ -459,11 +459,11 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
               {proxyTargets.length > 0
                 ? t(
                     'mqtt_config.proxy_warning_link_option',
-                    'Pick an MQTT source from the dropdown below — either an embedded broker, or an MQTT bridge that will forward this device’s traffic straight upstream.',
+                    "Pick the MQTT source to log in with in the dropdown below. An MQTT Bridge source with no parent broker is a proxy login: MeshMonitor logs into that broker for this node, like the phone app. An embedded broker keeps the node's traffic on your own server.",
                   )
                 : t(
                     'mqtt_config.proxy_warning_no_broker_option',
-                    'Create an embedded MQTT broker or an MQTT bridge source first, then return here and pick it from the dropdown that will appear.',
+                    "No MQTT source yet? Add one first: an MQTT Bridge source with no parent broker to log into an outside broker for this node, or an embedded MQTT broker for your own. Then come back and pick it in the dropdown that appears.",
                   )}
             </li>
             <li>
@@ -488,7 +488,7 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
               <span className="setting-description">
                 {t(
                   'mqtt_config.quick_configure_description',
-                  'Auto-fill these fields to point the device at an MQTT source configured in MeshMonitor. Brokers receive device traffic locally; bridges forward it straight upstream.',
+                  "Fill these fields from an MQTT source in MeshMonitor and link this node to it. With an MQTT Bridge source that has no parent broker, MeshMonitor logs into that broker for this node (a proxy login, like the phone app). With an embedded broker, the node's traffic stays on your server.",
                 )}
               </span>
             </label>
@@ -504,7 +504,9 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
               {proxyTargets.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.type === 'mqtt_bridge'
-                    ? t('mqtt_config.quick_configure_bridge_option', '{{name}} (bridge → upstream)', { name: s.name })
+                    ? isStandaloneBridge(s)
+                      ? t('mqtt_config.quick_configure_proxy_login_option', '{{name}} (proxy login → upstream)', { name: s.name })
+                      : t('mqtt_config.quick_configure_bridge_option', '{{name}} (bridge → upstream)', { name: s.name })
                     : t('mqtt_config.quick_configure_broker_option', '{{name}} (embedded broker)', { name: s.name })}
                 </option>
               ))}
@@ -792,5 +794,14 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
     </NumberInputScope>
   );
 };
+
+/**
+ * A bridge with no parent broker: linked to a node, it is a proxy login,
+ * MeshMonitor logging into the upstream broker for that node.
+ */
+function isStandaloneBridge(s: { config?: unknown }): boolean {
+  const cfg = s.config as { brokerSourceId?: unknown } | null | undefined;
+  return !cfg || typeof cfg.brokerSourceId !== 'string' || cfg.brokerSourceId === '';
+}
 
 export default MQTTConfigSection;

@@ -18,6 +18,7 @@ describe('MqttNodeSettingsGuide', () => {
     expect(note.textContent).toMatch(/node_guide_title|radio's own MQTT settings/);
     expect(note.textContent).toMatch(/node_guide_direct|logs into the broker by itself/);
     expect(note.textContent).toMatch(/node_guide_elsewhere|Downlink Enabled/);
+    expect(screen.getByTestId('mqtt-node-settings-guide-proxy').textContent).toMatch(/node_guide_proxy|proxy login/);
   });
 
   it('links to "Which setup" and the per-setting reference, in a new tab', () => {
@@ -35,6 +36,7 @@ describe('MqttNodeSettingsGuide', () => {
   it('skips the log-in-by-itself paragraph for a node with no network of its own', () => {
     render(<MqttNodeSettingsGuide noOwnNetwork />);
     expect(screen.queryByTestId('mqtt-node-settings-guide-direct')).toBeNull();
+    expect(screen.getByTestId('mqtt-node-settings-guide-proxy')).toBeInTheDocument();
     expect(screen.getByTestId('mqtt-node-settings-guide').textContent).toMatch(/node_guide_elsewhere|Downlink Enabled/);
   });
 });

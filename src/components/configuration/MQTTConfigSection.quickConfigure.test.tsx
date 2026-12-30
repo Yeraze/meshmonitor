@@ -237,3 +237,18 @@ describe('MQTT quick configure joins the SaveBar (#5831)', () => {
     expect(names).toEqual(['connection', 'credentials', 'topics', 'proxy', 'privacy']);
   });
 });
+
+describe('MQTT quick configure names a standalone bridge as a proxy login', () => {
+  it('labels a bridge with no parent broker "proxy login", and one with a parent "bridge"', () => {
+    sourcesRef.current = [
+      ...sourcesRef.current,
+      { id: 'login', name: 'FL', type: 'mqtt_bridge', enabled: true, config: { upstream: { url: 'mqtts://mqtt.example.org:8883' } } },
+      { id: 'attached', name: 'Up', type: 'mqtt_bridge', enabled: true, config: { brokerSourceId: 'brk', upstream: { url: 'mqtts://mqtt.example.org:8883' } } },
+    ];
+    render(<Harness />);
+    const labels = Array.from(quickSelect().options).map((o) => [o.value, o.textContent]);
+    expect(labels).toContainEqual(['login', 'FL (proxy login → upstream)']);
+    expect(labels).toContainEqual(['attached', 'Up (bridge → upstream)']);
+    expect(labels).toContainEqual(['brk', 'Broker (embedded broker)']);
+  });
+});

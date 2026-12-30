@@ -1,6 +1,7 @@
 /**
  * Guide at the top of a Meshtastic node's MQTT Module settings: these are the
- * radio's own settings, the two other places MQTT is set (per-channel Uplink /
+ * radio's own settings (it logs in by itself, or MeshMonitor logs in for it
+ * with Proxy to Client: a proxy login, no broker and bridge needed), the two other places MQTT is set (per-channel Uplink /
  * Downlink, LoRa OK to MQTT / Ignore MQTT), and links to "Which setup do I
  * need?" and the per-setting reference on the docs site.
  */
@@ -34,6 +35,12 @@ export const MqttNodeSettingsGuide: React.FC<MqttNodeSettingsGuideProps> = ({ no
           )}
         </p>
       )}
+      <p data-testid="mqtt-node-settings-guide-proxy">
+        {t(
+          'mqtt_config.node_guide_proxy',
+          "With Proxy to Client on, MeshMonitor logs into the broker for this radio instead, the way the Meshtastic phone app does: a proxy login that carries this radio's traffic. You don't need a broker and bridge for that; one MQTT Bridge source with no parent broker, subscribed only to this radio's topics, is enough. Some meshes still count any connection from MeshMonitor as a bridge, so ask the broker's operator.",
+        )}
+      </p>
       <p>
         {t(
           'mqtt_config.node_guide_elsewhere',
