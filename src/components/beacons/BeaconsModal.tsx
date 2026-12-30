@@ -19,6 +19,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../icons/UiIcon';
+import AeadBadge from '../channels/AeadBadge';
 import { assessBeaconOffer, type OfferActionability } from './beaconOfferActionability';
 import { nodeHexId, selectOffers } from './beaconList';
 import { isHidden, type BeaconFilter, type BeaconSort, type BeaconSortKey, type PublicBeaconOffer } from './types';
@@ -269,6 +270,7 @@ function BeaconRow({
               {/* An empty offered name is the preset's default channel (#6795). */}
               <UiIcon name="channels" /> {offer.offerChannelName || verdict.defaultChannelName}
               {offer.hasChannelKey && <UiIcon name="encryptedKey" />}
+              <AeadBadge useAead={offer.offerChannelUseAead} />
             </span>
           )
           : <span className={styles.beaconOfferMuted}>{t('beacons.no_channel', '—')}</span>}

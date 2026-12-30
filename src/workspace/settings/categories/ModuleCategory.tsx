@@ -476,6 +476,10 @@ function MeshBeacon({ r }: { r: Rows }) {
                   </>
                 ),
               })}
+            {s.meshBeaconBroadcastOfferChannelName.trim().length > 0 &&
+              r.toggle('meshBeaconBroadcastOfferChannelUseAead', mb('offer_channel_aead', 'Offered channel uses AEAD'), {
+                help: t('meshbeacon_config.offer_channel_aead_desc', 'Tells listeners the channel uses AES-CCM. Turn it on only if the channel itself uses AEAD. Joining needs firmware 2.8.1 or later, and older nodes cannot read the channel.'),
+              })}
             {r.select('meshBeaconBroadcastOfferRegion', mb('offer_region', 'Offer Region'), labelled(REGION_OPTIONS), {
               help: t('meshbeacon_config.offer_region_desc', 'Region advertised alongside the preset.'),
             })}

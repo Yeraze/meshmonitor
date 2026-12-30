@@ -90,7 +90,7 @@ export const QUEUED_FIELDS: Readonly<Partial<Record<ConfigSaveSection, readonly 
   ]),
   meshbeacon: prefixed('meshBeacon', [
     'ListenEnabled', 'BroadcastEnabled', 'LegacySplit', 'BroadcastMessage', 'BroadcastOfferChannelName',
-    'BroadcastOfferChannelPsk', 'BroadcastOfferRegion', 'BroadcastOfferPreset', 'BroadcastOfferFrequencySlot',
+    'BroadcastOfferChannelPsk', 'BroadcastOfferChannelUseAead', 'BroadcastOfferRegion', 'BroadcastOfferPreset', 'BroadcastOfferFrequencySlot',
     'BroadcastIntervalSecs', 'BroadcastTargets',
   ]),
   tak: ['takTeam', 'takRole'],

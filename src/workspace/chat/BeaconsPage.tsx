@@ -101,6 +101,7 @@ export default function BeaconsPage({ beacons, deviceName, channels, canWrite, n
               })}
             </p>
             <p>{t('beacons.confirm_body', { channel: pending.offer.offerChannelName ?? '', slot: pending.slot })}</p>
+            {pending.offer.offerChannelUseAead && <p>{t('beacons.confirm_aead')}</p>}
             <fieldset className={styles.slots} disabled={busy}>
               <legend className={styles.legend}>{t('beacons.slot_label')}</legend>
               <div className={styles.slotList}>

@@ -298,9 +298,9 @@ router.post(
         uplinkEnabled: false,
         downlinkEnabled: false,
         positionPrecision: existing?.positionPrecision ?? null,
-        // A MeshBeacon offer carries no AEAD field, and this replaces the slot
-        // outright: send false rather than inherit the old occupant's flag.
-        useAead: false,
+        // From the offer, never the old occupant: with the wrong mode the node
+        // can read nothing on the channel (#6945).
+        useAead: offer.offerChannelUseAead ?? false,
       };
 
       // Push to the device FIRST. If the radio rejects the write, the DB must
@@ -308,6 +308,10 @@ router.post(
       // opposite order would show the user a channel that silently receives
       // nothing.
       const manager = resolveSourceManager(sourceId);
+      // Older firmware drops the flag, which joins a channel it cannot read.
+      if (channelData.useAead && !manager.supportsAeadChannels()) {
+        return fail(res, 400, 'AEAD_UNSUPPORTED', 'This channel uses authenticated encryption, which needs firmware 2.8.1 or later on this node.');
+      }
       try {
         await manager.setChannelConfig(slot, {
           name: channelData.name,

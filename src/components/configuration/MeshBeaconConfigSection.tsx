@@ -52,6 +52,8 @@ interface MeshBeaconConfigSectionProps {
   setBroadcastOfferChannelName: (value: string) => void;
   broadcastOfferChannelPsk: string;
   setBroadcastOfferChannelPsk: (value: string) => void;
+  broadcastOfferChannelUseAead: boolean;
+  setBroadcastOfferChannelUseAead: (value: boolean) => void;
   broadcastOfferRegion: number;
   setBroadcastOfferRegion: (value: number) => void;
   /** null = advertise no preset (the proto field is `optional`). */
@@ -86,6 +88,8 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
   setBroadcastOfferChannelName,
   broadcastOfferChannelPsk,
   setBroadcastOfferChannelPsk,
+  broadcastOfferChannelUseAead,
+  setBroadcastOfferChannelUseAead,
   broadcastOfferRegion,
   setBroadcastOfferRegion,
   broadcastOfferPreset,
@@ -105,7 +109,7 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
 
   const values = {
     listenEnabled, broadcastEnabled, legacySplit, broadcastMessage,
-    broadcastOfferChannelName, broadcastOfferChannelPsk,
+    broadcastOfferChannelName, broadcastOfferChannelPsk, broadcastOfferChannelUseAead,
     broadcastOfferRegion, broadcastOfferPreset, broadcastOfferFrequencySlot, broadcastIntervalSecs,
     broadcastTargets
   };
@@ -118,13 +122,14 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
     setBroadcastMessage(baseline.broadcastMessage);
     setBroadcastOfferChannelName(baseline.broadcastOfferChannelName);
     setBroadcastOfferChannelPsk(baseline.broadcastOfferChannelPsk);
+    setBroadcastOfferChannelUseAead(baseline.broadcastOfferChannelUseAead);
     setBroadcastOfferRegion(baseline.broadcastOfferRegion);
     setBroadcastOfferPreset(baseline.broadcastOfferPreset);
     setBroadcastOfferFrequencySlot(baseline.broadcastOfferFrequencySlot);
     setBroadcastIntervalSecs(baseline.broadcastIntervalSecs);
     setBroadcastTargets(baseline.broadcastTargets);
   }, [baseline, setListenEnabled, setBroadcastEnabled, setLegacySplit, setBroadcastMessage,
-    setBroadcastOfferChannelName, setBroadcastOfferChannelPsk,
+    setBroadcastOfferChannelName, setBroadcastOfferChannelPsk, setBroadcastOfferChannelUseAead,
     setBroadcastOfferRegion, setBroadcastOfferPreset, setBroadcastOfferFrequencySlot, setBroadcastIntervalSecs,
     setBroadcastTargets]);
 
@@ -277,19 +282,37 @@ const MeshBeaconConfigSection: React.FC<MeshBeaconConfigSectionProps> = ({
               </div>
 
               {broadcastOfferChannelName.trim().length > 0 && (
-                <div className="setting-item">
-                  <label htmlFor="meshBeaconOfferChannelPsk">{t('meshbeacon_config.offer_channel_psk', 'Offer Channel PSK')}</label>
-                  <input
-                    id="meshBeaconOfferChannelPsk"
-                    type="text"
-                    value={broadcastOfferChannelPsk}
-                    onChange={(e) => setBroadcastOfferChannelPsk(e.target.value)}
-                    disabled={isDisabled}
-                    className="setting-input"
-                    placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
-                  />
-                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
-                </div>
+                <>
+                  <div className="setting-item">
+                    <label htmlFor="meshBeaconOfferChannelPsk">{t('meshbeacon_config.offer_channel_psk', 'Offer Channel PSK')}</label>
+                    <input
+                      id="meshBeaconOfferChannelPsk"
+                      type="text"
+                      value={broadcastOfferChannelPsk}
+                      onChange={(e) => setBroadcastOfferChannelPsk(e.target.value)}
+                      disabled={isDisabled}
+                      className="setting-input"
+                      placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
+                    />
+                    <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
+                  </div>
+                  <div className="setting-item">
+                    <label htmlFor="meshBeaconOfferChannelUseAead" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
+                      <input
+                        id="meshBeaconOfferChannelUseAead"
+                        type="checkbox"
+                        checked={broadcastOfferChannelUseAead}
+                        onChange={(e) => setBroadcastOfferChannelUseAead(e.target.checked)}
+                        disabled={isDisabled}
+                        style={{ marginTop: '0.2rem', flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <div>{t('meshbeacon_config.offer_channel_aead', 'Offered channel uses AEAD')}</div>
+                        <span className="setting-description">{t('meshbeacon_config.offer_channel_aead_desc', 'Tells listeners the channel uses AES-CCM. Turn it on only if the channel itself uses AEAD. Joining needs firmware 2.8.1 or later, and older nodes cannot read the channel.')}</span>
+                      </div>
+                    </label>
+                  </div>
+                </>
               )}
 
               <div className="setting-item">

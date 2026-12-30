@@ -26,6 +26,8 @@ export interface MeshBeaconOfferRow {
   offerChannelName: string | null;
   /** Base64 PSK — SECRET. Strip with `toPublicOffer` before serializing. */
   offerChannelPsk: string | null;
+  /** The offered channel uses AES-CCM (#6945); null = none offered, or not known. */
+  offerChannelUseAead: boolean | null;
   offerRegion: number | null;
   offerPreset: number | null;
   hasOffer: boolean;
@@ -62,6 +64,7 @@ export function toPublicOffer(row: MeshBeaconOfferRow): PublicMeshBeaconOffer {
     nodeNum: row.nodeNum,
     message: row.message,
     offerChannelName: row.offerChannelName,
+    offerChannelUseAead: row.offerChannelUseAead,
     offerRegion: row.offerRegion,
     offerPreset: row.offerPreset,
     hasOffer: row.hasOffer,
@@ -78,6 +81,7 @@ export interface BeaconOfferInput {
   message: string | null;
   offerChannelName: string | null;
   offerChannelPsk: string | null;
+  offerChannelUseAead: boolean | null;
   offerRegion: number | null;
   offerPreset: number | null;
 }
@@ -117,6 +121,9 @@ export function computeHasOffer(offer: BeaconOfferInput): boolean {
 export function offerContentChanged(a: BeaconOfferInput, b: BeaconOfferInput): boolean {
   return a.offerChannelName !== b.offerChannelName
     || a.offerChannelPsk !== b.offerChannelPsk
+    // Null reads as off: rows from before #6945 hold null, and must not lapse
+    // every dismissal on the first rebroadcast after an upgrade.
+    || Boolean(a.offerChannelUseAead) !== Boolean(b.offerChannelUseAead)
     || a.offerRegion !== b.offerRegion
     || a.offerPreset !== b.offerPreset;
 }
@@ -178,6 +185,7 @@ export class MeshBeaconOffersRepository extends BaseRepository {
         message: row.message,
         offerChannelName: row.offerChannelName,
         offerChannelPsk: row.offerChannelPsk,
+        offerChannelUseAead: row.offerChannelUseAead,
         offerRegion: row.offerRegion,
         offerPreset: row.offerPreset,
         hasOffer: row.hasOffer,

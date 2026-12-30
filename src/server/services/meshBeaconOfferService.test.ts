@@ -39,6 +39,7 @@ describe('recordMeshBeaconOffer', () => {
         message: 'join us',
         offerChannelName: 'RegionMesh',
         offerChannelPsk: 'AQ==',
+        offerChannelUseAead: null,
         offerRegion: 1,
         offerPreset: 2,
       },
@@ -52,6 +53,12 @@ describe('recordMeshBeaconOffer', () => {
     await recordMeshBeaconOffer(beacon({ offerPreset: 0 }), 'src-a', 1_000);
 
     expect(recordBeacon.mock.calls[0][2]).toMatchObject({ offerPreset: 0 });
+  });
+
+  it('carries the AEAD flag, on or off (#6945)', async () => {
+    await recordMeshBeaconOffer(beacon({ offerChannelUseAead: true }), 'src-a', 1_000);
+    await recordMeshBeaconOffer(beacon({ offerChannelUseAead: false }), 'src-a', 1_000);
+    expect(recordBeacon.mock.calls.map((c) => c[2].offerChannelUseAead)).toEqual([true, false]);
   });
 
   it('carries the offered channel key through to storage', async () => {
@@ -72,7 +79,7 @@ describe('recordMeshBeaconOffer', () => {
     );
 
     expect(recordBeacon.mock.calls[0][2]).toEqual({
-      message: 'join us', offerChannelName: null, offerChannelPsk: null,
+      message: 'join us', offerChannelName: null, offerChannelPsk: null, offerChannelUseAead: null,
       offerRegion: null, offerPreset: null,
     });
   });

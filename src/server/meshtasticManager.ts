@@ -8204,6 +8204,11 @@ class MeshtasticManager implements ISourceManager {
             const offerChannelPsk = rawOfferPsk && rawOfferPsk.length > 0
               ? Buffer.from(rawOfferPsk).toString('base64')
               : undefined;
+            // A plain proto3 bool: absent from an offered channel means off (#6945).
+            const offeredChannel = beacon?.offerChannel ?? beacon?.offer_channel;
+            const offerChannelUseAead = offeredChannel
+              ? Boolean(offeredChannel.useAead ?? offeredChannel.use_aead)
+              : undefined;
             // RegionCode.UNSET === 0 and `offer_region` has no explicit
             // presence, so a decoded 0 means "no region offered". `offer_preset`
             // IS `optional`, so preset 0 (LONG_FAST) is a genuine offer and must
@@ -8221,6 +8226,7 @@ class MeshtasticManager implements ISourceManager {
               message: beaconText,
               offerChannelName,
               offerChannelPsk,
+              offerChannelUseAead,
               offerRegion,
               offerPreset,
             }, this.sourceId);

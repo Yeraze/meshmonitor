@@ -113,6 +113,7 @@ interface ModuleConfigurationSectionProps {
   meshBeaconBroadcastMessage: string;
   meshBeaconBroadcastOfferChannelName: string;
   meshBeaconBroadcastOfferChannelPsk: string;
+  meshBeaconBroadcastOfferChannelUseAead: boolean;
   meshBeaconBroadcastOfferRegion: number;
   meshBeaconBroadcastOfferPreset: number | null;
   meshBeaconBroadcastOfferFrequencySlot: number | null;
@@ -210,6 +211,7 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
   meshBeaconBroadcastMessage,
   meshBeaconBroadcastOfferChannelName,
   meshBeaconBroadcastOfferChannelPsk,
+  meshBeaconBroadcastOfferChannelUseAead,
   meshBeaconBroadcastOfferRegion,
   meshBeaconBroadcastOfferPreset,
   meshBeaconBroadcastOfferFrequencySlot,
@@ -1200,18 +1202,36 @@ export const ModuleConfigurationSection: React.FC<ModuleConfigurationSectionProp
               </div>
 
               {meshBeaconBroadcastOfferChannelName.trim().length > 0 && (
-                <div className="setting-item">
-                  <label>{t('meshbeacon_config.offer_channel_psk', 'Offer Channel PSK')}</label>
-                  <input
-                    type="text"
-                    value={meshBeaconBroadcastOfferChannelPsk}
-                    onChange={(e) => onMeshBeaconConfigChange('broadcastOfferChannelPsk', e.target.value)}
-                    disabled={isExecuting || meshBeaconIsDisabled}
-                    className="setting-input"
-                    placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
-                  />
-                  <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={meshBeaconSizes.pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
-                </div>
+                <>
+                  <div className="setting-item">
+                    <label>{t('meshbeacon_config.offer_channel_psk', 'Offer Channel PSK')}</label>
+                    <input
+                      type="text"
+                      value={meshBeaconBroadcastOfferChannelPsk}
+                      onChange={(e) => onMeshBeaconConfigChange('broadcastOfferChannelPsk', e.target.value)}
+                      disabled={isExecuting || meshBeaconIsDisabled}
+                      className="setting-input"
+                      placeholder={t('meshbeacon_config.offer_channel_psk_placeholder', 'base64, e.g. AQ==')}
+                    />
+                    <span className="setting-description">{t('meshbeacon_config.offer_channel_psk_desc', 'Base64 pre-shared key for the advertised channel. Anyone receiving the beacon can read this key.')}{' '}<MeshBeaconByteHint used={meshBeaconSizes.pskBytes} max={MESH_BEACON_OFFER_PSK_MAX_BYTES} /></span>
+                  </div>
+                  <div className="setting-item">
+                    <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
+                      <input
+                        data-testid="remote-beacon-offer-aead"
+                        type="checkbox"
+                        checked={meshBeaconBroadcastOfferChannelUseAead}
+                        onChange={(e) => onMeshBeaconConfigChange('broadcastOfferChannelUseAead', e.target.checked)}
+                        disabled={isExecuting || meshBeaconIsDisabled}
+                        style={{ marginTop: '0.2rem', flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <div>{t('meshbeacon_config.offer_channel_aead', 'Offered channel uses AEAD')}</div>
+                        <span className="setting-description">{t('meshbeacon_config.offer_channel_aead_desc', 'Tells listeners the channel uses AES-CCM. Turn it on only if the channel itself uses AEAD. Joining needs firmware 2.8.1 or later, and older nodes cannot read the channel.')}</span>
+                      </div>
+                    </label>
+                  </div>
+                </>
               )}
 
               <div className="setting-item">
