@@ -66,7 +66,7 @@ node ──(its own WiFi / Ethernet)──▶ broker
 
 **What you see in MeshMonitor:** the same as before, from what the node hears and sends. There is no MQTT card on the Dashboard, because MeshMonitor isn't connected to the broker. Its traffic doesn't appear in MeshMonitor, except packets your node receives over the air.
 
-**No WiFi or Ethernet?** The node can only reach MQTT through **Proxy to Client**, which needs something in the middle: the Meshtastic phone app, the [MQTT Proxy add-on](/add-ons/mqtt-proxy), or a MeshMonitor broker or bridge ([Setup 1](#setup-1-one-node-to-an-upstream-server)). Check with the broker's operator which of those they allow.
+**No WiFi or Ethernet?** The node can only reach MQTT through **Proxy to Client**, which needs something in the middle: the Meshtastic phone app, the [MQTT Proxy add-on](/add-ons/mqtt-proxy), or MeshMonitor itself ([proxy login](#proxy-login)). Check with the broker's operator which of those they allow.
 
 ## MeshMonitor logs in for your node (proxy login) {#proxy-login}
 

@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MeshCore: a channel removed from the companion **stays in the channel list, read-only**, until you clear its messages. Adds migration 276 (#7004).
 ||||||| ec0e88e84
 - MeshCore: each reaction chip now shows **who sent it**, one chip per sender, like Meshtastic (#7005).
+- MQTT: the node's MQTT settings open with a **short guide**, and the docs explain which setup you need and what to set each option to. A node that logs into a broker by itself needs no MeshMonitor broker or bridge (#7002).
 
 ### Fixed
 - MeshCore: message history now **follows the channel, not its slot number**. A new channel in a reused slot no longer shows the old channel's messages, and a channel added back finds its own again (#7003).
