@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWorkspace } from '../../../test/renderWorkspace';
 import { athensFixture, SOURCE_IDS } from '../../../__fixtures__/athens';
 import { SettingsProvider } from '../../../../contexts/SettingsContext';
+import { ToastProvider } from '../../../../components/ToastContainer';
 import { appBasename } from '../../../../init';
 import { RuntimeContext } from '../../runtime';
 import ObserverCategory from '../ObserverCategory';
@@ -74,9 +75,11 @@ const runtime = {
 function renderObserver() {
   return renderWorkspace(
     <SettingsProvider baseUrl={appBasename}>
-      <RuntimeContext.Provider value={runtime}>
-        <ObserverCategory sourceId={SOURCE_IDS.heltec} target="meshmonitor" readOnly={false} />
-      </RuntimeContext.Provider>
+      <ToastProvider>
+        <RuntimeContext.Provider value={runtime}>
+          <ObserverCategory sourceId={SOURCE_IDS.heltec} target="meshmonitor" readOnly={false} />
+        </RuntimeContext.Provider>
+      </ToastProvider>
     </SettingsProvider>,
     {
       route: `/source/${SOURCE_IDS.heltec}/settings/observer`,
