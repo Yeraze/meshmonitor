@@ -46,6 +46,7 @@ export async function recordMeshBeaconOffer(
         message: data.message ?? null,
         offerChannelName: data.offerChannelName ?? null,
         offerChannelPsk: data.offerChannelPsk ?? null,
+        offerChannelUseAead: data.offerChannelUseAead ?? null,
         // `?? null` rather than `|| null` on preset: `offer_preset` is declared
         // `optional` in the protobuf, so preset 0 (LONG_FAST) is a real offer
         // and `||` would erase it. Region needs no such care — the parser has

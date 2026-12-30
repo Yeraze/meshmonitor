@@ -6046,6 +6046,7 @@
     "meshcore.contact_sync.mode_none": "",
     "meshcore.ingest.no_observers": "",
     "beacons.confirm_body": "",
+    "beacons.confirm_aead": "Этот канал использует аутентифицированное шифрование (AES-CCM). Чтобы читать его, радио нужна прошивка 2.8.1 или новее.",
     "statusmessage_config.node_status_description_bytes": "",
     "beacons.button": "",
     "analysis.traceroute_explorer.title": "",

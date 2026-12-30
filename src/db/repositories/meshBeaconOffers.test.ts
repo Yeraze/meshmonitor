@@ -26,6 +26,7 @@ const offer = (o: Partial<BeaconOfferInput> = {}): BeaconOfferInput => ({
   message: 'join us',
   offerChannelName: 'RegionMesh',
   offerChannelPsk: 'AQ==',
+  offerChannelUseAead: false,
   offerRegion: 1,
   offerPreset: 2,
   ...o,
@@ -47,6 +48,11 @@ describe('offerContentChanged', () => {
     // the old one has not been asked about this one.
     expect(offerContentChanged(offer(), offer({ offerChannelPsk: 'Zm9v' }))).toBe(true);
   });
+
+  it('treats an AEAD change as new, but not an old row that never recorded it (#6945)', () => {
+    expect(offerContentChanged(offer(), offer({ offerChannelUseAead: true }))).toBe(true);
+    expect(offerContentChanged(offer({ offerChannelUseAead: null }), offer())).toBe(false);
+  });
 });
 
 describe('computeHasOffer', () => {
@@ -54,7 +60,7 @@ describe('computeHasOffer', () => {
   // a zero region means "none offered". `offer_preset` is declared `optional`,
   // so preset 0 (LONG_FAST) is real. Getting these the same way round is the
   // easy mistake, so both directions are pinned.
-  const bare = { message: '', offerChannelName: null, offerChannelPsk: null, offerRegion: null, offerPreset: null };
+  const bare = { message: '', offerChannelName: null, offerChannelPsk: null, offerChannelUseAead: null, offerRegion: null, offerPreset: null };
 
   it('reads region 0 as UNSET, not as an offer', () => {
     expect(computeHasOffer({ ...bare, offerRegion: 0 })).toBe(false);

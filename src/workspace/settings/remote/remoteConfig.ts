@@ -100,7 +100,7 @@ const FIELDS: Partial<Record<LoadConfigType, Record<string, Key>>> = {
     unknownPacketThreshold: 'trafficManagementUnknownPacketThreshold',
   },
   meshbeacon: Object.fromEntries(
-    ['ListenEnabled', 'BroadcastEnabled', 'LegacySplit', 'BroadcastMessage', 'BroadcastOfferChannelName', 'BroadcastOfferChannelPsk',
+    ['ListenEnabled', 'BroadcastEnabled', 'LegacySplit', 'BroadcastMessage', 'BroadcastOfferChannelName', 'BroadcastOfferChannelPsk', 'BroadcastOfferChannelUseAead',
       'BroadcastOfferRegion', 'BroadcastOfferPreset', 'BroadcastOfferFrequencySlot', 'BroadcastIntervalSecs', 'BroadcastTargets']
       .map((k) => [k[0].toLowerCase() + k.slice(1), `meshBeacon${k}` as Key]),
   ),
@@ -299,6 +299,7 @@ export function remoteCommand(section: ConfigSaveSection, s: DeviceConfigState, 
             broadcastMessage: s.meshBeaconBroadcastMessage,
             broadcastOfferChannelName: s.meshBeaconBroadcastOfferChannelName,
             broadcastOfferChannelPsk: s.meshBeaconBroadcastOfferChannelPsk,
+            broadcastOfferChannelUseAead: s.meshBeaconBroadcastOfferChannelUseAead,
             broadcastOfferRegion: s.meshBeaconBroadcastOfferRegion,
             broadcastOfferPreset: s.meshBeaconBroadcastOfferPreset,
             broadcastOfferFrequencySlot: s.meshBeaconBroadcastOfferFrequencySlot,

@@ -6048,6 +6048,7 @@
     "meshcore.contact_sync.mode_none": "",
     "meshcore.ingest.no_observers": "",
     "beacons.confirm_body": "",
+    "beacons.confirm_aead": "Ce canal utilise un chiffrement authentifié (AES-CCM). Votre radio doit avoir le firmware 2.8.1 ou plus récent pour le lire.",
     "statusmessage_config.node_status_description_bytes": "",
     "beacons.button": "",
     "analysis.traceroute_explorer.title": "",

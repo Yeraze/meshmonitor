@@ -44,7 +44,7 @@ const OTHER = 0x11223344;
 
 const offer = (o: Partial<PublicBeaconOffer> = {}): PublicBeaconOffer => ({
   sourceId: 'src-a', nodeNum: NODE, message: 'join us',
-  offerChannelName: 'RegionMesh', hasChannelKey: true,
+  offerChannelName: 'RegionMesh', hasChannelKey: true, offerChannelUseAead: null,
   offerRegion: null, offerPreset: null, hasOffer: true,
   firstSeenAt: 1_000, lastSeenAt: 2_000, dismissedAt: null, mutedAt: null,
   ...o,
@@ -285,6 +285,20 @@ describe('actions', () => {
       `/api/sources/src-a/beacon-offers/${NODE}/accept`,
       expect.objectContaining({ confirm: true }),
     ));
+  });
+
+  it('marks an AEAD offer in the list and in the join dialog (#6945)', async () => {
+    const user = await openList([offer({ offerChannelUseAead: true })]);
+    expect(screen.getByTestId('aead-badge')).toBeTruthy();
+    await user.click(screen.getByText('beacons.join_channel'));
+    expect(screen.getByTestId('beacon-confirm-aead')).toBeTruthy();
+  });
+
+  it('shows no AEAD mark on a plain offer', async () => {
+    const user = await openList([offer({ offerChannelUseAead: false })]);
+    await user.click(screen.getByText('beacons.join_channel'));
+    expect(screen.queryByTestId('aead-badge')).toBeNull();
+    expect(screen.queryByTestId('beacon-confirm-aead')).toBeNull();
   });
 
   it('cancelling the confirmation writes nothing', async () => {

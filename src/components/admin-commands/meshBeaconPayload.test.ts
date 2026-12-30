@@ -29,6 +29,7 @@ const baseState: MeshBeaconConfigState = {
   broadcastMessage: 'hi',
   broadcastOfferChannelName: '',
   broadcastOfferChannelPsk: '',
+  broadcastOfferChannelUseAead: false,
   broadcastOfferRegion: 0,
   broadcastOfferPreset: null,
   broadcastOfferFrequencySlot: null,
@@ -78,6 +79,7 @@ describe('buildMeshBeaconConfigPayload', () => {
       ...baseState,
       broadcastOfferChannelName: 'gauntlet',
       broadcastOfferChannelPsk: '',
+      broadcastOfferChannelUseAead: false,
     });
     expect(withChannel.broadcastOfferChannel).toEqual({ name: 'gauntlet' });
   });
@@ -223,5 +225,17 @@ describe('parseMeshBeaconConfig', () => {
     expect(parsed.broadcastOfferPreset).toBe(6);
     expect(parsed.broadcastIntervalSecs).toBe(7200);
     expect(parsed.broadcastTargets).toEqual([{ preset: 6, region: 1, channelIndex: 2, frequencySlot: null }]);
+  });
+});
+
+describe('offered channel AEAD flag (#6945)', () => {
+  it('survives a load and save, so a save does not turn it off', () => {
+    const loaded = parseMeshBeaconConfig({ broadcastOfferChannel: { name: 'gauntlet', psk: 'AQ==', useAead: true } });
+    expect(loaded.broadcastOfferChannelUseAead).toBe(true);
+    expect(buildMeshBeaconConfigPayload(loaded).broadcastOfferChannel).toEqual({ name: 'gauntlet', psk: 'AQ==', useAead: true });
+  });
+
+  it('reads an absent flag as off', () => {
+    expect(parseMeshBeaconConfig({ broadcastOfferChannel: { name: 'gauntlet' } }).broadcastOfferChannelUseAead).toBe(false);
   });
 });

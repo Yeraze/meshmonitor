@@ -62,6 +62,7 @@ export default function BeaconJoinDialog({
             slot: pending.slot,
           })}
         </p>
+        {pending.offer.offerChannelUseAead && <p data-testid="beacon-confirm-aead">{t('beacons.confirm_aead')}</p>}
 
         <label className={styles.beaconConfirmSlot}>
           {t('beacons.slot_label')}

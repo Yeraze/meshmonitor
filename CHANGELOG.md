@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).
 - MeshCore: a direct message sent over a direct route now credits the repeaters that relayed it in the heard-by bubble (#6962).
 - Copy buttons work on a plain HTTP address, and say whether the copy worked (#6963).
+- Meshtastic: joining an **AEAD channel** offered by a MeshBeacon now turns authenticated encryption on, so the node can read the channel. The offer and the join dialog say so. The MeshBeacon settings can mark the offered channel as AEAD, and a save no longer clears that mark. Adds migration 275 (#6945).
 
 ## [4.18.4] - 2026-12-25
 

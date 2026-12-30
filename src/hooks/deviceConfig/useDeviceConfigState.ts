@@ -301,6 +301,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
   const [meshBeaconBroadcastMessage, setMeshBeaconBroadcastMessage] = useState('');
   const [meshBeaconBroadcastOfferChannelName, setMeshBeaconBroadcastOfferChannelName] = useState('');
   const [meshBeaconBroadcastOfferChannelPsk, setMeshBeaconBroadcastOfferChannelPsk] = useState('');
+  const [meshBeaconBroadcastOfferChannelUseAead, setMeshBeaconBroadcastOfferChannelUseAead] = useState(false);
   const [meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion] = useState(0);
   // null = advertise no preset; the proto field is `optional`, so this is not 0.
   const [meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset] = useState<number | null>(null);
@@ -754,6 +755,7 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
           setMeshBeaconBroadcastMessage(mb.broadcastMessage ?? '');
           setMeshBeaconBroadcastOfferChannelName(mb.broadcastOfferChannel?.name ?? '');
           setMeshBeaconBroadcastOfferChannelPsk(pskToBase64(mb.broadcastOfferChannel?.psk));
+          setMeshBeaconBroadcastOfferChannelUseAead(mb.broadcastOfferChannel?.useAead === true);
           setMeshBeaconBroadcastOfferRegion(mb.broadcastOfferRegion ?? 0);
           // `optional` — absent means "advertise no preset", not LONG_FAST.
           setMeshBeaconBroadcastOfferPreset(mb.broadcastOfferPreset ?? null);
@@ -958,7 +960,8 @@ export function useDeviceConfigState(sourceId: string | null, refreshTrigger?: n
     setMeshBeaconBroadcastEnabled, meshBeaconLegacySplit, setMeshBeaconLegacySplit,
     meshBeaconBroadcastMessage, setMeshBeaconBroadcastMessage, meshBeaconBroadcastOfferChannelName,
     setMeshBeaconBroadcastOfferChannelName, meshBeaconBroadcastOfferChannelPsk,
-    setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
+    setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferChannelUseAead,
+    setMeshBeaconBroadcastOfferChannelUseAead, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
     meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastOfferFrequencySlot,
     setMeshBeaconBroadcastOfferFrequencySlot, meshBeaconBroadcastIntervalSecs,
     setMeshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets, setMeshBeaconBroadcastTargets,

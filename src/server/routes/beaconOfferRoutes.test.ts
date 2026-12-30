@@ -9,9 +9,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const setChannelConfig = vi.fn();
+const supportsAeadChannels = vi.fn(() => true);
 
 vi.mock('../utils/resolveSourceManager.js', () => ({
-  resolveSourceManager: () => ({ setChannelConfig }),
+  resolveSourceManager: () => ({ setChannelConfig, supportsAeadChannels }),
 }));
 
 import beaconOfferRoutes from './beaconOfferRoutes.js';
@@ -37,6 +38,7 @@ async function seedOffer(over: Record<string, unknown> = {}, sourceId = harness.
 
 beforeEach(async () => {
   setChannelConfig.mockReset().mockResolvedValue(undefined);
+  supportsAeadChannels.mockReset().mockReturnValue(true);
   harness = await createRouteTestApp({
     mount: (app) => app.use('/api/sources/:id/beacon-offers', beaconOfferRoutes),
   });
@@ -321,6 +323,29 @@ describe('POST accept', () => {
     const res = await accept({ slot: 6, confirm: true });
     expect(res.status).toBe(200);
     expect(setChannelConfig).toHaveBeenCalledWith(6, expect.objectContaining({ name: 'RegionMesh', role: 2 }));
+  });
+
+  it('joins an AEAD channel with authenticated encryption on (#6945)', async () => {
+    await seedOffer({ offerChannelUseAead: true });
+    const res = await accept({ slot: 3, confirm: true });
+    expect(res.status).toBe(200);
+    expect(setChannelConfig).toHaveBeenCalledWith(3, expect.objectContaining({ useAead: true }));
+    expect((await harness.db.channels.getChannelById(3, harness.sourceA))?.useAead).toBe(true);
+  });
+
+  it('joins with AEAD off when the beacon did not state it', async () => {
+    await seedOffer({ offerChannelUseAead: null });
+    expect((await accept({ slot: 3, confirm: true })).status).toBe(200);
+    expect(setChannelConfig).toHaveBeenCalledWith(3, expect.objectContaining({ useAead: false }));
+  });
+
+  it('refuses an AEAD channel on firmware that would drop the flag', async () => {
+    supportsAeadChannels.mockReturnValue(false);
+    await seedOffer({ offerChannelUseAead: true });
+    const res = await accept({ slot: 3, confirm: true });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('AEAD_UNSUPPORTED');
+    expect(setChannelConfig).not.toHaveBeenCalled();
   });
 
   it('leaves the database untouched when the radio rejects the write', async () => {

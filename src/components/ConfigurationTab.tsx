@@ -170,7 +170,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
     setMeshBeaconBroadcastEnabled, meshBeaconLegacySplit, setMeshBeaconLegacySplit,
     meshBeaconBroadcastMessage, setMeshBeaconBroadcastMessage, meshBeaconBroadcastOfferChannelName,
     setMeshBeaconBroadcastOfferChannelName, meshBeaconBroadcastOfferChannelPsk,
-    setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
+    setMeshBeaconBroadcastOfferChannelPsk, meshBeaconBroadcastOfferChannelUseAead,
+    setMeshBeaconBroadcastOfferChannelUseAead, meshBeaconBroadcastOfferRegion, setMeshBeaconBroadcastOfferRegion,
     meshBeaconBroadcastOfferPreset, setMeshBeaconBroadcastOfferPreset, meshBeaconBroadcastOfferFrequencySlot,
     setMeshBeaconBroadcastOfferFrequencySlot, meshBeaconBroadcastIntervalSecs,
     setMeshBeaconBroadcastIntervalSecs, meshBeaconBroadcastTargets, setMeshBeaconBroadcastTargets,
@@ -1003,6 +1004,8 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({ baseUrl = '', nodes
             setBroadcastOfferChannelName={setMeshBeaconBroadcastOfferChannelName}
             broadcastOfferChannelPsk={meshBeaconBroadcastOfferChannelPsk}
             setBroadcastOfferChannelPsk={setMeshBeaconBroadcastOfferChannelPsk}
+            broadcastOfferChannelUseAead={meshBeaconBroadcastOfferChannelUseAead}
+            setBroadcastOfferChannelUseAead={setMeshBeaconBroadcastOfferChannelUseAead}
             broadcastOfferRegion={meshBeaconBroadcastOfferRegion}
             setBroadcastOfferRegion={setMeshBeaconBroadcastOfferRegion}
             broadcastOfferPreset={meshBeaconBroadcastOfferPreset}

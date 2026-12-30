@@ -60,6 +60,8 @@ export const meshBeaconOffersSqlite = sqliteTable('mesh_beacon_offers', {
    * a client.
    */
   offerChannelPsk: text('offerChannelPsk'),
+  /** The offered channel uses AES-CCM (#6945); null when none is offered or not known. */
+  offerChannelUseAead: integer('offerChannelUseAead', { mode: 'boolean' }),
   /**
    * Meshtastic region enum; null when the beacon offers no region.
    *
@@ -114,6 +116,7 @@ export const meshBeaconOffersPostgres = pgTable('mesh_beacon_offers', {
   offerChannelName: pgText('offerChannelName'),
   /** Base64 PSK — secret; never serialized to an API response. */
   offerChannelPsk: pgText('offerChannelPsk'),
+  offerChannelUseAead: pgBoolean('offerChannelUseAead'),
   offerRegion: pgInteger('offerRegion'),
   offerPreset: pgInteger('offerPreset'),
   hasOffer: pgBoolean('hasOffer').notNull(),
@@ -138,6 +141,7 @@ export const meshBeaconOffersMysql = mysqlTable('mesh_beacon_offers', {
   offerChannelName: myVarchar('offerChannelName', { length: 255 }),
   /** Base64 PSK — secret; never serialized to an API response. */
   offerChannelPsk: myText('offerChannelPsk'),
+  offerChannelUseAead: myBoolean('offerChannelUseAead'),
   offerRegion: myInt('offerRegion'),
   offerPreset: myInt('offerPreset'),
   hasOffer: myBoolean('hasOffer').notNull(),
