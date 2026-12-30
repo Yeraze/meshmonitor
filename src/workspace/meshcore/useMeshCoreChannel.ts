@@ -18,7 +18,7 @@
  * - Delete, resend and clear patch the backlog too (today's #3981 / #5512 fix).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import apiService from '../../services/api';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
@@ -28,7 +28,7 @@ import { compareMeshCoreMessages } from '../../components/MeshCore/messageOrder'
 import { mergeMeshCoreHeardBy, readRequiredRepeaters, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
 import { meshcoreReceiptTimeMs } from '../../utils/meshcoreMessageTime';
 import { useMeshCoreRuntime } from './runtime';
-import { channelsQuery } from './useMeshCoreLists';
+import { channelsQuery, mcKeys } from './useMeshCoreLists';
 
 const PAGE_FIRST = 200;
 const PAGE_OLDER = 100;
@@ -41,6 +41,7 @@ export function useMeshCoreChannel(idx: number) {
   const canSend = hasPermission('messages', 'write', { sourceId });
   const mc = `/api/sources/${encodeURIComponent(sourceId)}/meshcore`;
 
+  const queryClient = useQueryClient();
   const { data: rows, isPending: listPending } = useQuery(channelsQuery(sourceId, connected));
   const channel =
     rows?.find((c) => c.id === idx) ??
@@ -204,15 +205,18 @@ export function useMeshCoreChannel(idx: number) {
     },
     [actions],
   );
+  const removed = channel?.removed === true;
   const clear = useCallback(async () => {
     const ok = await actions.clearChannelMessages(idx);
     if (ok) {
       setHistory([]);
       setHasMore(false);
       setCount(0);
+      // Its messages were all that kept a removed channel on the list (#7004).
+      if (removed) void queryClient.invalidateQueries({ queryKey: mcKeys.channels(sourceId) });
     }
     return ok;
-  }, [actions, idx]);
+  }, [actions, idx, removed, queryClient, sourceId]);
 
   return {
     channel,

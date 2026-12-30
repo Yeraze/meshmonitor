@@ -20,6 +20,7 @@ import {
 } from '../migrationLedger.js';
 import { buildActiveSchema } from '../activeSchema.js';
 import type { DatabaseType } from '../types.js';
+import { MeshCoreRepository } from './meshcore.js';
 import {
   MeshCoreChannelRemapRepository,
   completeChannelMoves,
@@ -245,6 +246,43 @@ function runSharedTests(getCtx: () => Ctx) {
     await expect(ctx.repo.remapChannelSlots(SRC, [{ from: 0, to: 1 }, { from: 1, to: 0 }])).rejects.toThrow(/slot 0/);
     const msgs = await run(ctx.db.select().from(t.meshcoreMessages), ctx.dbType);
     expect(msgs.find((m: any) => m.id === 'a1').fromPublicKey).toBe('channel-1');
+  });
+
+  it('files a removed slot under its key, then puts it back in another slot (#7003)', async () => {
+    const ctx = getCtx();
+    const { t } = await seed(ctx);
+    const meshcore = new MeshCoreRepository(ctx.db, ctx.dbType);
+    const messages = async () => new Map<string, any>(
+      (await run(ctx.db.select().from(t.meshcoreMessages), ctx.dbType)).map((m: any) => [m.id, m]));
+    const markers = async () => Object.fromEntries(
+      (await run(ctx.db.select().from(t.conversationReadState), ctx.dbType))
+        .filter((r: any) => r.sourceId === SRC).map((r: any) => [r.conversationKey, Number(r.lastReadAt)]));
+
+    expect((await ctx.repo.listUnkeyedMessageSlots(SRC)).sort()).toEqual([0, 1, 2, 3]);
+    const moved = await ctx.repo.archiveChannelSlot(SRC, 2, { channelIdx: 4321, keyFingerprint: 'ab12', name: 'two' });
+    expect(moved).toBe(2);
+    let m = await messages();
+    // Received and sent rows both move; other slots, slot 0, DMs and sources stay.
+    expect(m.get('a2')).toMatchObject({ fromPublicKey: 'channel-4321', keyFingerprint: 'ab12', keyChannelName: 'two', keySourceId: SRC });
+    expect(m.get('a4')).toMatchObject({ fromPublicKey: 'deadbeef', toPublicKey: 'channel-4321', keyFingerprint: 'ab12' });
+    expect(m.get('a1')).toMatchObject({ fromPublicKey: 'channel-1', keyFingerprint: null });
+    expect(m.get('b1')).toMatchObject({ fromPublicKey: 'channel-1', keyFingerprint: null });
+    expect(await markers()).toEqual({ 1: 11, 3: 33, 4321: 22 });
+    // One entry, though one of its rows holds the channel on the recipient side.
+    expect(await meshcore.getKeyedChannelSummaries(SRC)).toEqual([
+      { channelKey: 'channel-4321', keyFingerprint: 'ab12', keySourceId: SRC, keyChannelIdx: 2, keyChannelName: 'two' },
+    ]);
+    expect((await ctx.repo.listUnkeyedMessageSlots(SRC)).sort()).toEqual([0, 1, 3]);
+
+    // Another key on the same index does not come along.
+    expect(await ctx.repo.restoreChannelSlot(SRC, 3, 4321, 'ffff')).toBe(0);
+    expect(await ctx.repo.restoreChannelSlot(SRC, 3, 4321, 'ab12')).toBe(2);
+    m = await messages();
+    expect(m.get('a2')).toMatchObject({ fromPublicKey: 'channel-3', keyFingerprint: null, keyChannelName: null, keySourceId: null });
+    expect(m.get('a4')).toMatchObject({ toPublicKey: 'channel-3', keyFingerprint: null });
+    // Slot 3 had a later marker: it wins, and no duplicate is left.
+    expect(await markers()).toEqual({ 1: 11, 3: 33 });
+    expect(await meshcore.getKeyedChannelSummaries(SRC)).toEqual([]);
   });
 }
 

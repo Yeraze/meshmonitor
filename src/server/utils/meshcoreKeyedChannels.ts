@@ -33,6 +33,9 @@ export interface KeyedChannelEntry {
   /** True for an unresolved legacy MQTT slot (#6308): `id` is a device slot
    *  number, not a keyed index, and only admins can see it. */
   legacy: boolean;
+  /** True when this source once held the channel in a slot and no longer does
+   *  (#7004). Listed read-only until its messages are cleared. */
+  removed: boolean;
 }
 
 function parseChannelKey(key: string): number | null {
@@ -82,17 +85,24 @@ export async function listKeyedChannels(
     // Names fall back to the device rows; virtual marking is best-effort.
   }
 
+  const removedNames = new Map<string, string>();
+  for (const s of summaries) {
+    if (s.keyChannelName !== null) removedNames.set(`${s.channelKey}\u0000${s.keyFingerprint}`, s.keyChannelName);
+  }
+
   const byId = new Map<number, KeyedChannelEntry>();
   for (const s of summaries) {
+    const removedName = removedNames.get(`${s.channelKey}\u0000${s.keyFingerprint}`);
     const id = parseChannelKey(s.channelKey);
     if (id === null || byId.has(id)) continue;
     const recorded = exact.get(`${s.keySourceId ?? ''}\u0000${s.keyChannelIdx ?? -1}\u0000${s.keyFingerprint}`);
     byId.set(id, {
       id,
-      name: recorded || nameByFp.get(s.keyFingerprint) || '',
+      name: recorded || nameByFp.get(s.keyFingerprint) || removedName || '',
       keyFingerprint: s.keyFingerprint,
       virtual: virtualFps.has(s.keyFingerprint),
-      legacy: s.keyFingerprint === MESHCORE_UNRESOLVED_KEY_FINGERPRINT,
+      legacy: s.keyFingerprint === MESHCORE_UNRESOLVED_KEY_FINGERPRINT && removedName === undefined,
+      removed: removedName !== undefined,
     });
   }
   return [...byId.values()].sort((a, b) => a.id - b.id);

@@ -93,7 +93,7 @@ function useDeviceFacts(sourceId: string) {
   const local = status?.localNode;
   const connected = status?.connected ?? false;
   const channels = useQuery({ ...channelsQuery(sourceId, connected), enabled: !!status });
-  const used = channels.data?.filter((c) => !c.virtual).length;
+  const used = channels.data?.filter((c) => !c.virtual && !c.removed).length;
   const preset = local ? RADIO_PRESETS.find((p) => p.id === findPresetId(local.radioFreq ?? 0, local.radioBw ?? 0, local.radioSf ?? 0, local.radioCr ?? 0)) : undefined;
   const contacts = meshCore.contacts.filter((c) => !c.isLocal).length;
   const kind = status?.config?.connectionType;

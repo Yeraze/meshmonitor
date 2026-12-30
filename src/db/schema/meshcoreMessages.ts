@@ -71,6 +71,9 @@ export const meshcoreMessagesSqlite = sqliteTable('meshcore_messages', {
   keySourceId: text('keySourceId'),
   keyChannelIdx: integer('keyChannelIdx'),
   keyFingerprint: text('keyFingerprint'),
+  // The channel's name when its slot on THIS source was removed or given another
+  // key (#7003, migration 276). Null on every other keyed row.
+  keyChannelName: text('keyChannelName'),
 
   // Message type (for future use: text, location, etc.)
   messageType: text('messageType').default('text'),
@@ -113,6 +116,7 @@ export const meshcoreMessagesPostgres = pgTable('meshcore_messages', {
   keySourceId: pgText('keySourceId'),
   keyChannelIdx: pgInteger('keyChannelIdx'),
   keyFingerprint: pgText('keyFingerprint'),
+  keyChannelName: pgText('keyChannelName'),
   messageType: pgText('messageType').default('text'),
   delivered: pgBoolean('delivered').default(false),
   deliveredAt: pgBigint('deliveredAt', { mode: 'number' }),
@@ -147,6 +151,7 @@ export const meshcoreMessagesMysql = mysqlTable('meshcore_messages', {
   keySourceId: myVarchar('keySourceId', { length: 64 }),
   keyChannelIdx: myInt('keyChannelIdx'),
   keyFingerprint: myVarchar('keyFingerprint', { length: 32 }),
+  keyChannelName: myVarchar('keyChannelName', { length: 255 }),
   messageType: myVarchar('messageType', { length: 32 }).default('text'),
   delivered: myBoolean('delivered').default(false),
   deliveredAt: myBigint('deliveredAt', { mode: 'number' }),
