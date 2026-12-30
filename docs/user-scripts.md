@@ -43,7 +43,7 @@ A script replies over the mesh under your node's name. Read [Bot and Script Etiq
 :::
 
 ::: tip Want to submit your script?
-Have you created a useful Auto Responder script? We'd love to feature it! **[File an issue on GitHub](https://github.com/yeraze/meshmonitor/issues/new?title=User%20Script%20Submission&body=Please%20add%20my%20Auto%20Responder%20script%20to%20the%20User%20Scripts%20Gallery%3A%0A%0A**Script%20Name**%3A%20%0A**Description**%3A%20%0A**Language**%20(Python%2FJavaScript%2FShell)%3A%20%0A**Tags**%20(comma-separated)%3A%20%0A**Example%20Trigger**%3A%20%0A**Requirements**%3A%20%0A**GitHub%20Link%20or%20Gist**%3A%20%0A%0A%5BPaste%20your%20script%20code%20here%20or%20link%20to%20it%5D)** to request your script be added to the gallery.
+Have you created a useful Auto Responder script? We'd love to feature it! **[File an issue on GitHub](https://github.com/yeraze/meshmonitor/issues/new?title=User%20Script%20Submission&body=Please%20add%20my%20Auto%20Responder%20script%20to%20the%20User%20Scripts%20Gallery%3A%0A%0A**Script%20Name**%3A%20%0A**Description**%3A%20%0A**Language**%20(Python%2FJavaScript%2FShell)%3A%20%0A**Tags**%20(comma-separated)%3A%20%0A**Example%20Trigger**%3A%20%0A**Requirements**%3A%20%0A**Where%20it%20should%20run**%20(DM%2C%20bot%20channel%2C%20room)%3A%20%0A**GitHub%20Link%20or%20Gist**%3A%20%0A%0A-%20%5B%20%5D%20My%20script%20meets%20the%20script%20requirements%20in%20Bot%20and%20Script%20Etiquette%3A%20https%3A%2F%2Fmeshmonitor.org%2Ffeatures%2Fbot-etiquette.html%23script-requirements%0A%0A%5BPaste%20your%20script%20code%20here%20or%20link%20to%20it%5D)** to request your script be added to the gallery.
 :::
 
 ## Browse Scripts
@@ -90,6 +90,9 @@ When submitting a script for the gallery, please provide:
 9. **Source Location**:
    - If in main repo: Script will be added to `examples/auto-responder-scripts/`
    - If in external repo: Provide GitHub path in format `USERNAME/repo/path/to/script.py` or `USERNAME/repo/branch/path/to/script.py`
+10. **Mesh etiquette**: Confirm the script meets the [script requirements](/features/bot-etiquette#script-requirements): it sends only when run, keeps replies short, stays quiet on errors, keeps private data off the mesh, and its description says where it should run (a DM, a bot channel or a room) and how often.
+
+Scripts that don't meet the [script requirements](/features/bot-etiquette#script-requirements) aren't added to the gallery, and a listed script that stops meeting them may be removed.
 
 ### Script Metadata (mm_meta)
 
@@ -114,6 +117,7 @@ All scripts must:
 - Output valid JSON to stdout with a `response` field (or `responses` array)
 - Complete within 30 seconds (timeout)
 - Be executable (`chmod +x`)
+- Meet the [mesh etiquette requirements](/features/bot-etiquette#script-requirements): send only when run, short replies, quiet on errors, no private data on the mesh
 
 ### Output Format
 

@@ -81,15 +81,26 @@ MeshMonitor has these built in. Leave them on.
 - **Automated-message flag and loop protection.** Meshtastic messages MeshMonitor sends for an automation are flagged, and Auto Acknowledge and Auto Responder ignore flagged messages by default, so two bots can't answer each other forever. Keep **Respond to Automated Messages** off. See [Automated Messages Are Flagged](/features/automation#is-automation).
 - **MeshCore flood limit.** Automated flood adverts are capped at one per hour per source. See [Automated flood limit](/features/meshcore#automated-flood-limit).
 
-## Scripts
+## Script requirements {#script-requirements}
 
-[User Scripts](/user-scripts) can reply with anything: weather, AI chat, bridges, BBS menus. The same rules apply, and a few more:
+[User Scripts](/user-scripts) can reply with anything: weather, AI chat, bridges, BBS menus. Every script listed in the gallery must meet these requirements, and any script you write for your own mesh should too.
 
-- **Read a script before you install it.** It runs on your server, and its replies go out under your node's name.
-- **Cap the output.** Make sure the script returns a short reply, not a page of text or a list of every node it knows.
-- **Handle failures quietly.** A script that hits an error should say nothing, or reply once to the person who asked. It should never retry in a loop or post error messages to a channel.
-- **Be careful with AI chat and bridges.** An AI reply can be long, and a bridge to Discord, Telegram or another mesh can bring in far more messages than the radio can carry. Limit both to DMs or a dedicated channel.
-- **Never put private data on the mesh.** Channel messages can be read by anyone with the channel key, and are often uploaded to public MQTT maps.
+**A script must:**
+
+1. **Send only when it is run.** It replies through its JSON output when its trigger, timer or automation runs it. It must not send on its own, run in a loop, or start background jobs that send later.
+2. **Keep its output short.** Each reply fits in one message (200 characters or less). Use `responses` only when one reply can't carry the answer, keep that list short, and never send one message per node, item or line of a list.
+3. **Stay quiet when it has nothing to say.** If it can't answer (an API is down, a lookup found nothing, the input was invalid), it prints `{"responses": []}`, which sends nothing, or one short reply to the person who asked. It never posts error messages, stack traces or debug output to the mesh. Errors and debug output go to stderr, not stdout: on MeshCore, a script's plain-text stdout is sent as a message.
+4. **Never retry by sending.** It may retry an API call inside its 30-second limit, but it sends at most one set of replies per run.
+5. **Not answer other bots.** It doesn't rely on **Respond to Automated Messages** being on, and it doesn't trigger itself or another bot.
+6. **Keep private data off the mesh.** No API keys, tokens, passwords, exact home locations or other private details in its replies. Keys belong in [Script Secrets](/developers/auto-responder-scripting#script-secrets). Channel messages can be read by anyone with the channel key, and are often uploaded to public MQTT maps.
+7. **Say how it should be set up.** Its description or README states:
+   - what it sends, and roughly how long the replies are
+   - where it should run: a DM, a bot channel or a room, and not the default public channel
+   - for a timer or scheduled script, the interval it is meant for (rare broadcasts, like [Auto Announce](/features/automation-messages#auto-announce)'s 3 to 24 hours)
+   - that the operator should set a cooldown on its trigger
+8. **Be careful with AI chat and bridges.** An AI reply must be cut to fit, and a bridge (Discord, Telegram, another mesh, MQTT) must forward only what was asked for, never a whole feed, onto the radio.
+
+**Before you install any script,** read it. It runs on your server, and its replies go out under your node's name.
 
 ## Testing a new bot
 

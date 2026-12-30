@@ -129,6 +129,7 @@ Hello Alice! You sent: hello Alice
 ✅ **Output:** Valid JSON to stdout with `response` field
 ✅ **Timeout:** Complete within 30 seconds
 ✅ **Executable:** Have execute permissions (`chmod +x`)
+✅ **Mesh-friendly:** Meet the [script requirements](/features/bot-etiquette#script-requirements) in Bot and Script Etiquette. Send only when run, keep each reply to one message, print `{"responses": []}` to stay quiet when there's nothing to say, never post errors to the mesh, and keep private data off it. Gallery scripts must meet them.
 
 ### Script Metadata (mm_meta)
 
@@ -1201,6 +1202,8 @@ getWeather().then(result => console.log(JSON.stringify(result)));
 - Verify file is in `/data/scripts/`
 - Check file extension (`.js`, `.mjs`, `.py`, `.sh`)
 - Refresh the Auto Responder page
+
+**Staying quiet on purpose:** print `{"responses": []}`. An empty list sends nothing, so a script can skip a reply when an API is down or a lookup finds nothing, rather than posting an error to the mesh. On Meshtastic sources the server log notes the empty list; nothing goes on air. Write errors and debug output to stderr, never stdout: on MeshCore, plain-text stdout is sent as a message.
 
 **Script executes but no response:**
 - Check JSON output format (must have `response` field)
