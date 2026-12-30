@@ -110,6 +110,7 @@ function Harness({ initial, savedRoot }: { initial: Partial<Mqtt>; savedRoot?: s
       meshBeaconBroadcastMessage=""
       meshBeaconBroadcastOfferChannelName=""
       meshBeaconBroadcastOfferChannelPsk=""
+      meshBeaconBroadcastOfferChannelUseAead={false}
       meshBeaconBroadcastOfferRegion={0}
       meshBeaconBroadcastOfferPreset={null}
       meshBeaconBroadcastOfferFrequencySlot={null}

@@ -6041,6 +6041,7 @@
     "meshcore.contact_sync.mode_none": "",
     "meshcore.ingest.no_observers": "",
     "beacons.confirm_body": "",
+    "beacons.confirm_aead": "此频道使用认证加密（AES-CCM）。您的电台需要 2.8.1 或更高版本的固件才能读取。",
     "statusmessage_config.node_status_description_bytes": "",
     "beacons.button": "",
     "analysis.traceroute_explorer.title": "",

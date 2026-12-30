@@ -289,6 +289,8 @@ export interface MeshBeaconConfigState {
   broadcastOfferChannelName: string;
   /** Base64 PSK for the advertised channel. */
   broadcastOfferChannelPsk: string;
+  /** The advertised channel uses AES-CCM (#6945). */
+  broadcastOfferChannelUseAead: boolean;
   /** Config.LoRaConfig.RegionCode; 0 = UNSET. */
   broadcastOfferRegion: number;
   /**
@@ -423,6 +425,7 @@ export function buildMeshBeaconConfigPayload(
     config.broadcastOfferChannel = {
       name: beacon.broadcastOfferChannelName,
       ...(beacon.broadcastOfferChannelPsk ? { psk: beacon.broadcastOfferChannelPsk } : {}),
+      ...(beacon.broadcastOfferChannelUseAead ? { useAead: true } : {}),
     };
   }
 
@@ -467,6 +470,7 @@ export function parseMeshBeaconConfig(
     broadcastMessage: str(config.broadcastMessage),
     broadcastOfferChannelName: str(offerChannel.name),
     broadcastOfferChannelPsk: pskToBase64(offerChannel.psk),
+    broadcastOfferChannelUseAead: offerChannel.useAead === true,
     broadcastOfferRegion: num(config.broadcastOfferRegion, 0),
     // `optional` — absent means "advertise no preset", not LONG_FAST.
     broadcastOfferPreset: numOrNull(config.broadcastOfferPreset),
@@ -677,6 +681,7 @@ const initialState: AdminCommandsState = {
     broadcastMessage: '',
     broadcastOfferChannelName: '',
     broadcastOfferChannelPsk: '',
+    broadcastOfferChannelUseAead: false,
     broadcastOfferRegion: 0,
     broadcastOfferPreset: null,
     broadcastOfferFrequencySlot: null,

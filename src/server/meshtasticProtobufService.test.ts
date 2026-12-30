@@ -753,7 +753,7 @@ describe('MeshtasticProtobufService', () => {
       const MeshBeacon = root.lookupType('meshtastic.MeshBeacon');
       const payload = MeshBeacon.encode(MeshBeacon.create({
         message: 'Community mesh nearby',
-        offerChannel: { name: 'Community', psk: new Uint8Array([1]) },
+        offerChannel: { name: 'Community', psk: new Uint8Array([1]), useAead: true },
         offerRegion: 1, // US
         offerPreset: 4, // MEDIUM_FAST
       })).finish();
@@ -762,6 +762,7 @@ describe('MeshtasticProtobufService', () => {
       expect(result).toBeDefined();
       expect(result.message).toBe('Community mesh nearby');
       expect(result.offerChannel?.name).toBe('Community');
+      expect(result.offerChannel?.useAead).toBe(true); // #6945
       expect(result.offerPreset).toBe(4);
     });
 

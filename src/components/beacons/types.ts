@@ -19,6 +19,8 @@ export interface PublicBeaconOffer {
   message: string | null;
   offerChannelName: string | null;
   hasChannelKey: boolean;
+  /** The offered channel uses AES-CCM (#6945); null = none offered, or not known. */
+  offerChannelUseAead: boolean | null;
   offerRegion: number | null;
   offerPreset: number | null;
   hasOffer: boolean;

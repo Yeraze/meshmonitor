@@ -158,6 +158,8 @@ export interface MeshBeaconReceivedData {
    * decrypts nothing.
    */
   offerChannelPsk?: string;
+  /** The offered channel uses AES-CCM (#6945). Undefined when no channel is offered. */
+  offerChannelUseAead?: boolean;
   /** Normalized: `RegionCode.UNSET` (0) arrives as undefined, not 0. */
   offerRegion?: number;
   /** Preset 0 (LONG_FAST) is a real value — `offer_preset` has explicit presence. */

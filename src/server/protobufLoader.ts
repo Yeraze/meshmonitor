@@ -185,8 +185,8 @@ export interface NodeInfo {
 export interface MeshBeaconPayload {
   message?: string;
   /** `ChannelSettings` — the PSK is `bytes`, so protobufjs yields a Uint8Array. */
-  offerChannel?: { name?: string; psk?: Uint8Array };
-  offer_channel?: { name?: string; psk?: Uint8Array };
+  offerChannel?: { name?: string; psk?: Uint8Array; useAead?: boolean; use_aead?: boolean };
+  offer_channel?: { name?: string; psk?: Uint8Array; useAead?: boolean; use_aead?: boolean };
   offerRegion?: number;
   offer_region?: number;
   offerPreset?: number;

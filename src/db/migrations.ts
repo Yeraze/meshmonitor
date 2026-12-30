@@ -293,6 +293,7 @@ import { migration as meshcoreNeighborSnrMigration, runMigration271Postgres, run
 import { migration as nodesXeddsaSignedMigration, runMigration272Postgres, runMigration272Mysql } from '../server/migrations/272_add_nodes_xeddsa_signed.js';
 import { migration as tracerouteChannelColumnsMigration, runMigration273Postgres, runMigration273Mysql } from '../server/migrations/273_add_traceroute_channel_columns.js';
 import { migration as meshcoreObserverBrokerPresetsMigration, runMigration274Postgres, runMigration274Mysql } from '../server/migrations/274_create_meshcore_observer_broker_presets.js';
+import { migration as beaconOfferUseAeadMigration, runMigration275Postgres, runMigration275Mysql } from '../server/migrations/275_add_beacon_offer_channel_use_aead.js';
 
 // =====================================================================
 // Registry
@@ -4375,4 +4376,18 @@ registry.register({
   sqlite: (db) => meshcoreObserverBrokerPresetsMigration.up(db),
   postgres: (client) => runMigration274Postgres(client),
   mysql: (pool) => runMigration274Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 275: `offerChannelUseAead` on `mesh_beacon_offers`, so joining an
+// AEAD channel from a beacon keeps its authenticated encryption (#6945).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 275,
+  name: 'add_beacon_offer_channel_use_aead',
+  settingsKey: 'migration_275_add_beacon_offer_channel_use_aead',
+  sqlite: (db) => beaconOfferUseAeadMigration.up(db),
+  postgres: (client) => runMigration275Postgres(client),
+  mysql: (pool) => runMigration275Mysql(pool),
 });

@@ -286,7 +286,7 @@ const txStatus = { txEnabled: true, udpRelayEnabled: false, canTransmit: true };
 function offer(nodeNum: number, channelName: string, agoS: number, hidden: 'dismissed' | 'muted' | null = null) {
   const at = NOW_MS - agoS * 1000;
   return {
-    sourceId: SOURCE_IDS.g2, nodeNum, message: null, offerChannelName: channelName, hasChannelKey: true,
+    sourceId: SOURCE_IDS.g2, nodeNum, message: null, offerChannelName: channelName, hasChannelKey: true, offerChannelUseAead: null,
     offerRegion: null, offerPreset: null, hasOffer: true, firstSeenAt: at - 7_200_000, lastSeenAt: at,
     dismissedAt: hidden === 'dismissed' ? at : null, mutedAt: hidden === 'muted' ? at : null,
   };

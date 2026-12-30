@@ -187,6 +187,7 @@
   "beacons.accept_failed": "Could not join the offered channel.",
   "beacons.confirm_title": "Join this channel?",
   "beacons.confirm_body": "This writes the channel \"{{channel}}\" to slot {{slot}} on your radio. Your primary channel is not affected.",
+  "beacons.confirm_aead": "This channel uses authenticated encryption (AES-CCM). Your radio needs firmware 2.8.1 or later to read it.",
   "beacons.slot_label": "Channel slot",
   "beacons.slot_free": "{{slot}} — empty",
   "beacons.slot_in_use": "{{slot}} — in use by \"{{name}}\"",
