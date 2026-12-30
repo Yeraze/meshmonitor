@@ -20,6 +20,7 @@ import { MqttRootFieldError } from '../MQTT/MqttRootFieldError';
 import { isChangedInvalidMqttRoot } from '../../utils/mqttRootTopic';
 import { defaultDeviceRegionRoot } from '../MQTT/mqttRootDefaults';
 import { MqttDocsLinks } from '../MQTT/MqttDocsLinks';
+import { MqttNodeSettingsGuide } from '../MQTT/MqttNodeSettingsGuide';
 import {
   applyPresetToDevice,
   devicePresetDraft,
@@ -378,6 +379,7 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
   return (
     <NumberInputScope scope={numberScope}>
     <ConfigSection canWrite={canEditMqtt} title={t('mqtt_config.title')} docsUrl="https://meshmonitor.org/features/device#mqtt-configuration" notice={<ModuleAvailabilityNotice />}>
+      <MqttNodeSettingsGuide noOwnNetwork={isBridged} />
       {isBridged && (
         <div
           role="note"

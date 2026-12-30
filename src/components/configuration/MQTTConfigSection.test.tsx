@@ -172,6 +172,23 @@ describe('MQTTConfigSection — bridged-node MQTT Client Proxy recommendation', 
   });
 });
 
+describe('MQTTConfigSection — node MQTT settings guide', () => {
+  beforeEach(() => hasPermissionMock.mockReturnValue(true));
+
+  it('opens with the guide, including the log-in-by-itself paragraph', () => {
+    render(<MQTTConfigSection {...baseProps} />);
+    expect(screen.getByTestId('mqtt-node-settings-guide')).toBeInTheDocument();
+    expect(screen.getByTestId('mqtt-node-settings-guide-direct')).toBeInTheDocument();
+  });
+
+  it('drops the log-in-by-itself paragraph on a bridged node, which has no network of its own', () => {
+    render(<MQTTConfigSection {...baseProps} isBridged={true} />);
+    expect(screen.getByTestId('mqtt-node-settings-guide')).toBeInTheDocument();
+    expect(screen.queryByTestId('mqtt-node-settings-guide-direct')).toBeNull();
+    expect(screen.getByTestId('mqtt-bridged-note')).toBeInTheDocument();
+  });
+});
+
 // The rule itself is table-tested in src/utils/mqttProxyLink.test.ts; these pin
 // that the form feeds it its own (unsaved) values.
 describe('MQTTConfigSection — "no broker is linked" warning (#5013)', () => {

@@ -1,7 +1,8 @@
 # MQTT Setup Guide
 
-This guide walks through the three MQTT setups people ask about most, start to finish. For every option on its own, see the [Embedded MQTT Broker & Bridge](/features/mqtt-broker) reference.
+This guide walks through the MQTT setups people ask about most, start to finish. For every option on its own, see the [Embedded MQTT Broker & Bridge](/features/mqtt-broker) reference, and for each setting on the node, [MQTT Configuration](/features/device#mqtt-configuration).
 
+0. [Your node logs into MQTT by itself](#node-direct), with no MeshMonitor broker or bridge
 1. [One node to an upstream server](#setup-1-one-node-to-an-upstream-server), with filters such as keeping automation traffic off it
 2. [Several nodes to an upstream server](#setup-2-several-nodes-to-an-upstream-server)
 3. [One node to several upstream servers](#setup-3-one-node-to-several-upstream-servers)
@@ -11,6 +12,61 @@ Read [The parts and which way traffic flows](#the-parts-and-which-way-traffic-fl
 The bridge's configuration page links to this guide and to the broker reference:
 
 ![MQTT Bridge Configuration with links to the setup guide](/images/features/5013-mqtt-docs-links.png)
+
+## Which setup do I need? {#which-setup}
+
+| You want | Use | MeshMonitor MQTT sources needed |
+|---|---|---|
+| Your node to log into a broker, the way any WiFi gateway node does | [Your node logs into MQTT by itself](#node-direct) | **None** |
+| A node with no WiFi or Ethernet (USB, serial, BLE) on MQTT | The node's **Proxy to Client**, carried by MeshMonitor ([Setup 1](#setup-1-one-node-to-an-upstream-server)) or the [MQTT Proxy add-on](/add-ons/mqtt-proxy) | A broker and a bridge, or none with the add-on |
+| To watch a broker's traffic in MeshMonitor, with no radio | A standalone **MQTT Bridge** in **Subscribe only** ([Monitor or bridge?](#the-parts-and-which-way-traffic-flows)) | One bridge |
+| MeshMonitor to filter or combine several nodes' MQTT traffic | [Setup 1](#setup-1-one-node-to-an-upstream-server), [2](#setup-2-several-nodes-to-an-upstream-server) or [3](#setup-3-one-node-to-several-upstream-servers) | A broker and one or more bridges |
+
+::: warning Ask the broker's operator first
+Every row except the first means MeshMonitor itself connects to the broker. Many community meshes count any such connection as a **bridge**, even one that only listens, and allow it only with their approval. A node logging in by itself is a normal gateway, but most community brokers still give out their own login and root topic. Ask before you connect. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
+:::
+
+## Your node logs into MQTT by itself {#node-direct}
+
+**Goal:** your node connects to a broker over its own WiFi or Ethernet. MeshMonitor only writes the settings to the node. Nothing in MeshMonitor connects to the broker, so there is no bridge.
+
+```
+node ──(its own WiFi / Ethernet)──▶ broker
+```
+
+**You need:** a node with WiFi or Ethernet (MeshMonitor reaches it over TCP), and the broker's address, login and root topic from its operator.
+
+### Steps
+
+1. **Remove any MeshMonitor MQTT path for this node.**
+   - On the node's source, **Device Configuration → MQTT Module → Quick configure from a MeshMonitor MQTT source**: leave it unpicked, and make sure the source isn't linked to a broker or bridge (**Sources → Edit → Bridge MQTT proxy to** is empty).
+   - If you made an **MQTT Bridge** or **Embedded MQTT Broker** source only for this, disable or delete it from its card's menu on the Dashboard.
+2. **Set the MQTT Module** (**Device Configuration → MQTT Module**):
+
+   | Setting | Set it to |
+   |---|---|
+   | **Enable MQTT** | On |
+   | **MQTT Server Address** | The broker's address, as `host` or `host:port` |
+   | **TLS Enabled** | On if the broker uses TLS (usually port 8883) |
+   | **MQTT Username / Password** | The login the operator gave you |
+   | **MQTT Root Topic** | The root topic the operator gave you, for example `msh/US/FL` |
+   | **Encryption Enabled** | On, unless the operator asks otherwise |
+   | **JSON Enabled** | Off, unless the operator asks for JSON |
+   | **Proxy to Client** | **Off**. On would make the node hand MQTT to MeshMonitor instead of connecting itself. |
+   | **Map Reporting** | Only if you want the node on the broker's map |
+
+3. **Pick the channels** (**Device Configuration → Channels Configuration**), on each channel:
+   - **Uplink Enabled:** on for the channels the operator wants on the broker, off for the rest.
+   - **Downlink Enabled:** **off**, unless the operator asks for it. With it on, your radio transmits broker traffic over the air.
+4. **Check the LoRa settings** (**Device Configuration → LoRa Radio Configuration**):
+   - **OK to MQTT:** on, so other nodes' gateways may forward this node's packets to MQTT. Which channels your own node publishes is set by **Uplink Enabled** above.
+   - **Ignore MQTT:** your choice. On, the node ignores packets other nodes heard over MQTT.
+5. **Save.** The node reboots and connects.
+6. **Check.** Ask the operator whether your gateway shows up, or look for your node on their map. MeshMonitor can't see the node's own broker connection; its source card shows only the node.
+
+**What you see in MeshMonitor:** the same as before, from what the node hears and sends. There is no MQTT card on the Dashboard, because MeshMonitor isn't connected to the broker. Its traffic doesn't appear in MeshMonitor, except packets your node receives over the air.
+
+**No WiFi or Ethernet?** The node can only reach MQTT through **Proxy to Client**, which needs something in the middle: the Meshtastic phone app, the [MQTT Proxy add-on](/add-ons/mqtt-proxy), or a MeshMonitor broker or bridge ([Setup 1](#setup-1-one-node-to-an-upstream-server)). Check with the broker's operator which of those they allow.
 
 ## The parts and which way traffic flows
 

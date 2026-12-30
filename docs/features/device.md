@@ -1059,11 +1059,35 @@ Configure network settings including WiFi, NTP, and static IP addresses.
 
 ## MQTT Configuration
 
+These are the **radio's own** MQTT settings. MeshMonitor writes them to the node, and the node does the rest. With **Proxy to Client** off, the node logs into the broker itself over its WiFi or Ethernet; nothing in MeshMonitor connects to the broker, so there's no bridge. Not sure which MQTT setup you need? See [Which setup do I need?](/features/mqtt-setups#which-setup). For step-by-step settings for a node that logs in by itself, see [Your node logs into MQTT by itself](/features/mqtt-setups#node-direct).
+
+::: warning Ask the broker's operator
+Get the address, login and root topic from whoever runs the broker, and ask which channels they want uplinked. Many community meshes have rules for gateways and don't allow bridges without approval. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
+:::
+
+### Where each MQTT setting lives {#mqtt-settings-map}
+
+MQTT on a Meshtastic node is set in three places. All three are on the source's **Device Configuration** page:
+
+| Setting | Section | What it decides |
+|---|---|---|
+| Enable MQTT, address, TLS, login, root topic, encryption, JSON | **MQTT Module** | Whether and how the node connects to a broker |
+| Proxy to Client | **MQTT Module** | Whether the node connects itself (off) or hands MQTT to a connected client (on) |
+| Map Reporting, interval, precision, Report Location | **MQTT Module** | Whether the node publishes its position for broker maps |
+| **Uplink Enabled** | **Channels Configuration**, per channel | Which channels the node publishes to the broker |
+| **Downlink Enabled** | **Channels Configuration**, per channel | Which channels' broker traffic the node **transmits over the air** |
+| **OK to MQTT** | **LoRa Radio Configuration** | Whether other nodes' gateways may forward this node's packets to MQTT |
+| **Ignore MQTT** | **LoRa Radio Configuration** | Whether the node ignores packets that came through MQTT |
+
+MeshMonitor can't see the node's own broker connection, so the Dashboard doesn't show whether it's connected. Ask the broker's operator, or look for your node on their map.
+
 ### Enable MQTT
 
-**Description**: Connect your Meshtastic device to an MQTT broker for internet connectivity.
+**Description**: Let the node connect to an MQTT broker.
 
-**Effect**: Allows messages to bridge between your local mesh and other mesh networks via the internet.
+**Effect**: The node publishes the channels with **Uplink Enabled** to the broker, and transmits the broker traffic of channels with **Downlink Enabled** over the air.
+
+**Set it to**: On, once you have the broker's details.
 
 **Use Cases**:
 - Connecting multiple mesh networks
@@ -1097,6 +1121,8 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 
 **Description**: Hostname or IP address of the MQTT broker. Leave it empty to use the default public server (`mqtt.meshtastic.org`).
 
+**Set it to**: The address the broker's operator gave you. Leaving it empty connects to the public Meshtastic server, not your local mesh's broker.
+
 **Format**: `hostname:port` or `ip:port`
 
 **Example**: `mqtt.example.com:1883`
@@ -1107,6 +1133,8 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 
 **Effect**: Required if your MQTT broker uses authentication.
 
+**Set it to**: The login the broker's operator gave you. Don't reuse someone else's.
+
 **Security**: Credentials are stored on the device
 
 ### MQTT Encryption
@@ -1114,6 +1142,8 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 **Description**: Send packets to MQTT still encrypted with the channel key, instead of decrypted.
 
 **Effect**: Only clients holding the channel key can read the packets on the broker. This is separate from TLS, which protects the connection itself.
+
+**Set it to**: On, unless the broker's operator asks otherwise. Off publishes your channels' messages decrypted.
 
 ### MQTT JSON
 
@@ -1127,6 +1157,8 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 - Home automation systems
 
 **Side Effects**: Larger message size compared to protobuf
+
+**Set it to**: Off, unless the broker's operator or your own integration needs JSON.
 
 ### TLS Enabled
 
@@ -1148,9 +1180,13 @@ Every channel with **uplink** on publishes its traffic to the broker. On the pub
 
 **Use Cases**: Running multiple independent mesh networks on same MQTT broker
 
+**Set it to**: The root topic the broker's operator gave you, for example `msh/US/FL`. A wrong root topic puts your traffic where your mesh isn't listening.
+
 ### Proxy to Client (Client Proxy Mode)
 
 **Description**: Route MQTT traffic through a connected client application instead of directly from the node's WiFi.
+
+**Set it to**: **Off** for a node with WiFi or Ethernet that should log in by itself. **On** only for a node with no network of its own (USB, serial, BLE), and only with something to carry its traffic, as below.
 
 **Effect**: Instead of the node connecting directly to the MQTT broker, it sends MQTT packets to a connected client (mobile app, MeshMonitor, etc.) which then forwards them to the broker.
 
@@ -1191,6 +1227,8 @@ See [Why don't I see MQTT traffic?](/features/mqtt-broker#why-no-mqtt-traffic). 
 
 **Use Cases**: Integration with [meshmap.net](https://meshmap.net) or custom mapping solutions.
 
+**Set it to**: Your choice. Off keeps the node off broker maps.
+
 ### Map Publish Interval
 
 **Description**: How often to publish location updates to the map.
@@ -1206,6 +1244,44 @@ See [Why don't I see MQTT traffic?](/features/mqtt-broker#why-no-mqtt-traffic). 
 **Range**: 10-19 (higher = more precise)
 
 **Privacy Note**: Lower precision values share less exact location data.
+
+### Report Location
+
+**Description**: Consent to include this node's location, unencrypted, in its map reports (firmware 2.6.8+).
+
+**Set it to**: On only if you want the node's position on public maps.
+
+### Uplink Enabled (per channel) {#mqtt-uplink}
+
+**Where**: **Channels Configuration**, on each channel.
+
+**Description**: Publish this channel's traffic to the broker.
+
+**Set it to**: On only for the channels the broker's operator wants. On the public broker, anyone can read an uplinked channel that uses a known key.
+
+### Downlink Enabled (per channel) {#mqtt-downlink}
+
+**Where**: **Channels Configuration**, on each channel.
+
+**Description**: Take this channel's traffic from the broker and **transmit it over the air**.
+
+**Set it to**: **Off**, unless the broker's operator asks for it. Downlink puts traffic from other areas on your local mesh and uses its airtime. See [How much airtime downlink costs](/features/mqtt-setups#how-much-airtime-downlink-costs).
+
+### OK to MQTT {#mqtt-ok-to-mqtt}
+
+**Where**: **LoRa Radio Configuration**.
+
+**Description**: Marks the packets this node sends as OK for other nodes' gateways to forward to MQTT.
+
+**Set it to**: On if you're happy for your messages to reach MQTT through other gateways. Off asks them not to.
+
+### Ignore MQTT {#mqtt-ignore-mqtt}
+
+**Where**: **LoRa Radio Configuration**.
+
+**Description**: Ignore packets received over LoRa that came through MQTT.
+
+**Set it to**: Your choice. On keeps traffic from other areas, brought in by other nodes' downlink, out of this node.
 
 ### Related Meshtastic Documentation
 
