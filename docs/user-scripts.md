@@ -92,7 +92,7 @@ When submitting a script for the gallery, please provide:
    - If in external repo: Provide GitHub path in format `USERNAME/repo/path/to/script.py` or `USERNAME/repo/branch/path/to/script.py`
 10. **Mesh etiquette**: Confirm the script meets the [script requirements](/features/bot-etiquette#script-requirements): it sends only when run, keeps replies short, stays quiet on errors, keeps private data off the mesh, and its description says where it should run (a DM, a bot channel or a room) and how often.
 
-Scripts that don't meet the [script requirements](/features/bot-etiquette#script-requirements) aren't added to the gallery, and a listed script that stops meeting them may be removed.
+New scripts that don't meet the [script requirements](/features/bot-etiquette#script-requirements) aren't added to the gallery. For scripts already listed, they are recommendations.
 
 ### Script Metadata (mm_meta)
 
@@ -117,7 +117,7 @@ All scripts must:
 - Output valid JSON to stdout with a `response` field (or `responses` array)
 - Complete within 30 seconds (timeout)
 - Be executable (`chmod +x`)
-- Meet the [mesh etiquette requirements](/features/bot-etiquette#script-requirements): send only when run, short replies, quiet on errors, no private data on the mesh
+- Meet the [mesh etiquette requirements](/features/bot-etiquette#script-requirements) (required for new submissions, recommended for scripts already listed): send only when run, short replies, quiet on errors, no private data on the mesh
 
 ### Output Format
 

@@ -20,7 +20,7 @@ head:
 
 MeshMonitor makes it easy to run bots: [Auto Acknowledge](/features/automation-messages#auto-acknowledge), the [Auto Responder](/features/automation-messages#auto-responder), [Auto Announce](/features/automation-messages#auto-announce), [Timer Triggers](/features/automation-triggers), the [Automation Engine](/features/automation-engine), the community [User Scripts](/user-scripts) and [Add-ons](/add-ons/). This page is about running them so the mesh stays useful for everyone else on it.
 
-Every script in the User Scripts Gallery and every add-on listed on the Add-ons page must meet the [script requirements](#script-requirements) or [add-on requirements](#add-on-requirements) below.
+Every new script submitted to the User Scripts Gallery and every new add-on submitted to the Add-ons page must meet the [script requirements](#script-requirements) or [add-on requirements](#add-on-requirements) below. For scripts and add-ons already listed, they are recommendations: not all of them have been checked, so read what one does before you run it.
 
 **In short:** ask your local mesh group first, put bots on a bot channel or room (never the default public channel), answer in a DM when you can, send as little as possible, and set a cooldown on everything.
 
@@ -77,7 +77,7 @@ In MeshMonitor:
 
 MeshMonitor has these built in. Leave them on.
 
-- **Cooldowns and rate limits.** Every Automation Engine trigger has a cooldown and a rate limit. Set them, preferably per node, so one person repeating a command can't make your bot flood the channel. See [Cooldown applies to](/features/automation-engine-reference#cooldown-applies-to).
+- **Cooldowns.** Most Automation Engine triggers have a **Cooldown (seconds)** field. Set it on any rule that sends, preferably per node, so one person repeating a command can't make your bot flood the channel. **On a schedule** and **A system event** have no cooldown: keep a schedule's interval long, and be careful with what a system event sends. Some templates also set a rate limit for you. See [Cooldown applies to](/features/automation-engine-reference#cooldown-applies-to).
 - **Maximum Number of Responses.** On a channel, Auto Acknowledge waits 5 to 30 seconds and stays quiet if enough other nodes already answered. See [Maximum Number of Responses](/features/automation-messages#auto-ack-max-responses).
 - **Airtime cutoff.** On Meshtastic sources, built-in automations and Engine sends pause when Channel Utilization goes over the threshold (default 30%). Don't turn it off. See [Cutoff Airtime Utilization Threshold](/features/automation#airtime-cutoff).
 - **Automated-message flag and loop protection.** Meshtastic messages MeshMonitor sends for an automation are flagged, and Auto Acknowledge and Auto Responder ignore flagged messages by default, so two bots can't answer each other forever. Keep **Respond to Automated Messages** off. See [Automated Messages Are Flagged](/features/automation#is-automation).
@@ -85,7 +85,7 @@ MeshMonitor has these built in. Leave them on.
 
 ## Script requirements {#script-requirements}
 
-[User Scripts](/user-scripts) can reply with anything: weather, AI chat, bridges, BBS menus. Every script listed in the gallery must meet these requirements, and any script you write for your own mesh should too.
+[User Scripts](/user-scripts) can reply with anything: weather, AI chat, bridges, BBS menus. Every new script submitted to the gallery must meet these requirements. Scripts already listed, and any script you write for your own mesh, should too.
 
 **A script must:**
 
@@ -106,7 +106,7 @@ MeshMonitor has these built in. Leave them on.
 
 ## Add-on requirements {#add-on-requirements}
 
-[Add-ons](/add-ons/) are separate programs that work with MeshMonitor. A Virtual Node sidecar (like the AI Responder) acts as another client of your node and can send on the mesh. A REST API client (like a watch or desktop app) reads MeshMonitor's data, and some can send messages too. Every add-on listed on the Add-ons page must meet these requirements.
+[Add-ons](/add-ons/) are separate programs that work with MeshMonitor. A Virtual Node sidecar (like the AI Responder) acts as another client of your node and can send on the mesh. A REST API client (like a watch or desktop app) reads MeshMonitor's data, and some can send messages too. Every new add-on submitted to the Add-ons page must meet these requirements, and add-ons already listed should too.
 
 **Every add-on must:**
 
@@ -123,13 +123,13 @@ MeshMonitor has these built in. Leave them on.
 8. **Never retry by sending.** A failed send is reported to the person who asked or logged, not repeated in a loop. Reconnecting to MeshMonitor never resends old messages.
 9. **Keep private data off the mesh.** The same rule as for scripts: no keys, tokens, passwords or private details in anything it sends.
 
-The same rules apply to any program you connect to MeshMonitor yourself, listed or not.
+Follow the same rules for any program you connect to MeshMonitor yourself, listed or not.
 
 ## Testing a new bot
 
 1. Test on a **private channel** with only your own nodes, or by DM to your own second radio.
 2. Check what it sends in the [Packet Monitor](/features/packet-monitor): how many messages, how long, how often.
-3. Set its cooldown and rate limit before you turn it on anywhere shared.
+3. Set its cooldown, or a long interval if it runs on a schedule, before you turn it on anywhere shared.
 4. Tell your mesh group what it does, where it runs and how to reach you, then turn it on in the agreed channel or room.
 5. Watch it for the first few days. If people find it noisy, turn it down or off.
 

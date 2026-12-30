@@ -10,7 +10,7 @@ These add-ons are developed and maintained by outside contributors, not the Mesh
 :::
 
 ::: tip Mesh etiquette
-Some add-ons send on the mesh. Every add-on listed here must meet the [add-on requirements](/features/bot-etiquette#add-on-requirements) in Bot, Script and Add-on Etiquette: say whether it transmits, use the least access it needs, stay off the default public channel, and limit what it sends. Before you turn one on, check with your local mesh group which channel or room it should use.
+Some add-ons send on the mesh. New add-ons must meet the [add-on requirements](/features/bot-etiquette#add-on-requirements) in Bot, Script and Add-on Etiquette, and we recommend them for the ones already listed: say whether it transmits, use the least access it needs, stay off the default public channel, and limit what it sends. Before you turn one on, check with your local mesh group which channel or room it should use.
 :::
 
 ## Virtual Node Sidecars
@@ -184,4 +184,4 @@ Best when your add-on wants the data MeshMonitor has already collected, nodes, m
 A token is not independently scoped, it can do whatever the user who created it can do. For a device that leaves the house, create a dedicated user with only the permissions the add-on needs rather than issuing a token from an admin account.
 :::
 
-Want your add-on listed here? Open a [discussion on GitHub](https://github.com/yeraze/meshmonitor/discussions)! Say how it meets the [add-on requirements](/features/bot-etiquette#add-on-requirements): whether it transmits and what, the access it needs, and what it polls and how often. Add-ons that don't meet them aren't listed, and a listed add-on that stops meeting them may be removed.
+Want your add-on listed here? Open a [discussion on GitHub](https://github.com/yeraze/meshmonitor/discussions)! Say how it meets the [add-on requirements](/features/bot-etiquette#add-on-requirements): whether it transmits and what, the access it needs, and what it polls and how often. New add-ons that don't meet them aren't listed.

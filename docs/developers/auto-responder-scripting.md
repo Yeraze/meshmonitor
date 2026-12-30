@@ -129,7 +129,7 @@ Hello Alice! You sent: hello Alice
 ✅ **Output:** Valid JSON to stdout with `response` field
 ✅ **Timeout:** Complete within 30 seconds
 ✅ **Executable:** Have execute permissions (`chmod +x`)
-✅ **Mesh-friendly:** Meet the [script requirements](/features/bot-etiquette#script-requirements) in Bot, Script and Add-on Etiquette. Send only when run, keep each reply to one message, print `{"responses": []}` to stay quiet when there's nothing to say, never post errors to the mesh, and keep private data off it. Gallery scripts must meet them.
+✅ **Mesh-friendly:** Meet the [script requirements](/features/bot-etiquette#script-requirements) in Bot, Script and Add-on Etiquette. Send only when run, keep each reply to one message, print `{"responses": []}` to stay quiet when there's nothing to say, never post errors to the mesh, and keep private data off it. New gallery submissions must meet them.
 
 ### Script Metadata (mm_meta)
 
