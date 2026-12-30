@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MeshCore: when several repeaters share a route hash, MeshMonitor now picks the ones that fit the **whole route** best, from neighbour lists, traces and learned links. The route popup shows how sure it is and lists the others. `{ROUTE_NAMES}` uses it too. (#6991)
 - Meshtastic: **Transmit Power** shows the region's limit and does not accept a higher value. A stored value above it shows what the radio really uses. A licensed node can go up to 36 dBm (#6961).
 - MeshCore: the device configuration page has a **Security** section like the Meshtastic one, with the public key and the private key backup and restore (#6964).
+- MeshCore: each reaction chip now shows **who sent it**, one chip per sender, like Meshtastic (#7005).
 
 ### Fixed
 - Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).
