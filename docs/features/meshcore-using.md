@@ -103,6 +103,8 @@ Messages belong to the channel's key, not to its slot number. When a slot gets a
 - Administrators see removed channels. Other users see one only if they can read a channel with the same key on another source or in the [Channel Database](/features/channel-database). The Public channel's key is no secret, so any signed-in user who can read the source's messages sees it.
 - **Old slot N** holds messages of a channel deleted before MeshMonitor 4.18.5. Its name and key are gone, so only administrators see it. MeshMonitor cannot sort out history that was already mixed in one slot before that version.
 
+![A removed MeshCore channel, read-only](/images/features/7004-meshcore-removed-channel.png)
+
 ## Node Details
 
 Per-contact DM view (renamed from "Direct Messages" to reflect that it also surfaces node details, not just DMs) with a **contact-detail panel** that mirrors the Meshtastic NodeDetailsBlock. It surfaces:
