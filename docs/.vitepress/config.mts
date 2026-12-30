@@ -129,6 +129,7 @@ const featuresSidebar = [
     collapsed: false,
     items: [
       { text: 'Automation Overview', link: '/features/automation' },
+      { text: 'Bot, Script & Add-on Etiquette', link: '/features/bot-etiquette' },
       {
         text: 'Automation Engine',
         link: '/features/automation-engine',
@@ -381,7 +382,8 @@ export default defineConfig({
           items: [
             { text: 'Overview', link: '/add-ons/' },
             { text: 'MQTT Client Proxy', link: '/add-ons/mqtt-proxy' },
-            { text: 'AI Responder', link: '/add-ons/ai-responder' }
+            { text: 'AI Responder', link: '/add-ons/ai-responder' },
+            { text: 'Etiquette & Requirements', link: '/features/bot-etiquette#add-on-requirements' }
           ]
         }
       ],

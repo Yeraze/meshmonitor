@@ -39,6 +39,7 @@ import SettingGroup from '../settings/kit/SettingGroup';
 import SettingSegmented from '../settings/kit/SettingSegmented';
 import { useIsPhone } from '../shell/useIsPhone';
 import ServerFrame from './ServerFrame';
+import { BOT_ETIQUETTE_URL } from '../../constants/docsLinks';
 import pages from '../settings/categories/SettingsPages.module.css';
 import styles from './Server.module.css';
 
@@ -129,6 +130,10 @@ function Scripts() {
           {t('workspace.server.scripts_note')}{' '}
           <a className={pages.link} href="https://meshmonitor.org/user-scripts.html" target="_blank" rel="noopener noreferrer">
             {t('workspace.server.script_gallery')}
+          </a>
+          {' · '}
+          <a className={pages.link} href={BOT_ETIQUETTE_URL} target="_blank" rel="noopener noreferrer">
+            {t('workspace.server.bot_etiquette')}
           </a>
         </span>
       </p>
