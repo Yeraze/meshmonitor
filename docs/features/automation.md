@@ -3,7 +3,7 @@
 MeshMonitor can act on its own: answer messages, send on a schedule, trace routes, repair keys and tidy the node list. There are two ways to set this up.
 
 ::: tip Running a bot?
-Automations send on a shared radio channel. Before you turn one on, read [Bot and Script Etiquette](/features/bot-etiquette): which channel or room to use, how often to send, and why to check with your local mesh group first.
+Automations send on a shared radio channel. Before you turn one on, read [Bot, Script and Add-on Etiquette](/features/bot-etiquette): which channel or room to use, how often to send, and why to check with your local mesh group first.
 :::
 
 ## Which one should I use? {#which-one}

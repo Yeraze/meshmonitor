@@ -1,24 +1,26 @@
 ---
-title: Bot and Script Etiquette – Running Automations Responsibly on Meshtastic and MeshCore
-description: How to run bots, auto responders and scripts on a Meshtastic or MeshCore mesh without spamming it. Which channels and rooms to use, how often to send, the MeshMonitor settings that help, and why to check with your local mesh group first.
+title: Bot, Script and Add-on Etiquette – Running Automations Responsibly on Meshtastic and MeshCore
+description: How to run bots, auto responders, scripts and add-ons on a Meshtastic or MeshCore mesh without spamming it. Which channels and rooms to use, how often to send, the MeshMonitor settings that help, and why to check with your local mesh group first.
 head:
   - - link
     - rel: canonical
       href: https://meshmonitor.org/features/bot-etiquette.html
   - - meta
     - name: keywords
-      content: Meshtastic bot etiquette, MeshCore bot, mesh network spam, auto responder, LoRa airtime, mesh bot channel, MeshMonitor automation
+      content: Meshtastic bot etiquette, MeshCore bot, MeshMonitor add-ons, mesh network spam, auto responder, LoRa airtime, mesh bot channel, MeshMonitor automation
   - - meta
     - property: og:title
-      content: Bot and Script Etiquette for Meshtastic and MeshCore
+      content: Bot, Script and Add-on Etiquette for Meshtastic and MeshCore
   - - meta
     - property: og:description
-      content: Run bots and scripts on a shared LoRa mesh without spamming it. Use the right channel or room, keep sends rare, and check with your local mesh group first.
+      content: Run bots, scripts and add-ons on a shared LoRa mesh without spamming it. Use the right channel or room, keep sends rare, and check with your local mesh group first.
 ---
 
-# Bot and Script Etiquette
+# Bot, Script and Add-on Etiquette
 
-MeshMonitor makes it easy to run bots: [Auto Acknowledge](/features/automation-messages#auto-acknowledge), the [Auto Responder](/features/automation-messages#auto-responder), [Auto Announce](/features/automation-messages#auto-announce), [Timer Triggers](/features/automation-triggers), the [Automation Engine](/features/automation-engine) and the community [User Scripts](/user-scripts). This page is about running them so the mesh stays useful for everyone else on it.
+MeshMonitor makes it easy to run bots: [Auto Acknowledge](/features/automation-messages#auto-acknowledge), the [Auto Responder](/features/automation-messages#auto-responder), [Auto Announce](/features/automation-messages#auto-announce), [Timer Triggers](/features/automation-triggers), the [Automation Engine](/features/automation-engine), the community [User Scripts](/user-scripts) and [Add-ons](/add-ons/). This page is about running them so the mesh stays useful for everyone else on it.
+
+Every script in the User Scripts Gallery and every add-on listed on the Add-ons page must meet the [script requirements](#script-requirements) or [add-on requirements](#add-on-requirements) below.
 
 **In short:** ask your local mesh group first, put bots on a bot channel or room (never the default public channel), answer in a DM when you can, send as little as possible, and set a cooldown on everything.
 
@@ -102,6 +104,27 @@ MeshMonitor has these built in. Leave them on.
 
 **Before you install any script,** read it. It runs on your server, and its replies go out under your node's name.
 
+## Add-on requirements {#add-on-requirements}
+
+[Add-ons](/add-ons/) are separate programs that work with MeshMonitor. A Virtual Node sidecar (like the AI Responder) acts as another client of your node and can send on the mesh. A REST API client (like a watch or desktop app) reads MeshMonitor's data, and some can send messages too. Every add-on listed on the Add-ons page must meet these requirements.
+
+**Every add-on must:**
+
+1. **Say plainly whether it transmits.** Its README states whether it ever sends on the mesh, and if it does: what it sends, on which channels, how often, and what starts a send.
+2. **Ask for the least access it needs.** An add-on that only reads asks for a read-only user's API token. One that sends asks only for the channels and permissions it uses, and its README lists them.
+3. **Be gentle on the server.** Its README states what it polls and how often. It polls only while it's open or in use, and backs off when MeshMonitor is unreachable or returns an error.
+
+**An add-on that sends on the mesh must also:**
+
+4. **Send only when a person asks or a clear trigger fires.** A person tapping Send, or a message addressed to it (such as a command prefix). No sends just for starting up, reconnecting or polling.
+5. **Not use the default public channel by default.** Out of the box it answers in DMs or on a channel the operator chooses. Its setup example must not point it at the primary channel (channel 0 on Meshtastic, Public on MeshCore). Its README tells operators to [ask their local mesh group](#check-with-your-local-mesh-group-first) which channel or room to use.
+6. **Limit itself.** It has a per-sender cooldown or rate limit, keeps replies short, and spaces out multi-part replies. Messages sent through the REST API share the web UI's per-minute message limit, but that limit protects the server, not the mesh, so an add-on needs its own.
+7. **Not answer other bots or itself.** It ignores its own messages, and on Meshtastic it skips messages carrying the [automated-message flag](/features/automation#is-automation). It also sets that flag on its own automated sends where its library allows.
+8. **Never retry by sending.** A failed send is reported to the person who asked or logged, not repeated in a loop. Reconnecting to MeshMonitor never resends old messages.
+9. **Keep private data off the mesh.** The same rule as for scripts: no keys, tokens, passwords or private details in anything it sends.
+
+The same rules apply to any program you connect to MeshMonitor yourself, listed or not.
+
 ## Testing a new bot
 
 1. Test on a **private channel** with only your own nodes, or by DM to your own second radio.
@@ -123,4 +146,5 @@ MeshMonitor has these built in. Leave them on.
 - [Message Automations](/features/automation-messages)
 - [Automation Engine](/features/automation-engine)
 - [User Scripts Gallery](/user-scripts)
+- [Community Add-ons](/add-ons/)
 - [Meshtastic: LoRa configuration and airtime](https://meshtastic.org/docs/overview/radio-settings/)

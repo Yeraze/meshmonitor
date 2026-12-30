@@ -81,7 +81,7 @@ services:
       - AI_PROVIDER=ollama           # or: gemini, openai, anthropic
       - OLLAMA_HOST=ollama           # if using Ollama
       - ADMIN_NODE_ID=!your_admin_id # your node ID for admin commands
-      - ALLOWED_CHANNELS=0           # comma-separated channel indices
+      - ALLOWED_CHANNELS=2           # a bot channel your mesh agrees on, not 0 (primary)
     volumes:
       - ai-data:/app/data
     depends_on:
@@ -130,6 +130,10 @@ The AI Responder is configured via environment variables:
 | `HISTORY_MAX_BYTES` | `2097152` | Maximum history file size (bytes) |
 | `CHUNK_DELAY` | `15` | Seconds between message chunks |
 | `CONNECTION_RETRY_INTERVAL` | `10` | Seconds between reconnection attempts |
+
+::: warning Pick the channel with your mesh
+AI replies are long and take a lot of airtime. Set `ALLOWED_CHANNELS` to a bot channel your mesh has agreed on, not channel 0 (the primary channel), and keep `CHUNK_DELAY` generous. Encourage people to use DM sessions. See [Bot, Script and Add-on Etiquette](/features/bot-etiquette).
+:::
 
 ## Supported AI Providers
 

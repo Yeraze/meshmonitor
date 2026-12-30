@@ -39,7 +39,7 @@ head:
 The User Scripts Gallery is a collection of free, community-written **Auto Responder scripts** for [MeshMonitor](/), the self-hosted dashboard for **Meshtastic** and **MeshCore** mesh networks. A script runs when a message matches a trigger (or on a timer) and replies over the mesh. Scripts here cover weather and earthquake alerts, satellite passes and launches, AI chat bridges, a mesh BBS and mail, Home Assistant and Discord bridges, network health checks and more. They are written in Python, JavaScript or shell, and every script is credited to its author, with a link to the author's GitHub profile.
 
 ::: tip Before you install one
-A script replies over the mesh under your node's name. Read [Bot and Script Etiquette](/features/bot-etiquette) first: use a bot channel, room or DMs rather than the public channel, keep replies short, and check with your local mesh group.
+A script replies over the mesh under your node's name. Read [Bot, Script and Add-on Etiquette](/features/bot-etiquette) first: use a bot channel, room or DMs rather than the public channel, keep replies short, and check with your local mesh group.
 :::
 
 ::: tip Want to submit your script?

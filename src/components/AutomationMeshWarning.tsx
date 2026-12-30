@@ -1,7 +1,7 @@
 /**
  * Mesh-etiquette warning shown at the top of the Meshtastic and MeshCore
  * source Automation pages. One shared component for both protocols. Links to
- * the Bot and Script Etiquette page on the docs site.
+ * the Bot, Script and Add-on Etiquette page on the docs site.
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +26,7 @@ export const AutomationMeshWarning: React.FC = () => {
         {t('automation.mesh_warning.local_group',
           'Before you turn on a bot, ask your local mesh group which channel or room to use.')}{' '}
         <a className={styles.link} href={BOT_ETIQUETTE_URL} target="_blank" rel="noopener noreferrer">
-          {t('automation.mesh_warning.etiquette_link', 'Read the bot and script etiquette guide')}
+          {t('automation.mesh_warning.etiquette_link', 'Read the bot, script and add-on etiquette guide')}
         </a>
       </p>
     </div>
