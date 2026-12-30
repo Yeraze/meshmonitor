@@ -5,7 +5,7 @@
  * is a chip under its target, or one dim line while the target is unknown.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('react-i18next', async () => {
   const { createReactI18nextMock } = await import('../../test/mockI18n');
@@ -13,6 +13,7 @@ vi.mock('react-i18next', async () => {
 });
 
 import { MeshCoreMessageStream } from './MeshCoreMessageStream';
+import { MeshCoreReactionChips } from './MeshCoreReactionChips';
 import type { MeshCoreMessage } from './hooks/useMeshCore';
 
 function msg(id: string, extra: Partial<MeshCoreMessage> = {}): MeshCoreMessage {
@@ -32,21 +33,32 @@ function reaction(id: string, emoji: string, target: string | null, extra: Parti
 const send = async () => true;
 
 describe('MeshCoreMessageStream reactions', () => {
-  it('shows a chip under the target with a count and the reactor names', () => {
+  it('shows one chip per reactor under the target, with the name in it', () => {
     const { container } = render(
       <MeshCoreMessageStream
         messages={[msg('m1'), reaction('r1', '👍', 'm1'), reaction('r2', '👍', 'm1', { fromName: 'Carol' })]}
         onSend={send}
       />,
     );
-    const chip = screen.getByTestId('mc-reaction-chip');
-    expect(chip).toHaveTextContent('👍');
-    expect(chip).toHaveTextContent('2');
-    expect(chip).toHaveAttribute('title', '👍 Bob, Carol');
+    const chips = screen.getAllByTestId('mc-reaction-chip');
+    expect(chips.map(c => c.textContent)).toEqual(['👍Bob', '👍Carol']);
+    const [chip] = chips;
+    expect(chip).toHaveAttribute('title', '👍 Bob');
     // The chip sits inside the target's row, and no reaction has a bubble.
     expect(chip.closest('[data-message-id]')).toHaveAttribute('data-message-id', 'm1');
     expect(container.querySelectorAll('.mc-message-row')).toHaveLength(1);
     expect(screen.queryByTestId('mc-reaction-unmatched')).toBeNull();
+  });
+
+  it('offers to add an emoji only until we have sent it, on every chip that shows it', () => {
+    const chip = (key: string, reactor: string, mine: boolean, sent: boolean) =>
+      ({ key, emoji: '👍', reactor, mine, sent, pending: false });
+    const onAdd = vi.fn();
+    const { rerender } = render(<MeshCoreReactionChips chips={[chip('a', 'Bob', false, false)]} onAdd={onAdd} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(onAdd).toHaveBeenCalledWith('👍');
+    rerender(<MeshCoreReactionChips chips={[chip('a', 'Bob', false, true), chip('b', 'You', true, true)]} onAdd={onAdd} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('shows one dim line, with the raw text as tooltip, for an unmatched reaction', () => {

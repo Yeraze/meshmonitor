@@ -93,6 +93,18 @@ To change the slots stored on the device, open the source's **Device Configurati
 - Apps connected through the Virtual Node disconnect, so they reload the new channel list.
 - Automations that name a raw channel number are not changed. MeshMonitor lists them so you can check that they still point at the right channel.
 
+### Removed channels {#removed-channels}
+
+Messages belong to the channel's key, not to its slot number. When a slot gets another channel, or none, the old channel's messages do not show under the new one. This holds for changes made in MeshMonitor and in other apps.
+
+- A channel that is no longer on the companion stays in the channel list, marked **(Removed)**, for as long as MeshMonitor has messages from it. You can read it, but not send on it.
+- Add the same channel again, in any slot, and its messages go back to it.
+- To take it off the list, open it and use **Clear channel messages**.
+- Administrators see removed channels. Other users see one only if they can read a channel with the same key on another source or in the [Channel Database](/features/channel-database). The Public channel's key is no secret, so any signed-in user who can read the source's messages sees it.
+- **Old slot N** holds messages of a channel deleted before MeshMonitor 4.18.5. Its name and key are gone, so only administrators see it. MeshMonitor cannot sort out history that was already mixed in one slot before that version.
+
+![A removed MeshCore channel, read-only](/images/features/7004-meshcore-removed-channel.png)
+
 ## Node Details
 
 Per-contact DM view (renamed from "Direct Messages" to reflect that it also surfaces node details, not just DMs) with a **contact-detail panel** that mirrors the Meshtastic NodeDetailsBlock. It surfaces:
@@ -248,7 +260,7 @@ MeshCore does not prove who sent a channel message. Anyone with write access to 
 
 MeshMonitor reads emoji reactions sent by [MeshCore One](https://github.com/Avi0n/MeshCoreOne) (1.4.1 and later) and meshcore-open. MeshCore has no reaction packet: these apps send a short text message that names the target by a hash, so without this support a reaction shows as a line like `@[Alice]👍` followed by eight odd characters.
 
-- A reaction shows as a **chip** under the message it answers. The chip carries a count when more than one node sent the same emoji; hover it for the names.
+- A reaction shows as a **chip** under the message it answers. Each sender gets a chip, with the emoji and then the sender's name.
 - When this source never heard the target message, the reaction shows as one dim line: *"Bob reacted 👍 to a message not seen here"*. Hover it for the original text. If the target arrives later, the line turns into a chip.
 - A reaction is not a message. It does not mark a channel or DM unread, raise a mention alert, or trigger Auto-Responder or Forwarding. It fires an automation only when that rule has **Also fire on MeshCore reactions** ticked (see [Automation Engine](/features/automation-engine)).
 - Reactions are matched per source. A reaction heard on one source does not attach to a message only another source heard.
@@ -258,11 +270,11 @@ MeshMonitor reads emoji reactions sent by [MeshCore One](https://github.com/Avi0
 
 - **CSV export** leaves reactions out unless you tick **Include emoji reactions**. A reaction row has `reaction` = 1 and `reply_to_id` = the id of the message it answers.
 - **Search** leaves reactions out.
-- To **send** a reaction, use the react button on a message and pick an emoji, or click a chip another node left to add the same one. Your own reaction shows with an accent border. MeshMonitor sends the MeshCore One format.
+- To **send** a reaction, use the react button on a message and pick an emoji, or click a chip another node left to add the same one. Once you have sent that emoji, its chips are no longer buttons. Your own reaction shows with an accent border. MeshMonitor sends the MeshCore One format.
 - You can send each emoji once per message. A reaction is never resent, and there is no way to take one back (MeshCore One has none either).
 - You cannot react to a room post, to another reaction, or to a message stored before reactions were supported.
 
-![MeshCore reaction chips under a message](/images/features/5761-meshcore-reaction-chips.png)
+![MeshCore reaction chips under a message](/images/features/7005-meshcore-reaction-names.png)
 
 ![Reaction picker](/images/features/5762-meshcore-react-picker.png)
 

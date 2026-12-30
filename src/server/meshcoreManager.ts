@@ -186,6 +186,11 @@ import {
   frameChannelMessageId,
   frameRoomPostId,
   anySecretMatchesChannelHash,
+  channelKeyFingerprint,
+  keyedChannelIndex,
+  pskToHex,
+  MESHCORE_OLD_SLOT_BASE,
+  MESHCORE_UNRESOLVED_KEY_FINGERPRINT,
   type DecryptedGroupText,
   type IngestedAdvert,
 } from './services/meshcoreFrameIngest.js';
@@ -5002,6 +5007,8 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     }
     const channels = await this.listChannels();
     const configured = channels.filter(ch => isConfiguredMeshCoreChannel(ch));
+    // Before the mirror below forgets which key each slot held.
+    const archived = await this.archiveReplacedChannels(channels, configured);
 
     for (const ch of configured) {
       const pskBase64 = ch.secretHex ? Buffer.from(ch.secretHex, 'hex').toString('base64') : null;
@@ -5082,11 +5089,123 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
     await this.refreshChannelSecrets();
 
+    // The mirror is saved, so clients that refetch on these events see it.
+    if (archived.length > 0) dataEventEmitter.emitMeshCoreChannelsReordered({ moves: archived }, this.sourceId);
+    const restored = await this.restoreReturnedChannels(configured);
+    if (restored.length > 0) dataEventEmitter.emitMeshCoreChannelsReordered({ moves: restored }, this.sourceId);
+
     logger.debug(
       `[MeshCore:${this.sourceId}] Synced ${configured.length} configured channel(s) from device ` +
       `(filtered out ${channels.length - configured.length} empty slot(s)` +
       (removed > 0 ? `, removed ${removed} stale DB row(s))` : ')'),
     );
+  }
+
+  /** Set once this process has looked for messages left on empty slots (#7003). */
+  private oldSlotSweepDone = false;
+
+  /**
+   * Messages are filed by slot number, so a slot that gets another key would
+   * show the old channel's history under the new one (#7003). For every slot
+   * the device reports with a different key (or none) than the `channels` row
+   * recorded, move the slot's messages to an index derived from the OLD key.
+   * They then list as a read-only removed channel (#7004) behind the keyed
+   * read gate. A failure throws, so the row keeps the old key and the next
+   * sync tries again.
+   */
+  private async archiveReplacedChannels(
+    reported: MeshCoreChannel[],
+    configured: MeshCoreChannel[],
+  ): Promise<ChannelMove[]> {
+    const publicHex = Buffer.from(MESHCORE_PUBLIC_CHANNEL_SECRET).toString('hex');
+    const newSecret = new Map(configured.map(ch => [ch.channelIdx, ch.secretHex?.toLowerCase() ?? null]));
+    const rows = new Map((await databaseService.channels.getAllChannels(this.sourceId)).map(r => [Number(r.id), r]));
+    const moves: ChannelMove[] = [];
+
+    const archive = async (slot: number, channelIdx: number, keyFingerprint: string, name: string) => {
+      // A resend still waiting would go out on whatever channel has the slot now.
+      for (const [id, retry] of this.pendingChannelRetries) {
+        if (retry.channelIdx !== slot) continue;
+        clearTimeout(retry.timer);
+        this.pendingChannelRetries.delete(id);
+      }
+      const count = await databaseService.meshcoreChannelRemap.archiveChannelSlot(
+        this.sourceId, slot, { channelIdx, keyFingerprint, name },
+      );
+      this.refileMessagesInMemory(slot, channelIdx, null, keyFingerprint);
+      if (count > 0) {
+        moves.push({ from: slot, to: channelIdx });
+        logger.info(`[MeshCore:${this.sourceId}] slot ${slot} no longer holds "${name}"; kept its ${count} message(s) as a removed channel`);
+      }
+    };
+
+    for (const { channelIdx: slot } of reported) {
+      const row = rows.get(slot);
+      const oldHex = pskToHex(row?.psk)?.toLowerCase();
+      if (!row || !oldHex) continue;
+      // An empty slot 0 is still the firmware's Public channel.
+      const now = newSecret.get(slot) ?? (slot === 0 ? publicHex : null);
+      if (now === oldHex) continue;
+      await archive(slot, keyedChannelIndex(oldHex), channelKeyFingerprint(oldHex), row.name ?? '');
+    }
+
+    // Messages left by a channel deleted before this code existed: the slot is
+    // empty and no row says whose they were. File them apart now, so the next
+    // channel to take the slot starts clean.
+    if (!this.oldSlotSweepDone && reported.length > 0) {
+      try {
+        const empty = new Set(reported.map(ch => ch.channelIdx)
+          .filter(slot => slot !== 0 && !newSecret.has(slot) && !rows.has(slot)));
+        for (const slot of await databaseService.meshcoreChannelRemap.listUnkeyedMessageSlots(this.sourceId)) {
+          if (!empty.has(slot)) continue;
+          await archive(slot, MESHCORE_OLD_SLOT_BASE + slot, MESHCORE_UNRESOLVED_KEY_FINGERPRINT, `Old slot ${slot}`);
+        }
+        this.oldSlotSweepDone = true;
+      } catch (err) {
+        logger.warn(`[MeshCore:${this.sourceId}] could not check empty slots for old messages: ${(err as Error).message}`);
+      }
+    }
+    return moves;
+  }
+
+  /**
+   * A key that is in a slot again takes back the messages stored under it,
+   * whichever slot it is in now (#7003). Best effort: a failure leaves them
+   * listed as a removed channel, and the next sync tries again.
+   */
+  private async restoreReturnedChannels(configured: MeshCoreChannel[]): Promise<ChannelMove[]> {
+    const moves: ChannelMove[] = [];
+    try {
+      const stored = new Set((await databaseService.meshcore.getKeyedChannelSummaries(this.sourceId))
+        .map(s => `${s.channelKey} ${s.keyFingerprint}`));
+      if (stored.size === 0) return moves;
+      for (const { channelIdx: slot, secretHex } of configured) {
+        if (!secretHex) continue;
+        const from = keyedChannelIndex(secretHex.toLowerCase());
+        const fingerprint = channelKeyFingerprint(secretHex.toLowerCase());
+        // `delete` so that a key held in two slots goes to the first one only.
+        if (!stored.delete(`channel-${from} ${fingerprint}`)) continue;
+        const count = await databaseService.meshcoreChannelRemap.restoreChannelSlot(this.sourceId, slot, from, fingerprint);
+        this.refileMessagesInMemory(from, slot, fingerprint, null);
+        moves.push({ from, to: slot });
+        logger.info(`[MeshCore:${this.sourceId}] returned ${count} stored message(s) to channel slot ${slot}`);
+      }
+    } catch (err) {
+      logger.warn(`[MeshCore:${this.sourceId}] could not return stored messages to their channel: ${(err as Error).message}`);
+    }
+    return moves;
+  }
+
+  /** The in-memory half of an archive or restore: rows with fingerprint `had` move and get `gets`. */
+  private refileMessagesInMemory(from: number, to: number, had: string | null, gets: string | null): void {
+    const fromKey = MeshCoreManager.channelPublicKey(from);
+    const toKey = MeshCoreManager.channelPublicKey(to);
+    this.messages = this.messages.map((m) => {
+      if ((m.keyFingerprint ?? null) !== had) return m;
+      if (m.fromPublicKey === fromKey) return { ...m, fromPublicKey: toKey, keyFingerprint: gets };
+      if (m.toPublicKey === fromKey) return { ...m, toPublicKey: toKey, keyFingerprint: gets };
+      return m;
+    });
   }
 
   // ============ Direct Serial Methods (for Repeater) ============

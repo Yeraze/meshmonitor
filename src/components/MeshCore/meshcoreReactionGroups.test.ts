@@ -3,7 +3,7 @@
  * target; an unmatched one stays as a row.
  */
 import { describe, it, expect } from 'vitest';
-import { groupMeshCoreReactions, isReactionRow } from './meshcoreReactionGroups';
+import { groupMeshCoreReactions, isReactionRow, type ReactionChip } from './meshcoreReactionGroups';
 import type { MeshCoreMessage } from './hooks/useMeshCore';
 
 const SELF = 'a'.repeat(64);
@@ -16,6 +16,7 @@ function reaction(id: string, emoji: string, target: string | null, extra: Parti
   return msg(id, { fromName: 'Bob', text: emoji, reactionEmoji: emoji, reactionTargetId: target, ...extra });
 }
 const opts = { youLabel: 'You' };
+const shown = (chips?: ReactionChip[]) => chips?.map(({ key: _key, ...rest }) => rest);
 
 describe('groupMeshCoreReactions', () => {
   it('returns the same list when there are no reactions', () => {
@@ -28,10 +29,10 @@ describe('groupMeshCoreReactions', () => {
   it('turns a resolved reaction into a chip and drops its row', () => {
     const out = groupMeshCoreReactions([msg('m1'), reaction('r1', '👍', 'm1')], opts);
     expect(out.rows.map(m => m.id)).toEqual(['m1']);
-    expect(out.chipsByTarget.get('m1')).toEqual([{ emoji: '👍', count: 1, reactors: ['Bob'], mine: false, pending: false }]);
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([{ emoji: '👍', reactor: 'Bob', mine: false, sent: false, pending: false }]);
   });
 
-  it('counts each reactor once per emoji and keeps emoji in first-seen order', () => {
+  it('gives each reactor one chip per emoji, in first-seen order', () => {
     const out = groupMeshCoreReactions([
       msg('m1'),
       reaction('r1', '👍', 'm1'),
@@ -39,9 +40,10 @@ describe('groupMeshCoreReactions', () => {
       reaction('r3', '👍', 'm1', { fromName: 'Carol' }),
       reaction('r4', '👍', 'm1'),
     ], opts);
-    expect(out.chipsByTarget.get('m1')).toEqual([
-      { emoji: '👍', count: 2, reactors: ['Bob', 'Carol'], mine: false, pending: false },
-      { emoji: '😂', count: 1, reactors: ['Carol'], mine: false, pending: false },
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([
+      { emoji: '👍', reactor: 'Bob', mine: false, sent: false, pending: false },
+      { emoji: '😂', reactor: 'Carol', mine: false, sent: false, pending: false },
+      { emoji: '👍', reactor: 'Carol', mine: false, sent: false, pending: false },
     ]);
   });
 
@@ -51,7 +53,7 @@ describe('groupMeshCoreReactions', () => {
       reaction('r1', '❤️', 'm1'),
       reaction('r2', '❤', 'm1', { fromName: 'Carol' }),
     ], opts);
-    expect(out.chipsByTarget.get('m1')).toEqual([{ emoji: '❤️', count: 2, reactors: ['Bob', 'Carol'], mine: false, pending: false }]);
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([{ emoji: '❤️', reactor: 'Bob', mine: false, sent: false, pending: false }, { emoji: '❤️', reactor: 'Carol', mine: false, sent: false, pending: false }]);
   });
 
   it('keeps an unmatched reaction as a row', () => {
@@ -88,7 +90,7 @@ describe('groupMeshCoreReactions', () => {
     const list = [msg('m1'), reaction('r1', '👍', null)];
     const out = groupMeshCoreReactions(list, { ...opts, resolutions: { r1: 'm1' } });
     expect(out.rows.map(m => m.id)).toEqual(['m1']);
-    expect(out.chipsByTarget.get('m1')?.[0].count).toBe(1);
+    expect(out.chipsByTarget.get('m1')).toHaveLength(1);
   });
 
   it('labels our own reaction "You" and a DM reactor by contact name', () => {
@@ -99,7 +101,10 @@ describe('groupMeshCoreReactions', () => {
       reaction('r3', '👍', 'm1', { fromPublicKey: SELF, toPublicKey: PEER, fromName: undefined }),
     ], { youLabel: 'You', selfPublicKey: SELF, nameForKey: () => 'Peer' });
     // The 6-byte prefix and the full key are one reactor.
-    expect(out.chipsByTarget.get('m1')).toEqual([{ emoji: '👍', count: 2, reactors: ['Peer', 'You'], mine: true, pending: false }]);
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([
+      { emoji: '👍', reactor: 'Peer', mine: false, sent: true, pending: false },
+      { emoji: '👍', reactor: 'You', mine: true, sent: true, pending: false },
+    ]);
   });
 
   it('marks our chip mine and pending while the optimistic row stands', () => {
@@ -107,16 +112,16 @@ describe('groupMeshCoreReactions', () => {
       msg('m1'),
       reaction('r1', '👍', 'm1', { fromPublicKey: SELF, reactionPending: true } as Partial<MeshCoreMessage>),
     ], { youLabel: 'You', selfPublicKey: SELF });
-    expect(out.chipsByTarget.get('m1')).toEqual([{ emoji: '👍', count: 1, reactors: ['You'], mine: true, pending: true }]);
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([{ emoji: '👍', reactor: 'You', mine: true, sent: true, pending: true }]);
   });
 
-  it('shows one settled chip, count 1, for an optimistic row plus the real one', () => {
+  it('shows one settled chip for an optimistic row plus the real one', () => {
     const out = groupMeshCoreReactions([
       msg('m1'),
       reaction('pending-1', '👍', 'm1', { fromPublicKey: SELF, reactionPending: true } as Partial<MeshCoreMessage>),
       reaction('r1', '👍', 'm1', { fromPublicKey: SELF }),
     ], { youLabel: 'You', selfPublicKey: SELF });
-    expect(out.chipsByTarget.get('m1')).toEqual([{ emoji: '👍', count: 1, reactors: ['You'], mine: true, pending: false }]);
+    expect(shown(out.chipsByTarget.get('m1'))).toEqual([{ emoji: '👍', reactor: 'You', mine: true, sent: true, pending: false }]);
   });
 
   it('leaves mine false for another reactor', () => {

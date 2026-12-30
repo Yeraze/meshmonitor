@@ -128,7 +128,9 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
   const status = sources.find((s) => s.id === sourceId)?.status;
   const gate = composerGate(t, status, deviceName, false);
   const writeReason = ch.canSend ? undefined : needsPermission(t, 'messages');
-  const noteText = channel?.virtual
+  const noteText = channel?.removed
+    ? t('meshcore.channels.removed_title')
+    : channel?.virtual
     ? t('meshcore.channels.virtual_title')
     : channel?.readOnly
       ? t('meshcore.channels.keyed_read_only')
@@ -348,10 +350,12 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
     />
   );
   const canClear = ch.canSend && ch.messages.length > 0;
-  const scopeMenu = ch.canSend && ch.connected && !channel?.virtual && (
+  const scopeMenu = ch.canSend && ch.connected && !channel?.virtual && !channel?.removed && (
     <ScopeMenu channelName={name} scope={ch.scope} receiveOnly={receiveOnly} phone={isPhone} />
   );
-  const kindLine = channel?.virtual
+  const kindLine = channel?.removed
+    ? t('workspace.meshcore.removed_tag')
+    : channel?.virtual
     ? t('workspace.meshcore.virtual_tag')
     : t(`workspace.meshcore.kind_${kind}`);
   const subtitle = [kindLine, ch.count !== null ? t('workspace.meshcore.message_count', { count: ch.count }) : null].filter(Boolean).join(' · ');

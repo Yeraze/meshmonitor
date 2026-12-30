@@ -12,6 +12,8 @@ export interface McChannelRow {
   psk: string | null;
   readOnly: boolean;
   virtual: boolean;
+  /** No longer in a slot on this radio (#7004); listed until its messages are cleared. */
+  removed?: boolean;
 }
 
 /** Today's /api/channels/all row, as the Channels view reads it. */
@@ -23,6 +25,7 @@ export function toChannelRow(c: Record<string, unknown>): McChannelRow {
     psk: typeof c.psk === 'string' ? c.psk : null,
     readOnly: c.readOnly === true,
     virtual: c.virtual === true,
+    ...(c.removed === true ? { removed: true } : {}),
   };
 }
 

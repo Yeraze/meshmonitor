@@ -344,8 +344,8 @@ export default function MeshCoreSidebar({ source, onNavigate, variant = 'sidebar
                   >
                     <span className={listStyles.hash} aria-hidden="true">#</span>
                     <span className={listStyles.name}>{name}</span>
-                    {c.virtual && <span className={styles.tag}>{t('workspace.meshcore.virtual_tag')}</span>}
-                    {kind === 'private' && !c.virtual && (
+                    {(c.removed || c.virtual) && <span className={styles.tag}>{t(c.removed ? 'workspace.meshcore.removed_tag' : 'workspace.meshcore.virtual_tag')}</span>}
+                    {kind === 'private' && !c.virtual && !c.removed && (
                       <span className={styles.end} title={t('meshcore.channels.kind.private', 'Private channel')}>
                         <UiIcon name="encrypted" size={14} />
                       </span>

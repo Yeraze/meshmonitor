@@ -26,7 +26,7 @@
  * `-1000 - N`, `mmtmp-N`) so any cycle, not only a two-way swap, is safe.
  * The older Meshtastic helpers special-case swaps and collapse a 3-cycle.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, like } from 'drizzle-orm';
 import { BaseRepository } from './base.js';
 
 export interface ChannelSlotMove {
@@ -44,6 +44,13 @@ export interface ChannelSlotRemapCounts {
   settingsUpdated: string[];
   /** Notification-preference rows whose enabled/muted channel ids moved. */
   prefsUpdated: number;
+}
+
+/** Where a removed channel's messages go: an index derived from its key, plus the name to show. */
+export interface ArchivedChannelFiling {
+  channelIdx: number;
+  keyFingerprint: string;
+  name: string;
 }
 
 /** Per-source settings keys that hold MeshCore channel slot indexes. */
@@ -351,6 +358,97 @@ export class MeshCoreChannelRemapRepository extends BaseRepository {
       }
     });
     return counts;
+  }
+
+  /** Slots that messages with no key fingerprint are filed under on `sourceId`. */
+  async listUnkeyedMessageSlots(sourceId: string): Promise<number[]> {
+    const { meshcoreMessages: msg } = this.tables;
+    const slots = new Set<number>();
+    for (const col of ['fromPublicKey', 'toPublicKey'] as const) {
+      const rows: Array<{ key: string }> = await (this.db as any)
+        .selectDistinct({ key: msg[col] })
+        .from(msg)
+        .where(and(eq(msg.sourceId, sourceId), isNull(msg.keyFingerprint), like(msg[col], `${CHANNEL_KEY_PREFIX}%`)));
+      for (const r of rows) {
+        const slot = Number(r.key.slice(CHANNEL_KEY_PREFIX.length));
+        if (Number.isInteger(slot) && slot >= 0) slots.add(slot);
+      }
+    }
+    return [...slots];
+  }
+
+  /**
+   * File one slot's messages and read markers under their channel's key, as the
+   * slot is about to hold another key or none (#7003). Returns messages moved.
+   */
+  async archiveChannelSlot(sourceId: string, slot: number, to: ArchivedChannelFiling): Promise<number> {
+    return this.refileChannel(sourceId, slot, to.channelIdx, null, {
+      keySourceId: sourceId,
+      keyChannelIdx: slot,
+      keyFingerprint: to.keyFingerprint,
+      keyChannelName: to.name,
+    });
+  }
+
+  /** The reverse: a key is in `slot` again, so its stored messages go back there. */
+  async restoreChannelSlot(sourceId: string, slot: number, fromIdx: number, keyFingerprint: string): Promise<number> {
+    return this.refileChannel(sourceId, fromIdx, slot, keyFingerprint, {
+      keySourceId: null,
+      keyChannelIdx: null,
+      keyFingerprint: null,
+      keyChannelName: null,
+    });
+  }
+
+  private async refileChannel(
+    sourceId: string,
+    from: number,
+    to: number,
+    /** Only rows carrying this fingerprint move; null = only rows with none. */
+    fingerprint: string | null,
+    provenance: Record<string, string | number | null>,
+  ): Promise<number> {
+    if (!sourceId) throw new Error('refileChannel requires a sourceId');
+    const { meshcoreMessages: msg, conversationReadState: rs } = this.tables;
+    const fpMatch = fingerprint === null ? isNull(msg.keyFingerprint) : eq(msg.keyFingerprint, fingerprint);
+    const messageOps: Op[] = (['fromPublicKey', 'toPublicKey'] as const).map((col) => (tx) => tx.update(msg)
+      .set({ [col]: `${CHANNEL_KEY_PREFIX}${to}`, ...provenance })
+      .where(and(eq(msg.sourceId, sourceId), eq(msg[col], `${CHANNEL_KEY_PREFIX}${from}`), fpMatch)));
+    const readMarkers: Op = (tx) => tx.select().from(rs).where(and(
+      eq(rs.sourceId, sourceId),
+      eq(rs.conversationKind, 'meshcore_channel'),
+      inArray(rs.conversationKey, [String(from), String(to)]),
+    ));
+    // Markers are unique per user and key: where a user has both, keep the later one.
+    const markerOps = (rows: any[]): Op[] => {
+      const ops: Op[] = [];
+      for (const row of rows.filter((r) => r.conversationKey === String(from))) {
+        const target = rows.find((r) => r.userId === row.userId && r.conversationKey === String(to));
+        if (!target) {
+          ops.push((tx) => tx.update(rs).set({ conversationKey: String(to) }).where(eq(rs.id, row.id)));
+          continue;
+        }
+        if (Number(row.lastReadAt) > Number(target.lastReadAt)) {
+          ops.push((tx) => tx.update(rs).set({ lastReadAt: Number(row.lastReadAt) }).where(eq(rs.id, target.id)));
+        }
+        ops.push((tx) => tx.delete(rs).where(eq(rs.id, row.id)));
+      }
+      return ops;
+    };
+
+    let moved = 0;
+    if (this.isSQLite()) {
+      (this.db as any).transaction((tx: any) => {
+        for (const op of messageOps) moved += this.getAffectedRows(op(tx).run());
+        for (const op of markerOps(readMarkers(tx).all())) op(tx).run();
+      });
+      return moved;
+    }
+    await (this.db as any).transaction(async (tx: any) => {
+      for (const op of messageOps) moved += this.getAffectedRows(await op(tx));
+      for (const op of markerOps(await readMarkers(tx))) await op(tx);
+    });
+    return moved;
   }
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

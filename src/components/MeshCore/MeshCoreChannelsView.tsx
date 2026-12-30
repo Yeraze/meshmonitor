@@ -86,6 +86,8 @@ interface ChannelRow {
    *  in the Channel Database, not on the radio. Shown with a `(Virtual)` marker
    *  and no send bar — the key is not on the device, so it is receive-only. */
   virtual?: boolean;
+  /** #7004: no longer in a slot on this radio; listed until its messages are cleared. */
+  removed?: boolean;
 }
 
 /** Synthesised pseudo-pubkey used to scope channel messages. Must match the
@@ -396,6 +398,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
                 psk: typeof c?.psk === 'string' ? c.psk : null,
                 readOnly: c?.readOnly === true,
                 virtual: c?.virtual === true,
+                removed: c?.removed === true,
               }))
               .sort((a, b) => a.id - b.id)
           : [];
@@ -883,6 +886,8 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
     }
     return state;
   }, [actions]);
+  // #6159, #7004: the radio does not hold this channel's key, so it cannot send.
+  const noComposer = active?.virtual === true || active?.removed === true;
   const handleClearChannel = useCallback(async () => {
     if (!active) return;
     if (!window.confirm(t(
@@ -894,6 +899,11 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
       setHistory([]);
       setHasMoreHistory(false);
       setCounts(prev => ({ ...prev, [active.id]: 0 }));
+      if (active.removed) {
+        // Its messages were all that kept it on the list (#7004).
+        setSelectedIdx(null);
+        setReorderTick(v => v + 1);
+      }
     }
   }, [actions, active, t]);
 
@@ -998,9 +1008,14 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
                 <div className="mc-channel-row-name">
                   <MeshCoreChannelMarker id={c.id} name={c.name} psk={c.psk} />
                   <MutedName muted={isChannelMuted(c.id)}>{channelLabel(c)}</MutedName>
-                  {c.virtual && (
+                  {c.virtual && !c.removed && (
                     <sup className={styles.virtualTag} title={t('meshcore.channels.virtual_title', 'Decrypted with a Channel Database key; not set on this radio (receive-only)')}>
                       {t('meshcore.channels.virtual_tag', '(Virtual)')}
+                    </sup>
+                  )}
+                  {c.removed && (
+                    <sup className={styles.virtualTag} title={t('meshcore.channels.removed_title', 'No longer set on this radio. Clear its messages to take it off the list.')}>
+                      {t('meshcore.channels.removed_tag', '(Removed)')}
                     </sup>
                   )}
                   {isChannelMuted(c.id) && <MutedIndicator />}
@@ -1045,9 +1060,14 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
                 active.name,
                 t('meshcore.channels.unnamed', 'Channel {{idx}}', { idx: active.id }),
               )}
-              {active.virtual && (
+              {active.virtual && !active.removed && (
                 <sup className={styles.virtualTag} title={t('meshcore.channels.virtual_title', 'Decrypted with a Channel Database key; not set on this radio (receive-only)')}>
                   {t('meshcore.channels.virtual_tag', '(Virtual)')}
+                </sup>
+              )}
+              {active.removed && (
+                <sup className={styles.virtualTag} title={t('meshcore.channels.removed_title', 'No longer set on this radio. Clear its messages to take it off the list.')}>
+                  {t('meshcore.channels.removed_tag', '(Removed)')}
                 </sup>
               )}
             </span>
@@ -1058,7 +1078,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
         <div className="meshcore-toolbar-row">
         {/* No send scope on a virtual channel (#6159): its key is not on the
             radio, so there is nothing to send and the control would mislead. */}
-        {canSend && connected && !active.virtual && (
+        {canSend && connected && !noComposer && (
           <div className="mc-scope-override">
             {showScopeOverride ? (
               <div className="mc-scope-override-row">
@@ -1117,7 +1137,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
             )}
           </div>
         )}
-        {canSend && connected && !active.virtual && usableSenderNames.length > 0 && (
+        {canSend && connected && !noComposer && usableSenderNames.length > 0 && (
           <SenderNamePicker
             id={`mc-sender-name-${active.id}`}
             names={usableSenderNames}
@@ -1163,7 +1183,7 @@ export const MeshCoreChannelsView: React.FC<MeshCoreChannelsViewProps> = ({
           requiredRepeaterMode={requiredRepeaterMode}
           // #6159: a virtual channel's key is not on the radio — hide the send
           // bar entirely (receive-only), rather than just disabling it.
-          hideComposer={active?.virtual === true}
+          hideComposer={noComposer}
           quickMessageChannel={active?.name}
           disabled={!connected || !canSend || receiveOnly || active?.readOnly === true}
           disabledReason={receiveOnly
