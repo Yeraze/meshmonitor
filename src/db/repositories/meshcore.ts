@@ -342,6 +342,8 @@ export interface DbMeshCoreMessage {
   keySourceId?: string | null;
   keyChannelIdx?: number | null;
   keyFingerprint?: string | null;
+  /** Name of a channel this source no longer holds (#7003); null on other rows. */
+  keyChannelName?: string | null;
   createdAt: number;
 }
 
@@ -2324,24 +2326,30 @@ export class MeshCoreRepository extends BaseRepository {
     keyFingerprint: string;
     keySourceId: string | null;
     keyChannelIdx: number | null;
+    /** Set when the channel was removed from a slot on this source (#7004). */
+    keyChannelName: string | null;
   }>> {
     if (!sourceId) return [];
     const { meshcoreMessages } = this.tables;
+    const channelKey = sql<string>`CASE WHEN ${meshcoreMessages.toPublicKey} LIKE 'channel-%' THEN ${meshcoreMessages.toPublicKey} ELSE ${meshcoreMessages.fromPublicKey} END`;
     const rows = await this.db
       .select({
-        channelKey: meshcoreMessages.fromPublicKey,
+        // A message we sent holds the channel key on the recipient side.
+        channelKey: channelKey,
         keyFingerprint: meshcoreMessages.keyFingerprint,
         keySourceId: sql<string | null>`MAX(${meshcoreMessages.keySourceId})`,
         keyChannelIdx: sql<number | null>`MAX(${meshcoreMessages.keyChannelIdx})`,
+        keyChannelName: sql<string | null>`MAX(${meshcoreMessages.keyChannelName})`,
       })
       .from(meshcoreMessages)
       .where(and(eq(meshcoreMessages.sourceId, sourceId), isNotNull(meshcoreMessages.keyFingerprint)))
-      .groupBy(meshcoreMessages.fromPublicKey, meshcoreMessages.keyFingerprint);
-    return rows.map((r: { channelKey: string; keyFingerprint: string | null; keySourceId: string | null; keyChannelIdx: number | null }) => ({
+      .groupBy(channelKey, meshcoreMessages.keyFingerprint);
+    return rows.map((r: { channelKey: string; keyFingerprint: string | null; keySourceId: string | null; keyChannelIdx: number | null; keyChannelName: string | null }) => ({
       channelKey: r.channelKey,
       keyFingerprint: r.keyFingerprint as string,
       keySourceId: r.keySourceId ?? null,
       keyChannelIdx: r.keyChannelIdx == null ? null : Number(r.keyChannelIdx),
+      keyChannelName: r.keyChannelName ?? null,
     }));
   }
 
@@ -2932,6 +2940,9 @@ export class MeshCoreRepository extends BaseRepository {
       .from(meshcoreMessages)
       .where(and(
         eq(meshcoreMessages.sourceId, sourceId),
+        // A keyed row has no slot on the radio, and the frame's one-byte slot
+        // would name some other channel (#7003).
+        isNull(meshcoreMessages.keyFingerprint),
         or(
           gt(meshcoreMessages.createdAt, afterCreatedAt),
           and(eq(meshcoreMessages.createdAt, afterCreatedAt), gt(meshcoreMessages.id, afterId)),

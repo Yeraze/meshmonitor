@@ -93,6 +93,18 @@ To change the slots stored on the device, open the source's **Device Configurati
 - Apps connected through the Virtual Node disconnect, so they reload the new channel list.
 - Automations that name a raw channel number are not changed. MeshMonitor lists them so you can check that they still point at the right channel.
 
+### Removed channels {#removed-channels}
+
+Messages belong to the channel's key, not to its slot number. When a slot gets another channel, or none, the old channel's messages do not show under the new one. This holds for changes made in MeshMonitor and in other apps.
+
+- A channel that is no longer on the companion stays in the channel list, marked **(Removed)**, for as long as MeshMonitor has messages from it. You can read it, but not send on it.
+- Add the same channel again, in any slot, and its messages go back to it.
+- To take it off the list, open it and use **Clear channel messages**.
+- Administrators see removed channels. Other users see one only if they can read a channel with the same key on another source or in the [Channel Database](/features/channel-database). The Public channel's key is no secret, so any signed-in user who can read the source's messages sees it.
+- **Old slot N** holds messages of a channel deleted before MeshMonitor 4.18.5. Its name and key are gone, so only administrators see it. MeshMonitor cannot sort out history that was already mixed in one slot before that version.
+
+![A removed MeshCore channel, read-only](/images/features/7004-meshcore-removed-channel.png)
+
 ## Node Details
 
 Per-contact DM view (renamed from "Direct Messages" to reflect that it also surfaces node details, not just DMs) with a **contact-detail panel** that mirrors the Meshtastic NodeDetailsBlock. It surfaces:

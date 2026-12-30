@@ -86,6 +86,7 @@ const SQLITE_CREATE = `
     keySourceId TEXT,
     keyChannelIdx INTEGER,
     keyFingerprint TEXT,
+    keyChannelName TEXT,
     messageType TEXT DEFAULT 'text',
     delivered INTEGER DEFAULT 0,
     deliveredAt INTEGER,
@@ -161,6 +162,7 @@ const POSTGRES_CREATE = `
     "keySourceId" TEXT,
     "keyChannelIdx" INTEGER,
     "keyFingerprint" TEXT,
+    "keyChannelName" TEXT,
     "messageType" TEXT DEFAULT 'text',
     delivered BOOLEAN DEFAULT false,
     "deliveredAt" BIGINT,
@@ -236,6 +238,7 @@ const MYSQL_CREATE = `
     keySourceId VARCHAR(64),
     keyChannelIdx INT,
     keyFingerprint VARCHAR(32),
+    keyChannelName VARCHAR(255),
     messageType VARCHAR(32) DEFAULT 'text',
     delivered BOOLEAN DEFAULT false,
     deliveredAt BIGINT,
@@ -437,8 +440,8 @@ function runExportTests(getBackend: () => TestBackend) {
 
     const summaries = (await repo.getKeyedChannelSummaries(SRC)).sort((x, y) => x.channelKey.localeCompare(y.channelKey));
     expect(summaries).toEqual([
-      { channelKey: 'channel-1234', keyFingerprint: 'aaaaaaaaaaaaaaaa', keySourceId: 'src-x', keyChannelIdx: 3 },
-      { channelKey: 'channel-2222', keyFingerprint: 'bbbbbbbbbbbbbbbb', keySourceId: 'src-x', keyChannelIdx: 3 },
+      { channelKey: 'channel-1234', keyFingerprint: 'aaaaaaaaaaaaaaaa', keySourceId: 'src-x', keyChannelIdx: 3, keyChannelName: null },
+      { channelKey: 'channel-2222', keyFingerprint: 'bbbbbbbbbbbbbbbb', keySourceId: 'src-x', keyChannelIdx: 3, keyChannelName: null },
     ]);
     expect(await repo.getKeyedChannelSummaries(OTHER)).toEqual([]);
   });

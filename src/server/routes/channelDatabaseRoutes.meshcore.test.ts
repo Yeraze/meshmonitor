@@ -299,7 +299,7 @@ describe('MeshCore virtual channels (#5552)', () => {
       });
       expect(await resolveMeshcoreKeyAccess(limited)).toEqual([channelKeyFingerprint(SECRET)]);
       expect(await listKeyedChannelsForViewer(limited, A)).toEqual([
-        { id: keyedChannelIndex(SECRET), name: 'vc', keyFingerprint: channelKeyFingerprint(SECRET), virtual: true, legacy: false },
+        { id: keyedChannelIndex(SECRET), name: 'vc', keyFingerprint: channelKeyFingerprint(SECRET), virtual: true, legacy: false, removed: false },
       ]);
 
       // A disabled row stops decrypting new traffic.

@@ -70,6 +70,7 @@ function makeStatus(): ConnectionStatus {
 const CHANNELS = [
   { id: 1, name: 'Town' },
   { id: 1001, name: 'Secret Room', keyed: true, readOnly: true, virtual: true },
+  { id: 2002, name: 'Old Club', keyed: true, readOnly: true, removed: true },
 ];
 
 beforeEach(() => {
@@ -117,5 +118,15 @@ describe('MeshCoreChannelsView — virtual channels (#6159)', () => {
     fireEvent.click(screen.getByText('Secret Room'));
     await waitFor(() => expect(screen.queryByPlaceholderText('Type a message…')).toBeNull());
     expect(screen.queryByText('Send')).toBeNull();
+  });
+
+  it('lists a removed channel with a (Removed) tag and no send bar (#7004)', async () => {
+    renderView();
+    await waitFor(() => expect(screen.getByText('Old Club')).toBeTruthy());
+    expect(screen.getAllByText('(Removed)')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Town'));
+    await waitFor(() => expect(screen.getByPlaceholderText('Type a message…')).toBeTruthy());
+    fireEvent.click(screen.getByText('Old Club'));
+    await waitFor(() => expect(screen.queryByPlaceholderText('Type a message…')).toBeNull());
   });
 });

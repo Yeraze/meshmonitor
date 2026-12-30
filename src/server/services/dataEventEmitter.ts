@@ -986,7 +986,8 @@ class DataEventEmitter extends EventEmitter {
    * Emit a MeshCore on-device channel reorder (#5379). `moves` is the full
    * slot permutation the server applied to stored rows; clients remap any
    * `channel-<idx>`-keyed state they hold (messages, unread markers) and
-   * reload the channel list.
+   * reload the channel list. A channel removed from its slot, or back in one,
+   * is sent the same way (#7003): a move to or from its keyed index.
    */
   emitMeshCoreChannelsReordered(data: { moves: Array<{ from: number; to: number }> }, sourceId: string): void {
     const event: DataEvent = {
