@@ -29,3 +29,13 @@
 .warning p {
   margin: 0;
 }
+
+.warning p.more {
+  margin-top: 0.5rem;
+}
+
+.link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}

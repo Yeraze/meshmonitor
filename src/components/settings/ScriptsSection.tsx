@@ -3,6 +3,7 @@ import { UiIcon } from '../icons';
 import ScriptDependenciesPanel from '../auto-responder/ScriptDependenciesPanel';
 import { describeRef, formatBytes, formatDate, getLanguageIcon, useScriptsInventory, VALID_EXTENSIONS, type StatusFilter } from './useScriptsInventory';
 import ScriptSecretsPanel from './ScriptSecretsPanel';
+import { BOT_ETIQUETTE_URL } from '../../constants/docsLinks';
 import styles from './ScriptsSection.module.css';
 
 /**
@@ -92,6 +93,15 @@ const ScriptsSection: React.FC<ScriptsSectionProps> = ({ baseUrl, canWrite = tru
           rel="noopener noreferrer"
         >
           Script Gallery
+        </a>
+
+        <a
+          className={styles.galleryLink}
+          href={BOT_ETIQUETTE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Bot etiquette
         </a>
       </div>
 

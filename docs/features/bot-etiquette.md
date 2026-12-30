@@ -1,0 +1,115 @@
+---
+title: Bot and Script Etiquette – Running Automations Responsibly on Meshtastic and MeshCore
+description: How to run bots, auto responders and scripts on a Meshtastic or MeshCore mesh without spamming it. Which channels and rooms to use, how often to send, the MeshMonitor settings that help, and why to check with your local mesh group first.
+head:
+  - - link
+    - rel: canonical
+      href: https://meshmonitor.org/features/bot-etiquette.html
+  - - meta
+    - name: keywords
+      content: Meshtastic bot etiquette, MeshCore bot, mesh network spam, auto responder, LoRa airtime, mesh bot channel, MeshMonitor automation
+  - - meta
+    - property: og:title
+      content: Bot and Script Etiquette for Meshtastic and MeshCore
+  - - meta
+    - property: og:description
+      content: Run bots and scripts on a shared LoRa mesh without spamming it. Use the right channel or room, keep sends rare, and check with your local mesh group first.
+---
+
+# Bot and Script Etiquette
+
+MeshMonitor makes it easy to run bots: [Auto Acknowledge](/features/automation-messages#auto-acknowledge), the [Auto Responder](/features/automation-messages#auto-responder), [Auto Announce](/features/automation-messages#auto-announce), [Timer Triggers](/features/automation-triggers), the [Automation Engine](/features/automation-engine) and the community [User Scripts](/user-scripts). This page is about running them so the mesh stays useful for everyone else on it.
+
+**In short:** ask your local mesh group first, put bots on a bot channel or room (never the default public channel), answer in a DM when you can, send as little as possible, and set a cooldown on everything.
+
+## Why it matters
+
+A LoRa mesh is a shared, slow radio channel. Only one node can transmit at a time in any area, and every message you send is repeated by the routers and repeaters that hear it.
+
+- **Airtime is small and shared.** A Meshtastic LongFast channel carries a few hundred bytes per second for the whole mesh. A message that takes 3 hops is sent about 4 times.
+- **A bot multiplies.** One reply is cheap. A reply to every "ping", from several bots, on a busy channel, all day, crowds out people's own messages and position updates.
+- **It costs other people's batteries.** Solar repeaters and routers on hilltops spend their power repeating your bot's traffic.
+- **Everyone sees it.** On the default public channel, every node in range shows your bot's messages, including people who never asked for them.
+
+## Check with your local mesh group first
+
+Before you turn on a bot that sends anything on a shared channel, ask the people who run your mesh. Most meshes have a Discord, a forum, a group chat or a regular meetup.
+
+Ask them:
+
+- **Is there a bot channel?** Many meshes have an agreed channel (or MeshCore hashtag channel) for bots and testing, so the main channel stays for people.
+- **Is there a room server for bots?** On MeshCore, a room server is a good home for a bot: people who want it join the room, and everyone else never hears it.
+- **Are bots welcome at all?** Some meshes are near capacity and ask people not to run them, or ask for one shared bot instead of many.
+- **Is someone already running this?** A second weather bot or a second "ping" responder only adds traffic. Join the existing one instead.
+- **Are there local limits?** Some groups set hop limits, minimum intervals or quiet hours for automated messages.
+
+Local rules come first. Where they differ from this page, follow your mesh.
+
+## Use the right channel or room
+
+| Where | Use it for bots? |
+|-------|------------------|
+| **Default public channel** (Meshtastic LongFast primary, MeshCore Public) | No. Never auto-reply or broadcast here unless your mesh says it's fine. |
+| **Direct messages** | Yes, the best place. Only the person who asked receives the answer. |
+| **An agreed bot or test channel** | Yes. People opt in by adding the channel. |
+| **A MeshCore room server** | Yes. People opt in by joining the room. |
+| **A private channel for your own nodes** | Yes, for testing and for alerts only you need. |
+
+In MeshMonitor:
+
+- **Auto Acknowledge** lets you choose which channels and DMs it answers. See [Channel Selection](/features/automation-messages#channel-selection).
+- **Always Use Direct Message** answers a channel "ping" by DM, so the reply doesn't go to the whole channel. See [Always Use Direct Message](/features/automation-messages#always-use-direct-message).
+- **Auto Responder** triggers each have their own channels.
+- **Automation Engine** rules can be limited to some sources with a source filter, and their message actions pick the channel to send on.
+
+## Send as little as possible
+
+- **Answer only when asked.** A reply to a message someone sent costs one message. A timer that broadcasts all day costs one message every time, whether anyone is listening or not.
+- **Keep broadcasts rare.** Auto Announce allows an interval of 3 to 24 hours; 6 to 12 hours is plenty for most meshes. A scheduled report once or twice a day is better than once an hour.
+- **Keep replies short.** A reply that doesn't fit in one message is split into parts, and each part is a separate transmission. See [Long Replies on MeshCore](/features/automation-messages#meshcore-long-replies) and [on Meshtastic](/features/automation-messages#meshtastic-long-replies).
+- **Keep replies local.** On Meshtastic, Auto Acknowledge's **Hop Limit** can keep a reply near your node. `0` means only nodes that hear you directly receive it. On MeshCore, prefer zero-hop adverts to flood adverts.
+- **Don't forward everything.** Bridging a whole channel from MQTT, another source or another protocol onto RF can fill the mesh with traffic nobody on it asked for. Bridge one channel, filter it, and ask your mesh first.
+- **Prefer passive data.** Show what your node already hears instead of asking other nodes for it. Traceroutes, telemetry requests and pings cost airtime on every node along the path.
+
+## Use the safety settings
+
+MeshMonitor has these built in. Leave them on.
+
+- **Cooldowns and rate limits.** Every Automation Engine trigger has a cooldown and a rate limit. Set them, preferably per node, so one person repeating a command can't make your bot flood the channel. See [Cooldown applies to](/features/automation-engine-reference#cooldown-applies-to).
+- **Maximum Number of Responses.** On a channel, Auto Acknowledge waits 5 to 30 seconds and stays quiet if enough other nodes already answered. See [Maximum Number of Responses](/features/automation-messages#auto-ack-max-responses).
+- **Airtime cutoff.** On Meshtastic sources, built-in automations and Engine sends pause when Channel Utilization goes over the threshold (default 30%). Don't turn it off. See [Cutoff Airtime Utilization Threshold](/features/automation#airtime-cutoff).
+- **Automated-message flag and loop protection.** Meshtastic messages MeshMonitor sends for an automation are flagged, and Auto Acknowledge and Auto Responder ignore flagged messages by default, so two bots can't answer each other forever. Keep **Respond to Automated Messages** off. See [Automated Messages Are Flagged](/features/automation#is-automation).
+- **MeshCore flood limit.** Automated flood adverts are capped at one per hour per source. See [Automated flood limit](/features/meshcore#automated-flood-limit).
+
+## Scripts
+
+[User Scripts](/user-scripts) can reply with anything: weather, AI chat, bridges, BBS menus. The same rules apply, and a few more:
+
+- **Read a script before you install it.** It runs on your server, and its replies go out under your node's name.
+- **Cap the output.** Make sure the script returns a short reply, not a page of text or a list of every node it knows.
+- **Handle failures quietly.** A script that hits an error should say nothing, or reply once to the person who asked. It should never retry in a loop or post error messages to a channel.
+- **Be careful with AI chat and bridges.** An AI reply can be long, and a bridge to Discord, Telegram or another mesh can bring in far more messages than the radio can carry. Limit both to DMs or a dedicated channel.
+- **Never put private data on the mesh.** Channel messages can be read by anyone with the channel key, and are often uploaded to public MQTT maps.
+
+## Testing a new bot
+
+1. Test on a **private channel** with only your own nodes, or by DM to your own second radio.
+2. Check what it sends in the [Packet Monitor](/features/packet-monitor): how many messages, how long, how often.
+3. Set its cooldown and rate limit before you turn it on anywhere shared.
+4. Tell your mesh group what it does, where it runs and how to reach you, then turn it on in the agreed channel or room.
+5. Watch it for the first few days. If people find it noisy, turn it down or off.
+
+## Being a good neighbour
+
+- **Give your bot a recognisable name**, or say in its replies that it's a bot, so people know where the messages come from and who to ask.
+- **Make it easy to stop.** Answer "stop" or "help", or tell people how to reach you.
+- **Listen to complaints.** If someone says your bot is too noisy, they're probably right. Turn it down first and discuss later.
+- **Turn it off when you're away.** A bot nobody is watching can misbehave for days.
+
+## Related
+
+- [Automation overview](/features/automation)
+- [Message Automations](/features/automation-messages)
+- [Automation Engine](/features/automation-engine)
+- [User Scripts Gallery](/user-scripts)
+- [Meshtastic: LoRa configuration and airtime](https://meshtastic.org/docs/overview/radio-settings/)

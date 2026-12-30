@@ -129,6 +129,7 @@ const featuresSidebar = [
     collapsed: false,
     items: [
       { text: 'Automation Overview', link: '/features/automation' },
+      { text: 'Bot & Script Etiquette', link: '/features/bot-etiquette' },
       {
         text: 'Automation Engine',
         link: '/features/automation-engine',
