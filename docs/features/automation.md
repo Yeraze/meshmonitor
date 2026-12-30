@@ -2,6 +2,10 @@
 
 MeshMonitor can act on its own: answer messages, send on a schedule, trace routes, repair keys and tidy the node list. There are two ways to set this up.
 
+::: tip Running a bot?
+Automations send on a shared radio channel. Before you turn one on, read [Bot, Script and Add-on Etiquette](/features/bot-etiquette): which channel or room to use, how often to send, and why to check with your local mesh group first.
+:::
+
 ## Which one should I use? {#which-one}
 
 **Use the [Automation Engine](/features/automation-engine) for anything new.** It is where MeshMonitor automation is heading. One rule can watch every source, check conditions, keep variables, send messages, run scripts and send notifications. Open it from **Automation Engine** in the dashboard sidebar.
