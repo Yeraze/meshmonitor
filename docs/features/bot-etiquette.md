@@ -39,7 +39,7 @@ Before you turn on a bot that sends anything on a shared channel, ask the people
 
 Ask them:
 
-- **Is there a bot channel?** Many meshes have an agreed channel (or MeshCore hashtag channel) for bots and testing, so the main channel stays for people. For example, some meshes use `#bots` for bots and `#testing` for trying things out. Use the names your mesh uses, not a guess, so people can find them.
+- **Is there a bot channel?** Many meshes have an agreed channel (or MeshCore hashtag channel) for bots and testing, so the main channel stays for people. For example, some meshes use `#testing` for pings and hop-count checks ("how many hops did that take?"), and `#bots` for weather, alerts and other bot replies. Use the names your mesh uses, not a guess, so people can find them.
 - **Is there a room server for bots?** On MeshCore, a room server is a good home for a bot: people who want it join the room, and everyone else never hears it.
 - **Are bots welcome at all?** Some meshes are near capacity and ask people not to run them, or ask for one shared bot instead of many.
 - **Is someone already running this?** A second weather bot or a second "ping" responder only adds traffic. Join the existing one instead.
@@ -53,7 +53,7 @@ Local rules come first. Where they differ from this page, follow your mesh.
 |-------|------------------|
 | **Default public channel** (Meshtastic LongFast primary, MeshCore Public) | No. Never auto-reply or broadcast here unless your mesh says it's fine. |
 | **Direct messages** | Yes, the best place. Only the person who asked receives the answer. |
-| **An agreed bot or test channel** (for example `#bots` or `#testing`) | Yes. People opt in by adding the channel. |
+| **An agreed bot or test channel** (for example `#testing` for pings and hop counts, `#bots` for weather and other bots) | Yes. People opt in by adding the channel. |
 | **A MeshCore room server** | Yes. People opt in by joining the room. |
 | **A private channel for your own nodes** | Yes, for testing and for alerts only you need. |
 
