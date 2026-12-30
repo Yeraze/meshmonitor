@@ -563,7 +563,7 @@ This is the case behind most "only when another node repeats it" reports. The no
 MeshMonitor tells you in three places:
 
 - The source's card on the dashboard shows **MQTT not linked**.
-- **Device Configuration → MQTT Module** shows **Client proxy is enabled but no broker is linked**.
+- **Device Configuration → MQTT Module** shows **Proxy to Client is on, but nothing logs into MQTT for this node**.
 - The container log has one line per connection that starts `MQTT client proxy:`.
 
 ![The MQTT not linked badge on a source card, closed and open](/images/features/5013-mqtt-not-linked-card.png)
@@ -604,11 +604,12 @@ If a source is linked and the packet is still missing, set `LOG_LEVEL=debug` and
 
 ## Troubleshooting
 
-### "Client proxy is enabled but no broker is linked" (yellow banner on Device Configuration → MQTT)
+### "Proxy to Client is on, but nothing logs into MQTT for this node" (yellow banner on Device Configuration → MQTT) {#proxy-on-nothing-linked}
 
 `proxy_to_client_enabled` is set on the firmware, but the Meshtastic source has no `mqttLink` to an existing, enabled MQTT source. The source's dashboard card shows **MQTT not linked** for the same reason. MeshMonitor will silently drop the proxy publishes, and the node gets nothing from the broker, unless:
-1. You pick an embedded broker or a bridge from the **Quick Configure** dropdown on Device Configuration → MQTT and save (the save also stamps the link); **or**
-2. You have the [MQTT Proxy Sidecar](/add-ons/mqtt-proxy) attached to this source's Virtual Node Server, which publishes to its own configured upstream.
+1. **The node has WiFi or Ethernet:** turn **Proxy to Client** off and save. The node then logs into the broker by itself with its MQTT Module settings. No bridge or broker needed. See [Your node logs into MQTT by itself](/features/mqtt-setups#node-direct). (A node with no network of its own doesn't get this option.) **Or**
+2. You pick an MQTT source in the **Quick Configure** dropdown on Device Configuration → MQTT and save (the save also stamps the link). A bridge with no parent broker is a [proxy login](/features/mqtt-setups#proxy-login); an embedded broker keeps the traffic on your server. **Or**
+3. You have the [MQTT Proxy Sidecar](/add-ons/mqtt-proxy) attached to this source's Virtual Node Server, which publishes to its own configured upstream.
 
 See [Why don't I see MQTT traffic?](#why-no-mqtt-traffic) for the full list of causes and a test that tells them apart.
 

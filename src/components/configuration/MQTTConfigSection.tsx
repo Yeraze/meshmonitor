@@ -52,7 +52,7 @@ interface MQTTConfigSectionProps {
   isBridged?: boolean;
   // True when a client on this source's Virtual Node has injected MQTT proxy
   // traffic (the MQTT Proxy sidecar, or a phone app): it carries MQTT for the
-  // node, so the "no broker is linked" warning stays hidden.
+  // node, so the "nothing logs into MQTT" warning stays hidden.
   proxyClientAttached?: boolean;
   setMqttEnabled: (value: boolean) => void;
   setMqttAddress: (value: string) => void;
@@ -446,15 +446,20 @@ const MQTTConfigSection: React.FC<MQTTConfigSectionProps> = ({
           }}
         >
           <strong style={{ color: 'var(--color-warning)' }}>
-            <UiIcon name="alert" /> {t('mqtt_config.proxy_warning_title', 'Client proxy is enabled but no broker is linked')}
+            <UiIcon name="alert" /> {t('mqtt_config.proxy_warning_title', "Proxy to Client is on, but nothing logs into MQTT for this node")}
           </strong>
           <div style={{ marginTop: 6 }}>
             {t(
               'mqtt_config.proxy_warning_body',
-              'With "Proxy to Client" on, the device sends its MQTT traffic to MeshMonitor instead of opening its own connection, and gets broker traffic only from MeshMonitor. MeshMonitor will silently drop those messages unless one of:',
+              "With \"Proxy to Client\" on, the device hands its MQTT traffic to MeshMonitor instead of logging into the broker itself, and gets broker traffic only from MeshMonitor. Nothing carries that traffic yet. Fix it one of these ways:",
             )}
           </div>
           <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+            {!isBridged && (
+              <li data-testid="mqtt-proxy-warning-turn-off">
+                {t('mqtt_config.proxy_warning_turn_off_option', "The node has WiFi or Ethernet? Turn Proxy to Client off and save. The node then logs into the broker by itself with the details above. No bridge or broker needed.")}
+              </li>
+            )}
             <li>
               {proxyTargets.length > 0
                 ? t(
