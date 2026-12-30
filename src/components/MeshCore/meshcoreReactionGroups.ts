@@ -8,12 +8,16 @@
 import type { MeshCoreMessage } from './hooks/useMeshCore';
 import { foldReactionEmoji } from '../../utils/meshcoreReactionTarget';
 
+/** One reactor's reaction, as Meshtastic draws it (#7005). */
 export interface ReactionChip {
+  /** Stable identity within one message: emoji plus reactor. */
+  key: string;
   emoji: string;
-  count: number;
-  reactors: string[];
-  /** We reacted with this emoji. */
+  reactor: string;
+  /** This reaction is ours. */
   mine: boolean;
+  /** We already sent this emoji, on this chip or another: do not offer to send it again. */
+  sent: boolean;
   /** Our reaction is still on its way to the server. */
   pending: boolean;
 }
@@ -65,8 +69,6 @@ export function groupMeshCoreReactions<M extends ReactionGroupRow>(
 
   const rows: M[] = [];
   const chipsByTarget = new Map<string, ReactionChip[]>();
-  // `${targetId}\n${foldedEmoji}` → reactor identities already counted.
-  const seen = new Map<string, Set<string>>();
 
   for (const m of messages) {
     if (!isReactionRow(m)) {
@@ -96,39 +98,30 @@ export function groupMeshCoreReactions<M extends ReactionGroupRow>(
       ? youLabel
       : m.fromName ?? nameForKey?.(m.fromPublicKey) ?? m.fromPublicKey.substring(0, 8);
 
-    const seenKey = `${targetId}\n${folded}`;
-    let reactors = seen.get(seenKey);
-    if (!reactors) {
-      reactors = new Set();
-      seen.set(seenKey, reactors);
-    }
-    if (reactors.has(identity)) {
-      // The real row after its optimistic copy: the chip is no longer pending.
-      if (ours && !m.reactionPending) {
-        const dup = chipsByTarget.get(targetId)?.find(c => foldReactionEmoji(c.emoji) === folded);
-        if (dup) dup.pending = false;
-      }
-      continue;
-    }
-    reactors.add(identity);
-
     let chips = chipsByTarget.get(targetId);
     if (!chips) {
       chips = [];
       chipsByTarget.set(targetId, chips);
     }
-    const isPending = ours && !!m.reactionPending;
-    const chip = chips.find(c => foldReactionEmoji(c.emoji) === folded);
-    if (chip) {
-      chip.count += 1;
-      chip.reactors.push(label);
-      if (ours) {
-        chip.mine = true;
-        chip.pending = isPending;
-      }
-    } else {
-      chips.push({ emoji, count: 1, reactors: [label], mine: ours, pending: isPending });
+    const key = `${folded}\n${identity}`;
+    const pending = ours && !!m.reactionPending;
+    const dup = chips.find(c => c.key === key);
+    if (dup) {
+      // The real row after its optimistic copy: the chip is no longer pending.
+      if (!pending) dup.pending = false;
+      continue;
     }
+    const sameEmoji = chips.filter(c => c.key.startsWith(`${folded}\n`));
+    if (ours) for (const c of sameEmoji) c.sent = true;
+    chips.push({
+      key,
+      // One form per emoji, so ❤ and ❤️ do not sit side by side.
+      emoji: sameEmoji[0]?.emoji ?? emoji,
+      reactor: label,
+      mine: ours,
+      sent: ours || sameEmoji.some(c => c.sent),
+      pending,
+    });
   }
   return { rows, chipsByTarget };
 }
