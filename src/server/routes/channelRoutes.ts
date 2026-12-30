@@ -200,6 +200,8 @@ router.get('/all', optionalAuth(), async (req: Request, res: Response) => {
               // device slot. The Channels view marks virtual ones `(Virtual)`
               // and hides the send bar for them.
               virtual: k.virtual,
+              // #7004: a channel this source no longer has in a slot.
+              removed: k.removed,
             });
           }
         }

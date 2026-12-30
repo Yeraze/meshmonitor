@@ -294,6 +294,7 @@ import { migration as nodesXeddsaSignedMigration, runMigration272Postgres, runMi
 import { migration as tracerouteChannelColumnsMigration, runMigration273Postgres, runMigration273Mysql } from '../server/migrations/273_add_traceroute_channel_columns.js';
 import { migration as meshcoreObserverBrokerPresetsMigration, runMigration274Postgres, runMigration274Mysql } from '../server/migrations/274_create_meshcore_observer_broker_presets.js';
 import { migration as beaconOfferUseAeadMigration, runMigration275Postgres, runMigration275Mysql } from '../server/migrations/275_add_beacon_offer_channel_use_aead.js';
+import { migration as meshcoreKeyChannelNameMigration, runMigration276Postgres, runMigration276Mysql } from '../server/migrations/276_add_meshcore_key_channel_name.js';
 
 // =====================================================================
 // Registry
@@ -4390,4 +4391,18 @@ registry.register({
   sqlite: (db) => beaconOfferUseAeadMigration.up(db),
   postgres: (client) => runMigration275Postgres(client),
   mysql: (pool) => runMigration275Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 276: `keyChannelName` on `meshcore_messages`, so a channel removed
+// from its slot keeps a name while its messages are stored (#7003, #7004).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 276,
+  name: 'add_meshcore_key_channel_name',
+  settingsKey: 'migration_276_add_meshcore_key_channel_name',
+  sqlite: (db) => meshcoreKeyChannelNameMigration.up(db),
+  postgres: (client) => runMigration276Postgres(client),
+  mysql: (pool) => runMigration276Mysql(pool),
 });

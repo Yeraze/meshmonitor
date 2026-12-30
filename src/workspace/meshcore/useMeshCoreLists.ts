@@ -11,12 +11,13 @@
  * nothing here sends.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { appBasename } from '../../init';
 import apiService from '../../services/api';
 import { useMeshCoreUnread } from '../../components/MeshCore/hooks/useMeshCoreUnread';
 import { loadChannelLastRead, loadDmLastRead, subscribeUnreadChanged } from '../../components/MeshCore/meshcoreUnreadStore';
+import { subscribeChannelsReordered } from '../../components/MeshCore/meshcoreChannelReorderEvents';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
 import type { McChannelRow } from './meshcoreLabels';
@@ -43,6 +44,7 @@ export function useMeshCoreLists(sourceId: string, connected: boolean) {
   const canNodes = hasPermission('nodes', 'read', scope);
   const mc = `/api/sources/${encodeURIComponent(sourceId)}/meshcore`;
 
+  const queryClient = useQueryClient();
   const channels = useQuery(channelsQuery(sourceId, connected));
   const contacts = useQuery({
     queryKey: mcKeys.contacts(sourceId),
@@ -94,6 +96,13 @@ export function useMeshCoreLists(sourceId: string, connected: boolean) {
   // Last-read markers live in localStorage and the read-state cache: re-read when one moves.
   const [readTick, setReadTick] = useState(0);
   useEffect(() => subscribeUnreadChanged(() => setReadTick((n) => n + 1)), []);
+  // A channel moved slot, left the radio or came back (#7003): list it again.
+  useEffect(
+    () => subscribeChannelsReordered((d) => {
+      if (d.sourceId === sourceId) void queryClient.invalidateQueries({ queryKey: mcKeys.channels(sourceId) });
+    }),
+    [queryClient, sourceId],
+  );
   const unreadChannels = useMemo(() => {
     void readTick;
     const lastRead = loadChannelLastRead(sourceId);

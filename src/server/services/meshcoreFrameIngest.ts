@@ -92,6 +92,12 @@ export function keyedChannelIndex(secretHex: string): number {
  */
 export const MESHCORE_UNRESOLVED_KEY_FINGERPRINT = 'unresolved';
 
+/**
+ * Base index for messages left on an emptied slot before #7003, whose key is
+ * gone. Above every keyed index (1000 + 16 bits), so the two never meet.
+ */
+export const MESHCORE_OLD_SLOT_BASE = 70_000;
+
 /** Where a decrypted channel row files, and which key proves read access. */
 export interface KeyedFiling {
   channelIdx: number;
