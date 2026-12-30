@@ -25,6 +25,12 @@ export const MQTT_SETUP_GUIDE_URL = 'https://meshmonitor.org/features/mqtt-setup
 /** Full reference for the broker and bridge options. */
 export const MQTT_BROKER_DOCS_URL = 'https://meshmonitor.org/features/mqtt-broker';
 
+/** "Which setup do I need?": picking between a node logging in itself, client proxy, monitoring and bridging. */
+export const MQTT_WHICH_SETUP_URL = 'https://meshmonitor.org/features/mqtt-setups#which-setup';
+
+/** Every MQTT setting on a Meshtastic node, where it lives and what to set it to. */
+export const MQTT_NODE_SETTINGS_URL = 'https://meshmonitor.org/features/device#mqtt-settings-map';
+
 /** How far broker traffic travels on the air, and the hop-limit settings. */
 export const MQTT_AIRTIME_DOCS_URL = 'https://meshmonitor.org/features/mqtt-setups#how-much-airtime-downlink-costs';
 

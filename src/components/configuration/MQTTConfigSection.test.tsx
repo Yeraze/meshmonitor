@@ -172,9 +172,26 @@ describe('MQTTConfigSection — bridged-node MQTT Client Proxy recommendation', 
   });
 });
 
+describe('MQTTConfigSection — node MQTT settings guide', () => {
+  beforeEach(() => hasPermissionMock.mockReturnValue(true));
+
+  it('opens with the guide, including the log-in-by-itself paragraph', () => {
+    render(<MQTTConfigSection {...baseProps} />);
+    expect(screen.getByTestId('mqtt-node-settings-guide')).toBeInTheDocument();
+    expect(screen.getByTestId('mqtt-node-settings-guide-direct')).toBeInTheDocument();
+  });
+
+  it('drops the log-in-by-itself paragraph on a bridged node, which has no network of its own', () => {
+    render(<MQTTConfigSection {...baseProps} isBridged={true} />);
+    expect(screen.getByTestId('mqtt-node-settings-guide')).toBeInTheDocument();
+    expect(screen.queryByTestId('mqtt-node-settings-guide-direct')).toBeNull();
+    expect(screen.getByTestId('mqtt-bridged-note')).toBeInTheDocument();
+  });
+});
+
 // The rule itself is table-tested in src/utils/mqttProxyLink.test.ts; these pin
 // that the form feeds it its own (unsaved) values.
-describe('MQTTConfigSection — "no broker is linked" warning (#5013)', () => {
+describe('MQTTConfigSection — "nothing logs into MQTT" warning (#5013)', () => {
   const WARNING = 'mqtt-proxy-link-warning';
   const node = (config: unknown = {}) => ({ id: 'src-a', name: 'A', type: 'meshtastic_tcp', enabled: true, config });
   const broker = (enabled = true) => ({ id: 'brk', name: 'B', type: 'mqtt_broker', enabled, config: {} });
@@ -190,6 +207,20 @@ describe('MQTTConfigSection — "no broker is linked" warning (#5013)', () => {
     expect(alert.querySelector('a')).toHaveAttribute(
       'href', 'https://meshmonitor.org/features/mqtt-broker#why-no-mqtt-traffic',
     );
+  });
+
+  it('offers turning Proxy to Client off first, for a node with its own network', () => {
+    sourcesRef.current = [node(), broker()];
+    render(<MQTTConfigSection {...proxyOn} />);
+    const items = screen.getByTestId(WARNING).querySelectorAll('li');
+    expect(items[0]).toHaveAttribute('data-testid', 'mqtt-proxy-warning-turn-off');
+  });
+
+  it('does not offer turning Proxy to Client off on a bridged node, which has no network of its own', () => {
+    sourcesRef.current = [node(), broker()];
+    render(<MQTTConfigSection {...proxyOn} isBridged={true} />);
+    expect(screen.getByTestId(WARNING)).toBeInTheDocument();
+    expect(screen.queryByTestId('mqtt-proxy-warning-turn-off')).toBeNull();
   });
 
   it('hides with a link to an enabled MQTT source', () => {
