@@ -9940,12 +9940,12 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     const manualAddContacts = typeof manual === 'number' ? manual : null;
     const dbNodes = await databaseService.meshcore.getNodesBySource(this.sourceId);
     const localKey = (this.localNode?.publicKey ?? '').toLowerCase();
+    const localKeys = new Set(
+      dbNodes.filter((n) => n.isLocalNode === true).map((n) => n.publicKey.toLowerCase()),
+    );
+    if (localKey) localKeys.add(localKey);
     const known = this.deviceContactsKnown;
-    const missingFavorites = (known ? dbNodes : [])
-      .filter((n) => n.isFavorite === true && n.isLocalNode !== true)
-      .filter((n) => n.publicKey.toLowerCase() !== localKey)
-      .filter((n) => this.contacts.get(n.publicKey)?.onDevice !== true)
-      .map((n) => ({ publicKey: n.publicKey, name: n.name ?? null }));
+    const onDeviceKeys = new Set<string>();
     let deviceContactCount = 0;
     const appFavs = new Set(
       dbNodes.filter((n) => n.isFavorite === true).map((n) => n.publicKey.toLowerCase()),
@@ -9954,11 +9954,17 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     let keptContactCount = 0;
     for (const c of this.contacts.values()) {
       if (c.onDevice !== true) continue;
+      const lower = c.publicKey.toLowerCase();
+      onDeviceKeys.add(lower);
       deviceContactCount++;
       if (!known) continue;
-      if (c.deviceFavorite === true || appFavs.has(c.publicKey.toLowerCase())) keptContactCount++;
+      if (c.deviceFavorite === true || appFavs.has(lower)) keptContactCount++;
       else removableContactCount++;
     }
+    const missingFavorites = (known ? dbNodes : [])
+      .filter((n) => n.isFavorite === true && !localKeys.has(n.publicKey.toLowerCase()))
+      .filter((n) => !onDeviceKeys.has(n.publicKey.toLowerCase()))
+      .map((n) => ({ publicKey: n.publicKey, name: n.name ?? null }));
     return {
       available: this.deviceType === MeshCoreDeviceType.COMPANION && this.connected,
       manualAddContacts,
@@ -14084,6 +14090,24 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
   private async pushFavoriteToDevice(publicKey: string, isFavorite: boolean): Promise<boolean> {
     if (this.deviceType !== MeshCoreDeviceType.COMPANION) return false;
     if (!this.connected) return false;
+    // A Companion is never in its own contact table; skip pushing self so
+    // favouriting the local node locally does not trigger a spurious error.
+    const lowerKey = publicKey.toLowerCase();
+    const localKey = (this.localNode?.publicKey ?? '').toLowerCase();
+    if (localKey && lowerKey === localKey) return false;
+    if (!localKey) {
+      // If `get_self_info` has not populated `this.localNode` yet, fall back
+      // to the persisted `isLocalNode` flag when available.
+      try {
+        const lookup = databaseService.meshcore.getNodeByPublicKeyAndSource;
+        const persisted =
+          (await lookup?.(publicKey, this.sourceId))
+          ?? (lowerKey !== publicKey ? await lookup?.(lowerKey, this.sourceId) : null);
+        if (persisted?.isLocalNode === true) return false;
+      } catch {
+        // Best-effort guard only; continue to device push on transient DB error.
+      }
+    }
     try {
       const response = await this.sendBridgeCommand('set_contact_favorite', {
         public_key: publicKey,
@@ -14097,7 +14121,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       }
       // Keep the in-memory device-favourite mirror in step so the next
       // reconcile doesn't re-push a change we just made.
-      const contact = this.contacts.get(publicKey);
+      const contact = this.contacts.get(publicKey) ?? this.contacts.get(lowerKey);
       if (contact) contact.deviceFavorite = isFavorite;
       return true;
     } catch (err) {
@@ -14130,11 +14154,30 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (this.deviceType !== MeshCoreDeviceType.COMPANION) return;
     try {
       const dbNodes = await databaseService.meshcore.getNodesBySource(this.sourceId);
-      const appFavByKey = new Map(dbNodes.map((n) => [n.publicKey, n.isFavorite === true]));
+      const localKey = (this.localNode?.publicKey ?? '').toLowerCase();
+      const localKeys = new Set(
+        dbNodes.filter((n) => n.isLocalNode === true).map((n) => n.publicKey.toLowerCase()),
+      );
+      if (localKey) localKeys.add(localKey);
+      // Additive set so duplicate case-variant DB rows cannot clobber `true`
+      // with `false` (matches `getDeviceContactSyncStatus`).
+      const appFavKeys = new Set(
+        dbNodes.filter((n) => n.isFavorite === true).map((n) => n.publicKey.toLowerCase()),
+      );
+      const onDeviceKeys = new Set<string>();
       const toReassert: string[] = [];
       for (const contact of this.contacts.values()) {
+        // Contacts explicitly marked off-device have no firmware record to
+        // reconcile. Keep `undefined` eligible so contacts without an explicit
+        // flag (e.g. unit fixtures or pre-#5349 rows) continue reconciling.
+        if (contact.onDevice === false) continue;
+        const lower = contact.publicKey.toLowerCase();
+        // A Companion is never in its own contact table; ignore self even if
+        // an echoed advert or fixture put it in `this.contacts`.
+        if (localKeys.has(lower)) continue;
+        onDeviceKeys.add(lower);
         const deviceFav = contact.deviceFavorite === true;
-        const appFav = appFavByKey.get(contact.publicKey) === true;
+        const appFav = appFavKeys.has(lower);
         if (deviceFav === appFav) continue;
         if (deviceFav && !appFav) {
           // Device/phone has it favourited but MeshMonitor doesn't → adopt the
@@ -14152,9 +14195,14 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // (truly evicted and not yet re-adverted) can't have their firmware bit
       // set — there's no record to write. They regain protection once they
       // re-advert and re-enter this.contacts. Surface the gap so it's visible.
-      const evictedFavCount = dbNodes.filter(
-        (n) => n.isFavorite === true && !this.contacts.has(n.publicKey),
-      ).length;
+      // Exclude the local node itself (mirrors getDeviceContactSyncStatus): a
+      // Companion is never in its own contact table.
+      const evictedFavKeys = new Set<string>();
+      for (const lower of appFavKeys) {
+        if (localKeys.has(lower)) continue;
+        if (!onDeviceKeys.has(lower)) evictedFavKeys.add(lower);
+      }
+      const evictedFavCount = evictedFavKeys.size;
       if (evictedFavCount > 0) {
         // With auto-add off the radio never stores a node it hears (#5502),
         // so "until they re-advert" would never happen: say why, and how to fix it.
