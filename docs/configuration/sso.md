@@ -377,6 +377,16 @@ you rely on a break-glass local admin, do **not** set `DISABLE_LOCAL_AUTH=true`.
 - Verify your identity provider's token signing algorithm is supported (RS256, HS256)
 - Ensure system time is synchronized (NTP)
 
+### Invalid Session State
+
+**Error**: `Invalid session state` after signing in at the identity provider
+
+**Solution**: MeshMonitor keeps the login in progress in a short-lived cookie, and the callback arrived without it.
+- Start the login again. A login expires after one hour
+- Open MeshMonitor on the same host name as `OIDC_REDIRECT_URI`
+- Over plain HTTP, leave `COOKIE_SECURE` off. Browsers do not store secure cookies there
+- Set `SESSION_SECRET`. Without it, a restart during the login ends that login
+
 ### Users Not Being Created
 
 If users can authenticate but don't appear in MeshMonitor:
