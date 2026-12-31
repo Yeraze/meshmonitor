@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Fragment, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Filter, Trash2, ExternalLink, Download, Pause, Play, Circle, Square } from 'lucide-react';
+import { Columns3, Filter, Trash2, ExternalLink, Download, Pause, Play, Circle, Square } from 'lucide-react';
 import { PacketLog } from '../types/packet';
 import { clearPackets } from '../services/packetApi';
 import apiService from '../services/api';
@@ -11,6 +11,9 @@ import { useShellEmbedded } from '../contexts/ShellContext';
 import { useInfiniteVirtualRows } from '../hooks/useInfiniteVirtualRows';
 import PacketSearchInput from './packets/PacketSearchInput';
 import TimeWindowSelect from './packets/TimeWindowSelect';
+import { PacketColumnsMenu, PacketTableHead } from './packets/PacketColumns';
+import { usePacketColumns } from './packets/usePacketColumns';
+import columnStyles from './packets/PacketColumns.module.css';
 import { openPacketMonitorPopout } from '../utils/packetMonitorPopout';
 import { formatDateTime } from '../utils/datetime';
 import {
@@ -28,6 +31,10 @@ import PacketHiddenChip from './PacketHiddenChip';
 import { formatAckProofStatus } from '../utils/ackProof';
 import { mostLikelyRelayName, PORTNUM_FILTER_OPTIONS, relayModalNodes, usePacketMonitor } from './usePacketMonitor';
 import { usePublicInstanceView } from '../hooks/usePublicInstanceView';
+
+const COLUMN_IDS = [
+  'number', 'dir', 'via', 'date', 'time', 'from', 'to', 'type', 'slot', 'snr', 'rssi', 'hops', 'last_hop', 'size', 'content',
+] as const;
 
 interface PacketMonitorPanelProps {
   onClose: () => void;
@@ -49,6 +56,8 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
     fromNodeOptions, relayFilterOptions, packets, hiddenCount, total, loading, loadingMore, hasMore, rateLimitError,
     loadMore, fetchPackets, handleExport,
   } = usePacketMonitor();
+  const columns = usePacketColumns('packetMonitorColumns', COLUMN_IDS);
+  const [showColumns, setShowColumns] = useState(false);
   const [selectedPacket, setSelectedPacket] = useState<PacketLog | null>(null);
   // Relay node modal state
   const [relayModalOpen, setRelayModalOpen] = useState(false);
@@ -220,6 +229,9 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
             <button className="control-btn" onClick={() => setShowFilters(!showFilters)} title={t('packet_monitor.toggle_filters')} aria-label={t('packet_monitor.toggle_filters')}>
               <Filter size={14} />
             </button>
+            <button className="control-btn" onClick={() => setShowColumns(s => !s)} title={t('packet_monitor.columns.title', 'Columns')} aria-label={t('packet_monitor.columns.title', 'Columns')} aria-expanded={showColumns}>
+              <Columns3 size={14} />
+            </button>
             {!publicView.active && (
             <button
               className="control-btn"
@@ -356,6 +368,8 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
           </div>
         )}
 
+        {showColumns && <PacketColumnsMenu columns={columns} />}
+
         <div className="packet-table-container" ref={parentRef}>
           {rateLimitError && (
             <div
@@ -377,300 +391,239 @@ const PacketMonitorPanel: React.FC<PacketMonitorPanelProps> = ({ onClose, onNode
           ) : packets.length === 0 ? (
             <div className="no-packets">{t('packet_monitor.no_packets')}</div>
           ) : (
-            <div style={{ width: '100%' }}>
-              <table className="packet-table packet-table-fixed">
-                <colgroup>
-                  <col style={{ width: '60px' }} />   {/* # */}
-                  <col style={{ width: '35px' }} />   {/* Dir */}
-                  <col style={{ width: '45px' }} />   {/* Via */}
-                  <col style={{ width: '55px' }} />   {/* Date */}
-                  <col style={{ width: '110px' }} />  {/* Time */}
-                  <col style={{ width: '140px' }} />  {/* From */}
-                  <col style={{ width: '140px' }} />  {/* To */}
-                  <col style={{ width: '120px' }} />  {/* Type */}
-                  <col style={{ width: '110px' }} />  {/* Slot */}
-                  <col style={{ width: '60px' }} />   {/* SNR */}
-                  <col style={{ width: '60px' }} />   {/* RSSI */}
-                  <col style={{ width: '60px' }} />   {/* Hops */}
-                  <col style={{ width: '80px' }} />   {/* Last Hop */}
-                  <col style={{ width: '60px' }} />   {/* Size */}
-                  <col style={{ minWidth: '200px' }} /> {/* Content */}
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th style={{ width: '60px' }}>#</th>
-                    <th style={{ width: '35px' }}>{t('packet_monitor.column.dir')}</th>
-                    <th style={{ width: '45px' }}>{t('packet_monitor.column.via')}</th>
-                    <th style={{ width: '55px' }}>{t('packet_monitor.column.date')}</th>
-                    <th style={{ width: '110px' }}>{t('packet_monitor.column.time')}</th>
-                    <th style={{ width: '140px' }}>{t('packet_monitor.column.from')}</th>
-                    <th style={{ width: '140px' }}>{t('packet_monitor.column.to')}</th>
-                    <th style={{ width: '120px' }}>{t('packet_monitor.column.type')}</th>
-                    <th style={{ width: '110px' }}>{t('packet_monitor.column.slot')}</th>
-                    <th style={{ width: '60px' }}>{t('packet_monitor.column.snr')}</th>
-                    <th style={{ width: '60px' }}>{t('packet_monitor.column.rssi')}</th>
-                    <th style={{ width: '60px' }}>{t('packet_monitor.column.hops')}</th>
-                    <th style={{ width: '80px' }}>{t('packet_monitor.column.last_hop')}</th>
-                    <th style={{ width: '60px' }}>{t('packet_monitor.column.size')}</th>
-                    <th style={{ minWidth: '200px' }}>{t('packet_monitor.column.content')}</th>
-                  </tr>
-                </thead>
-              </table>
-              <div
-                style={{
-                  height: `${rowVirtualizer.getTotalSize()}px`,
-                  width: '100%',
-                  position: 'relative',
-                }}
-              >
-                <table className="packet-table packet-table-fixed">
-                  <colgroup>
-                    <col style={{ width: '60px' }} />
-                    <col style={{ width: '35px' }} />
-                    <col style={{ width: '45px' }} />
-                    {/* Date col was missing here while the header colgroup and the
-                        row cells both have it, shifting every body column by one
-                        (flagged in #4209 review; pre-existing). */}
-                    <col style={{ width: '55px' }} />
-                    <col style={{ width: '110px' }} />
-                    <col style={{ width: '140px' }} />
-                    <col style={{ width: '140px' }} />
-                    <col style={{ width: '120px' }} />
-                    <col style={{ width: '110px' }} />
-                    <col style={{ width: '60px' }} />
-                    <col style={{ width: '60px' }} />
-                    <col style={{ width: '60px' }} />
-                    <col style={{ width: '80px' }} />
-                    <col style={{ width: '60px' }} />
-                    <col style={{ minWidth: '200px' }} />
-                  </colgroup>
-                  <tbody>
-                    {rowVirtualizer.getVirtualItems().map(virtualRow => {
-                      const isLoaderRow = virtualRow.index > packets.length - 1;
-                      const packet = packets[virtualRow.index];
+            <table className={`packet-table ${columnStyles.table}`} style={columns.tableStyle}>
+              <PacketTableHead columns={columns} />
+              <tbody style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+                {rowVirtualizer.getVirtualItems().map(virtualRow => {
+                  const isLoaderRow = virtualRow.index > packets.length - 1;
+                  const packet = packets[virtualRow.index];
 
-                      if (isLoaderRow) {
-                        return (
-                          <tr
-                            key="loader"
-                            onClick={() => loadMore()}
-                            style={{
-                              position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: '100%',
-                              height: `${virtualRow.size}px`,
-                              transform: `translateY(${virtualRow.start}px)`,
-                              display: 'table',
-                              tableLayout: 'fixed',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <td colSpan={14} style={{ textAlign: 'center', color: 'var(--color-accent)' }}>
-                              {loadingMore ? t('packet_monitor.loading_more') : t('packet_monitor.load_more_click', 'Click to load more packets...')}
-                            </td>
-                          </tr>
-                        );
-                      }
+                  if (isLoaderRow) {
+                    return (
+                      <tr
+                        key="loader"
+                        onClick={() => loadMore()}
+                        style={{ height: `${virtualRow.size}px`, transform: `translateY(${virtualRow.start}px)` }}
+                      >
+                        <td className={columnStyles.fullRow}>
+                          {loadingMore ? t('packet_monitor.loading_more') : t('packet_monitor.load_more_click', 'Click to load more packets...')}
+                        </td>
+                      </tr>
+                    );
+                  }
 
-                      const hops = calculateHops(packet);
-                      return (
-                        <tr
-                          key={packet.id}
-                          onClick={() => setSelectedPacket(packet)}
-                          className={`${selectedPacket?.id === packet.id ? 'selected' : ''}${packet.spoof_suspected ? ' spoofed-row' : ''}`}
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            width: '100%',
-                            height: `${virtualRow.size}px`,
-                            transform: `translateY(${virtualRow.start}px)`,
-                            display: 'table',
-                            tableLayout: 'fixed',
-                          }}
-                        >
-                          <td className="packet-number" style={{ width: '60px', textAlign: 'right' }}>
-                            {virtualRow.index + 1}
-                          </td>
-                          <td
-                            className={`direction ${packet.direction === 'tx' ? 'direction-tx' : 'direction-rx'}${packet.spoof_suspected ? ' spoofed' : ''}`}
-                            style={{ width: '35px' }}
-                            title={packet.spoof_suspected
-                              ? t('packet_monitor.spoof_suspected', 'Possible impersonation: claims your node id but arrived over RF')
-                              : (packet.direction === 'tx' ? t('packet_monitor.direction_tx') : t('packet_monitor.direction_rx'))}
+                  const hops = calculateHops(packet);
+                  const cells: Record<(typeof COLUMN_IDS)[number], React.ReactElement> = {
+                    number: (
+                      <td className="packet-number" style={{ textAlign: 'right' }}>
+                        {virtualRow.index + 1}
+                      </td>
+                    ),
+                    dir: (
+                      <td
+                        className={`direction ${packet.direction === 'tx' ? 'direction-tx' : 'direction-rx'}${packet.spoof_suspected ? ' spoofed' : ''}`}
+                        title={packet.spoof_suspected
+                          ? t('packet_monitor.spoof_suspected', 'Possible impersonation: claims your node id but arrived over RF')
+                          : (packet.direction === 'tx' ? t('packet_monitor.direction_tx') : t('packet_monitor.direction_rx'))}
+                      >
+                        {packet.spoof_suspected ? <UiIcon name="alert" size={15} /> : (packet.direction === 'tx' ? 'TX' : 'RX')}
+                      </td>
+                    ),
+                    via: (
+                      <td
+                        className={`transport-mechanism transport-${packet.transport_mechanism ?? 'unknown'}`}
+                        title={getTransportMechanismName(packet.transport_mechanism).full}
+                      >
+                        {getTransportMechanismName(packet.transport_mechanism).short}
+                      </td>
+                    ),
+                    date: (
+                      <td className="date">
+                        {formatDateColumn(packet.timestamp)}
+                      </td>
+                    ),
+                    time: (
+                      <td
+                        className="timestamp"
+                        title={formatDateTime(new Date(toMs(packet.timestamp)), timeFormat, dateFormat)}
+                      >
+                        {formatTimestamp(packet.timestamp)}
+                      </td>
+                    ),
+                    from: (
+                      <td
+                        className="from-node"
+                        title={packet.from_node_longName || packet.from_node_id || ''}
+                      >
+                        {packet.from_node_id && onNodeClick ? (
+                          <span className="node-id-link" onClick={e => handleNodeClick(packet.from_node_id!, e)}>
+                            {truncateLongName(packet.from_node_longName) || packet.from_node_id}
+                          </span>
+                        ) : (
+                          truncateLongName(packet.from_node_longName) || packet.from_node_id || packet.from_node
+                        )}
+                      </td>
+                    ),
+                    to: (
+                      <td
+                        className="to-node"
+                        title={packet.to_node_longName || packet.to_node_id || ''}
+                      >
+                        {packet.to_node_id === '!ffffffff' ? (
+                          t('packet_monitor.broadcast')
+                        ) : packet.to_node_id && onNodeClick ? (
+                          <span className="node-id-link" onClick={e => handleNodeClick(packet.to_node_id!, e)}>
+                            {truncateLongName(packet.to_node_longName) || packet.to_node_id}
+                          </span>
+                        ) : (
+                          truncateLongName(packet.to_node_longName) || packet.to_node_id || packet.to_node || t('common.na')
+                        )}
+                      </td>
+                    ),
+                    type: (
+                      <td
+                        className="portnum"
+                        style={{ color: getPortnumColor(packet.portnum) }}
+                        title={packet.portnum_name || ''}
+                      >
+                        {packet.portnum_name || packet.portnum}
+                        {/* Firmware 2.8 XEdDSA: device verified the packet's signature (#3923) */}
+                        {packet.xeddsa_signed && (
+                          <span
+                            className="xeddsa-shield"
+                            title={t('packet_monitor.xeddsa_signed', 'Signed packet: XEdDSA signature verified by the device (firmware 2.8+)')}
                           >
-                            {packet.spoof_suspected ? <UiIcon name="alert" size={15} /> : (packet.direction === 'tx' ? 'TX' : 'RX')}
-                          </td>
-                          <td
-                            className={`transport-mechanism transport-${packet.transport_mechanism ?? 'unknown'}`}
-                            style={{ width: '45px' }}
-                            title={getTransportMechanismName(packet.transport_mechanism).full}
+                            {' '}<UiIcon name="securityCheck" size={14} />
+                          </span>
+                        )}
+                        {/* Data.bitfield bit 2: sender flagged it as an automation send (#6449) */}
+                        {packet.is_automation && (
+                          <span
+                            className="automation-badge"
+                            title={t('packet_monitor.is_automation', 'Automation packet: the sender flagged it as sent by a bot or script')}
+                            aria-label={t('packet_monitor.is_automation', 'Automation packet: the sender flagged it as sent by a bot or script')}
+                            role="img"
                           >
-                            {getTransportMechanismName(packet.transport_mechanism).short}
-                          </td>
-                          <td
-                            className="date"
-                            style={{ width: '55px' }}
-                          >
-                            {formatDateColumn(packet.timestamp)}
-                          </td>
-                          <td
-                            className="timestamp"
-                            style={{ width: '110px' }}
-                            title={formatDateTime(new Date(toMs(packet.timestamp)), timeFormat, dateFormat)}
-                          >
-                            {formatTimestamp(packet.timestamp)}
-                          </td>
-                          <td
-                            className="from-node"
-                            style={{ width: '140px' }}
-                            title={packet.from_node_longName || packet.from_node_id || ''}
-                          >
-                            {packet.from_node_id && onNodeClick ? (
-                              <span className="node-id-link" onClick={e => handleNodeClick(packet.from_node_id!, e)}>
-                                {truncateLongName(packet.from_node_longName) || packet.from_node_id}
-                              </span>
-                            ) : (
-                              truncateLongName(packet.from_node_longName) || packet.from_node_id || packet.from_node
-                            )}
-                          </td>
-                          <td
-                            className="to-node"
-                            style={{ width: '140px' }}
-                            title={packet.to_node_longName || packet.to_node_id || ''}
-                          >
-                            {packet.to_node_id === '!ffffffff' ? (
-                              t('packet_monitor.broadcast')
-                            ) : packet.to_node_id && onNodeClick ? (
-                              <span className="node-id-link" onClick={e => handleNodeClick(packet.to_node_id!, e)}>
-                                {truncateLongName(packet.to_node_longName) || packet.to_node_id}
-                              </span>
-                            ) : (
-                              truncateLongName(packet.to_node_longName) || packet.to_node_id || packet.to_node || t('common.na')
-                            )}
-                          </td>
-                          <td
-                            className="portnum"
-                            style={{ width: '120px', color: getPortnumColor(packet.portnum) }}
-                            title={packet.portnum_name || ''}
-                          >
-                            {packet.portnum_name || packet.portnum}
-                            {/* Firmware 2.8 XEdDSA: device verified the packet's signature (#3923) */}
-                            {packet.xeddsa_signed && (
+                            {' '}<UiIcon name="bot" size={14} />
+                          </span>
+                        )}
+                      </td>
+                    ),
+                    slot: (
+                      <td className="channel" title={packet.encrypted && packet.channel !== undefined && packet.channel > 7 ? `Encrypted channel (hash: ${packet.channel})` : undefined}>
+                        {packet.encrypted && packet.channel !== undefined && packet.channel > 7 ? `?${packet.channel}` : (packet.channel ?? t('common.na'))}
+                      </td>
+                    ),
+                    snr: (
+                      <td className="snr">
+                        {packet.snr !== null && packet.snr !== undefined ? `${packet.snr.toFixed(1)}` : t('common.na')}
+                      </td>
+                    ),
+                    rssi: (
+                      <td className="rssi">
+                        {packet.rssi !== null && packet.rssi !== undefined ? `${packet.rssi.toFixed(0)}` : t('common.na')}
+                      </td>
+                    ),
+                    hops: (
+                      <td className="hops">
+                        {hops !== null ? (
+                          packet.relay_node !== undefined && packet.relay_node !== null ? (
+                            <span
+                              className="hops-link"
+                              onClick={(e) => handleRelayClick(packet, e)}
+                              title={t('packet_monitor.click_for_relay')}
+                            >
+                              {hops}/{packet.hop_start}
+                            </span>
+                          ) : (
+                            <>{hops}/{packet.hop_start}</>
+                          )
+                        ) : (
+                          t('common.na')
+                        )}
+                      </td>
+                    ),
+                    last_hop: (
+                      <td className="last-hop">
+                        {(() => {
+                          if (hops === 0) {
+                            // Direct packet (0 hops)
+                            return t('packet_monitor.direct');
+                          } else if (hops !== null && hops > 0) {
+                            // Relayed packet - show most likely relay name
+                            const relayName = getMostLikelyRelayName(packet.relay_node, packet.rssi);
+                            const isEstimate = packet.relay_node === 0 || packet.relay_node === undefined || packet.relay_node === null;
+                            return (
                               <span
-                                className="xeddsa-shield"
-                                title={t('packet_monitor.xeddsa_signed', 'Signed packet: XEdDSA signature verified by the device (firmware 2.8+)')}
+                                className={`relay-link ${isEstimate ? 'estimated' : ''}`}
+                                onClick={(e) => handleRelayClick(packet, e)}
+                                title={isEstimate ? t('packet_monitor.estimated_relay') : t('packet_monitor.click_for_relay')}
                               >
-                                {' '}<UiIcon name="securityCheck" size={14} />
+                                {relayName || '?'}
                               </span>
-                            )}
-                            {/* Data.bitfield bit 2: sender flagged it as an automation send (#6449) */}
-                            {packet.is_automation && (
+                            );
+                          } else {
+                            return t('common.na');
+                          }
+                        })()}
+                      </td>
+                    ),
+                    size: (
+                      <td className="size">
+                        {packet.payload_size ?? t('common.na')}
+                      </td>
+                    ),
+                    content: (
+                      <td className="content">
+                        {packet.encrypted ? (
+                          <span className="encrypted-indicator"><UiIcon name="encrypted" size={14} /> {t('packet_monitor.encrypted')}</span>
+                        ) : (
+                          <span className="content-preview">
+                            {packet.decrypted_by === 'server' && (
                               <span
-                                className="automation-badge"
-                                title={t('packet_monitor.is_automation', 'Automation packet: the sender flagged it as sent by a bot or script')}
-                                aria-label={t('packet_monitor.is_automation', 'Automation packet: the sender flagged it as sent by a bot or script')}
-                                role="img"
+                                className="decryption-indicator server"
+                                title={t('packet_monitor.decrypted_by_server')}
+                                style={{
+                                  marginRight: '0.25rem',
+                                  color: 'var(--color-accent)',
+                                  cursor: 'help'
+                                }}
                               >
-                                {' '}<UiIcon name="bot" size={14} />
+                                <UiIcon name="key" size={14} />
                               </span>
                             )}
-                          </td>
-                          <td className="channel" style={{ width: '110px' }} title={packet.encrypted && packet.channel !== undefined && packet.channel > 7 ? `Encrypted channel (hash: ${packet.channel})` : undefined}>
-                            {packet.encrypted && packet.channel !== undefined && packet.channel > 7 ? `?? (ch: ${packet.channel})` : (packet.channel ?? t('common.na'))}
-                          </td>
-                          <td className="snr" style={{ width: '60px' }}>
-                            {packet.snr !== null && packet.snr !== undefined ? `${packet.snr.toFixed(1)}` : t('common.na')}
-                          </td>
-                          <td className="rssi" style={{ width: '60px' }}>
-                            {packet.rssi !== null && packet.rssi !== undefined ? `${packet.rssi.toFixed(0)}` : t('common.na')}
-                          </td>
-                          <td className="hops" style={{ width: '60px' }}>
-                            {hops !== null ? (
-                              packet.relay_node !== undefined && packet.relay_node !== null ? (
-                                <span
-                                  className="hops-link"
-                                  onClick={(e) => handleRelayClick(packet, e)}
-                                  title={t('packet_monitor.click_for_relay')}
-                                >
-                                  {hops}/{packet.hop_start}
-                                </span>
-                              ) : (
-                                <>{hops}/{packet.hop_start}</>
-                              )
-                            ) : (
-                              t('common.na')
-                            )}
-                          </td>
-                          <td className="last-hop" style={{ width: '80px' }}>
-                            {(() => {
-                              if (hops === 0) {
-                                // Direct packet (0 hops)
-                                return t('packet_monitor.direct');
-                              } else if (hops !== null && hops > 0) {
-                                // Relayed packet - show most likely relay name
-                                const relayName = getMostLikelyRelayName(packet.relay_node, packet.rssi);
-                                const isEstimate = packet.relay_node === 0 || packet.relay_node === undefined || packet.relay_node === null;
-                                return (
-                                  <span
-                                    className={`relay-link ${isEstimate ? 'estimated' : ''}`}
-                                    onClick={(e) => handleRelayClick(packet, e)}
-                                    title={isEstimate ? t('packet_monitor.estimated_relay') : t('packet_monitor.click_for_relay')}
-                                  >
-                                    {relayName || '?'}
-                                  </span>
-                                );
-                              } else {
-                                return t('common.na');
-                              }
-                            })()}
-                          </td>
-                          <td className="size" style={{ width: '60px' }}>
-                            {packet.payload_size ?? t('common.na')}
-                          </td>
-                          <td className="content" style={{ minWidth: '200px' }}>
-                            {packet.encrypted ? (
-                              <span className="encrypted-indicator"><UiIcon name="encrypted" size={14} /> {t('packet_monitor.encrypted')}</span>
-                            ) : (
-                              <span className="content-preview">
-                                {packet.decrypted_by === 'server' && (
-                                  <span
-                                    className="decryption-indicator server"
-                                    title={t('packet_monitor.decrypted_by_server')}
-                                    style={{
-                                      marginRight: '0.25rem',
-                                      color: 'var(--color-accent)',
-                                      cursor: 'help'
-                                    }}
-                                  >
-                                    <UiIcon name="key" size={14} />
-                                  </span>
-                                )}
-                                {packet.decrypted_by === 'node' && (
-                                  <span
-                                    className="decryption-indicator node"
-                                    title={t('packet_monitor.decrypted_by_node')}
-                                    style={{
-                                      marginRight: '0.25rem',
-                                      color: 'var(--color-success)',
-                                      cursor: 'help'
-                                    }}
-                                  >
-                                    <UiIcon name="unlock" size={14} />
-                                  </span>
-                                )}
-                                {packet.payload_preview || t('packet_monitor.no_preview')}
+                            {packet.decrypted_by === 'node' && (
+                              <span
+                                className="decryption-indicator node"
+                                title={t('packet_monitor.decrypted_by_node')}
+                                style={{
+                                  marginRight: '0.25rem',
+                                  color: 'var(--color-success)',
+                                  cursor: 'help'
+                                }}
+                              >
+                                <UiIcon name="unlock" size={14} />
                               </span>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                            {packet.payload_preview || t('packet_monitor.no_preview')}
+                          </span>
+                        )}
+                      </td>
+                    ),
+                  };
+                  return (
+                    <tr
+                      key={packet.id}
+                      onClick={() => setSelectedPacket(packet)}
+                      className={`${selectedPacket?.id === packet.id ? 'selected' : ''}${packet.spoof_suspected ? ' spoofed-row' : ''}`}
+                      style={{ height: `${virtualRow.size}px`, transform: `translateY(${virtualRow.start}px)` }}
+                    >
+                      {columns.visible.map(id => <Fragment key={id}>{cells[id]}</Fragment>)}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
         </div>
       </div>
