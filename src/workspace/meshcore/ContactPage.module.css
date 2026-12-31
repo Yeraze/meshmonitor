@@ -350,3 +350,7 @@ button.segment {
 .stack[data-phone] .pair {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.sheetPad {
+  padding: 4px 20px 12px;
+}

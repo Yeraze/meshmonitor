@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MeshCoreContact } from '../../utils/meshcoreHelpers';
 import {
@@ -46,6 +46,14 @@ import SmartHopsGraphs from '../SmartHopsGraphs';
 import LinkQualityGraph from '../LinkQualityGraph';
 import { isClockNotSet, formatCompactSpan } from '../../utils/securityClock';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { AuthContext } from '../../contexts/authContextObject';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
+import {
+  formatMeshCoreContactUrl,
+  isValidMeshCoreExportKey,
+  type ExportContactOptions,
+} from './meshcoreContactQr';
+import { MeshCoreContactQrModal } from './MeshCoreContactQrModal';
 
 /** Stand-in so the fetch hook can run unconditionally when no actions are wired. */
 const NO_NEIGHBOURS_FETCH_ACTIONS: MeshCoreNeighboursFetchActions = {
@@ -130,8 +138,12 @@ interface MeshCoreContactDetailPanelProps {
   /** Add a node the radio doesn't hold to its contact list (#5349). Shown
    *  only when `contact.onDevice === false`. Unset hides the button. */
   onAddToDevice?: (publicKey: string, confirmFull?: boolean) => Promise<AddContactToDeviceResponse>;
-  /** Export a contact as a signed advert blob. Unset hides the Export button. */
-  onExportContact?: (publicKey: string) => Promise<number[] | null>;
+  /** Export a contact as a signed advert blob. Unset hides the Export and QR Code buttons. */
+  onExportContact?: (publicKey: string, opts?: ExportContactOptions) => Promise<number[] | null>;
+  /** Whether the radio is currently connected for starting a new contact export.
+   *  Tracked separately from `onExportContact` so a transient disconnect hides
+   *  the trigger buttons without unmounting an open QR modal. Defaults to true. */
+  exportConnected?: boolean;
   /** Query the neighbour list from a remote repeater. Unset hides the
    *  Neighbours button. Used only when `neighboursFetchActions` is unset:
    *  it reads one page, so at most 10 neighbours (#5413). */
@@ -234,6 +246,7 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
   onRemoveContact,
   onAddToDevice,
   onExportContact,
+  exportConnected = true,
   onGetNeighbours,
   neighboursFetchActions,
   canWriteNodes = false,
@@ -347,9 +360,10 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  // Export contact state
+  // Export contact state & QR modal (#6257)
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
 
   // Neighbours state
   const [neighboursLoading, setNeighboursLoading] = useState(false);
@@ -409,6 +423,7 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
     setRemoveError(null);
     setExporting(false);
     setExportSuccess(false);
+    setQrModalOpen(false);
     setNeighboursLoading(false);
     setNeighboursData(null);
     setPinging(false);
@@ -503,8 +518,20 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
     !!onDiscoverPath && canWriteNodes && isCompanion;
   const canShowRemoveButton =
     !!onRemoveContact && canWriteNodes && isCompanion;
-  const canShowExportButton =
-    !!onExportContact && isCompanion;
+  const auth = useContext(AuthContext);
+  const publicView = usePublicInstanceView();
+  const exportAuthBlocked =
+    publicView.active || (auth !== undefined && auth.authStatus?.authenticated !== true);
+  const canMountExport =
+    !!onExportContact && isCompanion && isValidMeshCoreExportKey(publicKey) && !exportAuthBlocked;
+  const canShowExportButton = canMountExport && exportConnected;
+  const exportNotOnDevice = contact?.onDevice === false;
+  const exportNotOnDeviceTitle = exportNotOnDevice
+    ? t('meshcore.not_on_device.control_tooltip', "This node is not in the radio's contact list. Add it to the radio first.")
+    : undefined;
+  useEffect(() => {
+    if (!canMountExport) setQrModalOpen(false);
+  }, [canMountExport]);
   const canShowNeighboursButton =
     !!onGetNeighbours && isCompanion && advType === 2;
 
@@ -839,8 +866,8 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
     setExportSuccess(false);
     try {
       const bytes = await onExportContact(publicKey);
-      if (bytes) {
-        const url = `meshcore://${bytes.map(b => b.toString(16).padStart(2, '0')).join('')}`;
+      if (bytes && bytes.length > 0) {
+        const url = formatMeshCoreContactUrl(bytes);
         // The copy itself still happens after a contact switch: the user asked
         // to export *this* contact and is presumably about to paste it. Only
         // the on-screen confirmation is suppressed, since that would otherwise
@@ -1146,17 +1173,32 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
                   </button>
                 )}
                 {canShowExportButton && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={handleExportContact}
-                    disabled={exporting}
-                    aria-label={t('meshcore.contact_details.export_contact_button', 'Export')}
-                  >
-                    {exporting
-                      ? t('meshcore.contact_details.export_contact_running', 'Exporting…')
-                      : t('meshcore.contact_details.export_contact_button', 'Export')}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleExportContact}
+                      disabled={exporting || exportNotOnDevice}
+                      title={exportNotOnDeviceTitle}
+                      aria-label={t('meshcore.contact_details.export_contact_button', 'Export')}
+                    >
+                      {exporting
+                        ? t('meshcore.contact_details.export_contact_running', 'Exporting…')
+                        : t('meshcore.contact_details.export_contact_button', 'Export')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setQrModalOpen(true)}
+                      disabled={exportNotOnDevice}
+                      title={exportNotOnDeviceTitle}
+                      aria-haspopup="dialog"
+                      aria-label={t('meshcore.contact_qr.button', 'QR Code')}
+                    >
+                      <UiIcon name="qrCode" size={14} />{' '}
+                      {t('meshcore.contact_qr.button', 'QR Code')}
+                    </button>
+                  </>
                 )}
                 {canShowNeighboursButton && (
                   <button
@@ -1895,6 +1937,17 @@ export const MeshCoreContactDetailPanel: React.FC<MeshCoreContactDetailPanelProp
           onClose={() => setOverrideModalOpen(false)}
           onSave={(_nodeNum, data) => onSetPositionOverride!(publicKey, data)}
           getNodeName={() => name}
+        />
+      )}
+
+      {canMountExport && onExportContact && (
+        <MeshCoreContactQrModal
+          isOpen={qrModalOpen}
+          onClose={() => setQrModalOpen(false)}
+          contactName={name}
+          exportKey={publicKey}
+          advType={advType}
+          onExport={onExportContact}
         />
       )}
     </div>

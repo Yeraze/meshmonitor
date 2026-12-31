@@ -12,6 +12,7 @@ import { getMeshCoreMessageContentMatchKeys } from '../../utils/messageContentFi
 import { meshcoreRoleIconName, meshcoreRoleLabelKey, meshcoreRoleLabel, isMeshCoreInfrastructureAdvType } from './meshcoreRole';
 import { MeshCoreMessageStream } from './MeshCoreMessageStream';
 import { MeshCoreContactDetailPanel } from './MeshCoreContactDetailPanel';
+import { canExportMeshCoreContact } from './meshcoreContactQr';
 import { MeshCoreNodeTelemetryConfig } from './MeshCoreNodeTelemetryConfig';
 import { MeshCoreTelemetrySubscription } from './MeshCoreTelemetrySubscription';
 import { SUBSCRIBABLE_ADV_TYPES } from '../../utils/meshcoreTelemetrySubscription';
@@ -152,6 +153,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   const contactTokenImport = useContactTokenImport(status, actions.importContactToken);
   const contactShare = useMemo(() => ({ selfNode: status?.localNode ?? null }), [status?.localNode]);
 
+  const canReadNodes = hasPermission('nodes', 'read', sourceId ? { sourceId } : undefined);
   const canWriteNodes = hasPermission('nodes', 'write');
   const canTraceroute = hasPermission('traceroute', 'write');
   const canRemoteAdmin = hasPermission('remote_admin', 'write');
@@ -907,7 +909,17 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                 onDiscoverPath={actions.discoverContactPath}
                 onRemoveContact={actions.removeContact}
                 onAddToDevice={actions.addContactToDevice}
-                onExportContact={actions.exportContact}
+                onExportContact={
+                  canExportMeshCoreContact({
+                    authenticated: authStatus?.authenticated === true,
+                    canReadNodes,
+                    isCompanion,
+                    exportKey: selected,
+                  })
+                    ? actions.exportContact
+                    : undefined
+                }
+                exportConnected={connected}
                 onGetNeighbours={actions.getNeighbours}
                 neighboursFetchActions={{
                   startNeighboursFetch: actions.startNeighboursFetch,

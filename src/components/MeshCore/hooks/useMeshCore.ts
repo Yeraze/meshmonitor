@@ -539,7 +539,10 @@ export interface MeshCoreActions {
   setNodePositionOverride: (publicKey: string, data: MeshCorePositionOverrideInput) => Promise<void>;
   /** Export a contact as a signed advert blob for sharing. Pass 'self' to
    *  export the local node's identity. Returns the raw bytes or null. */
-  exportContact: (publicKey: string) => Promise<number[] | null>;
+  exportContact: (
+    publicKey: string,
+    opts?: { quiet?: boolean; onError?: (message: string) => void },
+  ) => Promise<number[] | null>;
   /** Import a contact from a signed advert blob. Refreshes contacts on
    *  success. */
   importContact: (advertBytes: number[]) => Promise<boolean>;
@@ -2195,19 +2198,27 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
     await loadSnapshot();
   }, [mcPrefix, csrfFetch, loadSnapshot]);
 
-  const exportContact = useCallback(async (publicKey: string): Promise<number[] | null> => {
+  const exportContact = useCallback(async (
+    publicKey: string,
+    opts?: { quiet?: boolean; onError?: (message: string) => void },
+  ): Promise<number[] | null> => {
     try {
       const response = await csrfFetch(
         `${mcPrefix}/contacts/${encodeURIComponent(publicKey)}/export`,
       );
       const data = await parseJsonResponse(response);
       if (!data.success) {
-        setError(data.error || 'Failed to export contact');
+        const serverMessage =
+          typeof data.error === 'string' && data.error.trim().length > 0
+            ? data.error.trim()
+            : null;
+        if (serverMessage) opts?.onError?.(serverMessage);
+        if (!opts?.quiet) setError(serverMessage || 'Failed to export contact');
         return null;
       }
       return data.data?.advertBytes ?? null;
     } catch (_err) {
-      setError('Failed to export contact');
+      if (!opts?.quiet) setError('Failed to export contact');
       return null;
     }
   }, [mcPrefix, csrfFetch]);

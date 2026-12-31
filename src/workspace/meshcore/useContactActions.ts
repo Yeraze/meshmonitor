@@ -20,6 +20,7 @@ import type {
 } from '../../components/MeshCore/hooks/useMeshCore';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { formatMeshCoreContactUrl } from '../../components/MeshCore/meshcoreContactQr';
 
 /** Today's Discover Path progress (#5508); the countdown sends nothing. */
 export type DiscoverState =
@@ -184,8 +185,8 @@ export function useContactActions(publicKey: string, contact: MeshCoreContact | 
     setExported(false);
     try {
       const bytes = await actions.exportContact(publicKey);
-      if (!bytes) return;
-      const url = `meshcore://${bytes.map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+      if (!bytes || bytes.length === 0) return;
+      const url = formatMeshCoreContactUrl(bytes);
       try {
         if (!(await copyTextToClipboard(url))) throw new Error('Clipboard copy failed');
       } catch {

@@ -15,7 +15,7 @@
  *
  * Opening the page sends nothing; it only reads.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
@@ -27,6 +27,8 @@ import apiService from '../../services/api';
 import { getTelemetryLabel } from '../../components/TelemetryChart';
 import { useToast } from '../../components/ToastContainer';
 import { UiIcon } from '../../components/icons';
+import { MeshCoreContactQrBody } from '../../components/MeshCore/MeshCoreContactQrModal';
+import { canExportMeshCoreContact } from '../../components/MeshCore/meshcoreContactQr';
 import { formatDateTime } from '../../utils/datetime';
 import { logger } from '../../utils/logger';
 import SendsLine from '../patterns/SendsLine';
@@ -114,13 +116,18 @@ export default function MeshCoreInfoPage() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const { sourceId, deviceName, meshCore } = useMeshCoreRuntime();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authStatus } = useAuth();
   const { timeFormat, dateFormat } = useSettings();
   const { showToast } = useToast();
   const [hours, setHours] = useState<number>(24);
   const [allGraphs, setAllGraphs] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  useEffect(() => {
+    setQrOpen(false);
+  }, [sourceId]);
   const [syncing, setSyncing] = useState(false);
   const canFavorite = hasPermission('settings', 'write', { sourceId });
+  const canReadNodes = hasPermission('nodes', 'read', { sourceId });
   const base = `/source/${encodeURIComponent(sourceId)}`;
 
   // Today's read and cadence (MeshCoreInfoView).
@@ -363,7 +370,21 @@ export default function MeshCoreInfoPage() {
     <div className={styles.page} data-phone={isPhone || undefined}>
       {head}
       <div className={styles.grid}>
-        {section(t('meshcore.info.identity', 'Identity'), kv(identityRows))}
+        {section(
+          t('meshcore.info.identity', 'Identity'),
+          kv(identityRows),
+          canExportMeshCoreContact({
+            authenticated: authStatus?.authenticated === true,
+            canReadNodes,
+            isCompanion,
+            connected: meshCore.status?.connected ?? false,
+          }) ? (
+            <button type="button" className={styles.button} aria-haspopup="dialog" onClick={() => setQrOpen(true)}>
+              <UiIcon name="qrCode" size={15} />
+              {t('meshcore.contact_qr.button', 'QR Code')}
+            </button>
+          ) : undefined,
+        )}
         {section(t('meshcore.info.radio', 'Radio'), kv(radioRows))}
         {section(t('meshcore.info.health', 'Current health'), health)}
         {!isPhone && section(
@@ -408,6 +429,17 @@ export default function MeshCoreInfoPage() {
             const list = grouped.get(type)!;
             return [withUnit(type, unit), list[list.length - 1].value.toLocaleString()] as [string, string];
           }))}
+        </div>
+      </Sheet>
+      <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title={t('meshcore.contact_qr.title', 'Contact QR code')}>
+        <div className={styles.sheet} data-phone={isPhone || undefined}>
+          <MeshCoreContactQrBody
+            contactName={identity.name || deviceName}
+            exportKey="self"
+            displayPublicKey={identity.publicKey}
+            advType={1}
+            onExport={meshCore.actions.exportContact}
+          />
         </div>
       </Sheet>
     </div>

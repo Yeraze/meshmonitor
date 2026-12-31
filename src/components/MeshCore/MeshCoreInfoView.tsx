@@ -21,7 +21,7 @@
  * the Node Details chart dropdown and on the Dashboard (#5550).
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -36,6 +36,9 @@ import { useToast } from '../ToastContainer';
 import { getTelemetryLabel } from '../TelemetryChart';
 import { logger } from '../../utils/logger';
 import { MAX_MARKER_POINTS } from '../../utils/telemetryChartDensity';
+import { UiIcon } from '../icons';
+import { canExportMeshCoreContact, type ExportContactOptions } from './meshcoreContactQr';
+import { MeshCoreContactQrModal } from './MeshCoreContactQrModal';
 import styles from './MeshCoreInfoView.module.css';
 import FavoriteStarButton from '../FavoriteStarButton';
 
@@ -143,6 +146,7 @@ interface MeshCoreInfoViewProps {
   sourceId: string;
   status: ConnectionStatus | null;
   onSyncTime?: () => Promise<boolean>;
+  onExportSelf?: (publicKey: string, opts?: ExportContactOptions) => Promise<number[] | null>;
 }
 
 function fmtUptime(secs?: number): string {
@@ -184,14 +188,19 @@ function fmtFreq(mhz?: number): string {
   return `${mhz.toFixed(3)} MHz`;
 }
 
-export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sourceId, status, onSyncTime }) => {
+export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sourceId, status, onSyncTime, onExportSelf }) => {
   const { t } = useTranslation();
   const [hours, setHours] = useState<HoursOption>(24);
-  const { hasPermission } = useAuth();
+  const [qrOpen, setQrOpen] = useState(false);
+  useEffect(() => {
+    setQrOpen(false);
+  }, [sourceId]);
+  const { hasPermission, authStatus } = useAuth();
   const { showToast } = useToast();
   // Favorites live in per-source settings, so saving one needs settings:write
   // on this source — the star is hidden for users who can't save it (#5549).
   const canFavorite = hasPermission('settings', 'write', { sourceId });
+  const canReadNodes = hasPermission('nodes', 'read', { sourceId });
 
   // Fetch identity + latest snapshot from the server. Refetch every 30s so the
   // dashboard reflects each new poll cycle without being chatty.
@@ -321,6 +330,25 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
                 : '—'}
             </dd>
           </dl>
+          {onExportSelf &&
+            canExportMeshCoreContact({
+              authenticated: authStatus?.authenticated === true,
+              canReadNodes,
+              isCompanion,
+              connected: status?.connected ?? false,
+            }) && (
+            <div className={styles.identityActions}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setQrOpen(true)}
+                aria-haspopup="dialog"
+              >
+                <UiIcon name="qrCode" size={14} />{' '}
+                {t('meshcore.contact_qr.button', 'QR Code')}
+              </button>
+            </div>
+          )}
           </CollapsibleSection>
         </section>
 
@@ -493,6 +521,23 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
           )}
           </CollapsibleSection>
         </section>
+      )}
+
+      {onExportSelf &&
+        canExportMeshCoreContact({
+          authenticated: authStatus?.authenticated === true,
+          canReadNodes,
+          isCompanion,
+        }) && (
+        <MeshCoreContactQrModal
+          isOpen={qrOpen}
+          onClose={() => setQrOpen(false)}
+          contactName={identity.name || t('meshcore.contact_qr.this_node', 'This node')}
+          exportKey="self"
+          displayPublicKey={identity.publicKey}
+          advType={1}
+          onExport={onExportSelf}
+        />
       )}
     </div>
   );

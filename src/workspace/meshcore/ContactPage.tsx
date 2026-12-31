@@ -25,6 +25,8 @@ import { useToast } from '../../components/ToastContainer';
 import { useQuery } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreNeighboursFetchProgress } from '../../components/MeshCore/MeshCoreNeighboursFetchProgress';
+import { MeshCoreContactQrBody } from '../../components/MeshCore/MeshCoreContactQrModal';
+import { isValidMeshCoreExportKey } from '../../components/MeshCore/meshcoreContactQr';
 import { MeshCoreNotOnDeviceNotice } from '../../components/MeshCore/MeshCoreNotOnDeviceNotice';
 import { MeshCoreCompanionRemoteConsole } from '../../components/MeshCore/MeshCoreCompanionRemoteConsole';
 import { MeshCoreNodeNeighboursConfig } from '../../components/MeshCore/MeshCoreNodeNeighboursConfig';
@@ -91,7 +93,7 @@ const CONTACT_FLAG_REMOTE_CLI = 0x10;
 const REPEATER = 2;
 const ROOM_SERVER = 3;
 
-type Dialog = 'reset' | 'share' | 'remove' | 'block' | 'override' | 'path' | null;
+type Dialog = 'reset' | 'share' | 'remove' | 'block' | 'override' | 'path' | 'qr' | null;
 
 export default function ContactPage({ publicKey, tab }: { publicKey: string; tab: string }) {
   const { t } = useTranslation();
@@ -144,6 +146,21 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   // Writes to the radio's contact record (not the mesh): no receive-only check, as today.
   const radioReason = (resource: ResourceType) =>
     needs(resource) ?? (!connected ? t('source.status_disconnected') : !isCompanion ? t('workspace.meshcore.companion_only') : undefined);
+  // Export & QR read signed advert bytes from the Companion (requireAuth + nodes:read on the server).
+  const exportReason =
+    authStatus?.authenticated !== true
+      ? t('meshcore.contact_qr.sign_in_required', 'Sign in to export contacts.')
+      : !hasPermission('nodes', 'read', scope)
+        ? needsPermission(t, 'nodes', 'read')
+        : !isCompanion
+          ? t('workspace.meshcore.companion_only')
+          : !connected
+            ? t('source.status_disconnected')
+            : contact.onDevice === false
+              ? t('meshcore.not_on_device.control_tooltip', "This node is not in the radio's contact list. Add it to the radio first.")
+              : !isValidMeshCoreExportKey(pk)
+                ? t('meshcore.contact_qr.export_failed', 'Could not export this contact. Make sure the Companion radio is connected and holds this contact.')
+                : undefined;
   const pathLen = contact.pathLen;
   const pathKnown = typeof pathLen === 'number' && pathLen >= 0;
   // A direct neighbour is traced through its own hash (#5914): only a repeater or room server forwards it.
@@ -206,7 +223,9 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
       { id: 'share', icon: 'radioSignal', label: t('workspace.meshcore.share_contact'), sends: t('workspace.meshcore.sends_share'),
         reason: sendReason('nodes'), busy: a.sharing, run: () => setDialog('share') },
       { id: 'export', icon: 'copy', label: t('workspace.meshcore.export_contact'), hint: t('workspace.meshcore.export_hint'),
-        reason: isCompanion ? undefined : t('workspace.meshcore.companion_only'), busy: a.exporting, run: () => void a.runExport() },
+        reason: exportReason, busy: a.exporting, run: () => void a.runExport() },
+      { id: 'qr', icon: 'qrCode', label: t('meshcore.contact_qr.button', 'QR Code'), hint: t('meshcore.contact_qr.menu_hint', 'Show scannable QR code and meshcore:// URL'),
+        reason: exportReason, run: () => setDialog('qr') },
       { id: 'remove', icon: 'delete', label: t('workspace.meshcore.remove'), hint: t('workspace.meshcore.remove_hint'), danger: true,
         reason: radioReason('nodes'), busy: a.removing, run: () => setDialog('remove') },
     ],
@@ -307,20 +326,29 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
         {a.cliError && <p className={styles.error} role="alert">{a.cliError}</p>}
       </div>
     );
+    const shareReason = sendReason('nodes');
+    const shareExportReasons = [shareReason, exportReason].filter(
+      (reason, idx, arr): reason is string => Boolean(reason) && arr.indexOf(reason) === idx,
+    );
     const shareExport = (
       <div className={styles.buttons}>
-        <button type="button" className={styles.button} disabled={!!sendReason('nodes') || a.sharing} title={sendReason('nodes')} onClick={() => setDialog('share')}>
+        <button type="button" className={styles.button} disabled={!!shareReason || a.sharing} title={shareReason} onClick={() => setDialog('share')}>
           <UiIcon name="link" size={16} />
           {t('workspace.meshcore.share_contact')}
         </button>
-        <button type="button" className={styles.button} disabled={!isCompanion || a.exporting} title={isCompanion ? undefined : t('workspace.meshcore.companion_only')}
+        <button type="button" className={styles.button} disabled={!!exportReason || a.exporting} title={exportReason}
           onClick={() => void a.runExport()}>
           <UiIcon name="download" size={16} />
           {t('workspace.meshcore.export_contact')}
         </button>
-        {(sendReason('nodes') ?? (isCompanion ? undefined : t('workspace.meshcore.companion_only'))) && (
-          <p className={styles.reason}>{sendReason('nodes') ?? t('workspace.meshcore.companion_only')}</p>
-        )}
+        <button type="button" className={styles.button} disabled={!!exportReason} title={exportReason}
+          aria-haspopup="dialog" onClick={() => setDialog('qr')}>
+          <UiIcon name="qrCode" size={16} />
+          {t('meshcore.contact_qr.button', 'QR Code')}
+        </button>
+        {shareExportReasons.map((reason) => (
+          <p key={reason} className={styles.reason}>{reason}</p>
+        ))}
         {a.shareNote && <p className={a.shareNote.ok ? styles.ok : styles.error} role={a.shareNote.ok ? 'status' : 'alert'}>{a.shareNote.text}</p>}
         {a.exported && <p className={styles.ok} role="status">{t('meshcore.contact_details.export_contact_success', 'Copied to clipboard.')}</p>}
       </div>
@@ -520,6 +548,16 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
       <Sheet open={dialog === 'path'} onClose={close} title={t('workspace.meshcore.edit_path')}>
         <PathEditor outPath={contact.outPath} contacts={contacts} reason={radioReason('nodes')}
           onSave={(path, width) => actions.setContactOutPath(pk, path, width)} onSaved={close} />
+      </Sheet>
+      <Sheet open={dialog === 'qr'} onClose={close} title={t('meshcore.contact_qr.title', 'Contact QR code')}>
+        <div className={styles.sheetPad}>
+          <MeshCoreContactQrBody
+            contactName={name}
+            exportKey={pk}
+            advType={advType}
+            onExport={actions.exportContact}
+          />
+        </div>
       </Sheet>
     </div>
   );

@@ -53,6 +53,8 @@ import {
 import styles from './MeshCoreRoomsView.module.css';
 import { MeshCoreRoomGuestHint } from './MeshCoreRoomGuestHint';
 import { MeshCoreRoomResync } from './MeshCoreRoomResync';
+import { canExportMeshCoreContact } from './meshcoreContactQr';
+import { MeshCoreContactQrModal } from './MeshCoreContactQrModal';
 import { MESHCORE_MAX_MESSAGE_BYTES_DM } from '../../utils/meshcoreMessageLimits';
 import { isMobileLayoutViewport } from '../../utils/sidebarWidth';
 
@@ -125,11 +127,16 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
   const contactTokenImport = useContactTokenImport(status, actions.importContactToken);
 
   const canConfig = hasPermission('configuration', 'write');
+  const canReadNodes = hasPermission('nodes', 'read', sourceId ? { sourceId } : undefined);
 
   const [selectedRoom, setSelectedRoom] = useState<string | null>(initialRoom ?? null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   useEffect(() => {
     if (initialRoom) setSelectedRoom(initialRoom);
   }, [initialRoom]);
+  useEffect(() => {
+    setQrModalOpen(false);
+  }, [selectedRoom, sourceId]);
   const [loggedInRooms, setLoggedInRooms] = useState<Set<string>>(new Set());
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -905,6 +912,25 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
                     ? t('meshcore.rooms.login_with_saved_button', 'Log in with saved password')
                     : t('meshcore.rooms.login_button', 'Login')}
               </button>
+              {selectedRoom &&
+                canExportMeshCoreContact({
+                  authenticated: authStatus?.authenticated === true,
+                  canReadNodes,
+                  isCompanion: status?.deviceType === DEVICE_TYPE_COMPANION,
+                  connected,
+                  onDevice: activeRoom?.onDevice,
+                  exportKey: selectedRoom,
+                }) && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setQrModalOpen(true)}
+                  aria-haspopup="dialog"
+                >
+                  <UiIcon name="qrCode" size={14} />{' '}
+                  {t('meshcore.contact_qr.button', 'QR Code')}
+                </button>
+              )}
             </div>
             {!useSavedLogin && (
               <MeshCoreRoomGuestHint
@@ -960,6 +986,24 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
               <span className="meshcore-room-stats-name">
                 {activeRoom?.advName || activeRoom?.name || selectedRoom.substring(0, 16) + '…'}
               </span>
+              {canExportMeshCoreContact({
+                authenticated: authStatus?.authenticated === true,
+                canReadNodes,
+                isCompanion: status?.deviceType === DEVICE_TYPE_COMPANION,
+                connected,
+                onDevice: activeRoom?.onDevice,
+                exportKey: selectedRoom,
+              }) && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setQrModalOpen(true)}
+                  aria-haspopup="dialog"
+                >
+                  <UiIcon name="qrCode" size={14} />{' '}
+                  {t('meshcore.contact_qr.button', 'QR Code')}
+                </button>
+              )}
               {canMute && mute && (
                 <MuteMenu
                   key={selectedRoom}
@@ -1026,6 +1070,23 @@ export const MeshCoreRoomsView: React.FC<MeshCoreRoomsViewProps> = ({
           </>
         )}
       </div>
+
+      {selectedRoom &&
+        canExportMeshCoreContact({
+          authenticated: authStatus?.authenticated === true,
+          canReadNodes,
+          isCompanion: status?.deviceType === DEVICE_TYPE_COMPANION,
+          exportKey: selectedRoom,
+        }) && (
+        <MeshCoreContactQrModal
+          isOpen={qrModalOpen}
+          onClose={() => setQrModalOpen(false)}
+          contactName={activeRoom ? roomLabel(activeRoom) : `${selectedRoom.substring(0, 12)}…`}
+          exportKey={selectedRoom}
+          advType={3}
+          onExport={actions.exportContact}
+        />
+      )}
     </div>
   );
 };

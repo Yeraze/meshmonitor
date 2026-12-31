@@ -20,11 +20,18 @@ vi.mock('react-i18next', async () => {
 });
 
 // #5549: the favorite star is gated on settings:write for this source.
-const authState = vi.hoisted(() => ({ canWriteSettings: true, calls: [] as unknown[][] }));
+const authState = vi.hoisted(() => ({
+  authenticated: true,
+  canWriteSettings: true,
+  canReadNodes: true,
+  calls: [] as unknown[][],
+}));
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
+    authStatus: { authenticated: authState.authenticated },
     hasPermission: (...args: unknown[]) => {
       authState.calls.push(args);
+      if (args[0] === 'nodes' && args[1] === 'read') return authState.canReadNodes;
       return authState.canWriteSettings;
     },
   }),
@@ -35,6 +42,9 @@ vi.mock('../../hooks/useCsrfFetch', () => ({
 const showToastMock = vi.fn();
 vi.mock('../ToastContainer', () => ({
   useToast: () => ({ showToast: showToastMock }),
+}));
+vi.mock('../common/QrCodeCanvas', () => ({
+  QrCodeCanvas: ({ value }: { value: string }) => <canvas data-testid="qr-canvas" data-value={value} />,
 }));
 
 // Recharts uses ResizeObserver. jsdom doesn't ship it, and the graph grid
@@ -59,7 +69,9 @@ const PK = 'a'.repeat(60) + 'beef';
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  authState.authenticated = true;
   authState.canWriteSettings = true;
+  authState.canReadNodes = true;
   authState.calls = [];
 });
 
@@ -402,5 +414,149 @@ describe('MeshCoreInfoView', () => {
     await waitFor(() => {
       expect(screen.getByText(/source disconnected/i)).toBeTruthy();
     });
+  });
+
+  it('opens the self QR modal when QR Code is clicked on a connected Companion', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/meshcore/info')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                sourceId: 'src-a',
+                connected: true,
+                deviceType: 1,
+                deviceTypeName: 'Companion',
+                identity: { publicKey: PK, name: 'Polaris-Base', advType: 1, model: 'Heltec V3' },
+                latest: null,
+                telemetryRef: null,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as unknown as typeof fetch,
+    );
+
+    const onExportSelf = vi.fn().mockResolvedValue([0xab, 0xcd]);
+    render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: true, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
+          onExportSelf={onExportSelf}
+        />,
+      ),
+    );
+
+    const qrBtn = await screen.findByRole('button', { name: /QR Code/i });
+    fireEvent.click(qrBtn);
+
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: /MeshCore contact URL/i })).toHaveProperty('value', 'meshcore://abcd');
+    });
+    expect(onExportSelf).toHaveBeenCalledWith('self', expect.objectContaining({ quiet: true }));
+  });
+
+  it('hides the self QR Code button when disconnected, on a Repeater, unauthenticated, or lacking nodes:read', async () => {
+    const stubInfo = (deviceType: number, connected: boolean) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (url.endsWith('/meshcore/info')) {
+            return new Response(
+              JSON.stringify({
+                success: true,
+                data: {
+                  sourceId: 'src-a',
+                  connected,
+                  deviceType,
+                  deviceTypeName: deviceType === 1 ? 'Companion' : 'Repeater',
+                  identity: { publicKey: PK, name: 'Polaris-Base', advType: deviceType, model: 'Heltec V3' },
+                  latest: null,
+                  telemetryRef: null,
+                },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } });
+        }) as unknown as typeof fetch,
+      );
+    };
+
+    // Disconnected Companion
+    stubInfo(1, false);
+    const { unmount: u1 } = render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: false, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
+          onExportSelf={vi.fn()}
+        />,
+      ),
+    );
+    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    u1();
+
+    // Repeater source
+    stubInfo(2, true);
+    const { unmount: u2 } = render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: true, deviceType: 2, deviceTypeName: 'Repeater', config: null, localNode: null }}
+          onExportSelf={vi.fn()}
+        />,
+      ),
+    );
+    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    u2();
+
+    // Unauthenticated viewer
+    stubInfo(1, true);
+    authState.authenticated = false;
+    const { unmount: u3 } = render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: true, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
+          onExportSelf={vi.fn()}
+        />,
+      ),
+    );
+    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    u3();
+
+    // Authenticated without nodes:read
+    authState.authenticated = true;
+    authState.canReadNodes = false;
+    const { unmount: u4 } = render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: true, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
+          onExportSelf={vi.fn()}
+        />,
+      ),
+    );
+    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    u4();
   });
 });
