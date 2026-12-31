@@ -368,11 +368,13 @@ export function canonicalizePeerKey(
   return uniquePrefixMatch(contacts, key)?.publicKey ?? key;
 }
 
-/** True when `a` and `b` reference the same key allowing for prefix matching. */
+/** True when `a` and `b` reference the same key allowing for case-insensitive prefix matching. */
 export function peerKeysMatch(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
-  if (a === b) return true;
-  return a.startsWith(b) || b.startsWith(a);
+  const al = a.toLowerCase();
+  const bl = b.toLowerCase();
+  if (al === bl) return true;
+  return al.startsWith(bl) || bl.startsWith(al);
 }
 
 /** True when a key is a synthetic per-channel pseudo-key (`channel-<idx>`). */

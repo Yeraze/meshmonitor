@@ -118,4 +118,75 @@ describe('ContactPage review fixes', () => {
     expect(page).toMatch(/\.editor\[data-phone\] \.chipButton \{\s*min-height: 44px;\s*min-width: 44px;/);
     expect(nodes).toMatch(/\.star \{\s*width: 36px;\s*height: 36px;/);
   });
+
+  it('projects durable advert metadata on a DB-only node without synthesizing onDevice=false or rendering zero firstHeard', async () => {
+    const dbOnlyNode = {
+      publicKey: MC.glyfada,
+      name: 'Glyfada DB Only',
+      advType: 1,
+      latitude: 37.86,
+      longitude: 23.75,
+      advertSignatureVerified: true,
+      clockOffsetSeconds: 180,
+      firstHeard: 0,
+      lastHeard: Date.now() - 60_000,
+    };
+    renderMeshCore(`${HELTEC}/node/${MC.glyfada}`, {
+      fixtures: {
+        'GET /api/sources/:id/meshcore/status': () => ({ success: true, data: mcStatus }),
+        'GET /api/sources/:id/meshcore/snapshot': () => ({ success: true, data: { status: mcStatus, contacts: [], nodes: [dbOnlyNode], messages: [], seqCursor: 0 } }),
+        'GET /api/sources/:id/meshcore/contacts': () => ({ success: true, data: [], count: 0 }),
+        'GET /api/sources/:id/meshcore/nodes': () => ({ success: true, data: [dbOnlyNode], count: 1 }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Glyfada DB Only' });
+    expect(screen.getByText('Verified')).toBeInTheDocument();
+    expect(screen.getByText(/3m behind/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+    expect(screen.queryByText('First Heard')).toBeNull();
+  });
+
+  it('marks a DB-only node as not-on-device on ContactPage once Companion contacts have loaded', async () => {
+    const dbOnlyNode = {
+      publicKey: MC.weather,
+      name: 'Kifisia Weather',
+      advType: 4,
+      latitude: 38.07,
+      longitude: 23.81,
+      advertSignatureVerified: true,
+      lastHeard: Date.now() - 60_000,
+    };
+    const radioContact = { publicKey: MC.nikos, advName: 'Nikos T-Echo', advType: 1, onDevice: true };
+    const { unmount } = renderMeshCore(`${HELTEC}/node/${MC.weather}`, {
+      fixtures: {
+        'GET /api/sources/:id/meshcore/snapshot': () => ({
+          success: true,
+          data: { status: mcStatus, contacts: [radioContact], nodes: [dbOnlyNode], messages: [], seqCursor: 0 },
+        }),
+        'GET /api/sources/:id/meshcore/contacts': () => ({ success: true, data: [radioContact], count: 1 }),
+        'GET /api/sources/:id/meshcore/nodes': () => ({ success: true, data: [dbOnlyNode], count: 1 }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Kifisia Weather' });
+    expect(screen.getByText('Verified')).toBeInTheDocument();
+    expect(screen.getByTestId('meshcore-not-on-device')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export meshcore://' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'QR Code' })).toBeEnabled();
+    unmount();
+
+    // Synthetic local-only contact list (before radio contacts load) must NOT set onDevice=false.
+    const localOnly = { publicKey: MC.self, advName: 'Heltec MeshCore', advType: 1, isLocal: true };
+    renderMeshCore(`${HELTEC}/node/${MC.weather}`, {
+      fixtures: {
+        'GET /api/sources/:id/meshcore/snapshot': () => ({
+          success: true,
+          data: { status: mcStatus, contacts: [localOnly], nodes: [dbOnlyNode], messages: [], seqCursor: 0 },
+        }),
+        'GET /api/sources/:id/meshcore/contacts': () => ({ success: true, data: [localOnly], count: 1 }),
+        'GET /api/sources/:id/meshcore/nodes': () => ({ success: true, data: [dbOnlyNode], count: 1 }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Kifisia Weather' });
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+  });
 });
