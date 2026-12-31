@@ -24,7 +24,7 @@ export const AutomationMeshWarning: React.FC = () => {
       </p>
       <p className={styles.more}>
         {t('automation.mesh_warning.local_group',
-          'Before you turn on a bot, ask your local mesh group which channel or room to use.')}{' '}
+          'Before you turn on a bot, ask your local mesh group which channel or room to use, and set one up with them if your mesh has none.')}{' '}
         <a className={styles.link} href={BOT_ETIQUETTE_URL} target="_blank" rel="noopener noreferrer">
           {t('automation.mesh_warning.etiquette_link', 'Read the bot, script and add-on etiquette guide')}
         </a>
