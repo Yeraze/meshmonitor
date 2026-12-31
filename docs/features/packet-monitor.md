@@ -120,6 +120,19 @@ Each packet entry shows:
 - **Encrypted** - Whether the packet was encrypted
 - **Payload Preview** - A summary of the packet contents
 
+### Columns
+
+Drag the right edge of a column header to resize it, and double-click that edge
+to go back to the default width. **Content** takes any space left over; when the
+columns do not fit, the table scrolls sideways.
+
+The columns button in the toolbar lists every column. Clear a checkbox to hide a
+column, use the arrows to move it, or pick **Reset columns** to start over.
+
+Your browser keeps the layout, separately for the Packet Monitor and the Unified
+Packet Monitor. This applies to the Classic layout; the Workspace packet table
+fits its columns to the window by itself.
+
 ## Permissions
 
 ### Access Permission
