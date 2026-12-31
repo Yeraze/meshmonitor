@@ -329,16 +329,10 @@ If you get vector tiles, you'll need to render them first:
 5. Export tiles (select zoom levels, output format)
 6. Outputs Z/X/Y directory structure
 
-**tile-downloader** (command-line):
+**tile-downloader** (GUI):
 ```bash
 pip install tile-downloader
-
-# Download specific region
-tile-downloader \
-  --url "https://tile.openstreetmap.org/{z}/{x}/{y}.png" \
-  --bbox "-125.0,25.0,-65.0,50.0" \  # West, South, East, North
-  --zoom "0-12" \
-  --output tiles.mbtiles
+tile-downloader-gui
 ```
 
 **mbutil** (convert .mbtiles ↔ directory):
