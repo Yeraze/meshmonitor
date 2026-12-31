@@ -23,10 +23,6 @@ declare module 'express-session' {
     username?: string;
     authProvider?: 'local' | 'oidc' | 'proxy';
     isAdmin?: boolean;
-    // OIDC-specific fields
-    oidcState?: string;
-    oidcCodeVerifier?: string;
-    oidcNonce?: string;
     // CSRF protection
     csrfToken?: string;
     // MFA pending verification

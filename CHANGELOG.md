@@ -15,11 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Meshtastic: **Transmit Power** shows the region's limit and does not accept a higher value. A stored value above it shows what the radio really uses. A licensed node can go up to 36 dBm (#6961).
 - MeshCore: the device configuration page has a **Security** section like the Meshtastic one, with the public key and the private key backup and restore (#6964).
 - MeshCore: a channel removed from the companion **stays in the channel list, read-only**, until you clear its messages. Adds migration 276 (#7004).
-||||||| ec0e88e84
 - MeshCore: each reaction chip now shows **who sent it**, one chip per sender, like Meshtastic (#7005).
 - MQTT: the node's MQTT settings open with a **short guide**, and the docs explain which setup you need and what to set each option to. A node that logs into a broker by itself needs no MeshMonitor broker or bridge (#7002).
 
 ### Fixed
+- OIDC: signing in no longer fails at random with **Invalid session state**. Static files no longer set a session cookie, and the login state has its own cookie (#7010).
 - MeshCore: message history now **follows the channel, not its slot number**. A new channel in a reused slot no longer shows the old channel's messages, and a channel added back finds its own again (#7003).
 - Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).
 - MeshCore: a direct message sent over a direct route now credits the repeaters that relayed it in the heard-by bubble (#6962).
