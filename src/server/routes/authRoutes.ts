@@ -20,6 +20,7 @@ import {
   handleOIDCCallback,
   generateRandomString
 } from '../auth/oidcAuth.js';
+import { setOidcFlowCookie, readOidcFlowCookie, clearOidcFlowCookie } from '../auth/oidcFlowCookie.js';
 import { requireAuth, optionalAuth } from '../auth/authMiddleware.js';
 import { authLimiter } from '../middleware/rateLimiters.js';
 import { mfaService } from '../services/mfa.js';
@@ -551,20 +552,6 @@ router.get('/oidc/login', async (req: Request, res: Response) => {
     const codeVerifier = generateRandomString(128);
     const nonce = generateRandomString(32);
 
-    // Regenerate session before storing OIDC flow state to prevent
-    // session-fixation attacks where an attacker pre-seeds a session id.
-    try {
-      await regenerateSession(req);
-    } catch (err) {
-      logger.error('Session regeneration failed:', err);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-
-    // Store in session
-    req.session.oidcState = state;
-    req.session.oidcCodeVerifier = codeVerifier;
-    req.session.oidcNonce = nonce;
-
     // Generate authorization URL
     const authUrl = await generateAuthorizationUrl(
       redirectUri,
@@ -572,6 +559,10 @@ router.get('/oidc/login', async (req: Request, res: Response) => {
       codeVerifier,
       nonce
     );
+
+    // Kept out of the session, whose cookie another response can replace (#7010).
+    // The session itself is regenerated in the callback, before it gets an identity.
+    setOidcFlowCookie(res, { state, codeVerifier, nonce });
 
     return res.json({ authUrl });
   } catch (error) {
@@ -600,11 +591,9 @@ router.get('/oidc/callback', async (req: Request, res: Response) => {
       return res.status(400).send('Missing code or state parameter');
     }
 
-    const expectedState = req.session.oidcState;
-    const codeVerifier = req.session.oidcCodeVerifier;
-    const expectedNonce = req.session.oidcNonce;
-
-    if (!expectedState || !codeVerifier || !expectedNonce) {
+    const flow = readOidcFlowCookie(req);
+    if (!flow) {
+      logger.warn('⚠️  OIDC callback without a valid login cookie. The login expired, cookies are blocked, or it started on another host name.');
       return res.status(400).send('Invalid session state');
     }
 
@@ -621,19 +610,20 @@ router.get('/oidc/callback', async (req: Request, res: Response) => {
     // Handle callback and create/update user
     const user = await handleOIDCCallback(
       fullCallbackUrl,
-      expectedState,
-      codeVerifier,
-      expectedNonce
+      flow.state,
+      flow.codeVerifier,
+      flow.nonce
     );
 
     // Regenerate session to prevent session fixation attacks
-    // This also clears old OIDC session data (oidcState, oidcCodeVerifier, oidcNonce)
     try {
       await regenerateSession(req);
     } catch (err) {
       logger.error('Session regeneration failed:', err);
       return res.status(500).send('Authentication failed');
     }
+
+    clearOidcFlowCookie(res);
 
     // Create session
     req.session.userId = user.id;

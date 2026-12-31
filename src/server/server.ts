@@ -245,11 +245,13 @@ app.use(express.urlencoded({ limit: '10mb', extended: true, parameterLimit: 1000
 
 // Session middleware (shared with WebSocket for authentication)
 const sessionMiddleware = getSessionMiddleware();
-app.use(sessionMiddleware);
+// Static files get no session: their late responses would replace a newer one (#7010)
+app.use(skipStaticFiles(sessionMiddleware, BASE_URL));
 
 // Security: CSRF protection middleware
 import { csrfTokenMiddleware, csrfProtection } from './middleware/csrf.js';
-app.use(csrfTokenMiddleware); // Generate and attach tokens to all requests
+import { skipStaticFiles } from './middleware/skipStaticFiles.js';
+app.use(skipStaticFiles(csrfTokenMiddleware, BASE_URL)); // Generate and attach tokens to all requests with a session
 // csrfProtection applied to API routes below (after CSRF token endpoint)
 
 // Initialize OIDC if configured
