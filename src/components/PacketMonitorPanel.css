@@ -203,10 +203,6 @@
   font-size: 12px;
 }
 
-.packet-table-fixed {
-  table-layout: fixed;
-}
-
 .packet-table thead {
   position: sticky;
   top: 0;
@@ -337,7 +333,6 @@
 }
 
 .packet-table .content {
-  max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

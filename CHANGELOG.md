@@ -17,8 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MeshCore: a channel removed from the companion **stays in the channel list, read-only**, until you clear its messages. Adds migration 276 (#7004).
 - MeshCore: each reaction chip now shows **who sent it**, one chip per sender, like Meshtastic (#7005).
 - MQTT: the node's MQTT settings open with a **short guide**, and the docs explain which setup you need and what to set each option to. A node that logs into a broker by itself needs no MeshMonitor broker or bridge (#7002).
+- Packet Monitor and Unified Packet Monitor: **resize, reorder and hide columns**. The browser keeps the layout. Default widths are tighter, so Content gets more room (#7008).
 
 ### Fixed
+- Packet Monitor: scrolling sideways shows the rest of the columns instead of **blank space**, and the header stays in view when you scroll down (#7008).
 - OIDC: signing in no longer fails at random with **Invalid session state**. Static files no longer set a session cookie, and the login state has its own cookie (#7010).
 - MeshCore: message history now **follows the channel, not its slot number**. A new channel in a reused slot no longer shows the old channel's messages, and a channel added back finds its own again (#7003).
 - Meshtastic Virtual Node: the Android app now shows the **signed node** lock for a node whose signature was first verified after MeshMonitor's last full sync with the radio (#6992).

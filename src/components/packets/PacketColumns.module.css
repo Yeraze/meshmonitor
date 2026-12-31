@@ -1,0 +1,108 @@
+/* Packet table layout (#7008). `--packet-columns` is set on the table, so the
+   header and the absolutely positioned virtual rows share one set of widths. */
+.table,
+.table thead,
+.table tbody {
+  display: block;
+}
+
+.table tbody {
+  position: relative;
+}
+
+.table tr {
+  display: grid;
+  grid-template-columns: var(--packet-columns);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.table tbody tr {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.table td {
+  align-content: center;
+  min-width: 0;
+}
+
+.table th {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table .fullRow {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--color-accent);
+}
+
+.resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  border-right: 1px solid var(--color-surface-active);
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  border-right: 3px solid var(--color-accent);
+  outline: none;
+}
+
+.menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-height: 40%;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-surface-active);
+  background: var(--color-bg-raised);
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--color-surface-active);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.item label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.move {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+}
+
+.move:hover:not(:disabled) {
+  color: var(--color-accent);
+}
+
+.move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
