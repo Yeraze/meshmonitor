@@ -7,7 +7,7 @@ import databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeTakConfig, takRoleName, takTeamName } from '../../utils/takConfig.js';
 import { getEffectiveDbNodePosition } from '../utils/nodeEnhancer.js';
-import { MODEM_PRESET_NAMES } from '../../utils/loraFrequency.js';
+import { MODEM_PRESET_NAMES, REGION_CODE_NAMES } from '../../utils/loraFrequency.js';
 
 /**
  * Simple YAML generator for device backup
@@ -140,46 +140,7 @@ export const EnumMappings: Record<string, Record<number, string>> = {
     12: 'CLIENT_BASE'
   },
   ModemPreset: MODEM_PRESET_NAMES,
-  RegionCode: {
-    0: 'UNSET',
-    1: 'US',
-    2: 'EU_433',
-    3: 'EU_868',
-    4: 'CN',
-    5: 'JP',
-    6: 'ANZ',
-    7: 'KR',
-    8: 'TW',
-    9: 'RU',
-    10: 'IN',
-    11: 'NZ_865',
-    12: 'TH',
-    13: 'LORA_24',
-    14: 'UA_433',
-    15: 'UA_868',
-    16: 'MY_433',
-    17: 'MY_919',
-    18: 'SG_923',
-    19: 'PH_433',
-    20: 'PH_868',
-    21: 'PH_915',
-    22: 'ANZ_433',
-    23: 'KZ_433',
-    24: 'KZ_863',
-    25: 'NP_865',
-    26: 'BR_902',
-    27: 'ITU1_2M',
-    28: 'ITU2_2M',
-    29: 'EU_866',
-    30: 'EU_874',
-    31: 'EU_917',
-    32: 'EU_N_868',
-    33: 'ITU3_2M',
-    34: 'ITU1_70CM',
-    35: 'ITU2_70CM',
-    36: 'ITU3_70CM',
-    37: 'ITU2_125CM'
-  },
+  RegionCode: REGION_CODE_NAMES,
   DetectionTriggerType: {
     0: 'NONE',
     1: 'LOGIC_HIGH',

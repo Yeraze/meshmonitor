@@ -47,7 +47,7 @@ import { CONFIG_TYPE_MAP, MODULE_FIELD_BY_ID } from '../constants/configTypes.js
 import { AdminConfigRejectedError } from '../errors/adminConfigRejectedError.js';
 import { getRoutingErrorName } from '../constants/meshtastic.js';
 import { ModuleConfigNotAppliedError, ModuleConfigUnverifiedError } from '../errors/moduleConfigVerifyError.js';
-import { calculateLoRaFrequency, modemPresetDisplayName, resolveBandwidthKHz } from '../../utils/loraFrequency.js';
+import { calculateLoRaFrequency, modemPresetDisplayName, REGION_CODE_NAMES, resolveBandwidthKHz } from '../../utils/loraFrequency.js';
 import { STATUS_MESSAGE_LAST_VERIFIED_KEY } from './statusMessageReapply.js';
 import { logger } from '../../utils/logger.js';
 import { safeJson } from '../utils/redactSecrets.js';
@@ -683,28 +683,8 @@ export class DeviceAdminService {
     logger.debug('🔍 loraConfig being used:', safeJson(loraConfigWithDefaults, 2));
     logger.debug('🔍 mqttConfig being used:', safeJson(mqttConfigWithDefaults, 2));
 
-    // Map region enum values to strings
-    const regionMap: { [key: number]: string } = {
-      0: 'UNSET',
-      1: 'US',
-      2: 'EU_433',
-      3: 'EU_868',
-      4: 'CN',
-      5: 'JP',
-      6: 'ANZ',
-      7: 'KR',
-      8: 'TW',
-      9: 'RU',
-      10: 'IN',
-      11: 'NZ_865',
-      12: 'TH',
-      13: 'LORA_24',
-      14: 'UA_433',
-      15: 'UA_868'
-    };
-
     // Convert enum values to human-readable strings
-    const regionValue = typeof loraConfigWithDefaults.region === 'number' ? regionMap[loraConfigWithDefaults.region] || `Unknown (${loraConfigWithDefaults.region})` : loraConfigWithDefaults.region || 'Unknown';
+    const regionValue = typeof loraConfigWithDefaults.region === 'number' ? REGION_CODE_NAMES[loraConfigWithDefaults.region] || `Unknown (${loraConfigWithDefaults.region})` : loraConfigWithDefaults.region || 'Unknown';
     const modemPresetValue = typeof loraConfigWithDefaults.modemPreset === 'number' ? modemPresetDisplayName(loraConfigWithDefaults.modemPreset) || `Unknown (${loraConfigWithDefaults.modemPreset})` : loraConfigWithDefaults.modemPreset || 'Unknown';
 
     const connectionAddress = await this.mgr.getConnectionAddress();
