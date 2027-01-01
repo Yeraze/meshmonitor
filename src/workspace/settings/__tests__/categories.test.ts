@@ -89,7 +89,7 @@ describe('categories', () => {
     const companion = mc({ deviceType: 1, advType: 1 });
     expect(companion).toEqual([
       'name', 'location', 'radio', 'tx-power', 'telemetry', 'path-scope', 'sender-names', 'channels', 'contacts', 'observer', 'console', 'maintenance',
-      'connection', 'receive-only', 'reactions', 'required-repeaters', 'regions', 'display', 'filters', 'notifications',
+      'connection', 'receive-only', 'reactions', 'required-repeaters', 'corescope', 'regions', 'display', 'filters', 'notifications',
     ]);
     const repeater = mc({ deviceType: 2, advType: 2 });
     expect(repeater).toContain('adverts');

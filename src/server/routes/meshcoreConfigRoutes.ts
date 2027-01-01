@@ -23,6 +23,8 @@ import { readRepeaterSettings, writeRepeaterSettings, type RepeaterCliTransport 
 import { getRepeaterGates, validateRepeaterPatch, getRepeaterSettingDef } from '../../utils/meshcoreRepeaterSettings.js';
 import { MeshCoreDeviceType } from '../meshcoreManager.js';
 import { readSenderNamePolicy, writeSenderNamePolicy, validateSenderNamePolicyInput } from '../utils/meshcoreSenderNamePolicy.js';
+import { CORESCOPE_SSRF_OPTIONS, meshcoreCoreScopeService, normalizeCoreScopeUrl } from '../services/meshcoreCoreScopeService.js';
+import { assertSafeUrl } from '../utils/ssrfGuard.js';
 import { managerFor, isValidName, isValidRadioParams, auditMeshcoreEvent } from './meshcoreRouteShared.js';
 
 const router = Router({ mergeParams: true });
@@ -71,6 +73,54 @@ router.post(
     } catch (error) {
       logger.error('[API] Error setting discoverable:', error);
       res.status(500).json({ success: false, error: 'Failed to update setting' });
+    }
+  },
+);
+
+/**
+ * GET / PUT /api/sources/:id/meshcore/corescope: the CoreScope base URL this
+ * source asks who heard its sends (#7015). Body `{ url }`; '' turns it off. The
+ * read needs `settings:write` too: the URL may name a private host, so only those
+ * who can change it see it.
+ */
+router.get(
+  '/corescope',
+  requireAuth(),
+  requirePermission('settings', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    try {
+      return ok(res, { url: await meshcoreCoreScopeService.getUrl((req.params as { id: string }).id) });
+    } catch (error) {
+      logger.error('[API] Error reading CoreScope URL:', error);
+      return fail(res, 500, 'INTERNAL_ERROR', 'Failed to read the CoreScope URL');
+    }
+  },
+);
+
+router.put(
+  '/corescope',
+  requireAuth(),
+  requirePermission('settings', 'write', { sourceIdFrom: 'params.id' }),
+  async (req: Request, res: Response) => {
+    const sourceId = (req.params as { id: string }).id;
+    const url = normalizeCoreScopeUrl(req.body?.url);
+    if (url === null) {
+      return fail(res, 400, 'INVALID_URL', 'The CoreScope URL must start with http:// or https:// and hold no login');
+    }
+    if (url) {
+      try {
+        await assertSafeUrl(url, CORESCOPE_SSRF_OPTIONS);
+      } catch {
+        return fail(res, 400, 'URL_NOT_ALLOWED', 'This host was not found or is not allowed');
+      }
+    }
+    try {
+      await meshcoreCoreScopeService.setUrl(sourceId, url);
+      auditMeshcoreEvent(req, 'meshcore_corescope_url', 'settings', { sourceId, enabled: url !== '' });
+      return ok(res, { url });
+    } catch (error) {
+      logger.error('[API] Error saving CoreScope URL:', error);
+      return fail(res, 500, 'INTERNAL_ERROR', 'Failed to save the CoreScope URL');
     }
   },
 );

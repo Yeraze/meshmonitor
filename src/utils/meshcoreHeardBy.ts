@@ -6,6 +6,8 @@
  * migration 218) sorts after every entry that has one; a missing SNR sorts
  * after a present one. Ties keep their input order.
  */
+import type { MeshCoreObserverReport } from './meshcoreObserverReport.js';
+
 export interface HeardByOrderEntry {
   hops?: number | null;
   snr?: number | null;
@@ -238,4 +240,22 @@ export function mergeMeshCoreHeardBy<T extends HeardByObservation>(
     });
   }
   return [...byHash.values()];
+}
+
+/**
+ * The live copy of a message wins over the copy from paged history, except for
+ * what only ever grows: the repeaters heard, and a stored observer count (#7015)
+ * the live copy may have missed while its socket was down.
+ */
+export function mergeMeshCoreCopies<
+  T extends { heardBy?: HeardByObservation[]; observerReport?: MeshCoreObserverReport | null },
+>(older: T | undefined, newer: T): T {
+  const heardBy = mergeMeshCoreHeardBy(older?.heardBy, newer.heardBy);
+  const known = older?.observerReport;
+  const observerReport = known && known.count > (newer.observerReport?.count ?? 0) ? known : newer.observerReport;
+  return {
+    ...newer,
+    ...(heardBy?.length ? { heardBy } : {}),
+    ...(observerReport ? { observerReport } : {}),
+  };
 }

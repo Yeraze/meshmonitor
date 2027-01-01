@@ -17,6 +17,7 @@ import { resolveFirstHeard } from '../../utils/firstHeard.js';
 import { NodeNameHistoryRepository, isMeshCoreRename } from './nodeNameHistory.js';
 import { logger } from '../../utils/logger.js';
 import { TranslationsRepository } from './translations.js';
+import { parseMeshCoreObserverReport, type MeshCoreObserverReport } from '../../utils/meshcoreObserverReport.js';
 
 /**
  * meshcore_nodes columns where an incoming `null` in upsertNode means "clear
@@ -344,6 +345,8 @@ export interface DbMeshCoreMessage {
   keyFingerprint?: string | null;
   /** Name of a channel this source no longer holds (#7003); null on other rows. */
   keyChannelName?: string | null;
+  /** CoreScope observer count of our own send, as JSON (#7015); `parseMeshCoreObserverReport` reads it. */
+  observerReport?: string | null;
   createdAt: number;
 }
 
@@ -3072,6 +3075,22 @@ export class MeshCoreRepository extends BaseRepository {
       .update(meshcoreMessages)
       .set({ delivered: true, deliveredAt: now })
       .where(eq(meshcoreMessages.id, messageId));
+  }
+
+  /**
+   * Store the CoreScope observer count of one of this source's messages (#7015).
+   * A lower count than the stored one is ignored: the analyzer may have dropped
+   * old observations since. Returns whether the row now holds `report`.
+   */
+  async saveObserverReport(sourceId: string, messageId: string, report: MeshCoreObserverReport): Promise<boolean> {
+    if (!sourceId) throw new Error('MeshCoreRepository.saveObserverReport requires a sourceId');
+    const { meshcoreMessages } = this.tables;
+    const mine = and(eq(meshcoreMessages.sourceId, sourceId), eq(meshcoreMessages.id, messageId));
+    const rows = await this.db.select({ stored: meshcoreMessages.observerReport }).from(meshcoreMessages).where(mine).limit(1);
+    if (rows.length === 0) return false;
+    if ((parseMeshCoreObserverReport(rows[0].stored)?.count ?? 0) > report.count) return false;
+    await this.db.update(meshcoreMessages).set({ observerReport: JSON.stringify(report) }).where(mine);
+    return true;
   }
 
   /**

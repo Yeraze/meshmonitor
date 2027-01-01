@@ -18,6 +18,7 @@ import { MeshCoreIgnoredNodesSection } from './MeshCoreIgnoredNodesSection';
 import { MeshCoreMessageFiltersSection } from './MeshCoreMessageFiltersSection';
 import { MeshCoreContactSyncSection } from './MeshCoreContactSyncSection';
 import { MeshCoreReactionsSection } from './MeshCoreReactionsSection';
+import { MeshCoreCoreScopeSection } from './MeshCoreCoreScopeSection';
 import { MeshCoreRequiredRepeaterSection } from './MeshCoreRequiredRepeaterSection';
 import AudioNotificationSettings from '../AudioNotificationSettings';
 import { useOptionalMuteSettings } from '../../contexts/SettingsContext';
@@ -315,6 +316,8 @@ export const MeshCoreSettingsView: React.FC<MeshCoreSettingsViewProps> = ({
         sourceId={sourceId}
         contacts={contacts}
       />
+
+      <MeshCoreCoreScopeSection sourceId={sourceId} />
 
       {/* Radio contact list sync and the device actions live on Device
           Configuration (#5683 follow-up). A viewer who cannot open that page

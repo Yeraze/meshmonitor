@@ -25,7 +25,7 @@ import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCor
 import { buildChannelFilter } from '../../components/MeshCore/MeshCoreChannelsView';
 import { loadChannelLastRead, markChannelRead } from '../../components/MeshCore/meshcoreUnreadStore';
 import { compareMeshCoreMessages } from '../../components/MeshCore/messageOrder';
-import { mergeMeshCoreHeardBy, readRequiredRepeaters, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
+import { mergeMeshCoreCopies, readRequiredRepeaters, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
 import { meshcoreReceiptTimeMs } from '../../utils/meshcoreMessageTime';
 import { useMeshCoreRuntime } from './runtime';
 import { channelsQuery, mcKeys } from './useMeshCoreLists';
@@ -118,8 +118,7 @@ export function useMeshCoreChannel(idx: number) {
     if (ready) for (const m of history) byId.set(m.id, m);
     for (const m of messages) {
       if (!filter(m)) continue;
-      const heardBy = mergeMeshCoreHeardBy(byId.get(m.id)?.heardBy, m.heardBy);
-      byId.set(m.id, heardBy?.length ? { ...m, heardBy } : m);
+      byId.set(m.id, mergeMeshCoreCopies(byId.get(m.id), m));
     }
     return [...byId.values()].sort(compareMeshCoreMessages);
   }, [history, ready, messages, filter]);

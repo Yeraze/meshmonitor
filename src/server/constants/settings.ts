@@ -1310,6 +1310,10 @@ export const SECRET_SETTINGS_KEYS = new Set<string>([
   // Sender-name allowlist (#6282): the names a source may post as. Readable
   // only through the dedicated per-source `configuration` route.
   'meshcoreSenderNameOverride',
+  // CoreScope URL (#7015): per source, and may name a private host. Read and
+  // written only by the `/meshcore/corescope` route, for `settings:write`. Not
+  // in VALID_SETTINGS_KEYS, so the generic settings POST cannot write it.
+  'meshcore_corescope_url',
   // Default Meshtastic source (#5245). Not a secret, but it names a source a
   // non-admin viewer may not be able to read, and only admins can change it.
   'defaultMeshtasticSourceId',

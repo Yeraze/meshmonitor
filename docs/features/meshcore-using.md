@@ -220,6 +220,31 @@ Below every MeshCore composer (channel and DM) a live **`<bytes>/<limit>`** coun
 
 The counter appears only once the draft is non-empty, turns **yellow at 90%** of the limit and **red when over**, and the **Send button is disabled while over the limit** (the backend rejects an over-budget send as well).
 
+## CoreScope observer count {#corescope-observers}
+
+If your area runs a [CoreScope](https://github.com/Kpa-clawbot/CoreScope) analyzer, MeshMonitor can show under each message you send how many of its observers received it, and in which regions:
+
+> Heard by 7 observers · MCO (4), TPA (3)
+
+This is not the same as the **Heard by** repeater count. That one lists repeaters your own radio heard relay the message. This one comes from observers all over the analyzer's network.
+
+To turn it on, enter the address of the CoreScope instance as **CoreScope URL**. It is a setting per source: on the source's **Settings** page in the Classic layout, and under **Settings → CoreScope observers** in the Workspace layout. Only users with write permission on that source's settings can see or change the address. Leave it empty to turn the count off.
+
+How it works:
+
+- The MeshMonitor server asks the instance 10, 30 and 60 seconds after a send, then stops. It stores the result with the message, so everyone who can read the message sees it, also after a reload.
+- The instance receives only the **packet hash** of the message, never the text. It can still tell that your server asked about that packet, so use an instance you trust.
+- Nothing is sent on the mesh.
+- No line shows when no observer received the message, or the instance does not answer.
+
+| Message | Count |
+| --- | --- |
+| Channel message or picture | Always looked up. MeshMonitor works out the packet hash itself. |
+| Direct message | Looked up only after your radio hears a repeater relay it, because only then is the packet hash known. |
+| Room post, reaction | Not looked up. |
+
+The instance must run a CoreScope version from after 18 April 2026. Older ones compute a different packet hash, so no message is ever found.
+
 ## Contact tokens (MeshCore One) {#contact-tokens}
 
 MeshCore One shares a contact inside a message as a token shaped like `<PUBKEYHEX:type:name>`. MeshMonitor reads and writes the same token.
