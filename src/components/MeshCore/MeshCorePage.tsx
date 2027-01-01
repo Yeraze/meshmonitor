@@ -35,6 +35,7 @@ import { takePendingMeshCoreContact } from '../../utils/meshcoreContactFocus';
 import { MeshCoreChannelsView } from './MeshCoreChannelsView';
 import { MeshCoreDirectMessagesView } from './MeshCoreDirectMessagesView';
 import { MeshCoreInfoView } from './MeshCoreInfoView';
+import { canExportMeshCoreContact } from './meshcoreContactQr';
 import { MeshCoreTelemetryView } from './MeshCoreTelemetryView';
 import { MeshCorePacketMonitorView } from './MeshCorePacketMonitorView';
 import { MeshCoreConfigurationView } from './MeshCoreConfigurationView';
@@ -392,7 +393,21 @@ export const MeshCorePage: React.FC<MeshCorePageProps> = ({ baseUrl, sourceId, e
           />
         )}
         {view === 'info' && (
-          <MeshCoreInfoView baseUrl={baseUrl} sourceId={sourceId} status={status} onSyncTime={actions.syncDeviceTime} />
+          <MeshCoreInfoView
+            baseUrl={baseUrl}
+            sourceId={sourceId}
+            status={status}
+            onSyncTime={actions.syncDeviceTime}
+            onExportSelf={
+              canExportMeshCoreContact({
+                authenticated: authStatus?.authenticated === true,
+                canReadNodes: hasPermission('nodes', 'read', { sourceId }),
+                isCompanion: status?.deviceType === DEVICE_TYPE_COMPANION,
+              })
+                ? actions.exportContact
+                : undefined
+            }
+          />
         )}
         {view === 'configuration' && (
           // The Analyzer Observer's broker list saves through the SaveBar (#5831).

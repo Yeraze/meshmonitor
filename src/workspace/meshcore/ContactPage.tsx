@@ -25,6 +25,12 @@ import { useToast } from '../../components/ToastContainer';
 import { useQuery } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreNeighboursFetchProgress } from '../../components/MeshCore/MeshCoreNeighboursFetchProgress';
+import { MeshCoreContactQrBody } from '../../components/MeshCore/MeshCoreContactQrModal';
+import {
+  isValidMeshCoreContactType,
+  isValidMeshCoreExportKey,
+  isValidMeshCorePublicKey,
+} from '../../components/MeshCore/meshcoreContactQr';
 import { MeshCoreNotOnDeviceNotice } from '../../components/MeshCore/MeshCoreNotOnDeviceNotice';
 import { MeshCoreCompanionRemoteConsole } from '../../components/MeshCore/MeshCoreCompanionRemoteConsole';
 import { MeshCoreNodeNeighboursConfig } from '../../components/MeshCore/MeshCoreNodeNeighboursConfig';
@@ -91,11 +97,12 @@ const CONTACT_FLAG_REMOTE_CLI = 0x10;
 const REPEATER = 2;
 const ROOM_SERVER = 3;
 
-type Dialog = 'reset' | 'share' | 'remove' | 'block' | 'override' | 'path' | null;
+type Dialog = 'reset' | 'share' | 'remove' | 'block' | 'override' | 'path' | 'qr' | null;
 
 export default function ContactPage({ publicKey, tab }: { publicKey: string; tab: string }) {
   const { t } = useTranslation();
-  const { coarseTime } = usePublicInstanceView();
+  const publicView = usePublicInstanceView();
+  const { coarseTime } = publicView;
   const isPhone = useIsPhone();
   const navigate = useNavigate();
   const { hasPermission, authStatus } = useAuth();
@@ -112,10 +119,35 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
     ? mergeNodeFields(raw, fieldIndex, ['advertPosition', 'advertSignatureVerified', 'clockOffset'])
     : nodeRow
       ? ({ publicKey: nodeRow.publicKey, advName: nodeRow.name, advType: nodeRow.advType, latitude: nodeRow.latitude, longitude: nodeRow.longitude,
-          rssi: nodeRow.rssi, snr: nodeRow.snr, lastSeen: nodeRow.lastHeard } as MeshCoreContact)
+          rssi: nodeRow.rssi, snr: nodeRow.snr, lastSeen: nodeRow.lastHeard, onDevice: false } as MeshCoreContact)
       : null;
-  const a = useContactActions(raw?.publicKey ?? publicKey, contact, actions, nodeRow?.isFavorite ?? false);
+  const selfKey = status?.localNode?.publicKey ?? status?.publicKey ?? null;
+  const isSelfContact =
+    contact?.isLocal === true
+    || (!!selfKey && !!contact && contact.publicKey.toLowerCase() === selfKey.toLowerCase());
+  const effectiveExportKey = isSelfContact ? 'self' : (raw?.publicKey ?? publicKey);
+  const a = useContactActions(raw?.publicKey ?? publicKey, contact, actions, nodeRow?.isFavorite ?? false, effectiveExportKey);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const scope = { sourceId };
+  const contactPk = contact?.publicKey ?? '';
+  const qrAdvType = isValidMeshCoreContactType(contact?.advType)
+    ? contact.advType
+    : isSelfContact && isValidMeshCoreContactType(status?.deviceType)
+      ? status?.deviceType
+      : undefined;
+  // Mobile QR (`meshcore://contact/add?...`) is built locally from visible contact metadata —
+  // works for any node with a 64-hex key and known type, even DB-only, offline, or Repeater sources.
+  const qrReason =
+    !hasPermission('nodes', 'read', scope)
+      ? needsPermission(t, 'nodes', 'read')
+      : publicView.hidePublicKeys || publicView.hideLongNames
+        ? t('meshcore.contact_qr.public_redacted', 'Contact QR codes are unavailable when public-instance redaction hides names or keys.')
+        : !isValidMeshCorePublicKey(contactPk) || !isValidMeshCoreContactType(qrAdvType)
+          ? t('meshcore.contact_qr.unavailable', 'Needs a full public key and known contact type to build a QR code.')
+          : undefined;
+  useEffect(() => {
+    if (dialog === 'qr' && qrReason) setDialog(null);
+  }, [dialog, qrReason]);
   const ignored = useMeshCoreIgnoredNodes(sourceId);
   const setIgnored = useSetMeshCoreIgnoredNode(sourceId);
   const removeIgnored = useRemoveMeshCoreIgnoredNode(sourceId);
@@ -132,7 +164,6 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const advType = contact.advType;
   const connected = status?.connected ?? false;
   const isCompanion = (status?.deviceType ?? 0) === 1;
-  const scope = { sourceId };
   const can = (resource: ResourceType) => hasPermission(resource, 'write', scope);
   const needs = (resource: ResourceType) => (can(resource) ? undefined : needsPermission(t, resource));
   // Today's gates for what reaches the radio: the permission, a connected Companion, receive-only off.
@@ -144,6 +175,22 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   // Writes to the radio's contact record (not the mesh): no receive-only check, as today.
   const radioReason = (resource: ResourceType) =>
     needs(resource) ?? (!connected ? t('source.status_disconnected') : !isCompanion ? t('workspace.meshcore.companion_only') : undefined);
+  const qrName = contact.isLocal === true ? name.replace(/\s+\(local\)$/, '') : name;
+  // Signed advert export reads from the Companion (requireAuth + nodes:read on the server).
+  const exportReason =
+    authStatus?.authenticated !== true
+      ? t('meshcore.contact_qr.sign_in_required', 'Sign in to export contacts.')
+      : !hasPermission('nodes', 'read', scope)
+        ? needsPermission(t, 'nodes', 'read')
+        : !isCompanion
+          ? t('workspace.meshcore.companion_only')
+          : !connected
+            ? t('source.status_disconnected')
+            : !isSelfContact && contact.onDevice === false
+              ? t('meshcore.not_on_device.control_tooltip', "This node is not in the radio's contact list. Add it to the radio first.")
+              : !isValidMeshCoreExportKey(effectiveExportKey)
+                ? t('meshcore.contact_qr.unavailable', 'Needs a full public key and known contact type to build a QR code.')
+                : undefined;
   const pathLen = contact.pathLen;
   const pathKnown = typeof pathLen === 'number' && pathLen >= 0;
   // A direct neighbour is traced through its own hash (#5914): only a repeater or room server forwards it.
@@ -206,7 +253,9 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
       { id: 'share', icon: 'radioSignal', label: t('workspace.meshcore.share_contact'), sends: t('workspace.meshcore.sends_share'),
         reason: sendReason('nodes'), busy: a.sharing, run: () => setDialog('share') },
       { id: 'export', icon: 'copy', label: t('workspace.meshcore.export_contact'), hint: t('workspace.meshcore.export_hint'),
-        reason: isCompanion ? undefined : t('workspace.meshcore.companion_only'), busy: a.exporting, run: () => void a.runExport() },
+        reason: exportReason, busy: a.exporting, run: () => void a.runExport() },
+      { id: 'qr', icon: 'qrCode', label: t('meshcore.contact_qr.button', 'QR Code'), hint: t('meshcore.contact_qr.menu_hint', 'Show scannable QR code and meshcore:// URL'),
+        reason: qrReason, run: () => setDialog('qr') },
       { id: 'remove', icon: 'delete', label: t('workspace.meshcore.remove'), hint: t('workspace.meshcore.remove_hint'), danger: true,
         reason: radioReason('nodes'), busy: a.removing, run: () => setDialog('remove') },
     ],
@@ -307,20 +356,29 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
         {a.cliError && <p className={styles.error} role="alert">{a.cliError}</p>}
       </div>
     );
+    const shareReason = sendReason('nodes');
+    const shareExportReasons = [shareReason, exportReason, qrReason].filter(
+      (reason, idx, arr): reason is string => Boolean(reason) && arr.indexOf(reason) === idx,
+    );
     const shareExport = (
       <div className={styles.buttons}>
-        <button type="button" className={styles.button} disabled={!!sendReason('nodes') || a.sharing} title={sendReason('nodes')} onClick={() => setDialog('share')}>
+        <button type="button" className={styles.button} disabled={!!shareReason || a.sharing} title={shareReason} onClick={() => setDialog('share')}>
           <UiIcon name="link" size={16} />
           {t('workspace.meshcore.share_contact')}
         </button>
-        <button type="button" className={styles.button} disabled={!isCompanion || a.exporting} title={isCompanion ? undefined : t('workspace.meshcore.companion_only')}
+        <button type="button" className={styles.button} disabled={!!exportReason || a.exporting} title={exportReason}
           onClick={() => void a.runExport()}>
           <UiIcon name="download" size={16} />
           {t('workspace.meshcore.export_contact')}
         </button>
-        {(sendReason('nodes') ?? (isCompanion ? undefined : t('workspace.meshcore.companion_only'))) && (
-          <p className={styles.reason}>{sendReason('nodes') ?? t('workspace.meshcore.companion_only')}</p>
-        )}
+        <button type="button" className={styles.button} disabled={!!qrReason} title={qrReason}
+          aria-haspopup="dialog" onClick={() => setDialog('qr')}>
+          <UiIcon name="qrCode" size={16} />
+          {t('meshcore.contact_qr.button', 'QR Code')}
+        </button>
+        {shareExportReasons.map((reason) => (
+          <p key={reason} className={styles.reason}>{reason}</p>
+        ))}
         {a.shareNote && <p className={a.shareNote.ok ? styles.ok : styles.error} role={a.shareNote.ok ? 'status' : 'alert'}>{a.shareNote.text}</p>}
         {a.exported && <p className={styles.ok} role="status">{t('meshcore.contact_details.export_contact_success', 'Copied to clipboard.')}</p>}
       </div>
@@ -520,6 +578,17 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
       <Sheet open={dialog === 'path'} onClose={close} title={t('workspace.meshcore.edit_path')}>
         <PathEditor outPath={contact.outPath} contacts={contacts} reason={radioReason('nodes')}
           onSave={(path, width) => actions.setContactOutPath(pk, path, width)} onSaved={close} />
+      </Sheet>
+      <Sheet open={dialog === 'qr' && !qrReason} onClose={close} title={t('meshcore.contact_qr.title', 'Contact QR code')}>
+        <div className={styles.sheetPad}>
+          <MeshCoreContactQrBody
+            contactName={qrName}
+            exportKey={effectiveExportKey}
+            displayPublicKey={pk}
+            advType={qrAdvType}
+            onExport={!exportReason ? actions.exportContact : undefined}
+          />
+        </div>
       </Sheet>
     </div>
   );
@@ -820,7 +889,8 @@ interface StoredNeighbour {
 /** Neighbours tab (repeater): today's stored table (a server read) and the paged fetch with Cancel. */
 function NeighboursPane({ publicKey, sourceId, reason }: { publicKey: string; sourceId: string; reason?: string }) {
   const { t } = useTranslation();
-  const { coarseTime } = usePublicInstanceView();
+  const publicView = usePublicInstanceView();
+  const { coarseTime } = publicView;
   const { timeFormat, dateFormat } = useSettings();
   const { meshCore } = useMeshCoreRuntime();
   const { actions } = meshCore;
