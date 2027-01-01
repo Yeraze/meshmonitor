@@ -224,4 +224,20 @@ describe('migrateAutomationChannels', () => {
       expect(settingsStore['autoAckChannels']).toBe('7,5');
     });
   });
+
+  it('drops repeats when two auto-ack channels land on one slot (#7026)', async () => {
+    settingsStore['autoAckChannels'] = '2,3,7,7';
+    await migrateAutomationChannels([{ from: 3, to: 2 }], getSetting, setSetting);
+    expect(settingsStore['autoAckChannels']).toBe('2,7');
+  });
+
+  it('remaps plain channel-index lists (#7026)', async () => {
+    settingsStore['autoAnnounceChannelIndexes'] = '[1,2]';
+    settingsStore['autoAnnounceNodeInfoChannels'] = '[2]';
+    settingsStore['tracerouteFilterChannels'] = '[0,2]';
+    await migrateAutomationChannels([{ from: 2, to: 4 }], getSetting, setSetting);
+    expect(settingsStore['autoAnnounceChannelIndexes']).toBe('[1,4]');
+    expect(settingsStore['autoAnnounceNodeInfoChannels']).toBe('[4]');
+    expect(settingsStore['tracerouteFilterChannels']).toBe('[0,4]');
+  });
 });
