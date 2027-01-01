@@ -310,9 +310,8 @@ export function FieldRow({ field: f, id, values, readOnly, onChange, savedItems 
       return null;
   }
   return (
-    <SettingRow id={id} label={f.label} help={f.help} stacked={f.kind === 'textarea' || f.kind === 'multi'}>
+    <SettingRow id={id} label={f.label} help={f.cron ? <>{f.help} <ScheduleTimezoneHint className="" /></> : f.help} stacked={f.kind === 'textarea' || f.kind === 'multi'}>
       {control}
-      {f.cron && <ScheduleTimezoneHint className={styles.muted} />}
       {f.bytes && <ByteCount {...f.bytes(values)} />}
       {f.warn && (!f.warnIf || f.warnIf(values)) && <Warn>{f.warn}</Warn>}
     </SettingRow>
