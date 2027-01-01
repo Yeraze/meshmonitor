@@ -52,7 +52,7 @@ interface AutomationTabProps {
  * props. Extracted from the inline `activeTab === 'automation'` render
  * block in App.tsx (#3962 5.4 PR6) — behavior-preserving.
  */
-const AutomationTab: React.FC<AutomationTabProps> = ({ baseUrl, channels, nodes, currentNodeId, txDisabled = false }) => {
+const AutomationTab: React.FC<AutomationTabProps> = ({ baseUrl, channels: rawChannels, nodes, currentNodeId, txDisabled = false }) => {
   const { t } = useTranslation();
   const { sourceId } = useSource();
   const { hasPermission } = useAuth();
@@ -61,8 +61,14 @@ const AutomationTab: React.FC<AutomationTabProps> = ({ baseUrl, channels, nodes,
   // than locking every section for non-admins in legacy views.
   const canWrite = hasPermission('automation', 'write', sourceId ? { sourceId } : { anySource: true });
   const canReadEngine = hasPermission('automations', 'read');
+  // Every section below uses `name` only as a label and saves the id, so an
+  // unnamed primary shows its modem preset in each picker (#7024).
+  const channels = React.useMemo(
+    () => rawChannels.map(c => ({ ...c, name: c.displayName || c.name })),
+    [rawChannels],
+  );
   const forwardingChannels = React.useMemo(
-    () => channels.map(c => ({ index: c.id, name: c.displayName || c.name || '' })).sort((a, b) => a.index - b.index),
+    () => channels.map(c => ({ index: c.id, name: c.name || '' })).sort((a, b) => a.index - b.index),
     [channels],
   );
   const forwardingNodes = React.useMemo(

@@ -68,6 +68,25 @@ export async function loadSourcePresetNames(sourceIds: string[]): Promise<Map<st
   return out;
 }
 
+/**
+ * Preset-name lookup for a list of channel rows, to pass as `transformChannel`'s
+ * `presetName` (#7024). Each row resolves on its own source, so a reply that
+ * spans several sources labels every unnamed primary with its own radio's
+ * preset. Only an unnamed slot 0 uses the preset, so only those sources are read.
+ */
+export async function loadChannelPresetNames<T extends { id: number; name?: string | null }>(
+  channels: readonly T[],
+  sourceOf: (channel: T) => string | null | undefined,
+): Promise<(channel: T) => string | null> {
+  const sourceIds = new Set<string>();
+  for (const channel of channels) {
+    const sourceId = sourceOf(channel);
+    if (channel.id === 0 && sourceId && !(channel.name ?? '').trim()) sourceIds.add(sourceId);
+  }
+  const names = await loadSourcePresetNames([...sourceIds]);
+  return (channel) => names.get(sourceOf(channel) ?? '') ?? null;
+}
+
 /** Every enabled Channel Database (virtual channel) entry; [] on error. */
 export async function loadEnabledVirtualChannels(): Promise<DbChannelDatabase[]> {
   try {

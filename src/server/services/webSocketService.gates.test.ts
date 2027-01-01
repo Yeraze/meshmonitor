@@ -513,6 +513,28 @@ describe('WebSocket event gates', () => {
       expect(seen[1].psk).toBe('c2VjcmV0MQ==');
       expect(has(user, 'c2VjcmV0Mg==')).toBe(false);
     });
+
+    it('channel:updated labels an unnamed primary with its own source\'s modem preset (#7024)', async () => {
+      await harness.db.settings.setSetting(`lora.preset.${A}`, '12');
+      await harness.grantRow(harness.limited.id, 'channel_0', { read: true }, A);
+      await harness.grantRow(harness.limited.id, 'channel_0', { read: true }, B);
+      const user = await harness.connectAs(harness.limited, { join: 'all' });
+      const admin = await harness.connectAs(harness.admin, { join: 'all' });
+      const labels = (client: SocketTestClient) =>
+        (client.payloads('channel:updated') as Array<{ displayName: string }>).map((c) => c.displayName);
+      try {
+        for (const [sourceId, name] of [[A, ''], [B, ''], [A, 'Named']]) {
+          emit('channel:updated', sourceId, '', { id: 0, name, psk: 'c2VjcmV0MA==', role: 1 });
+          await user.settle();
+          await admin.settle();
+        }
+        expect(labels(user)).toEqual(['NarrowFast', 'Primary', 'Named']);
+        expect(labels(admin)).toEqual(['NarrowFast', 'Primary', 'Named']);
+        expect(has(user, 'c2VjcmV0MA==')).toBe(false);
+      } finally {
+        await harness.db.settings.deleteSetting(`lora.preset.${A}`);
+      }
+    });
   });
 
   describe('MeshCore', () => {

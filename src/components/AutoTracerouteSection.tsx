@@ -305,8 +305,9 @@ const AutoTracerouteSection: React.FC<AutoTracerouteSectionProps> = ({
         if (deviceRes.ok) {
           const rows = await deviceRes.json();
           if (Array.isArray(rows)) {
-            rows.forEach((c: { id?: number; name?: string }) => {
-              if (typeof c?.id === 'number' && c.name) names.set(c.id, c.name);
+            rows.forEach((c: { id?: number; name?: string; displayName?: string }) => {
+              const label = c?.displayName || c?.name;
+              if (typeof c?.id === 'number' && label) names.set(c.id, label);
             });
             // Slots a traceroute can go out on: enabled device channels only.
             setDeviceSlots(rows

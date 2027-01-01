@@ -25,6 +25,7 @@ import {
   hasAnyReadableVirtualChannel,
 } from '../utils/virtualChannelPermissions.js';
 import { transformChannel } from '../utils/channelView.js';
+import { loadChannelPresetNames } from '../utils/unifiedChannelNames.js';
 import { enhanceNodeForClient, loadNodeViewAccess, getEffectiveDbNodePosition } from '../utils/nodeEnhancer.js';
 import { loadVisibleNodesAcrossSources } from '../services/nodeDbMaintenanceService.js';
 import { getCachedSignFlipContext, applySignFlipCorrection, applySignFlipToTraceroute, applySignFlipToTraceroutes, rowSourceId } from '../services/signFlipCorrection.js';
@@ -455,9 +456,10 @@ router.get('/poll', optionalAuth(), async (req, res) => {
       // SOURCE (admins automatically). See issue #2951 — the channel-config
       // UI needs the existing PSK to display in the edit dialog for
       // authorized operators.
+      const presetNameOf = await loadChannelPresetNames(filteredChannels, channelSource);
       result.channels = filteredChannels.map((channel) => {
         const includePsk = can(channelResource(channel.id), 'write', channelSource(channel));
-        return transformChannel(channel, { includePsk });
+        return transformChannel(channel, { includePsk, presetName: presetNameOf(channel) });
       });
     } catch (error) {
       logSectionError('channels', error);

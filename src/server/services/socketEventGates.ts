@@ -12,14 +12,15 @@
  * is not in the payload comes from `prepare`, run at most once per event.
  */
 import { meshcoreChannelIdx } from '../utils/meshcoreChannelIdx.js';
-import databaseService, { type DbMessage, type DbNode } from '../../services/database.js';
+import databaseService, { type DbChannel, type DbMessage, type DbNode } from '../../services/database.js';
 import type { DataEvent, DataEventType, NodeUpdateData, ConnectionStatusData, TelemetryBatchData, NodeBatchData } from './dataEventEmitter.js';
 import type { SocketViewer } from './socketAccess.js';
 import type { ResourceType, PermissionAction } from '../../types/permission.js';
 import { canonicalMessageTime, messageReceivedAt } from '../utils/messageTime.js';
 import { isVirtualChannelNumber, canReadVirtualChannelNumber } from '../utils/virtualChannelPermissions.js';
 import { withholdPrivateOverride } from '../utils/nodeEnhancer.js';
-import { transformChannel } from '../utils/channelView.js';
+import { transformChannel, computeChannelDisplayName } from '../utils/channelView.js';
+import { loadChannelPresetNames } from '../utils/unifiedChannelNames.js';
 import { canSeeKeyedMessage } from '../utils/meshcoreKeyAccess.js';
 import { stripPositions } from '../utils/meshcorePositions.js';
 import { applyMeshCorePositionOverride, type MeshCorePositionOverride } from '../utils/meshcorePositionOverride.js';
@@ -275,9 +276,20 @@ export const SOCKET_EVENT_GATES: Record<DataEventType, SocketEventGate> = {
     scope: 'source',
     rest: 'GET /api/poll (`channels`)',
     rule: '`channel_N:read` on the source. The PSK: `channel_N:write` on the source.',
-    filter: (viewer, sourceId, payload: { id?: number }) => {
+    // The label is worked out once per event, for admins too: the client merges
+    // this payload over its cached channel, so a missing one leaves it stale.
+    shape: async (event) => {
+      const channel = event.data as DbChannel;
+      const presetNameOf = await loadChannelPresetNames([channel], () => event.sourceId);
+      return { ...channel, displayName: computeChannelDisplayName(channel, presetNameOf(channel)) };
+    },
+    filter: (viewer, sourceId, payload: { id?: number; displayName: string }) => {
       if (!isDeviceChannel(payload?.id) || !viewer.can(channelResource(payload.id), 'read', sourceId)) return WITHHOLD;
-      return transformChannel(payload, { includePsk: viewer.can(channelResource(payload.id), 'write', sourceId) });
+      return {
+        ...transformChannel(payload, { includePsk: viewer.can(channelResource(payload.id), 'write', sourceId) }),
+        // Keep the preset label from `shape`; transformChannel does not know it.
+        displayName: payload.displayName,
+      };
     },
   },
 
