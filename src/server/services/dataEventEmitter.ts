@@ -18,6 +18,7 @@ import type {
 import type { PacketFlight } from '../../types/packetFlight.js';
 import { hasPacketFlightWatchers } from './packetFlightWatchers.js';
 import { logger } from '../../utils/logger.js';
+import type { MeshCoreObserverReport } from '../../utils/meshcoreObserverReport.js';
 
 export type DataEventType =
   | 'node:updated'
@@ -887,6 +888,8 @@ class DataEventEmitter extends EventEmitter {
       lastResendAt?: number;
       /** Whether the #3979 auto-retry is still armed (#5512). */
       autoRetryPending?: boolean;
+      /** CoreScope observer count (#7015). */
+      observerReport?: MeshCoreObserverReport;
     },
     sourceId: string,
   ): void {

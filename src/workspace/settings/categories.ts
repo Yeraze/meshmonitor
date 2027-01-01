@@ -218,6 +218,8 @@ export const MESHCORE_CATEGORIES: CategoryDef[] = [
   mcSettings('receive-only', 'workspace.meshcore.settings.receive_only', mcPage(mcMeshMonitor, 'ReceiveOnlyCategory')),
   mcSettings('reactions', 'workspace.meshcore.settings.reactions', mcPage(mcMeshMonitor, 'ReactionsCategory')),
   mcSettings('required-repeaters', 'workspace.meshcore.settings.required_repeaters', mcPage(mcMeshMonitor, 'RequiredRepeatersCategory')),
+  // Only an admin may read or set its URL (#7015).
+  mcSettings('corescope', 'workspace.meshcore.settings.corescope', mcPage(mcMeshMonitor, 'CoreScopeCategory'), (c) => c.isAdmin),
   // Today's saved regions show on a Companion only (MeshCoreSettingsView).
   mcSettings('regions', 'workspace.meshcore.settings.regions', mcPage(mcMeshMonitor, 'RegionsCategory'), (c) => mcSettingsRead(c) && mcCompanion(c)),
   mcSettings('display', 'workspace.meshcore.settings.display', lazy(() => import('../meshcore/settings/DisplayCategory.tsx'))),

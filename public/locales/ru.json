@@ -11871,5 +11871,20 @@
     "meshcore.security.read_failed": "Устройство не выдало закрытый ключ. Причина указана в сообщении вверху страницы.",
     "meshcore.security.private_key_placeholder": "Вставьте закрытый ключ в формате hex (128 символов)",
     "meshcore.route_detail_confidence": "{{name}}: уверенность {{percent}}%",
-    "meshcore.route_detail_other_matches": "Другие ретрансляторы с этим хешем"
+    "meshcore.route_detail_other_matches": "Другие ретрансляторы с этим хешем",
+    "settings.schedule_timezone_group": "Расписания",
+    "settings.schedule_timezone_label": "Часовой пояс расписаний",
+    "settings.schedule_timezone_description": "Часовой пояс для расписаний cron (автообъявления, триггеры по таймеру и расписания Automation Engine без собственного пояса), а также для {DATE} и {TIME} в сообщениях. Действует для всех источников.",
+    "settings.schedule_timezone_server": "Часовой пояс сервера ({{zone}})",
+    "automation.schedule_timezone.hint_setting": "Время указано в поясе {{zone}} («Часовой пояс расписаний» в глобальных настройках).",
+    "automation.schedule_timezone.hint_server": "Время указано в поясе {{zone}} (часовой пояс сервера). Чтобы изменить его, задайте «Часовой пояс расписаний» в глобальных настройках.",
+    "meshcore.observer_report.count_one": "Услышали наблюдатели: {{count}}",
+    "meshcore.observer_report.count_few": "Услышали наблюдатели: {{count}}",
+    "meshcore.observer_report.count_many": "Услышали наблюдатели: {{count}}",
+    "meshcore.observer_report.count_other": "Услышали наблюдатели: {{count}}",
+    "meshcore.observer_report.tooltip": "Наблюдатели CoreScope, получившие это сообщение",
+    "meshcore.corescope.title": "Наблюдатели CoreScope",
+    "meshcore.corescope.url_label": "URL CoreScope",
+    "meshcore.corescope.saved": "URL CoreScope сохранён",
+    "meshcore.corescope.help": "Показывает под каждым отправленным вами сообщением, сколько наблюдателей этого сервера CoreScope его получили и в каких регионах. MeshMonitor запрашивает данные через 10, 30 и 60 секунд после отправки. Серверу передаётся только хеш пакета, но не текст, и в сеть ничего не отправляется. Для личного сообщения нужно, чтобы его ретранслировал репитер в зоне слышимости вашего радио. Оставьте поле пустым, чтобы отключить."
 }

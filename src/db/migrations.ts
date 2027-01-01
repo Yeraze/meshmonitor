@@ -295,6 +295,7 @@ import { migration as tracerouteChannelColumnsMigration, runMigration273Postgres
 import { migration as meshcoreObserverBrokerPresetsMigration, runMigration274Postgres, runMigration274Mysql } from '../server/migrations/274_create_meshcore_observer_broker_presets.js';
 import { migration as beaconOfferUseAeadMigration, runMigration275Postgres, runMigration275Mysql } from '../server/migrations/275_add_beacon_offer_channel_use_aead.js';
 import { migration as meshcoreKeyChannelNameMigration, runMigration276Postgres, runMigration276Mysql } from '../server/migrations/276_add_meshcore_key_channel_name.js';
+import { migration as meshcoreObserverReportMigration, runMigration277Postgres, runMigration277Mysql } from '../server/migrations/277_add_meshcore_observer_report.js';
 
 // =====================================================================
 // Registry
@@ -4405,4 +4406,18 @@ registry.register({
   sqlite: (db) => meshcoreKeyChannelNameMigration.up(db),
   postgres: (client) => runMigration276Postgres(client),
   mysql: (pool) => runMigration276Mysql(pool),
+});
+
+// ---------------------------------------------------------------------------
+// Migration 277: `observerReport` on `meshcore_messages`, the CoreScope observer
+// count of one of our own sends (#7015).
+// ---------------------------------------------------------------------------
+
+registry.register({
+  number: 277,
+  name: 'add_meshcore_observer_report',
+  settingsKey: 'migration_277_add_meshcore_observer_report',
+  sqlite: (db) => meshcoreObserverReportMigration.up(db),
+  postgres: (client) => runMigration277Postgres(client),
+  mysql: (pool) => runMigration277Mysql(pool),
 });

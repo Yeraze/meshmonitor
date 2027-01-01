@@ -29,6 +29,7 @@ import { parseJsonResponse } from '../../../utils/parseJsonResponse';
 import { senderNameErrorMessage } from '../senderNameErrors';
 import { buildOptimisticReaction } from '../meshcoreReactionClient';
 import { mergeMeshCoreHeardBy } from '../../../utils/meshcoreHeardBy';
+import type { MeshCoreObserverReport } from '../../../utils/meshcoreObserverReport';
 import { createNeighboursFetchActions, type MeshCoreNeighboursFetchActions } from './meshcoreNeighboursFetchApi';
 import type { MeshCoreAdvertMode } from '../../../types/meshcoreAdvert';
 import type {
@@ -318,6 +319,8 @@ export interface MeshCoreMessage {
   lastResendAt?: number;
   /** True while the automated echo-miss retry (#3979) is armed (#5512). */
   autoRetryPending?: boolean;
+  /** How many CoreScope observers heard this own send (#7015). */
+  observerReport?: MeshCoreObserverReport | null;
   /** MeshCore packet hash (16 uppercase hex) of the received frame, when matched
    *  (#5357). Live events only — not persisted, so absent on reloaded history. */
   packetHash?: string;
@@ -1190,6 +1193,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       resendCount?: number;
       lastResendAt?: number;
       autoRetryPending?: boolean;
+      observerReport?: MeshCoreObserverReport;
     }) => {
       if (evt.sourceId !== sourceId) return;
       // Cancel the fail timer armed for the prior attempt's CRC — the new
@@ -1212,6 +1216,7 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
           ...(evt.resendCount != null ? { resendCount: evt.resendCount } : {}),
           ...(evt.lastResendAt != null ? { lastResendAt: evt.lastResendAt } : {}),
           ...(evt.autoRetryPending != null ? { autoRetryPending: evt.autoRetryPending } : {}),
+          ...(evt.observerReport ? { observerReport: evt.observerReport } : {}),
         };
       }));
       // Arm a fresh fail timer for the new attempt unless this was a terminal

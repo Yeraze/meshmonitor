@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MeshCore: each reaction chip now shows **who sent it**, one chip per sender, like Meshtastic (#7005).
 - MQTT: the node's MQTT settings open with a **short guide**, and the docs explain which setup you need and what to set each option to. A node that logs into a broker by itself needs no MeshMonitor broker or bridge (#7002).
 - Packet Monitor and Unified Packet Monitor: **resize, reorder and hide columns**. The browser keeps the layout. Default widths are tighter, so Content gets more room (#7008).
+- MeshCore: show under each message you send **how many CoreScope observers received it**, and in which regions. Set the CoreScope URL per source; empty is off. Sends nothing on the mesh. Adds migration 277 (#7015).
 - **Schedule time zone** in the global settings: pick the zone for cron schedules (Auto Announce, Timer Triggers, and Automation Engine schedules with no zone of their own) and for `{DATE}` and `{TIME}` in messages. Blank keeps the server's zone. Every cron field now says which zone it runs in, and the Workspace Auto Announce page shows its next run in that zone (#7019).
 
 ### Fixed

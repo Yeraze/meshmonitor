@@ -50,7 +50,7 @@ import { compareMeshCoreMessages } from './messageOrder';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { parseJsonResponse } from '../../utils/parseJsonResponse';
 import { indexNodeFields, mergeNodeFields } from '../../utils/meshcoreNodeFieldMerge';
-import { readRequiredRepeaters, mergeMeshCoreHeardBy, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
+import { readRequiredRepeaters, mergeMeshCoreCopies, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
 import { isMobileLayoutViewport } from '../../utils/sidebarWidth';
 
 interface MeshCoreDirectMessagesViewProps {
@@ -555,14 +555,12 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     const byId = new Map<string, MeshCoreMessage>();
     if (dmHistoryReady) {
       for (const m of dmHistory) {
-        const heardBy = mergeMeshCoreHeardBy(byId.get(m.id)?.heardBy, m.heardBy);
-        byId.set(m.id, heardBy?.length ? { ...m, heardBy } : m);
+        byId.set(m.id, mergeMeshCoreCopies(byId.get(m.id), m));
       }
     }
     for (const m of messages) {
       if (matchesPeer(m)) {
-        const heardBy = mergeMeshCoreHeardBy(byId.get(m.id)?.heardBy, m.heardBy);
-        byId.set(m.id, heardBy?.length ? { ...m, heardBy } : m);
+        byId.set(m.id, mergeMeshCoreCopies(byId.get(m.id), m));
       }
     }
     return Array.from(byId.values()).sort(compareMeshCoreMessages);

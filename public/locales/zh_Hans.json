@@ -11905,5 +11905,13 @@
     "meshcore.security.read_failed": "设备未提供私钥。原因见页面顶部的消息。",
     "meshcore.security.private_key_placeholder": "粘贴十六进制私钥（128 个字符）",
     "meshcore.route_detail_confidence": "{{name}}：{{percent}}% 确定",
-    "meshcore.route_detail_other_matches": "使用此哈希的其他中继器"
+    "meshcore.route_detail_other_matches": "使用此哈希的其他中继器",
+    "meshcore.observer_report.count_one": "已被 {{count}} 个观察者收到",
+    "meshcore.observer_report.count_other": "已被 {{count}} 个观察者收到",
+    "meshcore.observer_report.tooltip": "收到此消息的 CoreScope 观察者",
+    "meshcore.corescope.title": "CoreScope 观察者",
+    "meshcore.corescope.url_label": "CoreScope 网址",
+    "meshcore.corescope.saved": "CoreScope 网址已保存",
+    "meshcore.corescope.help": "在您发送的每条消息下方显示此 CoreScope 实例有多少观察者收到了它，以及所在区域。MeshMonitor 会在发送后 10、30 和 60 秒查询。它只向该实例提供数据包哈希，从不提供消息文本，也不会在网状网络上发送任何内容。对于私信，需要您的电台范围内有中继器转发才能统计。留空即可关闭。",
+    "workspace.meshcore.settings.corescope": "CoreScope 观察者"
 }

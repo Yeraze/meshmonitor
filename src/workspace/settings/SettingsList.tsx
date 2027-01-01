@@ -79,6 +79,7 @@ const ICONS: Record<string, UiIconName> = {
   'receive-only': 'visibilityOff',
   reactions: 'reaction',
   'required-repeaters': 'repeater',
+  corescope: 'visibility',
   regions: 'globe',
   display: 'visibility',
   filters: 'filter',

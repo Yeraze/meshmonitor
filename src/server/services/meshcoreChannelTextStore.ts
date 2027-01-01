@@ -199,7 +199,7 @@ export async function storeDecryptedChannelText(
           keyFingerprint,
           createdAt: now,
         }
-      : { ...poolMessage, createdAt: now, mc1Hash },
+      : { ...poolMessage, observerReport: null, createdAt: now, mc1Hash },
     sourceId,
   );
   // A relay of a message already stored: no second event.

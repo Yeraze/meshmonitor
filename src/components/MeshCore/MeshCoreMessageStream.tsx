@@ -30,6 +30,7 @@ import { EmojiPickerModal, type TapbackEmoji } from '../EmojiPickerModal/EmojiPi
 import { isReactableRow, reactionEmojiOptions } from './meshcoreReactionClient';
 import { isReactionEmoji } from '../../utils/meshcoreReactions';
 import { foldReactionEmoji } from '../../utils/meshcoreReactionTarget';
+import { ObserverReportLine } from './ObserverReportLine';
 import styles from './MeshCoreMessageStream.module.css';
 import protocolStripe from '../messages/ProtocolStripe.module.css';
 import { getMeshCoreDirectSendState } from '../../utils/deliveryDiagnostics/status';
@@ -1189,6 +1190,7 @@ export const MeshCoreMessageStream: React.FC<MeshCoreMessageStreamProps> = ({
               {outgoing && !m.reactionEmoji && !!m.toPublicKey && m.messageType !== 'room_post' && openHeardBy.has(m.id) && (
                 <HeardByList heardBy={m.heardBy} requiredKeys={requiredKeys} repeaters={repeaters} />
               )}
+              {outgoing && <ObserverReportLine report={m.observerReport} />}
               {m.text && <LinkPreview text={m.text} />}
               {translatedMessages[m.id] && (
                 <TranslatedMessage
