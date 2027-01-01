@@ -6,12 +6,24 @@
  * are rearranged (via config import, swap, or external app), these references
  * must be updated to match.
  *
+ * Automation settings are per source (`source:<id>:<key>`), so callers go through
+ * `migrateSourceAutomationChannels`. Remapping the bare global keys left the
+ * values the automations read untouched (#7026).
+ *
  * Related: https://github.com/Yeraze/meshmonitor/issues/2425
  */
+import type databaseService from '../../services/database.js';
 import { logger } from '../../utils/logger.js';
 import type { AutoResponderTrigger, TimerTrigger, GeofenceTrigger } from '../../components/auto-responder/types.js';
 
 type ChannelMove = { from: number; to: number };
+
+/** Settings that hold a JSON array of channel indexes. */
+const CHANNEL_INDEX_ARRAY_KEYS = [
+  'autoAnnounceChannelIndexes',
+  'autoAnnounceNodeInfoChannels',
+  'tracerouteFilterChannels',
+] as const;
 
 /**
  * Build a channel index remapping from a list of moves.
@@ -37,8 +49,35 @@ function remapChannel<T extends number | string>(channel: T, map: Map<number, nu
 }
 
 /**
- * Migrate all automation settings for a set of channel moves.
+ * Migrate one source's automation settings after its channels moved.
  * This is the main entry point — call it wherever messages are migrated.
+ * Without a source there is nothing to migrate: automations never read the
+ * global keys.
+ *
+ * @returns the setting keys that changed, so a caller can restart a scheduler
+ *   that holds the old values in memory.
+ */
+export async function migrateSourceAutomationChannels(
+  moves: ChannelMove[],
+  sourceId: string | undefined,
+  db: typeof databaseService,
+): Promise<string[]> {
+  if (!sourceId) return [];
+  const changedKeys: string[] = [];
+  await migrateAutomationChannels(
+    moves,
+    (key) => db.settings.getSettingForSource(sourceId, key),
+    async (key, value) => {
+      await db.settings.setSourceSetting(sourceId, key, value);
+      changedKeys.push(key);
+    },
+  );
+  return changedKeys;
+}
+
+/**
+ * Remap every automation setting reachable through the given accessors.
+ * Prefer `migrateSourceAutomationChannels`, which scopes them to a source.
  */
 export async function migrateAutomationChannels(
   moves: ChannelMove[],
@@ -144,7 +183,7 @@ export async function migrateAutomationChannels(
     const raw = await settingsGet('autoAckChannels');
     if (raw && raw.trim()) {
       const channels = raw.split(',').map(c => parseInt(c.trim())).filter(c => !isNaN(c));
-      const newChannels = channels.map(ch => map.get(ch) ?? ch);
+      const newChannels = [...new Set(channels.map(ch => map.get(ch) ?? ch))];
       if (JSON.stringify(newChannels) !== JSON.stringify(channels)) {
         await settingsSet('autoAckChannels', newChannels.join(','));
         logger.debug('  ✅ Updated auto-ack channels');
@@ -154,7 +193,24 @@ export async function migrateAutomationChannels(
     logger.error('  ❌ Failed to migrate auto-ack channels:', error);
   }
 
-  // 5. Notification preferences per user
+  // 5. Plain channel-index lists (Auto Announce, traceroute node filter)
+  for (const key of CHANNEL_INDEX_ARRAY_KEYS) {
+    try {
+      const raw = await settingsGet(key);
+      if (!raw) continue;
+      const channels: unknown = JSON.parse(raw);
+      if (!Array.isArray(channels)) continue;
+      const newChannels = [...new Set(channels.map(ch => remapChannel(ch, map)))];
+      if (JSON.stringify(newChannels) !== JSON.stringify(channels)) {
+        await settingsSet(key, JSON.stringify(newChannels));
+        logger.debug(`  ✅ Updated ${key}`);
+      }
+    } catch (error) {
+      logger.error(`  ❌ Failed to migrate ${key}:`, error);
+    }
+  }
+
+  // 6. Notification preferences per user
   if (getAllNotificationPrefs && updateNotificationPrefs) {
     try {
       const allPrefs = await getAllNotificationPrefs();

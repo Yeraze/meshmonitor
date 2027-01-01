@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 - Meshtastic: an unnamed primary channel now shows its source's **modem preset name** (for example NarrowFast) everywhere, not **Primary** in some views. The v1 channels API returns the same `displayName` (#7024).
+- Meshtastic: after channels are reordered, in MeshMonitor or in the Android app through a Virtual Node, **automations follow their channel** to its new slot, on that source only. Importing a channel URL no longer moves history twice (#7026).
 - Packet Monitor: scrolling sideways shows the rest of the columns instead of **blank space**, and the header stays in view when you scroll down (#7008).
 - OIDC: signing in no longer fails at random with **Invalid session state**. Static files no longer set a session cookie, and the login state has its own cookie (#7010).
 - MeshCore: message history now **follows the channel, not its slot number**. A new channel in a reused slot no longer shows the old channel's messages, and a channel added back finds its own again (#7003).

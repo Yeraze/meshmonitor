@@ -32,14 +32,14 @@ import { loadChannelPresetNames } from '../utils/unifiedChannelNames.js';
 import { detectChannelCollisions } from '../utils/channelCollision.js';
 import { resolveSourceManager, resolveOwnMeshtasticManager } from '../utils/resolveSourceManager.js';
 import { requireMeshtasticDeviceSource } from '../utils/requireMeshtasticDeviceSource.js';
-import { migrateAutomationChannels } from '../utils/automationChannelMigration.js';
+import { migrateSourceAutomationChannels } from '../utils/automationChannelMigration.js';
 import { migrateTracerouteChannelForMoves } from '../utils/resolveDestinationChannel.js';
-import { detectChannelMoves, snapshotFromDecodedChannels, type ChannelSnapshot } from '../utils/channelMoveDetection.js';
+import { detectChannelMoves, type ChannelSnapshot } from '../utils/channelMoveDetection.js';
 import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { getEncryptionStatus, getRoleName } from '../utils/channelView.js';
 import { NO_ENCRYPTION_PSK } from '../utils/channelPsk.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
-import { isMeshCoreManager } from '../sourceManagerTypes.js';
+import { isMeshCoreManager, isMeshtasticManager } from '../sourceManagerTypes.js';
 import { fail } from '../utils/apiResponse.js';
 import { listKeyedChannelsForViewer } from '../utils/meshcoreKeyedChannels.js';
 import { isKeyedChannelIndex } from '../services/meshcoreFrameIngest.js';
@@ -459,6 +459,26 @@ async function snapshotChannelsBeforeChange(sourceId?: SourceScope): Promise<Cha
     .map(ch => ({ id: ch.id, psk: ch.psk, name: ch.name }));
 }
 
+/**
+ * Move one source's slot-based automation and traceroute settings along with
+ * its channels (#7026). Timers and geofence triggers hold their config in
+ * memory, so restart those whose setting changed; cron times and geofence
+ * cooldowns survive that.
+ */
+async function migrateChannelSettingsForMoves(
+  moves: { from: number; to: number }[],
+  sourceId: string | undefined,
+): Promise<void> {
+  if (!sourceId) return;
+  const changed = await migrateSourceAutomationChannels(moves, sourceId, databaseService);
+  const manager = sourceManagerRegistry.getManager(sourceId);
+  if (manager && isMeshtasticManager(manager)) {
+    if (changed.includes('timerTriggers')) manager.restartTimerScheduler();
+    if (changed.includes('geofenceTriggers')) manager.restartGeofenceEngine();
+  }
+  await migrateTracerouteChannelForMoves(moves, sourceId, databaseService);
+}
+
 async function migrateMessagesIfChannelsMoved(
   beforeSnapshot: ChannelSnapshot[],
   sourceId?: SourceScope,
@@ -469,12 +489,7 @@ async function migrateMessagesIfChannelsMoved(
     if (moves.length > 0) {
       logger.debug(`📦 Detected channel move(s): ${moves.map(m => `${m.from}→${m.to}`).join(', ')}`);
       await databaseService.messages.migrateMessagesForChannelMoves(moves, typeof sourceId === 'string' ? sourceId : undefined);
-      await migrateAutomationChannels(
-        moves,
-        (key) => databaseService.settings.getSetting(key),
-        (key, value) => databaseService.settings.setSetting(key, value)
-      );
-      await migrateTracerouteChannelForMoves(moves, typeof sourceId === 'string' ? sourceId : undefined, databaseService);
+      await migrateChannelSettingsForMoves(moves, typeof sourceId === 'string' ? sourceId : undefined);
     }
   } catch (error) {
     logger.error('📦 Failed to migrate messages after channel change:', error);
@@ -1108,6 +1123,13 @@ router.post('/reorder', requireAuth(), requireSourceId('body'), requireMeshtasti
       } catch (error) {
         logger.error('🔑 Failed to migrate permissions after channel reorder:', error);
       }
+      // The rows above are already in the new order, so the next config sync
+      // sees no move. This is the only place these settings can follow it.
+      try {
+        await migrateChannelSettingsForMoves(moves, reorderSourceScope);
+      } catch (error) {
+        logger.error('🔄 Failed to migrate automation channels after channel reorder:', error);
+      }
     }
 
     res.json({ success: true, requiresReboot: true });
@@ -1393,7 +1415,7 @@ router.post('/import-config', requireSourceId('body'), requireDeviceSourcePermis
       }
       return await importMeshcoreChannel(req, res, importTarget.sourceId, importTarget.manager, configUrl);
     }
-    const { manager: configImportManager, sourceId: configSourceId } = importTarget;
+    const { manager: configImportManager } = importTarget;
 
     logger.info(`📥 Importing configuration from URL: ${configUrl}`);
 
@@ -1423,12 +1445,6 @@ router.post('/import-config', requireSourceId('body'), requireDeviceSourcePermis
       const errMsg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to start configuration transaction: ${errMsg}`, { cause: error });
     }
-
-    // Snapshot channels before change for message migration (per-source — #3712)
-    const configScopedSourceId = typeof configSourceId === 'string' && configSourceId.length > 0
-      ? configSourceId
-      : undefined;
-    const beforeSnapshot = await snapshotChannelsBeforeChange(configScopedSourceId);
 
     // Import channels FIRST (before LoRa config to avoid premature reboot)
     const importedChannels = [];
@@ -1502,26 +1518,10 @@ router.post('/import-config', requireSourceId('body'), requireDeviceSourcePermis
       }
     }
 
-    // Migrate messages before device reboots — build "after" from decoded config
-    // since the DB won't be updated until device reconnects
-    if (decoded.channels && decoded.channels.length > 0) {
-      const afterSnapshot = snapshotFromDecodedChannels(decoded.channels);
-      const moves = detectChannelMoves(beforeSnapshot, afterSnapshot);
-      if (moves.length > 0) {
-        logger.debug(`📦 Detected channel move(s) from config import: ${moves.map(m => `${m.from}→${m.to}`).join(', ')}`);
-        try {
-          await databaseService.messages.migrateMessagesForChannelMoves(moves, configScopedSourceId);
-          await migrateAutomationChannels(
-            moves,
-            (key) => databaseService.settings.getSetting(key),
-            (key, value) => databaseService.settings.setSetting(key, value)
-          );
-          await migrateTracerouteChannelForMoves(moves, configScopedSourceId, databaseService);
-        } catch (error) {
-          logger.error('📦 Failed to migrate messages after config import:', error);
-        }
-      }
-    }
+    // Nothing is migrated here. The stored channels still have the old layout, so
+    // the next config sync detects the moves against what the radio really holds
+    // and migrates messages, permissions and automations once.
+    // Doing it here as well applied every move twice, which undid a swap (#7026).
 
     // Commit all changes (channels + LoRa config) as a single transaction
     // This will save everything to flash and trigger device reboot if needed
