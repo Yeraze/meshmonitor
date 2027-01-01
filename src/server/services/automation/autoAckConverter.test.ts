@@ -6,6 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildAutoAckAutomations, type AutoAckConverterInput, type ResolvedAutoAck } from './autoAckConverter.js';
+import { messageMatchesFilter } from './triggerContext.js';
+import { compileUserRegex } from '../../../utils/safeRegex.js';
 import {
   AUTOACK_CELLS,
   DEFAULT_AUTOACK_MATRIX,
@@ -147,16 +149,54 @@ describe('buildAutoAckAutomations', () => {
   });
 
   // ─── (e) ───────────────────────────────────────────────────────────────────
-  it('(e) blank autoAckRegex emits the Auto-Acknowledge default', () => {
+  it('(e) blank autoAckRegex emits the Auto-Acknowledge default with (?i)', () => {
     const input = baseInput({ settings: baseSettings({ regex: undefined, rawMatrixAndLegacy: matrixWith('directZeroHop', { reply: true }) }) });
     const result = buildAutoAckAutomations(input);
-    expect(result.automations[0].form.trigger.params.regex).toBe('^(test|ping)');
+    expect(result.automations[0].form.trigger.params.regex).toBe('(?i)^(test|ping)');
+    const entry = result.report.converted.find((e) => e.key === 'autoAckRegex');
+    expect(entry?.detail).toContain('(?i)^(test|ping)');
   });
 
-  it('(e) a non-blank autoAckRegex is emitted verbatim', () => {
-    const input = baseInput({ settings: baseSettings({ regex: '^weather', rawMatrixAndLegacy: matrixWith('directZeroHop', { reply: true }) }) });
-    const result = buildAutoAckAutomations(input);
-    expect(result.automations[0].form.trigger.params.regex).toBe('^weather');
+  it('(e) a non-blank autoAckRegex is prefixed with (?i) unless it already has a leading inline case flag', () => {
+    const buildWith = (regex: string) => buildAutoAckAutomations(
+      baseInput({ settings: baseSettings({ regex, rawMatrixAndLegacy: matrixWith('directZeroHop', { reply: true }) }) }),
+    );
+
+    const plain = buildWith('^weather');
+    expect(plain.automations[0].form.trigger.params.regex).toBe('(?i)^weather');
+    expect(plain.report.converted.find((e) => e.key === 'autoAckRegex')?.detail).toContain('(?i)');
+
+    // Already carries a leading standalone inline flag setting or clearing `i`: keep verbatim.
+    expect(buildWith('(?i)^(test|ping)').automations[0].form.trigger.params.regex).toBe('(?i)^(test|ping)');
+    expect(buildWith('(?-i)^Test').automations[0].form.trigger.params.regex).toBe('(?-i)^Test');
+    expect(buildWith('(?im)^test').automations[0].form.trigger.params.regex).toBe('(?im)^test');
+    expect(buildWith('(?m-i)^Test').automations[0].form.trigger.params.regex).toBe('(?m-i)^Test');
+    expect(buildWith('(?i)^weather').report.converted.find((e) => e.key === 'autoAckRegex')?.detail).toContain('verbatim');
+
+    // Non-case leading flag or scoped flag group still needs outer (?i) to match legacy 'i' flag.
+    expect(buildWith('(?m)^test').automations[0].form.trigger.params.regex).toBe('(?i)(?m)^test');
+    expect(buildWith('(?i:test)|foo').automations[0].form.trigger.params.regex).toBe('(?i)(?i:test)|foo');
+    expect(buildWith('(?-i:FOO)|bar').automations[0].form.trigger.params.regex).toBe('(?i)(?-i:FOO)|bar');
+  });
+
+  it('(e) converted trigger regex matches messageMatchesFilter identically to legacy compileUserRegex(pattern, "i")', () => {
+    const cases: Array<{ raw: string | undefined; samples: string[] }> = [
+      { raw: undefined, samples: ['test', 'Test', 'PING', 'pong'] },
+      { raw: '^weather|^wx', samples: ['weather', 'Weather', 'WX', 'hello'] },
+      { raw: '(?-i:FOO)|bar', samples: ['FOO', 'foo', 'BAR', 'baz'] },
+      { raw: '(?-i)^Test', samples: ['Test', 'test'] },
+    ];
+    for (const { raw, samples } of cases) {
+      const result = buildAutoAckAutomations(
+        baseInput({ settings: baseSettings({ regex: raw, rawMatrixAndLegacy: matrixWith('directZeroHop', { reply: true }) }) }),
+      );
+      const triggerParams = result.automations[0].form.trigger.params;
+      const legacyRe = compileUserRegex(raw || '^(test|ping)', 'i');
+      for (const text of samples) {
+        const msg = { id: 'm1', from: 1, to: 2, channel: 0, text, timestamp: 0, isDM: true };
+        expect(messageMatchesFilter(msg, triggerParams), `raw=${String(raw)} text=${text}`).toBe(legacyRe.test(text));
+      }
+    }
   });
 
   // ─── (f) ───────────────────────────────────────────────────────────────────
