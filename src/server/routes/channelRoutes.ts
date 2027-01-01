@@ -28,13 +28,14 @@ import { ALL_SOURCES, type SourceScope } from '../../db/repositories/index.js';
 import { logger } from '../../utils/logger.js';
 import { optionalAuth, requireAuth, requirePermission, hasPermission } from '../auth/authMiddleware.js';
 import { transformChannel } from '../utils/channelView.js';
+import { loadChannelPresetNames } from '../utils/unifiedChannelNames.js';
 import { detectChannelCollisions } from '../utils/channelCollision.js';
 import { resolveSourceManager, resolveOwnMeshtasticManager } from '../utils/resolveSourceManager.js';
 import { requireMeshtasticDeviceSource } from '../utils/requireMeshtasticDeviceSource.js';
 import { migrateAutomationChannels } from '../utils/automationChannelMigration.js';
 import { migrateTracerouteChannelForMoves } from '../utils/resolveDestinationChannel.js';
 import { detectChannelMoves, snapshotFromDecodedChannels, type ChannelSnapshot } from '../utils/channelMoveDetection.js';
-import { modemPresetChannelName, CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
+import { CHANNEL_DB_OFFSET } from '../constants/meshtastic.js';
 import { getEncryptionStatus, getRoleName } from '../utils/channelView.js';
 import { NO_ENCRYPTION_PSK } from '../utils/channelPsk.js';
 import { sourceManagerRegistry } from '../sourceManagerRegistry.js';
@@ -166,12 +167,13 @@ router.get('/all', optionalAuth(), async (req: Request, res: Response) => {
     // permission to the specific channel (or admins). Without this, the
     // channel-config edit dialog and Info popup can't display the existing
     // key for the operator who is allowed to change it. See issue #2951.
+    const presetNameOf = await loadChannelPresetNames(accessible, (c) => allChannelsSourceId ?? c.sourceId);
     const projected = await Promise.all(accessible.map(async (channel) => {
       const channelResource = `channel_${channel.id}` as import('../../types/permission.js').ResourceType;
       const includePsk = isAdmin || (req.user
         ? await hasPermission(req.user, channelResource, 'write', allChannelsSourceId ?? channel.sourceId ?? undefined)
         : false);
-      return transformChannel(channel, { includePsk });
+      return transformChannel(channel, { includePsk, presetName: presetNameOf(channel) });
     }));
 
     // #5551: a MeshCore source that decrypts with OTHER sources' keys (a
@@ -247,21 +249,6 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
     // intentional cross-source: omitting sourceId on this route returns channels from all sources
     const allChannels = await databaseService.channels.getAllChannels(channelsSourceId ?? ALL_SOURCES);
 
-    // Resolve the source's persisted modem preset (if scoped to one source)
-    // so empty-name slot 0 displays as "MediumFast"/"LongFast"/etc. via
-    // transformChannel's `displayName` field. Matches the unified picker
-    // and the firmware-derived label MQTT gateways publish under.
-    let channelsPresetName: string | null = null;
-    if (channelsSourceId) {
-      try {
-        const raw = await databaseService.settings.getSetting(`lora.preset.${channelsSourceId}`);
-        const n = raw != null ? Number(raw) : NaN;
-        if (Number.isFinite(n)) channelsPresetName = modemPresetChannelName(n);
-      } catch (err) {
-        logger.debug(`Failed to load preset for source ${channelsSourceId}:`, err);
-      }
-    }
-
     // Per-row permission gate (MM-SEC-2). Build the authorized set first.
     const accessible: typeof allChannels = [];
     for (const channel of allChannels) {
@@ -316,12 +303,15 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
     // permission to the specific channel (or admins). Without this, the
     // channel-config edit dialog can't display the existing key for the
     // operator who is allowed to change it. See issue #2951.
+    // An unnamed slot 0 displays as its own source's modem preset
+    // ("MediumFast", "LongFast", …), the label the firmware uses on the wire.
+    const presetNameOf = await loadChannelPresetNames(filteredChannels, (c) => channelsSourceId ?? c.sourceId);
     const projected = await Promise.all(filteredChannels.map(async (channel) => {
       const channelResource = `channel_${channel.id}` as import('../../types/permission.js').ResourceType;
       const includePsk = isAdmin || (req.user
         ? await hasPermission(req.user, channelResource, 'write', channelsSourceId ?? channel.sourceId ?? undefined)
         : false);
-      return transformChannel(channel, { includePsk, presetName: channelsPresetName });
+      return transformChannel(channel, { includePsk, presetName: presetNameOf(channel) });
     }));
 
     logger.debug(`📡 Serving ${filteredChannels.length} filtered channels (from ${allChannels.length} total)`);
