@@ -39,6 +39,7 @@ import type {
   MeshCoreLocalNodeUpdateEvent,
 } from '../../../hooks/useWebSocket';
 import { MeshCoreContact, mapContactsToNodes } from '../../../utils/meshcoreHelpers';
+import { contactFromMeshCoreNode } from '../../../utils/meshcoreNodeRows';
 import { remapChannelLastRead, canonicalizePeerKey } from '../meshcoreUnreadStore';
 import { remapChannelCustomOrder } from '../meshcoreChannelOrder';
 import { emitChannelsReordered, remapChannelKey, slotMoveMap } from '../meshcoreChannelReorderEvents';
@@ -220,6 +221,8 @@ export interface MeshCoreNode {
   uptimeSecs?: number;
   latitude?: number;
   longitude?: number;
+  /** Hop count of the cached forwarding route; null/undefined = unknown. */
+  pathLen?: number | null;
   /** #5578: 'telemetry' = live GNSS fix; 'contact' = advert position. */
   positionSource?: string | null;
   /** #5578: did the latest advert heard carry a position? null/unset = unknown. */
@@ -228,6 +231,14 @@ export interface MeshCoreNode {
   advertSignatureVerified?: boolean | null;
   /** #6281: persisted clock offset in seconds (positive = node behind); set while flagged, else null. */
   clockOffsetSeconds?: number | null;
+  /** #5363: server display-only sign-flip correction metadata. */
+  positionSignFlipCorrected?: boolean;
+  reportedLatitude?: number;
+  reportedLongitude?: number;
+  /** #5842: server-applied location override metadata. */
+  positionIsOverride?: boolean;
+  positionOverrideEnabled?: boolean;
+  positionOverrideIsPrivate?: boolean;
   advLocPolicy?: number;
   /** P8a #6257: 0 or 1 (extra ACKs on received DMs). Absent on firmware before v7. */
   multiAcks?: number;
@@ -834,6 +845,8 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
 
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [nodes, setNodes] = useState<MeshCoreNode[]>([]);
+  const nodesRef = useRef<MeshCoreNode[]>([]);
+  useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   const [contacts, setContacts] = useState<MeshCoreContact[]>([]);
   const [messages, setMessages] = useState<MeshCoreMessage[]>([]);
   // Keep relay pushes even if their message has not loaded yet, and preserve
@@ -2100,12 +2113,29 @@ export function useMeshCore(options: UseMeshCoreOptions): UseMeshCoreState {
       }
       const data = (body.data ?? {}) as { status?: string; count?: number; maxContacts?: number | null; evicted?: string[] };
       // The server pushes contact updates too; mark it locally so the panel
-      // re-enables login without waiting for the push.
-      const existing = contactsRef.current.get(publicKey);
-      if (existing) {
+      // re-enables login/export without waiting for the push — including when
+      // the node was DB-only and not yet in `contactsRef`.
+      const lower = publicKey.toLowerCase();
+      let existingKey: string | null = null;
+      let existing: MeshCoreContact | undefined;
+      for (const [k, v] of contactsRef.current.entries()) {
+        if (k.toLowerCase() === lower) {
+          existingKey = k;
+          existing = v;
+          break;
+        }
+      }
+      if (existing && existingKey) {
         const updated = { ...existing, onDevice: true };
-        contactsRef.current.set(publicKey, updated);
+        contactsRef.current.set(existingKey, updated);
         setContacts(Array.from(contactsRef.current.values()));
+      } else {
+        const nodeRow = nodesRef.current.find((n) => n.publicKey.toLowerCase() === lower);
+        if (nodeRow) {
+          const promoted = contactFromMeshCoreNode(nodeRow, { onDevice: true });
+          contactsRef.current.set(promoted.publicKey, promoted);
+          setContacts(Array.from(contactsRef.current.values()));
+        }
       }
       return { success: true, ...data };
     } catch (_err) {

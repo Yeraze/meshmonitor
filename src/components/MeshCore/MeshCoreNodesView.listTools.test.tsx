@@ -118,7 +118,8 @@ describe('MeshCoreNodesView list tools (#6259)', () => {
     // All roles start checked; unchecking Repeater leaves the other four.
     expect(names()).toEqual(['Alpha', 'Charlie']);
     const last = meshCoreMapProps.mock.calls.at(-1)![0] as { contacts: Array<{ publicKey: string }> };
-    expect(last.contacts.map((c) => c.publicKey)).toEqual([pk('a')]); // c has no contact record
+    // Map follows the list, including DB-only nodes absent from `contacts`.
+    expect(last.contacts.map((c) => c.publicKey)).toEqual([pk('a'), pk('c')]);
     expect(localStorage.getItem('meshcoreNodeFilters')).toContain('"deviceRoles":[0,1,3,4]');
   });
 

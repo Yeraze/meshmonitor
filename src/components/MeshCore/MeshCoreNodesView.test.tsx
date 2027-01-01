@@ -715,3 +715,142 @@ describe('MeshCoreNodesView — hide incomplete nodes and dimming (#6258)', () =
     expect(opacityMap().has(PK_L)).toBe(false);
   });
 });
+
+describe('MeshCoreNodesView — DB-only persisted nodes on map', () => {
+  const PK_DB_RPT = 'a1'.repeat(32);
+  const PK_DB_OLD = 'a2'.repeat(32);
+  const PK_BOTH = 'a3'.repeat(32);
+  const PK_LOCAL_ONLY = 'a4'.repeat(32);
+
+  function lastMapContacts(): MeshCoreContact[] {
+    const last = meshCoreMapProps.mock.calls.at(-1)![0] as { contacts: MeshCoreContact[] };
+    return last.contacts;
+  }
+
+  it('passes DB-only nodes to MeshCoreMap with full metadata when contacts is empty', () => {
+    const dbNodes: MeshCoreNode[] = [
+      {
+        publicKey: PK_DB_RPT,
+        name: 'Hilltop Repeater',
+        advType: 2,
+        lastHeard: NOW - 2 * HOUR_MS,
+        firstHeard: NOW - 48 * HOUR_MS,
+        latitude: 37.42,
+        longitude: -122.14,
+        rssi: -78,
+        snr: 7.5,
+        batteryMv: 4050,
+        lastAdvertHadPosition: true,
+        positionSource: 'contact',
+        advertSignatureVerified: true,
+        positionIsOverride: true,
+      },
+      {
+        publicKey: PK_DB_OLD,
+        name: 'Stale Companion',
+        advType: 1,
+        lastHeard: NOW - 72 * HOUR_MS,
+        latitude: 37.40,
+        longitude: -122.10,
+      },
+    ];
+    render(<MeshCoreNodesView nodes={dbNodes} contacts={[]} />);
+
+    const mapContacts = lastMapContacts();
+    expect(mapContacts.map((c) => c.publicKey)).toEqual([PK_DB_RPT]);
+    expect(mapContacts[0]).toMatchObject({
+      publicKey: PK_DB_RPT,
+      advName: 'Hilltop Repeater',
+      advType: 2,
+      latitude: 37.42,
+      longitude: -122.14,
+      rssi: -78,
+      snr: 7.5,
+      batteryMv: 4050,
+      firstHeard: NOW - 48 * HOUR_MS,
+      lastSeen: NOW - 2 * HOUR_MS,
+      lastAdvertHadPosition: true,
+      positionSource: 'contact',
+      advertSignatureVerified: true,
+      positionIsOverride: true,
+    });
+  });
+
+  it('deduplicates mixed-case nodes/contacts, merges durable fields, and keeps opacity/selection keys aligned', () => {
+    mockUseNodeDisplaySettings.mockReturnValue({
+      maxNodeAgeHours: 24, maxInfraNodeAgeHours: 120,
+      nodeDimmingEnabled: true, nodeDimmingStartHours: 1, nodeDimmingMinOpacity: 0.2,
+    });
+    const dbNodes: MeshCoreNode[] = [
+      { publicKey: PK_BOTH.toLowerCase(), name: 'Shared', advType: 2, lastHeard: NOW - 12 * HOUR_MS, latitude: 37.42, longitude: -122.14, batteryMv: 3880 },
+      { publicKey: PK_DB_RPT, name: 'DbOnly', advType: 2, lastHeard: NOW - HOUR_MS, latitude: 37.43, longitude: -122.15 },
+    ];
+    const liveContacts: MeshCoreContact[] = [
+      { publicKey: PK_LOCAL_ONLY, advName: 'Base (local)', advType: 1, isLocal: true, latitude: 37.41, longitude: -122.13, lastSeen: NOW - 72 * HOUR_MS },
+      { publicKey: PK_BOTH.toUpperCase(), advName: 'Shared Live', advType: 2, latitude: 37.42, longitude: -122.14, pathLen: 1, lastSeen: NOW - 12 * HOUR_MS },
+    ];
+    render(<MeshCoreNodesView nodes={dbNodes} contacts={liveContacts} focusPublicKey={PK_BOTH.toUpperCase()} />);
+
+    const lastProps = meshCoreMapProps.mock.calls.at(-1)![0] as {
+      contacts: MeshCoreContact[];
+      markerOpacityByKey: ReadonlyMap<string, number>;
+      selectedPublicKey: string | null;
+      pendingPopupPublicKey: string | null;
+    };
+    expect(lastProps.contacts).toHaveLength(3);
+    expect(lastProps.contacts.map((c) => c.publicKey)).toEqual([
+      PK_LOCAL_ONLY,
+      PK_BOTH.toLowerCase(),
+      PK_DB_RPT,
+    ]);
+    // Live contact fields win, durable batteryMv merges across hex case, and keys align with opacity/selection.
+    expect(lastProps.contacts[1]).toMatchObject({ advName: 'Shared Live', pathLen: 1, batteryMv: 3880 });
+    expect(lastProps.markerOpacityByKey.get(lastProps.contacts[1].publicKey)).toBeLessThan(1);
+    expect(lastProps.selectedPublicKey).toBe(PK_BOTH.toLowerCase());
+    expect(lastProps.pendingPopupPublicKey).toBe(PK_BOTH.toLowerCase());
+  });
+
+  it('carries valid DB coordinates onto a remote contact lacking valid coords, without leaking coords onto stripped local contacts', () => {
+    const dbNodes: MeshCoreNode[] = [
+      { publicKey: PK_BOTH, name: 'Remote', advType: 2, lastHeard: NOW - HOUR_MS, latitude: 37.42, longitude: -122.14 },
+      { publicKey: PK_LOCAL_ONLY, name: 'Local', advType: 1, lastHeard: NOW - HOUR_MS, latitude: 37.41, longitude: -122.13 },
+    ];
+    const liveContacts: MeshCoreContact[] = [
+      { publicKey: PK_LOCAL_ONLY, advName: 'Local', advType: 1, isLocal: true, lastSeen: NOW - HOUR_MS },
+      { publicKey: PK_BOTH, advName: 'Remote', advType: 2, latitude: 0, longitude: 0, lastSeen: NOW - HOUR_MS },
+    ];
+    render(<MeshCoreNodesView nodes={dbNodes} contacts={liveContacts} />);
+
+    const mapContacts = lastMapContacts();
+    const localOut = mapContacts.find((c) => c.publicKey === PK_LOCAL_ONLY)!;
+    const remoteOut = mapContacts.find((c) => c.publicKey === PK_BOTH)!;
+    expect(localOut.latitude).toBeUndefined();
+    expect(remoteOut.latitude).toBe(37.42);
+    expect(remoteOut.longitude).toBe(-122.14);
+  });
+
+  it('excludes ignored DB-only nodes from the map', () => {
+    const dbNodes: MeshCoreNode[] = [
+      { publicKey: PK_DB_RPT, name: 'Visible', advType: 2, lastHeard: NOW - HOUR_MS, latitude: 37.42, longitude: -122.14 },
+      { publicKey: PK_DB_OLD, name: 'Ignored', advType: 2, lastHeard: NOW - HOUR_MS, latitude: 37.43, longitude: -122.15 },
+    ];
+    render(<MeshCoreNodesView nodes={dbNodes} contacts={[]} ignoredKeys={new Set([PK_DB_OLD])} />);
+
+    expect(lastMapContacts().map((c) => c.publicKey)).toEqual([PK_DB_RPT]);
+  });
+
+  it('keeps DB-only nodes with valid coordinates under the Has Position advanced filter', () => {
+    localStorage.setItem(
+      'meshcoreNodeFilters',
+      JSON.stringify({ showPosition: true }),
+    );
+    const dbNodes: MeshCoreNode[] = [
+      { publicKey: PK_DB_RPT, name: 'Positioned', advType: 2, lastHeard: NOW - HOUR_MS, latitude: 37.42, longitude: -122.14 },
+      { publicKey: PK_DB_OLD, name: 'NoCoords', advType: 2, lastHeard: NOW - HOUR_MS },
+    ];
+    render(<MeshCoreNodesView nodes={dbNodes} contacts={[]} />);
+
+    expect(listedNames()).toEqual(['Positioned']);
+    expect(lastMapContacts().map((c) => c.publicKey)).toEqual([PK_DB_RPT]);
+  });
+});

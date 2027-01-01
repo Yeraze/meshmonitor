@@ -65,6 +65,7 @@ import { isHiddenByPositionlessAdvert, readHidePositionlessAdverts } from '../..
 import { companionHasNativeCli } from '../../utils/meshcoreCompanionCli';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
 import { indexNodeFields, mergeNodeFields } from '../../utils/meshcoreNodeFieldMerge';
+import { contactFromMeshCoreNode, inferDbNodeOnDevice } from '../../utils/meshcoreNodeRows';
 import { parsePathHops, repeaterHopOptions, resolveHop, pathHashBytesOf } from '../../utils/meshcorePath';
 import { shouldDiscardPosition } from '../../utils/nullIsland';
 import { getDiscardInvalidPositions } from '../../utils/positionDisplayConfig';
@@ -113,20 +114,29 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const key = publicKey.toLowerCase();
   const nodeRow = nodes.find((n) => n.publicKey.toLowerCase() === key);
   const raw = contacts.find((c) => c.publicKey.toLowerCase() === key);
+  const connected = status?.connected ?? false;
+  const isCompanion = (status?.deviceType ?? 0) === 1;
   const fieldIndex = useMemo(() => indexNodeFields(nodes), [nodes]);
+  const selfKey = status?.localNode?.publicKey ?? status?.publicKey ?? null;
   // As the DM view: the node rows' advert position, signature and clock offset; a node that is no contact still has a page.
   const contact: MeshCoreContact | null = raw
     ? mergeNodeFields(raw, fieldIndex, ['advertPosition', 'advertSignatureVerified', 'clockOffset'])
     : nodeRow
-      ? ({ publicKey: nodeRow.publicKey, advName: nodeRow.name, advType: nodeRow.advType, latitude: nodeRow.latitude, longitude: nodeRow.longitude,
-          rssi: nodeRow.rssi, snr: nodeRow.snr, lastSeen: nodeRow.lastHeard, onDevice: false } as MeshCoreContact)
+      ? contactFromMeshCoreNode(nodeRow, {
+          onDevice: inferDbNodeOnDevice({
+            isCompanion,
+            connected,
+            contacts,
+            publicKey: nodeRow.publicKey,
+            selfPublicKey: selfKey,
+          }),
+        })
       : null;
-  const selfKey = status?.localNode?.publicKey ?? status?.publicKey ?? null;
   const isSelfContact =
     contact?.isLocal === true
     || (!!selfKey && !!contact && contact.publicKey.toLowerCase() === selfKey.toLowerCase());
-  const effectiveExportKey = isSelfContact ? 'self' : (raw?.publicKey ?? publicKey);
-  const a = useContactActions(raw?.publicKey ?? publicKey, contact, actions, nodeRow?.isFavorite ?? false, effectiveExportKey);
+  const effectiveExportKey = isSelfContact ? 'self' : (contact?.publicKey ?? publicKey);
+  const a = useContactActions(contact?.publicKey ?? publicKey, contact, actions, nodeRow?.isFavorite ?? false, effectiveExportKey);
   const [dialog, setDialog] = useState<Dialog>(null);
   const scope = { sourceId };
   const contactPk = contact?.publicKey ?? '';
@@ -162,8 +172,6 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
   const base = `/source/${encodeURIComponent(sourceId)}`;
   const name = contact.advName || contact.name || `${pk.substring(0, 8)}…`;
   const advType = contact.advType;
-  const connected = status?.connected ?? false;
-  const isCompanion = (status?.deviceType ?? 0) === 1;
   const can = (resource: ResourceType) => hasPermission(resource, 'write', scope);
   const needs = (resource: ResourceType) => (can(resource) ? undefined : needsPermission(t, resource));
   // Today's gates for what reaches the radio: the permission, a connected Companion, receive-only off.
@@ -320,7 +328,7 @@ export default function ContactPage({ publicKey, tab }: { publicKey: string; tab
         {typeof contact.lastAdvert === 'number' && (
           <Fact label={t('meshcore.contact_details.last_advert', 'Last Advert')}>{ago(meshcoreLastHeardMs({ lastAdvert: contact.lastAdvert }))}</Fact>
         )}
-        {typeof nodeRow?.firstHeard === 'number' && <Fact label={t('node_details.first_heard', 'First Heard')}>{ago(nodeRow.firstHeard)}</Fact>}
+        {typeof nodeRow?.firstHeard === 'number' && nodeRow.firstHeard > 0 && <Fact label={t('node_details.first_heard', 'First Heard')}>{ago(nodeRow.firstHeard)}</Fact>}
         {typeof contact.lastSeen === 'number' && <Fact label={t('node_details.last_heard', 'Last Heard')}>{ago(contact.lastSeen)}</Fact>}
         {hasPosition && <Fact label={t('meshcore.contact_details.position', 'Position')}>{`${contact.latitude!.toFixed(4)}, ${contact.longitude!.toFixed(4)}`}</Fact>}
         <Fact label={t('meshcore.advert_signature', 'Advert signature')}>

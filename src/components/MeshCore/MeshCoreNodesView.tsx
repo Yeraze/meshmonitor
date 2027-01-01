@@ -21,6 +21,8 @@ import { sortByKey, orderFavoritesFirst } from '../../utils/nodeSort';
 import { exportNodeList } from '../../utils/nodeExport';
 import { readGroupNodesByRole, writeGroupNodesByRole, type GroupedNodeListItem } from '../../utils/nodeGrouping';
 import {
+  contactFromMeshCoreNode,
+  hasValidMeshCorePosition,
   mergeNodesAndContacts,
   filterMeshCoreRowsByAge,
   meshcoreNodeSortKey,
@@ -132,7 +134,7 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
 }) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const { timeFormat, dateFormat } = useSettings();
+  const { timeFormat, dateFormat, discardInvalidPositions } = useSettings();
   const { sourceId } = useSource();
   const {
     maxNodeAgeHours,
@@ -380,12 +382,12 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
   const publicView = usePublicInstanceView();
   const hideNames = publicView.hideLongNames;
   const merged = useMemo(() => {
-    const rows = mergeNodesAndContacts(nodes, contacts, ignoredKeys);
+    const rows = mergeNodesAndContacts(nodes, contacts, ignoredKeys, discardInvalidPositions);
     // Public instance (#5156): names arrive blank. Label rows by key prefix so
     // they are not all "Unknown" and the incomplete-node filter keeps them.
     if (!hideNames) return rows;
     return rows.map(r => (r.hasName ? r : { ...r, name: r.publicKey.slice(0, 12), hasName: true }));
-  }, [nodes, contacts, ignoredKeys, hideNames]);
+  }, [nodes, contacts, ignoredKeys, discardInvalidPositions, hideNames]);
 
   /** Favorites and the operator's own node are never hidden by the age cutoff
    *  (parity with useProcessedNodes.ts:194 + #4412 Phase 4 spec §2 D6). Uses
@@ -470,21 +472,92 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
   /** The map gets the same filtered set as the list (#4412 Phase 4 §3.4d)
    *  — a local contact with no matching `MeshCoreNode` row is also kept, so
    *  the map's centering / polar-grid origin never loses the local node.
-   *  Uses `isLocal` (#4438), not the `(local)` naming convention. */
-  const visibleKeys = useMemo(() => new Set(filtered.map(r => r.publicKey)), [filtered]);
+   *  Uses `isLocal` (#4438), not the `(local)` naming convention.
+   *  DB-persisted nodes absent from the live `contacts` array (e.g. a
+   *  Companion with auto-add disabled after a reconnect/restart) are projected
+   *  from `nodes` so the map stays in sync with the filtered node list
+   *  (including positionless rows, so `MeshCoreMap` can still attach estimated
+   *  positions to them before filtering out unpositioned markers). */
+  const visibleRowsByLowerKey = useMemo(
+    () => new Map(filtered.map(r => [r.publicKey.toLowerCase(), r] as const)),
+    [filtered],
+  );
+  const nodesByLowerKey = useMemo(() => {
+    const map = new Map<string, MeshCoreNode>();
+    for (const n of nodes) {
+      if (n.publicKey) map.set(n.publicKey.toLowerCase(), n);
+    }
+    return map;
+  }, [nodes]);
   // First Heard, battery, #5578 advert-position fields and the P7a advert
   // signature live on the durable node rows; one shared merge copies them
   // across for the map popup (S8).
   const nodeFieldIndex = useMemo(() => indexNodeFields(nodes), [nodes]);
-  const visibleContacts = useMemo(
-    () => contacts
-      .filter(c => visibleKeys.has(c.publicKey) || c.isLocal === true)
-      .map(raw => mergeNodeFields(raw, nodeFieldIndex)),
-    [contacts, visibleKeys, nodeFieldIndex],
-  );
+  const visibleContacts = useMemo(() => {
+    const out: MeshCoreContact[] = [];
+    const seen = new Set<string>();
+    for (const raw of contacts) {
+      if (!raw.publicKey) continue;
+      const lower = raw.publicKey.toLowerCase();
+      if (seen.has(lower)) continue;
+      const row = visibleRowsByLowerKey.get(lower);
+      if (!row && raw.isLocal !== true) continue;
+      seen.add(lower);
+      let contact = mergeNodeFields(raw, nodeFieldIndex);
+      // Keep publicKey case aligned with `row.publicKey` so `opacityByKey`,
+      // `selectedPublicKey`, and `pendingPopupPublicKey` always match.
+      if (row && contact.publicKey !== row.publicKey) {
+        contact = { ...contact, publicKey: row.publicKey };
+      }
+      // If the live remote contact lacks valid coordinates (e.g. 0/0) while
+      // the durable node row has a valid fix, carry the node's position across
+      // so the map matches `hasPosition` in the list. Skip `isLocal` so a
+      // permission-stripped local contact never re-acquires local coordinates.
+      if (
+        raw.isLocal !== true
+        && !hasValidMeshCorePosition(contact.latitude, contact.longitude, discardInvalidPositions)
+      ) {
+        const nodeRow = nodesByLowerKey.get(lower);
+        if (nodeRow && hasValidMeshCorePosition(nodeRow.latitude, nodeRow.longitude, discardInvalidPositions)) {
+          contact = {
+            ...contact,
+            latitude: nodeRow.latitude,
+            longitude: nodeRow.longitude,
+            positionSignFlipCorrected: nodeRow.positionSignFlipCorrected,
+            reportedLatitude: nodeRow.reportedLatitude,
+            reportedLongitude: nodeRow.reportedLongitude,
+            positionIsOverride: nodeRow.positionIsOverride,
+            positionOverrideEnabled: nodeRow.positionOverrideEnabled,
+            positionOverrideIsPrivate: nodeRow.positionOverrideIsPrivate,
+          };
+        }
+      }
+      out.push(contact);
+    }
+    for (const row of filtered) {
+      const lower = row.publicKey.toLowerCase();
+      if (seen.has(lower)) continue;
+      const nodeRow = nodesByLowerKey.get(lower);
+      if (!nodeRow) continue;
+      seen.add(lower);
+      out.push(contactFromMeshCoreNode(nodeRow, {
+        displayName: hideNames ? row.name : undefined,
+        forceDisplayName: hideNames,
+      }));
+    }
+    return out;
+  }, [contacts, filtered, visibleRowsByLowerKey, nodesByLowerKey, nodeFieldIndex, discardInvalidPositions, hideNames]);
 
   const mobileClass = mobileShowContent ? 'mobile-show-content' : 'mobile-show-list';
-  const selectedRow = rows.find(r => r.publicKey === selected);
+  const selectedLower = selected?.toLowerCase() ?? null;
+  const selectedRow = selectedLower ? rows.find(r => r.publicKey.toLowerCase() === selectedLower) : undefined;
+  const selectedForMap = (selectedLower ? visibleRowsByLowerKey.get(selectedLower)?.publicKey : undefined)
+    ?? selectedRow?.publicKey
+    ?? selected;
+  const pendingPopupForMap = useMemo(() => {
+    if (!pendingPopupKey) return null;
+    return visibleRowsByLowerKey.get(pendingPopupKey.toLowerCase())?.publicKey ?? pendingPopupKey;
+  }, [pendingPopupKey, visibleRowsByLowerKey]);
 
   return (
     <div className={`meshcore-two-pane ${mobileClass}`}>
@@ -674,7 +747,7 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
             // real sibling <button> — nested buttons are invalid HTML.
             <div
               key={row.publicKey}
-              className={`mc-node-row mc-node-row--split ${selected === row.publicKey ? 'selected' : ''}`}
+              className={`mc-node-row mc-node-row--split ${selectedLower === row.publicKey.toLowerCase() ? 'selected' : ''}`}
             >
               <button
                 type="button"
@@ -771,11 +844,11 @@ export const MeshCoreNodesView: React.FC<MeshCoreNodesViewProps> = ({
           contacts={visibleContacts}
           markerOpacityByKey={opacityByKey}
           nodeAgeHours={companionAgeHours}
-          selectedPublicKey={selected}
+          selectedPublicKey={selectedForMap}
           onNavigateToDm={onNavigateToDm}
           isLoading={mapIsLoading}
           resizeTrigger={`${isListCollapsed}-${mobileShowContent}`}
-          pendingPopupPublicKey={pendingPopupKey}
+          pendingPopupPublicKey={pendingPopupForMap}
           onPendingPopupHandled={clearPendingPopup}
         />
       </div>
