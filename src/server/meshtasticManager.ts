@@ -143,7 +143,7 @@ import type { DbNode } from '../db/types.js';
 import { TRACEROUTE_EVENT_COOLDOWN_HOURS, clampTracerouteEventCooldownHours } from '../constants/tracerouteEventDriven.js';
 import { buildRoutePositionsSnapshot } from './utils/tracerouteSnapshot.js';
 import { getCachedSignFlipContext, getDisplayDbNodePosition, correctLatLon } from './services/signFlipCorrection.js';
-import { migrateAutomationChannels } from './utils/automationChannelMigration.js';
+import { migrateSourceAutomationChannels } from './utils/automationChannelMigration.js';
 import { detectChannelMoves } from './utils/channelMoveDetection.js';
 import { detectLocalNodeSpoof, SentPacketIdCache, type SpoofDetectionResult } from './utils/spoofDetection.js';
 import { automationPacketTracker, randomPacketId, type SendOrigin } from './utils/automationPacketTracker.js';
@@ -2533,6 +2533,9 @@ class MeshtasticManager implements ISourceManager {
         // 'completeConfigCapture' action — skip path marks the cached
         // snapshot current without a fresh sync.
         this.completeConfigCapture();
+        // The config-only answer streams the channels too, so a reorder made
+        // while we were away must be caught here as well (#7026).
+        await this.snapshotChannelsBeforeSync();
         try {
           await this.sendWantConfigId(WANT_CONFIG_NONCE_ONLY_CONFIG);
         } catch (sendErr) {
@@ -2576,14 +2579,7 @@ class MeshtasticManager implements ISourceManager {
       this.deviceContactKeyNums.clear();
       this.channel0Exists = false;  // Reset channel 0 cache on reconnect
 
-      // Snapshot channel state before config sync for migration detection (#2425)
-      try {
-        this.preConfigChannelSnapshot = (await databaseService.channels.getAllChannels(this.sourceId))
-          .map(ch => ({ id: ch.id, psk: ch.psk, name: ch.name }));
-        logger.debug(`📸 Snapshotted ${this.preConfigChannelSnapshot.length} channels before config sync`);
-      } catch {
-        this.preConfigChannelSnapshot = [];
-      }
+      await this.snapshotChannelsBeforeSync();
 
       logger.debug('📸 Starting init config capture for virtual node server');
 
@@ -6245,6 +6241,13 @@ class MeshtasticManager implements ISourceManager {
           // (a manual resync) before that sync's NodeDB arrived.
           if (Number(parsed.data.configCompleteId) === WANT_CONFIG_NONCE_ONLY_CONFIG) {
             logger.debug('✅ Config-only refresh complete — node list kept from the last full sync');
+            // Skip when a full sync has started since: the snapshot is that sync's.
+            if (!this.isCapturingInitConfig) {
+              const changed = await this.detectAndMigrateChannelChanges();
+              // The skip path already started these with the old slots.
+              if (changed.includes('timerTriggers')) this.restartTimerScheduler();
+              if (changed.includes('geofenceTriggers')) this.restartGeofenceEngine();
+            }
           } else if (this.isCapturingInitConfig && !this.configCaptureComplete) {
             // Only the answer to OUR full request counts as a completed sync,
             // the marker the passive skip needs (#5974).
@@ -17095,13 +17098,26 @@ class MeshtasticManager implements ISourceManager {
     return Array.from(this.deviceNodeNums);
   }
 
+  /** Snapshot channel state before a config sync, for migration detection (#2425). */
+  private async snapshotChannelsBeforeSync(): Promise<void> {
+    try {
+      this.preConfigChannelSnapshot = (await databaseService.channels.getAllChannels(this.sourceId))
+        .map(ch => ({ id: ch.id, psk: ch.psk, name: ch.name }));
+      logger.debug(`📸 Snapshotted ${this.preConfigChannelSnapshot.length} channels before config sync`);
+    } catch {
+      this.preConfigChannelSnapshot = [];
+    }
+  }
+
   /**
    * Detect channel moves/swaps after config sync and migrate messages + permissions.
    * Compares pre-config snapshot against current DB state to find channels that moved slots.
    * Called after configComplete when the device has finished sending its channel config. (#2425)
+   * @returns the automation setting keys it rewrote.
    */
-  private async detectAndMigrateChannelChanges(): Promise<void> {
-    if (this.preConfigChannelSnapshot.length === 0) return;
+  private async detectAndMigrateChannelChanges(): Promise<string[]> {
+    if (this.preConfigChannelSnapshot.length === 0) return [];
+    let changedSettings: string[] = [];
 
     try {
       const afterSnapshot = (await databaseService.channels.getAllChannels(this.sourceId))
@@ -17124,7 +17140,7 @@ class MeshtasticManager implements ISourceManager {
 
       if (moves.length === 0 && newChannels.length === 0) {
         logger.debug('📡 No channel changes detected on config sync');
-        return;
+        return [];
       }
 
       logger.info(`📡 Channel changes detected on startup config sync:`);
@@ -17158,14 +17174,12 @@ class MeshtasticManager implements ISourceManager {
         }
       }
 
-      // 3. Migrate automation channel references (auto-responder, timer, geofence triggers, auto-ack)
+      // 3. Migrate this source's automation channel references (#7026)
       if (moves.length > 0) {
         try {
-          await migrateAutomationChannels(
-            moves,
-            (key) => databaseService.settings.getSetting(key),
-            (key, value) => databaseService.settings.setSetting(key, value)
-          );
+          // After a full sync, timers and geofences load later, from
+          // onConfigCaptureComplete, and pick up the new slots by themselves.
+          changedSettings = await migrateSourceAutomationChannels(moves, this.sourceId, databaseService);
         } catch (error) {
           logger.error('🔄 Failed to migrate automation channels on startup:', error);
         }
@@ -17204,6 +17218,7 @@ class MeshtasticManager implements ISourceManager {
     } finally {
       this.preConfigChannelSnapshot = [];
     }
+    return changedSettings;
   }
 
   /** The radio's NodeDB flags for a node, or undefined when the radio did not list it (#5921). */

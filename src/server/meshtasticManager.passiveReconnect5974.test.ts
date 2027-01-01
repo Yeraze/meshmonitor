@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const mockGetAllChannels = vi.fn().mockResolvedValue([]);
 const mockGetSetting = vi.fn();
 const mockParseIncomingData = vi.fn();
 const mockNotifyNodeConnected = vi.fn().mockResolvedValue(undefined);
@@ -41,7 +42,7 @@ vi.mock('../services/database.js', () => ({
       getNodeCount: vi.fn().mockResolvedValue(0),
     },
     channels: {
-      getAllChannels: vi.fn().mockResolvedValue([]),
+      getAllChannels: mockGetAllChannels,
       upsertChannel: vi.fn().mockResolvedValue(undefined),
       getChannelCount: vi.fn().mockResolvedValue(0),
     },
@@ -163,6 +164,7 @@ describe('MeshtasticManager — passive reconnect + TCP slot diagnostics (#5974)
     vi.clearAllMocks();
     createdTransports.length = 0;
     mockGetSetting.mockImplementation(() => null);
+    mockGetAllChannels.mockResolvedValue([]);
 
     manager = managerModule.fallbackManager;
     manager.sourceConfigOverride = { host: '127.0.0.1', port: 4403 };
@@ -189,7 +191,7 @@ describe('MeshtasticManager — passive reconnect + TCP slot diagnostics (#5974)
     manager.quickCloseDetector.reset();
     (manager.quickCloseDetector as any).lastWarnAt = null;
     // Work the full-sync completion path runs that this file does not exercise.
-    manager.detectAndMigrateChannelChanges = vi.fn().mockResolvedValue(undefined);
+    manager.detectAndMigrateChannelChanges = vi.fn().mockResolvedValue([]);
     manager.flushPendingFavoriteResyncs = vi.fn().mockResolvedValue(undefined);
   });
 
@@ -327,7 +329,8 @@ describe('MeshtasticManager — passive reconnect + TCP slot diagnostics (#5974)
       await deliverConfigComplete(manager, WANT_CONFIG_NONCE_ONLY_CONFIG);
 
       expect(callback).not.toHaveBeenCalled();
-      expect(manager.detectAndMigrateChannelChanges).not.toHaveBeenCalled();
+      // The answer carried the channels, so moves are checked (#7026).
+      expect(manager.detectAndMigrateChannelChanges).toHaveBeenCalledTimes(1);
       expect(manager.deviceNodeNums.size).toBe(3);
       expect(manager.initConfigCache).toHaveLength(1);
       expect(manager.localNodeInfo).not.toBeNull();
@@ -345,6 +348,21 @@ describe('MeshtasticManager — passive reconnect + TCP slot diagnostics (#5974)
       expect(manager.isCapturingInitConfig).toBe(true);
       expect(manager.configCaptureComplete).toBe(false);
       expect(manager.lastCompletedSyncAt).toBeNull();
+      // The snapshot belongs to the full sync; leave it for that one.
+      expect(manager.detectAndMigrateChannelChanges).not.toHaveBeenCalled();
+    });
+
+    it('snapshots the channels before asking for config only (#7026)', async () => {
+      mockGetAllChannels.mockResolvedValue([{ id: 1, psk: 'KEY', name: 'Alpha' }]);
+      await passiveReconnect();
+      expect(manager.preConfigChannelSnapshot).toEqual([{ id: 1, psk: 'KEY', name: 'Alpha' }]);
+
+      (manager.detectAndMigrateChannelChanges as any).mockResolvedValue(['timerTriggers']);
+      manager.restartTimerScheduler = vi.fn();
+      manager.restartGeofenceEngine = vi.fn();
+      await deliverConfigComplete(manager, WANT_CONFIG_NONCE_ONLY_CONFIG);
+      expect(manager.restartTimerScheduler).toHaveBeenCalledTimes(1);
+      expect(manager.restartGeofenceEngine).not.toHaveBeenCalled();
     });
   });
 
