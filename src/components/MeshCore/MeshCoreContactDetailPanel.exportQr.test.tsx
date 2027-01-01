@@ -6,7 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AuthContext, type AuthContextType } from '../../contexts/authContextObject';
+import { AuthContext } from '../../contexts/authContextObject';
+import type { AuthContextType } from '../../contexts/AuthContext';
 import { MeshCoreContactDetailPanel } from './MeshCoreContactDetailPanel';
 
 const { publicViewState } = vi.hoisted(() => ({
@@ -50,10 +51,12 @@ const PK_B = '2f2559b2997670903e7ed91b45d96dc8a132aa3cae01ba80a5005fe0324f1faf';
 beforeEach(() => {
   vi.clearAllMocks();
   publicViewState.active = false;
+  publicViewState.hideLongNames = false;
+  publicViewState.hidePublicKeys = false;
 });
 
 describe('MeshCoreContactDetailPanel QR Code button', () => {
-  it('renders both Export and QR Code buttons, opens QR modal on QR Code click, and closes it on contact switch', async () => {
+  it('renders both Export and QR Code buttons, opens contact/add QR + signed URL modal, and closes on contact switch', async () => {
     const onExportContact = vi.fn().mockResolvedValue([0xde, 0xad, 0xbe, 0xef]);
 
     const { rerender } = render(
@@ -69,7 +72,13 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
     fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(await screen.findByTestId('qr-canvas')).toHaveAttribute('data-value', 'meshcore://deadbeef');
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Room&public_key=${PK_A}&type=3`,
+    );
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://deadbeef',
+    );
     expect(onExportContact).toHaveBeenCalledWith(PK_A, expect.objectContaining({ quiet: true }));
 
     rerender(
@@ -84,7 +93,58 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('keeps an open QR modal mounted across a transient disconnect and does not reopen it on reconnect', async () => {
+  it('uses "self" for signed export and strips " (local)" for the local node, without stripping non-local strangers', async () => {
+    const onExportContact = vi.fn().mockResolvedValue([0xca, 0xfe]);
+
+    const { unmount } = render(
+      <MeshCoreContactDetailPanel
+        contact={{ publicKey: PK_A, advName: 'Polaris-Base (local)', advType: 0, isLocal: true, onDevice: false }}
+        publicKey={PK_A}
+        selfPublicKey={PK_A}
+        isCompanion
+        onExportContact={onExportContact}
+      />,
+    );
+
+    const exportBtn = screen.getByRole('button', { name: 'Export' });
+    expect(exportBtn).toBeEnabled();
+    fireEvent.click(exportBtn);
+    expect(onExportContact).toHaveBeenCalledWith('self');
+
+    fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Base&public_key=${PK_A}&type=1`,
+    );
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://cafe',
+    );
+    expect(onExportContact).toHaveBeenCalledWith('self', expect.objectContaining({ quiet: true }));
+    unmount();
+
+    // Negative control (#4438): stranger named "(local)" without isLocal keeps its full name and pubkey.
+    const onExportStranger = vi.fn().mockResolvedValue([0xbe, 0xef]);
+    render(
+      <MeshCoreContactDetailPanel
+        contact={{ publicKey: PK_B, advName: 'Imposter (local)', advType: 1, isLocal: false }}
+        publicKey={PK_B}
+        selfPublicKey={PK_A}
+        isCompanion
+        onExportContact={onExportStranger}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Imposter%20(local)&public_key=${PK_B}&type=1`,
+    );
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://beef',
+    );
+    expect(onExportStranger).toHaveBeenCalledWith(PK_B, expect.objectContaining({ quiet: true }));
+  });
+
+  it('keeps QR Code available and an open modal mounted across a transient disconnect, and does not reopen on reconnect', async () => {
     const onExportContact = vi.fn().mockResolvedValue([0xde, 0xad, 0xbe, 0xef]);
 
     const { rerender } = render(
@@ -98,10 +158,12 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
-    expect(await screen.findByTestId('qr-canvas')).toHaveAttribute('data-value', 'meshcore://deadbeef');
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://deadbeef',
+    );
     expect(onExportContact).toHaveBeenCalledTimes(1);
 
-    // Transient disconnect hides the trigger buttons but leaves the open modal intact.
+    // Transient disconnect hides Export while keeping QR Code button, open modal, and fetched signed URL intact.
     rerender(
       <MeshCoreContactDetailPanel
         contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
@@ -111,8 +173,16 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
         onExportContact={onExportContact}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'QR Code' })).toBeEnabled();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Room&public_key=${PK_A}&type=3`,
+    );
+    expect(screen.getByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://deadbeef',
+    );
     expect(onExportContact).toHaveBeenCalledTimes(1);
 
     // Closing while disconnected and reconnecting must NOT pop the modal back open.
@@ -129,36 +199,42 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
       />,
     );
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'QR Code' })).toBeInTheDocument();
     expect(onExportContact).toHaveBeenCalledTimes(1);
   });
 
-  it('disables Export and QR Code with a tooltip when contact.onDevice === false', () => {
+  it('disables Export with a tooltip when contact.onDevice === false, while keeping QR Code enabled in local-only mode', () => {
+    const onExportContact = vi.fn();
     render(
       <MeshCoreContactDetailPanel
         contact={{ publicKey: PK_A, advName: 'Glyfada', advType: 1, onDevice: false }}
         publicKey={PK_A}
         isCompanion
-        onExportContact={vi.fn()}
+        onExportContact={onExportContact}
       />,
     );
 
     const exportBtn = screen.getByRole('button', { name: 'Export' });
     const qrBtn = screen.getByRole('button', { name: 'QR Code' });
     expect(exportBtn).toBeDisabled();
-    expect(qrBtn).toBeDisabled();
     expect(exportBtn).toHaveAttribute(
       'title',
       "This node is not in the radio's contact list. Add it to the radio first.",
     );
-    expect(qrBtn).toHaveAttribute(
-      'title',
-      "This node is not in the radio's contact list. Add it to the radio first.",
+    expect(qrBtn).toBeEnabled();
+
+    fireEvent.click(qrBtn);
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Glyfada&public_key=${PK_A}&type=1`,
     );
+    expect(screen.queryByText(/Signed advert URL/)).toBeNull();
+    expect(onExportContact).not.toHaveBeenCalled();
   });
 
-  it('hides Export and QR Code for prefix-only keys', () => {
-    render(
+  it('hides Export and QR Code for prefix-only keys or unknown contact types', () => {
+    const { unmount } = render(
       <MeshCoreContactDetailPanel
         contact={null}
         publicKey="fe04e2baeb33"
@@ -168,25 +244,74 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    unmount();
+
+    render(
+      <MeshCoreContactDetailPanel
+        contact={{ publicKey: PK_A, advName: 'Unknown Role', advType: 0 }}
+        publicKey={PK_A}
+        isCompanion
+        onExportContact={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
   });
 
-  it('hides both Export and QR Code buttons on non-Companion sources', () => {
+  it('hides Export on non-Companion sources while keeping local QR Code available', () => {
+    const onExportContact = vi.fn();
     render(
       <MeshCoreContactDetailPanel
         contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
         publicKey={PK_A}
         isCompanion={false}
-        onExportContact={vi.fn()}
+        onExportContact={onExportContact}
       />,
     );
 
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    const qrBtn = screen.getByRole('button', { name: 'QR Code' });
+    expect(qrBtn).toBeEnabled();
+    fireEvent.click(qrBtn);
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Room&public_key=${PK_A}&type=3`,
+    );
+    expect(onExportContact).not.toHaveBeenCalled();
   });
 
-  it('hides both Export and QR Code buttons for signed-out public-instance viewers', () => {
+  it('hides QR Code when canReadNodes is false or public-instance redaction hides names/keys', () => {
+    const { unmount } = render(
+      <MeshCoreContactDetailPanel
+        contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
+        publicKey={PK_A}
+        isCompanion
+        canReadNodes={false}
+        onExportContact={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    unmount();
+
     publicViewState.active = true;
+    publicViewState.hidePublicKeys = true;
+    const { unmount: u2 } = render(
+      <MeshCoreContactDetailPanel
+        contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
+        publicKey={PK_A}
+        isCompanion
+        onExportContact={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    u2();
+
+    publicViewState.hidePublicKeys = false;
+    publicViewState.hideLongNames = true;
     render(
       <MeshCoreContactDetailPanel
         contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
@@ -195,12 +320,10 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
         onExportContact={vi.fn()}
       />,
     );
-
-    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
   });
 
-  it('hides both Export and QR Code buttons for signed-out non-public-instance viewers inside AuthContext', () => {
+  it('hides Export for signed-out viewers while allowing unredacted local QR Code when nodes:read is granted', () => {
     const anonAuth = {
       authStatus: {
         authenticated: false,
@@ -209,6 +332,7 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
         publicInstance: { enabled: false },
       },
     } as unknown as AuthContextType;
+    const onExportContact = vi.fn();
 
     render(
       <AuthContext.Provider value={anonAuth}>
@@ -216,12 +340,18 @@ describe('MeshCoreContactDetailPanel QR Code button', () => {
           contact={{ publicKey: PK_A, advName: 'Polaris-Room', advType: 3 }}
           publicKey={PK_A}
           isCompanion
-          onExportContact={vi.fn()}
+          onExportContact={onExportContact}
         />
       </AuthContext.Provider>,
     );
 
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    const qrBtn = screen.getByRole('button', { name: 'QR Code' });
+    fireEvent.click(qrBtn);
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Room&public_key=${PK_A}&type=3`,
+    );
+    expect(onExportContact).not.toHaveBeenCalled();
   });
 });

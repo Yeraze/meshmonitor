@@ -12,7 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreContactQrBody } from '../../components/MeshCore/MeshCoreContactQrModal';
-import { canExportMeshCoreContact } from '../../components/MeshCore/meshcoreContactQr';
+import { canExportMeshCoreContact, canShowMeshCoreContactQr } from '../../components/MeshCore/meshcoreContactQr';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { MuteMenu } from '../../components/notifications/MuteMenu';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOptionalMuteSettings, useSettings } from '../../contexts/SettingsContext';
@@ -60,15 +61,27 @@ export default function MeshCoreRoom({ roomKey }: { roomKey: string }) {
   useEffect(() => {
     setQrOpen(false);
   }, [roomKey, sourceId]);
-  const canExportQr = canExportMeshCoreContact({
+  const publicView = usePublicInstanceView();
+  const canReadNodes = hasPermission('nodes', 'read', { sourceId });
+  const canShowQr = canShowMeshCoreContactQr({
+    publicKey: roomKey,
+    advType: 3,
+    canReadNodes,
+    hidePublicKeys: publicView.hidePublicKeys,
+    hideLongNames: publicView.hideLongNames,
+  });
+  useEffect(() => {
+    if (!canShowQr) setQrOpen(false);
+  }, [canShowQr]);
+  const canExportSigned = canExportMeshCoreContact({
     authenticated: authStatus?.authenticated === true,
-    canReadNodes: hasPermission('nodes', 'read', { sourceId }),
+    canReadNodes,
     isCompanion: (meshCore.status?.deviceType ?? 0) === 1,
     connected: meshCore.status?.connected ?? false,
     onDevice: room.room?.onDevice,
     exportKey: roomKey,
   });
-  const qrButton = canExportQr && (
+  const qrButton = canShowQr && (
     <button
       type="button"
       className={threadStyles.button}
@@ -170,7 +183,7 @@ export default function MeshCoreRoom({ roomKey }: { roomKey: string }) {
         </div>
       </Sheet>
       <Sheet
-        open={qrOpen}
+        open={qrOpen && canShowQr}
         onClose={() => setQrOpen(false)}
         title={t('meshcore.contact_qr.title', 'Contact QR code')}
       >
@@ -178,8 +191,9 @@ export default function MeshCoreRoom({ roomKey }: { roomKey: string }) {
           <MeshCoreContactQrBody
             contactName={name}
             exportKey={roomKey}
+            displayPublicKey={roomKey}
             advType={3}
-            onExport={meshCore.actions.exportContact}
+            onExport={canExportSigned ? meshCore.actions.exportContact : undefined}
           />
         </div>
       </Sheet>

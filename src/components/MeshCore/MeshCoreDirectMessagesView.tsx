@@ -919,6 +919,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                     ? actions.exportContact
                     : undefined
                 }
+                canReadNodes={canReadNodes}
                 exportConnected={connected}
                 onGetNeighbours={actions.getNeighbours}
                 neighboursFetchActions={{

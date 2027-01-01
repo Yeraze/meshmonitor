@@ -28,7 +28,13 @@ import { getTelemetryLabel } from '../../components/TelemetryChart';
 import { useToast } from '../../components/ToastContainer';
 import { UiIcon } from '../../components/icons';
 import { MeshCoreContactQrBody } from '../../components/MeshCore/MeshCoreContactQrModal';
-import { canExportMeshCoreContact } from '../../components/MeshCore/meshcoreContactQr';
+import {
+  canExportMeshCoreContact,
+  canShowMeshCoreContactQr,
+  isValidMeshCoreContactType,
+  isValidMeshCorePublicKey,
+} from '../../components/MeshCore/meshcoreContactQr';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import { formatDateTime } from '../../utils/datetime';
 import { logger } from '../../utils/logger';
 import SendsLine from '../patterns/SendsLine';
@@ -77,6 +83,7 @@ function fmtUptime(secs?: number): string {
 
 interface InfoReply {
   data?: {
+    connected?: boolean;
     deviceType: number;
     deviceTypeName: string;
     identity: {
@@ -128,6 +135,7 @@ export default function MeshCoreInfoPage() {
   const [syncing, setSyncing] = useState(false);
   const canFavorite = hasPermission('settings', 'write', { sourceId });
   const canReadNodes = hasPermission('nodes', 'read', { sourceId });
+  const publicView = usePublicInstanceView();
   const base = `/source/${encodeURIComponent(sourceId)}`;
 
   // Today's read and cadence (MeshCoreInfoView).
@@ -142,6 +150,29 @@ export default function MeshCoreInfoPage() {
   const identity = info?.identity ?? meshCore.status?.localNode ?? null;
   const latest = info?.latest ?? null;
   const ref = info?.telemetryRef ?? null;
+
+  // Directly-attached Repeater sources report `identity.publicKey === 'repeater'`
+  // and put the real 64-hex key on `telemetryRef.nodeId`.
+  const selfPublicKey = isValidMeshCorePublicKey(identity?.publicKey)
+    ? identity.publicKey
+    : isValidMeshCorePublicKey(ref?.nodeId)
+      ? ref.nodeId
+      : null;
+  const selfAdvType = isValidMeshCoreContactType(identity?.advType)
+    ? identity.advType
+    : isValidMeshCoreContactType(info?.deviceType ?? meshCore.status?.deviceType)
+      ? (info?.deviceType ?? meshCore.status?.deviceType)
+      : undefined;
+  const canShowSelfQr = canShowMeshCoreContactQr({
+    publicKey: selfPublicKey,
+    advType: selfAdvType,
+    canReadNodes,
+    hidePublicKeys: publicView.hidePublicKeys,
+    hideLongNames: publicView.hideLongNames,
+  });
+  useEffect(() => {
+    if (!canShowSelfQr) setQrOpen(false);
+  }, [canShowSelfQr]);
   const { data: rows = [] } = useTelemetry({ nodeId: ref?.nodeId ?? '', sourceId: ref?.sourceId, hours, baseUrl: appBasename, enabled: !!ref?.nodeId });
   const favoriteNodeId = ref?.nodeId ?? '';
   const { data: favorites = new Set<string>() } = useFavorites({ nodeId: favoriteNodeId, baseUrl: appBasename, enabled: canFavorite });
@@ -366,6 +397,13 @@ export default function MeshCoreInfoPage() {
   );
   const allCharts = <div className={styles.charts}>{GRAPHS.map((g) => graph(g.type, g.unit, g.family))}</div>;
 
+  const canExportSelfSigned = canExportMeshCoreContact({
+    authenticated: authStatus?.authenticated === true,
+    canReadNodes,
+    isCompanion,
+    connected: meshCore.status?.connected ?? info?.connected ?? false,
+  });
+
   return (
     <div className={styles.page} data-phone={isPhone || undefined}>
       {head}
@@ -373,12 +411,7 @@ export default function MeshCoreInfoPage() {
         {section(
           t('meshcore.info.identity', 'Identity'),
           kv(identityRows),
-          canExportMeshCoreContact({
-            authenticated: authStatus?.authenticated === true,
-            canReadNodes,
-            isCompanion,
-            connected: meshCore.status?.connected ?? false,
-          }) ? (
+          canShowSelfQr ? (
             <button type="button" className={styles.button} aria-haspopup="dialog" onClick={() => setQrOpen(true)}>
               <UiIcon name="qrCode" size={15} />
               {t('meshcore.contact_qr.button', 'QR Code')}
@@ -431,14 +464,14 @@ export default function MeshCoreInfoPage() {
           }))}
         </div>
       </Sheet>
-      <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title={t('meshcore.contact_qr.title', 'Contact QR code')}>
+      <Sheet open={qrOpen && canShowSelfQr} onClose={() => setQrOpen(false)} title={t('meshcore.contact_qr.title', 'Contact QR code')}>
         <div className={styles.sheet} data-phone={isPhone || undefined}>
           <MeshCoreContactQrBody
             contactName={identity.name || deviceName}
             exportKey="self"
-            displayPublicKey={identity.publicKey}
-            advType={1}
-            onExport={meshCore.actions.exportContact}
+            displayPublicKey={selfPublicKey}
+            advType={selfAdvType}
+            onExport={canExportSelfSigned ? meshCore.actions.exportContact : undefined}
           />
         </div>
       </Sheet>

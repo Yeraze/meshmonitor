@@ -37,8 +37,15 @@ import { getTelemetryLabel } from '../TelemetryChart';
 import { logger } from '../../utils/logger';
 import { MAX_MARKER_POINTS } from '../../utils/telemetryChartDensity';
 import { UiIcon } from '../icons';
-import { canExportMeshCoreContact, type ExportContactOptions } from './meshcoreContactQr';
+import {
+  canExportMeshCoreContact,
+  canShowMeshCoreContactQr,
+  isValidMeshCoreContactType,
+  isValidMeshCorePublicKey,
+  type ExportContactOptions,
+} from './meshcoreContactQr';
 import { MeshCoreContactQrModal } from './MeshCoreContactQrModal';
+import { usePublicInstanceView } from '../../hooks/usePublicInstanceView';
 import styles from './MeshCoreInfoView.module.css';
 import FavoriteStarButton from '../FavoriteStarButton';
 
@@ -201,6 +208,7 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
   // on this source — the star is hidden for users who can't save it (#5549).
   const canFavorite = hasPermission('settings', 'write', { sourceId });
   const canReadNodes = hasPermission('nodes', 'read', { sourceId });
+  const publicView = usePublicInstanceView();
 
   // Fetch identity + latest snapshot from the server. Refetch every 30s so the
   // dashboard reflects each new poll cycle without being chatty.
@@ -218,6 +226,29 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
   const identity = info?.identity ?? status?.localNode ?? null;
   const latest = info?.latest ?? null;
   const telemetryRef = info?.telemetryRef ?? null;
+
+  // For directly-attached Repeater sources, `identity.publicKey` is the literal
+  // placeholder `'repeater'` while the real 64-hex key lives on `telemetryRef.nodeId`.
+  const selfPublicKey = isValidMeshCorePublicKey(identity?.publicKey)
+    ? identity.publicKey
+    : isValidMeshCorePublicKey(telemetryRef?.nodeId)
+      ? telemetryRef.nodeId
+      : null;
+  const selfAdvType = isValidMeshCoreContactType(identity?.advType)
+    ? identity.advType
+    : isValidMeshCoreContactType(info?.deviceType ?? status?.deviceType)
+      ? (info?.deviceType ?? status?.deviceType)
+      : undefined;
+  const canShowSelfQr = canShowMeshCoreContactQr({
+    publicKey: selfPublicKey,
+    advType: selfAdvType,
+    canReadNodes,
+    hidePublicKeys: publicView.hidePublicKeys,
+    hideLongNames: publicView.hideLongNames,
+  });
+  useEffect(() => {
+    if (!canShowSelfQr) setQrOpen(false);
+  }, [canShowSelfQr]);
 
   // Time-series for the graphs.
   const { data: telemetryRows = [], isLoading: telLoading } = useTelemetry({
@@ -330,13 +361,7 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
                 : '—'}
             </dd>
           </dl>
-          {onExportSelf &&
-            canExportMeshCoreContact({
-              authenticated: authStatus?.authenticated === true,
-              canReadNodes,
-              isCompanion,
-              connected: status?.connected ?? false,
-            }) && (
+          {canShowSelfQr && (
             <div className={styles.identityActions}>
               <button
                 type="button"
@@ -523,20 +548,25 @@ export const MeshCoreInfoView: React.FC<MeshCoreInfoViewProps> = ({ baseUrl, sou
         </section>
       )}
 
-      {onExportSelf &&
-        canExportMeshCoreContact({
-          authenticated: authStatus?.authenticated === true,
-          canReadNodes,
-          isCompanion,
-        }) && (
+      {canShowSelfQr && (
         <MeshCoreContactQrModal
           isOpen={qrOpen}
           onClose={() => setQrOpen(false)}
           contactName={identity.name || t('meshcore.contact_qr.this_node', 'This node')}
           exportKey="self"
-          displayPublicKey={identity.publicKey}
-          advType={1}
-          onExport={onExportSelf}
+          displayPublicKey={selfPublicKey}
+          advType={selfAdvType}
+          onExport={
+            !!onExportSelf &&
+            canExportMeshCoreContact({
+              authenticated: authStatus?.authenticated === true,
+              canReadNodes,
+              isCompanion,
+              connected: status?.connected ?? info?.connected ?? false,
+            })
+              ? onExportSelf
+              : undefined
+          }
         />
       )}
     </div>

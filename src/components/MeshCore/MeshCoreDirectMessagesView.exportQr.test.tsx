@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * Tests for MeshCoreDirectMessagesView export & QR Code gating (#6257):
- * - requires authentication, nodes:read, Companion, and a 64-hex peer key
- * - hides export/QR for prefix-only DM peers (prevents HTTP 400)
+ * - signed Export requires authentication, nodes:read, Companion, connection, and a 64-hex peer key
+ * - contact/add QR Code requires nodes:read, valid 64-hex peer key & type, and no public redaction
+ * - hides export/QR for prefix-only DM peers
  * - keeps an open QR modal intact across transient disconnects
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -92,7 +93,7 @@ function makeStatus(connected = true, deviceType = 1): ConnectionStatus {
     deviceType,
     deviceTypeName: deviceType === 1 ? 'Companion' : 'Repeater',
     config: null,
-    localNode: { publicKey: 'self'.padEnd(64, '0'), name: 'Self', advType: deviceType },
+    localNode: { publicKey: 'b'.repeat(64), name: 'Self', advType: deviceType },
   };
 }
 
@@ -114,7 +115,7 @@ beforeEach(() => {
 });
 
 describe('MeshCoreDirectMessagesView export & QR gating', () => {
-  it('shows Export & QR Code for a 64-hex peer and keeps the modal mounted across transient disconnects', async () => {
+  it('shows Export & QR Code for a 64-hex peer and keeps QR Code & open modal working across transient disconnects', async () => {
     const actions = makeActions();
     const { rerender } = render(
       <MeshCoreDirectMessagesView
@@ -131,10 +132,16 @@ describe('MeshCoreDirectMessagesView export & QR gating', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
     fireEvent.click(qrBtn);
 
-    expect(await screen.findByTestId('qr-canvas')).toHaveAttribute('data-value', 'meshcore://deadbeef');
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Remote%20Bob&public_key=${REAL_PK}&type=1`,
+    );
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://deadbeef',
+    );
     expect(actions.exportContact).toHaveBeenCalledTimes(1);
 
-    // Transient disconnect hides the trigger buttons without closing the open modal.
+    // Transient disconnect hides Export while keeping QR Code available and the open modal mounted.
     rerender(
       <MeshCoreDirectMessagesView
         messages={[]}
@@ -144,8 +151,12 @@ describe('MeshCoreDirectMessagesView export & QR gating', () => {
         sourceId="src-1"
       />,
     );
-    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'QR Code' })).toBeEnabled();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://deadbeef',
+    );
 
     // Closing and reconnecting does not reopen the modal.
     fireEvent.click(screen.getByRole('button', { name: /close/i }));
@@ -159,7 +170,7 @@ describe('MeshCoreDirectMessagesView export & QR gating', () => {
         sourceId="src-1"
       />,
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'QR Code' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(actions.exportContact).toHaveBeenCalledTimes(1);
   });
@@ -186,21 +197,27 @@ describe('MeshCoreDirectMessagesView export & QR gating', () => {
     expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
   });
 
-  it('hides Export & QR Code when unauthenticated or lacking nodes:read', async () => {
+  it('hides Export when unauthenticated (keeping local QR if nodes:read is granted) and hides both when lacking nodes:read', async () => {
+    const actions = makeActions();
     authState.authenticated = false;
     const { unmount } = render(
       <MeshCoreDirectMessagesView
         messages={[]}
         contacts={[realContact]}
         status={makeStatus(true)}
-        actions={makeActions()}
+        actions={actions}
         sourceId="src-1"
       />,
     );
     fireEvent.click(screen.getByText('Remote Bob'));
     expect(await screen.findByText(REAL_PK)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'QR Code' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Remote%20Bob&public_key=${REAL_PK}&type=1`,
+    );
+    expect(actions.exportContact).not.toHaveBeenCalled();
     unmount();
 
     authState.authenticated = true;

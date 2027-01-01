@@ -20,11 +20,20 @@ vi.mock('react-i18next', async () => {
 });
 
 // #5549: the favorite star is gated on settings:write for this source.
-const authState = vi.hoisted(() => ({
-  authenticated: true,
-  canWriteSettings: true,
-  canReadNodes: true,
-  calls: [] as unknown[][],
+const { authState, publicViewState } = vi.hoisted(() => ({
+  authState: {
+    authenticated: true,
+    canWriteSettings: true,
+    canReadNodes: true,
+    calls: [] as unknown[][],
+  },
+  publicViewState: {
+    active: false,
+    hideLongNames: false,
+    hidePublicKeys: false,
+    coarseTime: false,
+    hideMessageText: false,
+  },
 }));
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -35,6 +44,9 @@ vi.mock('../../contexts/AuthContext', () => ({
       return authState.canWriteSettings;
     },
   }),
+}));
+vi.mock('../../hooks/usePublicInstanceView', () => ({
+  usePublicInstanceView: () => publicViewState,
 }));
 vi.mock('../../hooks/useCsrfFetch', () => ({
   useCsrfFetch: () => (url: string, init?: RequestInit) => fetch(url, init),
@@ -73,6 +85,9 @@ beforeEach(() => {
   authState.canWriteSettings = true;
   authState.canReadNodes = true;
   authState.calls = [];
+  publicViewState.active = false;
+  publicViewState.hideLongNames = false;
+  publicViewState.hidePublicKeys = false;
 });
 
 describe('MeshCoreInfoView', () => {
@@ -460,13 +475,17 @@ describe('MeshCoreInfoView', () => {
     fireEvent.click(qrBtn);
 
     expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Base&public_key=${PK}&type=1`,
+    );
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: /MeshCore contact URL/i })).toHaveProperty('value', 'meshcore://abcd');
+      expect(screen.getByRole('textbox', { name: /MeshCore signed contact URL/i })).toHaveProperty('value', 'meshcore://abcd');
     });
     expect(onExportSelf).toHaveBeenCalledWith('self', expect.objectContaining({ quiet: true }));
   });
 
-  it('hides the self QR Code button when disconnected, on a Repeater, unauthenticated, or lacking nodes:read', async () => {
+  it('shows local-only self QR when disconnected, on a Repeater, or unauthenticated (without calling onExportSelf), and hides when lacking nodes:read or redacted', async () => {
     const stubInfo = (deviceType: number, connected: boolean) => {
       vi.stubGlobal(
         'fetch',
@@ -480,9 +499,16 @@ describe('MeshCoreInfoView', () => {
                   connected,
                   deviceType,
                   deviceTypeName: deviceType === 1 ? 'Companion' : 'Repeater',
-                  identity: { publicKey: PK, name: 'Polaris-Base', advType: deviceType, model: 'Heltec V3' },
+                  // Directly-attached Repeaters report placeholder `'repeater'` on identity
+                  // and place the real 64-hex key on `telemetryRef.nodeId`.
+                  identity: {
+                    publicKey: deviceType === 2 ? 'repeater' : PK,
+                    name: 'Polaris-Base',
+                    advType: deviceType,
+                    model: 'Heltec V3',
+                  },
                   latest: null,
-                  telemetryRef: null,
+                  telemetryRef: deviceType === 2 ? { nodeId: PK, sourceId: 'src-a' } : null,
                 },
               }),
               { status: 200, headers: { 'content-type': 'application/json' } },
@@ -493,58 +519,73 @@ describe('MeshCoreInfoView', () => {
       );
     };
 
-    // Disconnected Companion
+    // Disconnected Companion: QR opens locally with zero export calls.
     stubInfo(1, false);
+    const onExportDisconnected = vi.fn();
     const { unmount: u1 } = render(
       withQueryClient(
         <MeshCoreInfoView
           baseUrl=""
           sourceId="src-a"
           status={{ connected: false, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
-          onExportSelf={vi.fn()}
+          onExportSelf={onExportDisconnected}
         />,
       ),
     );
-    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /QR Code/i }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Base&public_key=${PK}&type=1`,
+    );
+    expect(onExportDisconnected).not.toHaveBeenCalled();
     u1();
 
-    // Repeater source
+    // Repeater source: QR encodes type=2 locally with zero export calls.
     stubInfo(2, true);
+    const onExportRepeater = vi.fn();
     const { unmount: u2 } = render(
       withQueryClient(
         <MeshCoreInfoView
           baseUrl=""
           sourceId="src-a"
           status={{ connected: true, deviceType: 2, deviceTypeName: 'Repeater', config: null, localNode: null }}
-          onExportSelf={vi.fn()}
+          onExportSelf={onExportRepeater}
         />,
       ),
     );
-    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /QR Code/i }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Base&public_key=${PK}&type=2`,
+    );
+    expect(onExportRepeater).not.toHaveBeenCalled();
     u2();
 
-    // Unauthenticated viewer
+    // Unauthenticated viewer with nodes:read and no redaction: QR opens locally without export.
     stubInfo(1, true);
     authState.authenticated = false;
+    const onExportAnon = vi.fn();
     const { unmount: u3 } = render(
       withQueryClient(
         <MeshCoreInfoView
           baseUrl=""
           sourceId="src-a"
           status={{ connected: true, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
-          onExportSelf={vi.fn()}
+          onExportSelf={onExportAnon}
         />,
       ),
     );
-    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /QR Code/i }));
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute(
+      'data-value',
+      `meshcore://contact/add?name=Polaris-Base&public_key=${PK}&type=1`,
+    );
+    expect(onExportAnon).not.toHaveBeenCalled();
     u3();
 
-    // Authenticated without nodes:read
-    authState.authenticated = true;
-    authState.canReadNodes = false;
+    // Public-instance redaction hides the button.
+    publicViewState.active = true;
+    publicViewState.hidePublicKeys = true;
     const { unmount: u4 } = render(
       withQueryClient(
         <MeshCoreInfoView
@@ -558,5 +599,24 @@ describe('MeshCoreInfoView', () => {
     expect(await screen.findByText('Polaris-Base')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
     u4();
+
+    // Authenticated without nodes:read hides the button.
+    publicViewState.active = false;
+    publicViewState.hidePublicKeys = false;
+    authState.authenticated = true;
+    authState.canReadNodes = false;
+    const { unmount: u5 } = render(
+      withQueryClient(
+        <MeshCoreInfoView
+          baseUrl=""
+          sourceId="src-a"
+          status={{ connected: true, deviceType: 1, deviceTypeName: 'Companion', config: null, localNode: null }}
+          onExportSelf={vi.fn()}
+        />,
+      ),
+    );
+    expect(await screen.findByText('Polaris-Base')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
+    u5();
   });
 });

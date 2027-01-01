@@ -34,7 +34,13 @@ export type DiscoverState =
 const TRACE_AUTO_RETURN_KEY = 'meshcoreTraceAutoReturn';
 
 /** `serverFavorite`: the node row's favourite flag (#5507), which the page shows once it changes. */
-export function useContactActions(publicKey: string, contact: MeshCoreContact | null, actions: MeshCoreActions, serverFavorite: boolean) {
+export function useContactActions(
+  publicKey: string,
+  contact: MeshCoreContact | null,
+  actions: MeshCoreActions,
+  serverFavorite: boolean,
+  exportKey: string = publicKey,
+) {
   const { t } = useTranslation();
 
   const [pinging, setPinging] = useState(false);
@@ -184,7 +190,7 @@ export function useContactActions(publicKey: string, contact: MeshCoreContact | 
     setExporting(true);
     setExported(false);
     try {
-      const bytes = await actions.exportContact(publicKey);
+      const bytes = await actions.exportContact(exportKey);
       if (!bytes || bytes.length === 0) return;
       const url = formatMeshCoreContactUrl(bytes);
       try {
@@ -196,7 +202,7 @@ export function useContactActions(publicKey: string, contact: MeshCoreContact | 
     } finally {
       setExporting(false);
     }
-  }, [actions, exporting, publicKey, t]);
+  }, [actions, exportKey, exporting, t]);
 
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);

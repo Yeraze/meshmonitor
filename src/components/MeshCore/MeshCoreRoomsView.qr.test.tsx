@@ -8,9 +8,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MeshCoreRoomsView } from './MeshCoreRoomsView';
 import type { MeshCoreContact } from '../../utils/meshcoreHelpers';
 
-const authState = vi.hoisted(() => ({
-  authenticated: true,
-  canReadNodes: true,
+const { authState, publicViewState } = vi.hoisted(() => ({
+  authState: { authenticated: true, canReadNodes: true },
+  publicViewState: { active: false, hideLongNames: false, hidePublicKeys: false, coarseTime: false, hideMessageText: false },
 }));
 
 vi.mock('react-i18next', async () => {
@@ -29,15 +29,21 @@ vi.mock('../../contexts/AuthContext', async () => ({
   }),
 }));
 
+vi.mock('../../hooks/usePublicInstanceView', () => ({
+  usePublicInstanceView: () => publicViewState,
+}));
+
 vi.mock('../common/QrCodeCanvas', () => ({
   QrCodeCanvas: ({ value }: { value: string }) => <canvas data-testid="qr-canvas" data-value={value} />,
 }));
 
 const ROOM_PK_A = 'b'.repeat(64);
 const ROOM_PK_B = 'c'.repeat(64);
+const ROOM_A_QR_URL = `meshcore://contact/add?name=Polaris-Room&public_key=${ROOM_PK_A}&type=3`;
 
 function makeActions(overrides?: Record<string, unknown>) {
   return {
+    getLoggedInRooms: vi.fn().mockResolvedValue([]),
     getRoomCredentials: vi.fn().mockResolvedValue({ canRemember: true, stored: [] }),
     loginRoomWithSaved: vi.fn().mockResolvedValue({ success: true }),
     loginRoom: vi.fn().mockResolvedValue({ success: true }),
@@ -58,6 +64,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   authState.authenticated = true;
   authState.canReadNodes = true;
+  publicViewState.active = false;
+  publicViewState.hideLongNames = false;
+  publicViewState.hidePublicKeys = false;
 });
 
 describe('MeshCoreRoomsView QR Code button', () => {
@@ -81,7 +90,10 @@ describe('MeshCoreRoomsView QR Code button', () => {
     fireEvent.click(qrBtn);
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(await screen.findByTestId('qr-canvas')).toHaveAttribute('data-value', 'meshcore://123456');
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute('data-value', ROOM_A_QR_URL);
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://123456',
+    );
     expect(actions.exportContact).toHaveBeenCalledWith(ROOM_PK_A, expect.objectContaining({ quiet: true }));
     expect(actions.loginRoom).not.toHaveBeenCalled();
 
@@ -91,7 +103,9 @@ describe('MeshCoreRoomsView QR Code button', () => {
   });
 
   it('also shows QR Code in the logged-in room header', async () => {
-    const actions = makeActions();
+    const actions = makeActions({
+      getLoggedInRooms: vi.fn().mockResolvedValue([ROOM_PK_A]),
+    });
     render(
       <MeshCoreRoomsView
         messages={[]}
@@ -100,22 +114,55 @@ describe('MeshCoreRoomsView QR Code button', () => {
         actions={actions as any}
         baseUrl=""
         sourceId="src-1"
-        serverLoggedInKeys={[ROOM_PK_A]}
       />,
     );
 
     fireEvent.click(screen.getByText('Polaris-Room'));
+    await waitFor(() => expect(screen.queryByText(/Not logged in/i)).toBeNull());
     const qrBtn = await screen.findByRole('button', { name: /QR Code/i });
     fireEvent.click(qrBtn);
 
-    expect(await screen.findByTestId('qr-canvas')).toHaveAttribute('data-value', 'meshcore://123456');
+    expect(screen.getByTestId('qr-canvas')).toHaveAttribute('data-value', ROOM_A_QR_URL);
+    expect(await screen.findByRole('textbox', { name: 'MeshCore signed contact URL' })).toHaveValue(
+      'meshcore://123456',
+    );
   });
 
-  it('hides the QR Code button when unauthenticated, lacking nodes:read, disconnected, non-Companion, or not on device', async () => {
+  it('shows local-only QR (without calling exportContact) when unauthenticated, disconnected, non-Companion, or not on device', async () => {
+    const scenarios = [
+      { label: 'unauthenticated', setup: () => { authState.authenticated = false; }, status: { connected: true, deviceType: 1 }, contact: roomA },
+      { label: 'disconnected', setup: () => { authState.authenticated = true; }, status: { connected: false, deviceType: 1 }, contact: roomA },
+      { label: 'Repeater source', setup: () => { authState.authenticated = true; }, status: { connected: true, deviceType: 2 }, contact: roomA },
+      { label: 'not on device', setup: () => { authState.authenticated = true; }, status: { connected: true, deviceType: 1 }, contact: { ...roomA, onDevice: false } },
+    ];
+
+    for (const s of scenarios) {
+      s.setup();
+      const actions = makeActions();
+      const { unmount } = render(
+        <MeshCoreRoomsView
+          messages={[]}
+          contacts={[s.contact]}
+          status={s.status as any}
+          actions={actions as any}
+          baseUrl=""
+          sourceId="src-1"
+        />,
+      );
+      fireEvent.click(screen.getByText('Polaris-Room'));
+      const qrBtn = await screen.findByRole('button', { name: /QR Code/i });
+      fireEvent.click(qrBtn);
+      expect(screen.getByTestId('qr-canvas')).toHaveAttribute('data-value', ROOM_A_QR_URL);
+      expect(screen.queryByText(/Signed advert URL/)).toBeNull();
+      expect(actions.exportContact).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it('hides the QR Code button when lacking nodes:read or when public-instance redaction hides names/keys', async () => {
     const actions = makeActions();
 
-    // Unauthenticated
-    authState.authenticated = false;
+    authState.canReadNodes = false;
     const { unmount: u1 } = render(
       <MeshCoreRoomsView
         messages={[]}
@@ -131,9 +178,9 @@ describe('MeshCoreRoomsView QR Code button', () => {
     expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
     u1();
 
-    // Missing nodes:read
-    authState.authenticated = true;
-    authState.canReadNodes = false;
+    authState.canReadNodes = true;
+    publicViewState.active = true;
+    publicViewState.hidePublicKeys = true;
     const { unmount: u2 } = render(
       <MeshCoreRoomsView
         messages={[]}
@@ -149,44 +196,12 @@ describe('MeshCoreRoomsView QR Code button', () => {
     expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
     u2();
 
-    // Disconnected
-    authState.canReadNodes = true;
-    const { unmount: u3 } = render(
-      <MeshCoreRoomsView
-        messages={[]}
-        contacts={[roomA]}
-        status={{ connected: false, deviceType: 1 } as any}
-        actions={actions as any}
-        baseUrl=""
-        sourceId="src-1"
-      />,
-    );
-    fireEvent.click(screen.getByText('Polaris-Room'));
-    expect(await screen.findByText(/Not logged in/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
-    u3();
-
-    // Repeater source
-    const { unmount: u4 } = render(
-      <MeshCoreRoomsView
-        messages={[]}
-        contacts={[roomA]}
-        status={{ connected: true, deviceType: 2 } as any}
-        actions={actions as any}
-        baseUrl=""
-        sourceId="src-1"
-      />,
-    );
-    fireEvent.click(screen.getByText('Polaris-Room'));
-    expect(await screen.findByText(/Not logged in/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /QR Code/i })).toBeNull();
-    u4();
-
-    // Room not in Companion contact table
+    publicViewState.hidePublicKeys = false;
+    publicViewState.hideLongNames = true;
     render(
       <MeshCoreRoomsView
         messages={[]}
-        contacts={[{ ...roomA, onDevice: false }]}
+        contacts={[roomA]}
         status={{ connected: true, deviceType: 1 } as any}
         actions={actions as any}
         baseUrl=""
