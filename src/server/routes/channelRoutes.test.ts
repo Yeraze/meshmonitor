@@ -32,7 +32,7 @@ vi.mock('../utils/channelView.js', () => ({
 }));
 
 vi.mock('../utils/automationChannelMigration.js', () => ({
-  migrateAutomationChannels: vi.fn().mockResolvedValue(undefined),
+  migrateSourceAutomationChannels: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('../constants/meshtastic.js', async (importOriginal) => ({
