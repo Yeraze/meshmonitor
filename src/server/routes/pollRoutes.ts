@@ -26,6 +26,7 @@ import {
 } from '../utils/virtualChannelPermissions.js';
 import { transformChannel } from '../utils/channelView.js';
 import { loadChannelPresetNames } from '../utils/unifiedChannelNames.js';
+import { loadDuplicateVirtualChannels } from '../utils/duplicateVirtualChannels.js';
 import { enhanceNodeForClient, loadNodeViewAccess, getEffectiveDbNodePosition } from '../utils/nodeEnhancer.js';
 import { loadVisibleNodesAcrossSources } from '../services/nodeDbMaintenanceService.js';
 import { getCachedSignFlipContext, applySignFlipCorrection, applySignFlipToTraceroute, applySignFlipToTraceroutes, rowSourceId } from '../services/signFlipCorrection.js';
@@ -65,6 +66,7 @@ export const POLL_SECTION_GATES = {
   messages: 'Only with a `sourceId`. Channel messages: `channel_0:read` and `channel_N:read` on that source. DMs: `messages:read` on that source. Virtual channels: the per-entry `canRead` grant.',
   unreadCounts: 'Channel counts: `channel_N:read` on the source counted. DM counts: `messages:read` on that source, senders limited to visible nodes. Virtual channels: the per-entry `canRead` grant.',
   channels: '`channel_N:read` on the row\'s source. The PSK: `channel_N:write` on that source.',
+  hiddenVirtualChannels: 'Only with a `sourceId`. Channel numbers only, for Channel Database entries the caller may read.',
   telemetryNodes: '`info:read` (a global resource), over the nodes the `nodes` rule shows.',
   config: '`baseUrl`, `meshtasticUseTls`, `meshtasticSourceType`: every caller. `meshtasticNodeIp` and the source\'s own `meshtasticTcpPort`: signed in with `sources:read`. `localNodeInfo`, `deviceMetadata`: signed in and holding any grant on that source.',
   deviceConfig: '`configuration:read` on the device\'s source.',
@@ -332,6 +334,24 @@ router.get('/poll', optionalAuth(), async (req, res) => {
       logSectionError('messages', error);
     }
 
+    // Virtual channels that only repeat a radio slot of this source (#7025).
+    // Neither layout lists them, so they must not light a badge either. On an
+    // error nothing is hidden.
+    let hiddenVirtualChannels: number[] = [];
+    if (pollSourceId && hasVirtualRead) {
+      try {
+        hiddenVirtualChannels = await loadDuplicateVirtualChannels(
+          pollSourceId,
+          // The message list above also needs `channel_0:read` for any slot.
+          (slot) => can('channel_0', 'read', pollSourceId) && can(channelResource(slot), 'read', pollSourceId),
+          readableVirtual,
+        );
+      } catch (error) {
+        logSectionError('hiddenVirtualChannels', error);
+      }
+    }
+    if (pollSourceId) result.hiddenVirtualChannels = hiddenVirtualChannels;
+
     // 4. Unread counts (requires channels OR messages permission)
     try {
       type Unread = { channels: { [channelId: number]: number }; directMessages?: { [nodeId: string]: number } };
@@ -351,6 +371,7 @@ router.get('/poll', optionalAuth(), async (req, res) => {
         const unread: Unread = { channels: {} };
         for (const [channelIdStr, count] of Object.entries(allUnreadChannels)) {
           const channelId = parseInt(channelIdStr);
+          if (hiddenVirtualChannels.includes(channelId)) continue;
           // Virtual channels use per-entry canRead; physical channels use RBAC.
           const hasChannelRead = isVirtualChannelNumber(channelId)
             ? canReadVirtualChannelNumber(channelId, readableVirtual)

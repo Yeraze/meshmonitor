@@ -8,7 +8,8 @@
  * for the open device. Which channels show follows Classic's Channels tab:
  * configured slots that are not Disabled, plus any channel a message arrived
  * on, minus the DM pseudo-channel, each gated by `canReadChannel` (channel_N:read;
- * a Channel Database channel needs its entry; an MQTT bridge lists all).
+ * a Channel Database channel needs its entry; an MQTT bridge lists all), less
+ * the virtual channels the server says only repeat a radio slot (#7025).
  */
 import { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
@@ -42,7 +43,7 @@ export default function ChannelList({ sourceId, sourceType, onNavigate, large }:
     const configs = poll?.channels ?? [];
     const set = new Set<number>(configs.map((c) => c.id));
     for (const m of poll?.messages ?? []) set.add(m.channel);
-    return [...set].filter((id) => id !== -1 && configs.find((c) => c.id === id)?.role !== 0).sort((a, b) => a - b);
+    return [...set].filter((id) => id !== -1 && !poll?.hiddenVirtualChannels?.includes(id) && configs.find((c) => c.id === id)?.role !== 0).sort((a, b) => a - b);
   }, [poll]);
   // Channel Database entries are read only when a server-decrypted channel was heard.
   const { entries } = useChannelDatabaseEntries(heard.some((id) => id >= CHANNEL_DB_OFFSET));
@@ -63,16 +64,19 @@ export default function ChannelList({ sourceId, sourceType, onNavigate, large }:
       {ids.map((id) => {
         const count = unread?.channels[id] ?? 0;
         const name = channelLabel(t, poll?.channels?.find((c) => c.id === id), id, entries);
+        // Told apart from a radio slot of the same name (#7025).
+        const tag = sourceType === 'meshtastic_tcp' && id >= CHANNEL_DB_OFFSET ? ` ${t('meshcore.channels.virtual_tag', '(Virtual)')}` : '';
         return (
           <li key={id}>
             <NavLink
               to={`/source/${encodeURIComponent(sourceId)}/channel/${id}`}
               className={({ isActive }) => `${styles.row} ${large ? styles.large : ''} ${isActive ? styles.on : ''} ${count > 0 ? styles.unread : ''}`}
               onClick={onNavigate}
-              aria-label={count > 0 ? t('workspace.shell.device_unread', { name, count }) : undefined}
+              aria-label={count > 0 ? t('workspace.shell.device_unread', { name: name + tag, count }) : tag ? name + tag : undefined}
             >
               <span className={styles.hash} aria-hidden="true">#</span>
               <span className={styles.name}>{name}</span>
+              {tag && <small>{tag.trim()}</small>}
               {count > 0 && <span className={styles.badge} aria-hidden="true">{count}</span>}
             </NavLink>
           </li>

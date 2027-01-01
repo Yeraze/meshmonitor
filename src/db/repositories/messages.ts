@@ -4,7 +4,7 @@
  * Handles all message-related database operations.
  * Supports SQLite, PostgreSQL, and MySQL through Drizzle ORM.
  */
-import { eq, gt, lt, gte, and, or, desc, sql, inArray, isNotNull, isNull, ne, notInArray, SQL, count } from 'drizzle-orm';
+import { eq, gt, lt, gte, and, or, desc, sql, inArray, isNotNull, isNull, ne, notInArray, SQL, count, aliasedTable, notExists } from 'drizzle-orm';
 import { BaseRepository, DrizzleDatabase, SourceScope, ALL_SOURCES } from './base.js';
 import { TranslationsRepository } from './translations.js';
 import { DatabaseType, DbMessage } from '../types.js';
@@ -295,6 +295,44 @@ export class MessagesRepository extends BaseRepository {
       .orderBy(desc(messages.createdAt))
       .limit(limit);
     return this.normalizeBigInts(result) as DbMessage[];
+  }
+
+  /**
+   * Does this virtual channel hold a message the given slots do not? True when
+   * any row on `channel` is not a `_dbchan` copy, or is one whose original is
+   * gone or sits on a slot outside `slots` (#7025). Stops at the first such row;
+   * a full pass is one primary-key lookup per row on the channel.
+   */
+  async hasRowsWithoutOriginal(channel: number, slots: readonly number[], sourceId: string): Promise<boolean> {
+    const { messages } = this.tables;
+    if (slots.length === 0) return true;
+    const original = aliasedTable(messages, 'original');
+    const rows = await this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          this.withSourceScope(messages, sourceId),
+          eq(messages.channel, channel),
+          or(
+            sql`${messages.id} NOT LIKE '%!_dbchan' ESCAPE '!'`,
+            notExists(
+              this.db
+                .select({ one: sql`1` })
+                .from(original)
+                .where(
+                  and(
+                    sql`${original.id} = substr(${messages.id}, 1, length(${messages.id}) - 7)`,
+                    eq(original.sourceId, sourceId),
+                    inArray(original.channel, [...slots]),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**
