@@ -250,6 +250,8 @@ function validTestValue(key: string, suffix = ''): string {
     // Reliable PKI (#5691): enums, INVALID_RELIABLE_PKI_MODE otherwise.
     reliablePkiMode: 'asNeeded',
     reliablePkiSourceMode: 'off',
+    // #7019: must be blank or a zone the server knows.
+    scheduleTimezone: 'Europe/London',
     // Node-name anti-spam (#6382): strict booleans, a JSON pattern list that
     // RE2 compiles, and a placeholder of at most 24 bytes.
     nodeNameSanitizeEnabled: 'true',
@@ -682,6 +684,9 @@ describe('Settings Persistence', () => {
         // SettingsContext hook), same Category C pattern as ductingOverlayEnabled
         // above. Read server-side only by VirtualNodeServer via getSetting.
         'virtualNodeReplayEnabled', 'virtualNodeReplayExcludeIps',
+        // Schedule time zone (#7019) — loaded directly by SettingsTab; read
+        // server-side by getScheduleTimezone().
+        'scheduleTimezone',
         // Translation settings (global) — loaded directly by SettingsTab into
         // its initial* snapshot; read server-side by translationService.
         'translationEnabled', 'translationProvider', 'translationDefaultLanguage',

@@ -13,6 +13,7 @@
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import ScheduleTimezoneHint from '../ScheduleTimezoneHint';
 import type { TimerTrigger, ScriptMetadata } from '../auto-responder/types';
 import type { Channel } from '../../types/device';
 import { UiIcon } from '../icons';
@@ -127,6 +128,7 @@ const TimerTriggerEditor: React.FC<TimerTriggerEditorProps> = ({
               crontab.guru
             </a>
           </div>
+          <ScheduleTimezoneHint className={styles.hint} />
         </div>
       </div>
 

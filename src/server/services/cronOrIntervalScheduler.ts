@@ -8,7 +8,12 @@ import { validateCron, scheduleCron, type CronJob } from '../utils/cronScheduler
  * stays in the manager.
  */
 export type ScheduleMode =
-  | { kind: 'cron'; expression: string }
+  | {
+      kind: 'cron';
+      expression: string;
+      /** IANA zone the expression runs in (#7019). Omitted: the server's zone. */
+      timezone?: string;
+    }
   | {
       kind: 'interval';
       intervalMs: number;
@@ -86,15 +91,17 @@ export class CronOrIntervalScheduler {
     this.stop();
 
     if (this.opts.mode.kind === 'cron') {
-      const { expression } = this.opts.mode;
+      const { expression, timezone } = this.opts.mode;
       if (!validateCron(expression)) {
         logger.warn(
           `[${this.opts.label}] CronOrIntervalScheduler: invalid cron expression "${expression}", not scheduling`,
         );
         return false;
       }
-      this.cronJob = scheduleCron(expression, () => this.tick());
-      logger.debug(`[${this.opts.label}] CronOrIntervalScheduler: cron armed (${expression})`);
+      this.cronJob = timezone
+        ? scheduleCron(expression, () => this.tick(), { timezone })
+        : scheduleCron(expression, () => this.tick());
+      logger.debug(`[${this.opts.label}] CronOrIntervalScheduler: cron armed (${expression}${timezone ? `, ${timezone}` : ''})`);
     } else {
       const { intervalMs, firstTickDelayMs } = this.opts.mode;
       const intervalTick = () => {

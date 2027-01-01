@@ -496,7 +496,7 @@ export function builtinTable(t: TFunction, ctx: MeshtasticCtx): MeshtasticBuilti
         { kind: 'toggle', key: 'autoAnnounceUseSchedule', label: t('automation.auto_announce.scheduled_sends'), help: t('automation.auto_announce.scheduled_sends_description') },
         { kind: 'number', key: 'autoAnnounceIntervalHours', label: t('automation.auto_announce.interval'), help: t('automation.auto_announce.interval_description'), min: 3, max: 24,
           warn: t('workspace.automations.announce_airtime'), showIf: (v) => !b(v, 'autoAnnounceUseSchedule') },
-        { kind: 'text', key: 'autoAnnounceSchedule', label: t('automation.auto_announce.cron_expression'), help: t('automation.auto_announce.cron_expression_description'), mono: true,
+        { kind: 'text', key: 'autoAnnounceSchedule', label: t('automation.auto_announce.cron_expression'), help: t('automation.auto_announce.cron_expression_description'), mono: true, cron: true,
           showIf: (v) => b(v, 'autoAnnounceUseSchedule') },
         { kind: 'toggle', key: 'autoAnnounceOnStart', label: t('automation.auto_announce.announce_on_start'), help: t('automation.auto_announce.announce_on_start_description') },
         hopField('autoAnnounceHopLimit'),
@@ -1011,7 +1011,7 @@ function timerItemFields(t: TFunction, x: Values, channelOptions: Option[], scri
   return [
     { kind: 'text', key: 'name', label: t('workspace.automations.name'), maxLength: 60 },
     { kind: 'toggle', key: 'enabled', label: t('common.enabled', 'Enabled') },
-    { kind: 'text', key: 'cronExpression', label: t('automation.auto_announce.cron_expression'), mono: true },
+    { kind: 'text', key: 'cronExpression', label: t('automation.auto_announce.cron_expression'), mono: true, cron: true },
     { kind: 'select', key: 'responseType', label: t('workspace.automations.response_type'),
       options: [{ value: 'text', label: t('auto_responder.type_text') }, { value: 'script', label: t('auto_responder.type_script') }] },
     ...(type === 'script'

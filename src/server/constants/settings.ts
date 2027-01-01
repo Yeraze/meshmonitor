@@ -148,6 +148,8 @@ export const VALID_SETTINGS_KEYS = [
   'preferredDashboardSortOption',
   'timeFormat',
   'dateFormat',
+  // #7019: IANA zone for automation schedules and message {DATE}/{TIME}. Blank = server zone.
+  'scheduleTimezone',
   'mapTileset',
   'mapTilesetLight',
   'mapTilesetDark',
@@ -1168,6 +1170,8 @@ export const GLOBAL_ONLY_SETTINGS_KEYS = new Set<string>([
   'distanceUnit',
   'timeFormat',
   'dateFormat',
+  // #7019: one zone for every source's schedules; read via getSetting only.
+  'scheduleTimezone',
   'preferredSortField',
   'preferredSortDirection',
   'preferredDashboardSortOption',

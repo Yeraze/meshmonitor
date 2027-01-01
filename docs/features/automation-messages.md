@@ -48,8 +48,8 @@ When enabled, MeshMonitor monitors all incoming messages for patterns matching t
 
 - **`{HOPS}`** or **`{NUMBER_HOPS}`**: Number of hops from the original message (e.g., "3" for multi-hop or "0" for direct)
 - **`{RABBIT_HOPS}`**: Visual hop indicator (🎯 for direct/0 hops, 🐇 emojis for multi-hop, e.g., "🐇🐇🐇" for 3 hops)
-- **`{DATE}`**: Date when the message was received (e.g., "1/15/2025")
-- **`{TIME}`**: Time when the message was received (e.g., "2:30:00 PM")
+- **`{DATE}`**: Date when the message was received, in the [Schedule time zone](/features/global-settings#schedule-time-zone) (e.g., "1/15/2025")
+- **`{TIME}`**: Time when the message was received, in the [Schedule time zone](/features/global-settings#schedule-time-zone) (e.g., "2:30:00 PM")
 - **`{LONG_NAME}`**: Long name of the sender (e.g., "Alice's Node")
 - **`{SHORT_NAME}`**: Short name of the sender (e.g., "ALI")
 - **`{NODE_ID}`**: Sender's node ID (e.g., "!a1b2c3d4")
@@ -963,6 +963,7 @@ When enabled, MeshMonitor sends a scheduled message to the configured channel at
   - `30 8,20 * * *` - 8:30 AM and 8:30 PM daily
   - `0 0 1 * *` - First day of every month at midnight
 - **UI Behavior**: When scheduled sends is enabled, the "Send every X hours" setting is hidden
+- **Time zone**: The cron runs in the [Schedule time zone](/features/global-settings#schedule-time-zone), shown under the field. Left blank, that is the server's zone, which is usually UTC in Docker
 - **Immediate Apply**: Changes to the cron schedule take effect immediately without requiring a container restart
 
 **Announce on Start**: When enabled, sends an announcement 30 seconds after MeshMonitor connects to the node (at start, and again on each reconnect)
@@ -994,8 +995,8 @@ When enabled, MeshMonitor sends a scheduled message to the configured channel at
   - 👋 Auto Welcome, 🏓 Auto Ping, 🔑 Auto Key Management, 💬 Auto Responder, ⏱️ Timer Triggers, 📍 Geofence Triggers, 🔍 Remote Admin Scanner, 🕐 Auto Time Sync
 - **`{NODECOUNT}`**: Number of active nodes (e.g., "42 nodes")
 - **`{DIRECTCOUNT}`**: Number of direct nodes at 0 hops
-- **`{DATE}`**: Current date when the announcement is sent, formatted per your Date Format preference (e.g., "1/15/2025")
-- **`{TIME}`**: Current time when the announcement is sent, formatted per your Time Format preference (e.g., "2:30 PM")
+- **`{DATE}`**: Current date when the announcement is sent, in the [Schedule time zone](/features/global-settings#schedule-time-zone) and your Date Format preference (e.g., "1/15/2025")
+- **`{TIME}`**: Current time when the announcement is sent, in the [Schedule time zone](/features/global-settings#schedule-time-zone) and your 12/24-hour Time Format preference (e.g., "2:30 PM")
 
 **Default Message**:
 ```
@@ -1021,7 +1022,7 @@ MeshMonitor {VERSION} online for {DURATION} {FEATURES}
 - Keep messages concise to minimize airtime usage
 - Use intervals of 6-12 hours to avoid spam, or use cron expressions for precise scheduling
 - Use cron expressions for precise timing (e.g., daily at 9 AM instead of every 6 hours)
-- Consider time zones when scheduling (container timezone applies to cron expressions)
+- Check which time zone your schedule runs in: see [Schedule time zone](/features/global-settings#schedule-time-zone)
 - Include useful information using tokens
 - Test messages with "Send Now" before enabling automatic scheduling
 - Be considerate of other mesh users

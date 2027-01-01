@@ -45,6 +45,7 @@ import { compileResponderTriggerRe2, matchCompiledResponderTrigger } from './uti
 import { resolveResponderSyntax, substituteResponderParams, type CompiledResponderTrigger, type ResponderSyntax } from '../utils/responderTrigger.js';
 import { resolveAutoAckPreSendDelaySeconds, clampPreSendDelaySeconds } from './autoAckDelay.js';
 import { scheduleCron, validateCron, type CronJob } from './utils/cronScheduler.js';
+import { getScheduleTimezone } from './utils/scheduleTimezone.js';
 import { CronOrIntervalScheduler, type ScheduleMode } from './services/cronOrIntervalScheduler.js';
 import { announceFirstTickAfterSaveMs, type AnnounceStartReason } from './services/autoAnnounceService.js';
 import { replaceMeshCoreAnnounceTokens } from './utils/meshcoreAnnounceTokens.js';
@@ -14898,7 +14899,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
 
     let mode: ScheduleMode;
     if (useScheduleRaw) {
-      mode = { kind: 'cron', expression: schedule };
+      mode = { kind: 'cron', expression: schedule, timezone: await getScheduleTimezone() };
     } else {
       const periodMs = intervalHours * 60 * 60 * 1000;
       mode = { kind: 'interval', intervalMs: periodMs };
@@ -15082,11 +15083,37 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       return;
     }
 
+    const timezone = await getScheduleTimezone();
     for (const trigger of triggers) {
       if (!trigger || !trigger.id || !trigger.enabled) continue;
       // M5: warn about a stored channel list over the cap now, not at the first fire.
       if (trigger.destination !== 'dm') this.timerChannelIndexes(trigger);
-      this.armTimerTrigger(trigger);
+      this.armTimerTrigger(trigger, timezone);
+    }
+  }
+
+  /**
+   * The Schedule time zone changed (#7019): move the cron schedules armed now
+   * to the new zone. Sends nothing, arms nothing that was not armed, and leaves
+   * interval schedules alone, since re-arming one would restart its wait.
+   */
+  async applyScheduleTimezone(): Promise<void> {
+    if (this.announceScheduler && this.announceScheduler.nextTickAt === null) {
+      await this.startAutoAnnounce('settingsSaved');
+    }
+    if (this.timerTriggerCrons.size === 0) return;
+    const timezone = await getScheduleTimezone();
+    const raw = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreTimerTriggers')) || '[]';
+    let triggers: MeshCoreTimerTrigger[];
+    try { triggers = JSON.parse(raw); } catch { return; }
+    if (!Array.isArray(triggers)) return;
+    // No await from here on: a stop or a save in between must not leave two jobs.
+    for (const [id, job] of [...this.timerTriggerCrons]) {
+      const trigger = triggers.find(t => t?.id === id);
+      if (!trigger?.enabled || trigger.scheduleType === 'interval') continue;
+      job.stop();
+      this.timerTriggerCrons.delete(id);
+      this.armTimerTrigger(trigger, timezone);
     }
   }
 
@@ -15102,7 +15129,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     this.timerTriggerIntervals.clear();
   }
 
-  private armTimerTrigger(trigger: MeshCoreTimerTrigger): void {
+  private armTimerTrigger(trigger: MeshCoreTimerTrigger, timezone?: string): void {
     // A timer that splits long messages sends up to 3 parts per channel per
     // fire, so the routes refuse one faster than every 5 minutes (#6316). A
     // value stored another way (generic settings POST, restore) must not run
@@ -15166,7 +15193,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           void this.runTimerTrigger(trigger.id).catch((err: Error) => {
             logger.warn(`[MeshCore:${this.sourceId}] Timer trigger ${trigger.id} run failed: ${err.message}`);
           });
-        });
+        }, { timezone });
         this.timerTriggerCrons.set(trigger.id, job);
         logger.info(`[MeshCore:${this.sourceId}] Timer trigger "${trigger.name}" (cron ${expr}) armed`);
       } catch (err) {
@@ -16142,14 +16169,15 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     route: string | null,
     scopeName?: string | null,
     scopeCode?: number | null,
+    timeZone?: string,
   ): string {
     const date = new Date(timestamp);
     const longName = senderName || `${senderPubKey.substring(0, 8)}…`;
     const shortName = senderName ? senderName.substring(0, 4) : senderPubKey.substring(0, 4);
     const nodeId = `!${senderPubKey.substring(0, 8)}`;
     const snrStr = snr !== undefined && snr !== null ? snr.toFixed(1) : '—';
-    const dateStr = date.toLocaleDateString('en-US');
-    const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const dateStr = date.toLocaleDateString('en-US', { timeZone });
+    const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone });
     const { hopsStr, routeStr, routeNamesStr, hashSizeStr, scopeStr } =
       this.routeTokenValues(hops, route, scopeName, scopeCode);
 
@@ -16200,6 +16228,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       route,
       scopeName,
       scopeCode,
+      await getScheduleTimezone(),
     );
     return replaceMeshCoreAnnounceTokens(withReply, this);
   }

@@ -3,6 +3,7 @@
  * Sources cards, Task 6.4 the rest). s13n5 puts these below r4's rows:
  *
  * - Default Landing Page (admins, as today's Appearance section).
+ * - Schedule time zone (settings:write, #7019).
  * - MeshCore Messaging: channel auto-retry, CLI reply timeout, cross-source
  *   hop names (today's section; settings:write, so a non-admin writer still
  *   reaches it here, Ruling 6.4 gates).
@@ -16,6 +17,8 @@
  */
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../contexts/SettingsContext';
+import { timeZoneOptions } from '../../hooks/useNodeTimezone';
+import { useScheduleTimezone } from '../../hooks/useScheduleTimezone';
 import SendsLine from '../patterns/SendsLine';
 import SettingGroup from '../settings/kit/SettingGroup';
 import { AutoNumber, AutoSelect, AutoToggle } from '../settings/categories/autosave';
@@ -24,6 +27,7 @@ import { int, on01, text } from '../you/preferences/prefValues';
 import GeneralLayoutCard from './GeneralLayoutCard';
 import ServerFrame from './ServerFrame';
 import { useServerAccess } from './serverEntries';
+import { useRefreshSettings } from './settingsWrites';
 
 const cliTimeout = (raw?: string) => Math.min(60, Math.max(1, int(15)(raw)));
 
@@ -41,6 +45,7 @@ export default function GeneralPage() {
     <ServerFrame categoryId="general" title={t('workspace.server.general')} scope={t('workspace.server.general_scope')} icon="settings" gate="write">
       <GeneralLayoutCard />
       {isAdmin && <LandingRow />}
+      <ScheduleRow />
       <MeshCoreRows />
       <SettingGroup title={t('reticulum.settings.title', 'Reticulum Settings')}>
         <AutoNumber
@@ -82,6 +87,31 @@ function LandingRow() {
         ]}
         parse={text(s.defaultLandingPage)}
         onSaved={(v) => s.setDefaultLandingPage(v)}
+      />
+    </SettingGroup>
+  );
+}
+
+/** The zone cron schedules and {DATE}/{TIME} use (#7019). Saving re-arms cron timers; it sends nothing. */
+function ScheduleRow() {
+  const { t } = useTranslation();
+  const refresh = useRefreshSettings();
+  const info = useScheduleTimezone();
+  const chosen = info?.scheduleTimezoneSource === 'setting' ? info.scheduleTimezone : '';
+  return (
+    <SettingGroup title={t('settings.schedule_timezone_group')}>
+      <AutoSelect
+        stacked
+        k="scheduleTimezone"
+        id="general.scheduleTimezone"
+        label={t('settings.schedule_timezone_label')}
+        help={t('settings.schedule_timezone_description')}
+        options={[
+          { value: '', label: t('settings.schedule_timezone_server', { zone: info?.serverTimezone ?? '…' }) },
+          ...timeZoneOptions(chosen).map((zone) => ({ value: zone, label: zone })),
+        ]}
+        parse={text('')}
+        onSaved={refresh}
       />
     </SettingGroup>
   );

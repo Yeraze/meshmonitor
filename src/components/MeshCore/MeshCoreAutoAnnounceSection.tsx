@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import ScheduleTimezoneHint from '../ScheduleTimezoneHint';
 import { isValidCron } from 'cron-validator';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { useToast } from '../ToastContainer';
@@ -448,6 +449,7 @@ export const MeshCoreAutoAnnounceSection: React.FC<MeshCoreAutoAnnounceSectionPr
               <span className="setting-description">
                 {t('automation.auto_announce.cron_expression_description', 'Schedule format: minute hour day month weekday.')}
               </span>
+              <ScheduleTimezoneHint />
             </label>
             <input
               id="meshcoreAnnounceSchedule"
