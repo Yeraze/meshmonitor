@@ -136,6 +136,79 @@ describe('evaluateCondition', () => {
     await repo.createVariable({ name: 'count', type: 'integer', scope: 'global' });
     await resolver.setValue('count', 3, {});
     expect(await evaluateCondition(node('condition.variable', { variable: 'count', op: '>=', value: 2 }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'count', op: '==', value: '3' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'count', op: '>', value: '2' }), ctx({}))).toBe(true);
+  });
+
+  it('variable: == and != work on string and boolean variables', async () => {
+    await repo.createVariable({ name: 'mode', type: 'string', scope: 'global' });
+    await resolver.setValue('mode', 'armed', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'mode', op: '==', value: 'armed' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'mode', op: '==', value: 'idle' }), ctx({}))).toBe(false);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'mode', op: '!=', value: 'idle' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'mode', op: '!=', value: 'armed' }), ctx({}))).toBe(false);
+
+    await repo.createVariable({ name: 'enabled', type: 'boolean', scope: 'global' });
+    await resolver.setValue('enabled', true, {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '==', value: 'true' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '!=', value: 'false' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '==', value: '1' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '==', value: 1 }), ctx({}))).toBe(true);
+
+    await resolver.setValue('enabled', false, {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '==', value: 'false' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'enabled', op: '==', value: '0' }), ctx({}))).toBe(true);
+  });
+
+  it('variable: explicit string operators bypass numericCompare on numeric-looking values', async () => {
+    await repo.createVariable({ name: 'code', type: 'string', scope: 'global' });
+    await resolver.setValue('code', '42', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'code', op: 'eq', value: '42' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'code', op: 'neq', value: '99' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'code', op: 'contains', value: '4' }), ctx({}))).toBe(true);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'code', op: 'startsWith', value: '4' }), ctx({}))).toBe(true);
+
+    await resolver.setValue('code', '007', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'code', op: 'eq', value: '7' }), ctx({}))).toBe(false);
+  });
+
+  it('variable & numeric: blank/whitespace strings do not coerce to 0', async () => {
+    await repo.createVariable({ name: 'note', type: 'string', scope: 'global' });
+    await resolver.setValue('note', '', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'note', op: '==', value: '0' }), ctx({}))).toBe(false);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'note', op: '==', value: '' }), ctx({}))).toBe(true);
+
+    await resolver.setValue('note', '   ', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'note', op: '==', value: '0' }), ctx({}))).toBe(false);
+
+    await repo.createVariable({ name: 'zero', type: 'integer', scope: 'global' });
+    await resolver.setValue('zero', 0, {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'zero', op: '==', value: '' }), ctx({}))).toBe(false);
+
+    expect(await evaluateCondition(node('condition.numeric', { field: 'hops', op: '==', value: 0 }), ctx({ hops: '' }))).toBe(false);
+    expect(await evaluateCondition(node('condition.numeric', { field: 'hops', op: '==', value: 0 }), ctx({ hops: '   ' }))).toBe(false);
+    expect(await evaluateCondition(node('condition.distance', { op: '<', km: 5, lat: '', lon: 0 }), ctx({ latitude: 0, longitude: 0 }))).toBe(false);
+    expect(await evaluateCondition(node('condition.distance', { op: '<', km: '', lat: 0, lon: 0 }), ctx({ latitude: 0, longitude: 0 }))).toBe(false);
+  });
+
+  it('variable: unset, cleared, or unknown variables evaluate false for numeric/equality ops', async () => {
+    await repo.createVariable({ name: 'armedFlag', type: 'flag', scope: 'global' });
+    expect(await evaluateCondition(node('condition.variable', { variable: 'armedFlag', op: '!=', value: 0 }), ctx({}))).toBe(false);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'armedFlag', op: '!=', value: 'false' }), ctx({}))).toBe(false);
+
+    await repo.createVariable({ name: 'unsetInt', type: 'integer', scope: 'global' });
+    expect(await evaluateCondition(node('condition.variable', { variable: 'unsetInt', op: '!=', value: 0 }), ctx({}))).toBe(false);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'unsetInt', op: '!=', value: 5 }), ctx({}))).toBe(false);
+
+    await repo.createVariable({ name: 'unsetStr', type: 'string', scope: 'global' });
+    expect(await evaluateCondition(node('condition.variable', { variable: 'unsetStr', op: '!=', value: 'idle' }), ctx({}))).toBe(false);
+    expect(await evaluateCondition(node('condition.variable', { variable: 'unsetStr', op: '==', value: '' }), ctx({}))).toBe(false);
+
+    expect(await evaluateCondition(node('condition.variable', { variable: 'noSuchVar', op: '!=', value: 'idle' }), ctx({}))).toBe(false);
+
+    // Missing RHS operand also evaluates false for equality/numeric ops
+    await resolver.setValue('unsetStr', 'armed', {});
+    expect(await evaluateCondition(node('condition.variable', { variable: 'unsetStr', op: '!=' }), ctx({}))).toBe(false);
   });
 
   it('distance: haversine vs threshold (coords from fields)', async () => {
