@@ -770,7 +770,21 @@ router.get('/messages', async (req: Request, res: Response) => {
 
           const existing = merged.get(dedupKey);
           if (existing) {
-            existing.receptions.push(reception);
+            // A source can hold two rows for one packet: a server-decrypted
+            // message is also stored as a `_dbchan` / `_radio` copy. That is
+            // still one reception, so only fill in what the first row lacked
+            // (#7025).
+            const sameSource = existing.receptions.find((r) => r.sourceId === source.id);
+            if (sameSource) {
+              sameSource.hopStart ??= reception.hopStart;
+              sameSource.hopLimit ??= reception.hopLimit;
+              sameSource.rxSnr ??= reception.rxSnr;
+              sameSource.rxRssi ??= reception.rxRssi;
+              sameSource.rxTime ??= reception.rxTime;
+              sameSource.xeddsaSigned ??= reception.xeddsaSigned;
+            } else {
+              existing.receptions.push(reception);
+            }
             // Upgrade delivery state if the sent row arrived after a received
             // copy from another source (same ordering reason as below).
             if (hasDelivery && existing.deliveryState == null && !existing.ackFailed && !existing.routingErrorReceived) {

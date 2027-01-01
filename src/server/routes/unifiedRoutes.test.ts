@@ -495,6 +495,26 @@ describe('Unified Routes', () => {
       expect(res.body[0].receptions[0].rxTime).toBeNull();
     });
 
+    it.each(['dbchan', 'radio'])('counts a source once when it also holds a _%s copy of the packet (#7025)', async (suffix) => {
+      mockDb.sources.getAllSources.mockResolvedValue([SOURCE_A, SOURCE_B]);
+      const id = (src: string) => `${src}_${NODE_ONE.nodeNum}_777`;
+      const row = { fromNodeNum: NODE_ONE.nodeNum, text: 'ping', timestamp: 2000, rxTime: 2000 };
+      mockDb.messages.getMessages
+        .mockResolvedValueOnce([
+          mkMsg({ ...row, id: `${id('src-a')}_${suffix}`, rxSnr: null, rxRssi: -100 }),
+          mkMsg({ ...row, id: id('src-a'), rxSnr: 0, rxRssi: -101 }),
+        ])
+        .mockResolvedValueOnce([mkMsg({ ...row, id: id('src-b'), timestamp: 2100, rxTime: 2100, rxSnr: -8 })]);
+
+      const res = await request(createApp(adminUser)).get('/messages?limit=50');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].receptions.map((r: { sourceId: string }) => r.sourceId)).toEqual(['src-a', 'src-b']);
+      // The copy fills gaps only; 0 is a real SNR.
+      expect(res.body[0].receptions[0]).toMatchObject({ rxSnr: 0, rxRssi: -100 });
+    });
+
     it('de-duplicates the same (fromNodeNum, requestId) across sources into one entry with two receptions', async () => {
       mockDb.sources.getAllSources.mockResolvedValue([SOURCE_A, SOURCE_B]);
       // Same mesh packet heard by both sources — same fromNodeNum + requestId.
