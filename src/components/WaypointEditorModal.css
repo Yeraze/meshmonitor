@@ -271,9 +271,15 @@
  * click-through for the duration of placement routes every click to the map
  * itself, and stops sticky tooltips from tracking the crosshair as a bonus.
  *
- * This covers the SVG-path and DOM-marker renderers, which is everything the
- * app renders today; a canvas renderer (`preferCanvas`) hit-tests in JS and
- * would need a JS-side guard instead. */
+ * This covers SVG-path and DOM-marker renderers; the rule below also makes
+ * Canvas overlay renderers (e.g. MeshCorePathLinksLayer) unconditionally
+ * click-through so Leaflet's Canvas hover handler toggling `.leaflet-interactive`
+ * on the `<canvas>` itself cannot flicker pointer-events or open tooltips over
+ * the placement crosshair. */
 .leaflet-container.waypoint-placing .leaflet-interactive {
+  pointer-events: none !important;
+}
+
+.leaflet-container.waypoint-placing .leaflet-overlay-pane canvas {
   pointer-events: none !important;
 }
