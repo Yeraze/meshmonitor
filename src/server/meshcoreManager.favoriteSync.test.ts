@@ -21,7 +21,12 @@ vi.mock('../services/database.js', () => ({
   default: {
     meshcore: {
       getNodesBySource: (...args: unknown[]) => getNodesBySource(...args),
-      getNodeByPublicKeyAndSource: (...args: unknown[]) => getNodeByPublicKeyAndSource(...args),
+      // Needs its `this`, like the real repository method.
+      tables: {},
+      getNodeByPublicKeyAndSource(this: { tables: object }, ...args: unknown[]) {
+        if (!this.tables) throw new Error('no tables');
+        return getNodeByPublicKeyAndSource(...args);
+      },
       setNodeFavorite: (...args: unknown[]) => dbSetNodeFavorite(...args),
     },
   },

@@ -14099,10 +14099,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // If `get_self_info` has not populated `this.localNode` yet, fall back
       // to the persisted `isLocalNode` flag when available.
       try {
-        const lookup = databaseService.meshcore.getNodeByPublicKeyAndSource;
+        // Call it as a method: detached, it loses `this` and always throws.
+        const repo = databaseService.meshcore;
         const persisted =
-          (await lookup?.(publicKey, this.sourceId))
-          ?? (lowerKey !== publicKey ? await lookup?.(lowerKey, this.sourceId) : null);
+          (await repo.getNodeByPublicKeyAndSource(publicKey, this.sourceId))
+          ?? (lowerKey !== publicKey ? await repo.getNodeByPublicKeyAndSource(lowerKey, this.sourceId) : null);
         if (persisted?.isLocalNode === true) return false;
       } catch {
         // Best-effort guard only; continue to device push on transient DB error.
