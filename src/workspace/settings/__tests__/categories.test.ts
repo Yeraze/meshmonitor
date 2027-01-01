@@ -111,8 +111,10 @@ describe('categories', () => {
     expect(settingsOnly).not.toContain('radio');
     // Notifications is gated as the other families' (signed in, messages:read here), not on settings:read.
     expect(settingsOnly).not.toContain('notifications');
-    const messagesOnly = mc({ deviceType: 1 }, { hasPermission: (r, _a, o) => r === 'messages' && o?.sourceId === 's1' });
+    const messagesOnly = mc({ deviceType: 1 }, { isAdmin: false, hasPermission: (r, _a, o) => r === 'messages' && o?.sourceId === 's1' });
     expect(messagesOnly).toEqual(['notifications']);
+    // CoreScope is for admins only, whatever else is granted (#7015).
+    expect(mc({ deviceType: 1 }, { isAdmin: false })).not.toContain('corescope');
     expect(mc({ deviceType: 1 }, { isAuthenticated: false })).not.toContain('notifications');
   });
 

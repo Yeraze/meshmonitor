@@ -642,8 +642,8 @@ const CLASSIFIED: Record<string, Record<string, Kind>> = {
     'GET /config/sender-names': 'read', // #6282
     'PUT /config/sender-names': 'write',
     // #7015: the URL may name a private host, so reading it needs the write grant too.
-    'GET /corescope': 'write',
-    'PUT /corescope': 'write',
+    'GET /corescope': 'site-admin',
+    'PUT /corescope': 'site-admin',
     'GET /config/default-path-hash-size': 'read',
     'POST /config/default-path-hash-size': 'write',
     'GET /saved-regions': 'read',

@@ -1,7 +1,7 @@
 /**
  * The CoreScope URL of a MeshCore source (#7015), for the Classic and Workspace
- * settings. Only a viewer who can write this source's settings may read it; for
- * anyone else `canEdit` is false and nothing is asked.
+ * settings. Only an administrator may read or set it; for anyone else `canEdit`
+ * is false and nothing is asked.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -12,8 +12,8 @@ interface UrlResponse {
 }
 
 export function useCoreScopeUrl(sourceId: string) {
-  const { hasPermission } = useAuth();
-  const canEdit = hasPermission('settings', 'write', { sourceId });
+  const { authStatus } = useAuth();
+  const canEdit = authStatus?.user?.isAdmin === true;
   const path = `/api/sources/${encodeURIComponent(sourceId)}/meshcore/corescope`;
   const [saved, setSaved] = useState('');
   const [loaded, setLoaded] = useState(false);

@@ -79,14 +79,14 @@ router.post(
 
 /**
  * GET / PUT /api/sources/:id/meshcore/corescope: the CoreScope base URL this
- * source asks who heard its sends (#7015). Body `{ url }`; '' turns it off. The
- * read needs `settings:write` too: the URL may name a private host, so only those
- * who can change it see it.
+ * source asks who heard its sends (#7015). Body `{ url }`; '' turns it off. Admin
+ * only: it points the server at a host, which may be private. The read is admin
+ * only too, so no one else learns that host.
  */
 router.get(
   '/corescope',
   requireAuth(),
-  requirePermission('settings', 'write', { sourceIdFrom: 'params.id' }),
+  requireAdmin(),
   async (req: Request, res: Response) => {
     try {
       return ok(res, { url: await meshcoreCoreScopeService.getUrl((req.params as { id: string }).id) });
@@ -100,7 +100,7 @@ router.get(
 router.put(
   '/corescope',
   requireAuth(),
-  requirePermission('settings', 'write', { sourceIdFrom: 'params.id' }),
+  requireAdmin(),
   async (req: Request, res: Response) => {
     const sourceId = (req.params as { id: string }).id;
     const url = normalizeCoreScopeUrl(req.body?.url);

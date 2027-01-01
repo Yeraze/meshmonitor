@@ -228,7 +228,7 @@ If your area runs a [CoreScope](https://github.com/Kpa-clawbot/CoreScope) analyz
 
 This is not the same as the **Heard by** repeater count. That one lists repeaters your own radio heard relay the message. This one comes from observers all over the analyzer's network.
 
-To turn it on, enter the address of the CoreScope instance as **CoreScope URL**. It is a setting per source: on the source's **Settings** page in the Classic layout, and under **Settings → CoreScope observers** in the Workspace layout. Only users with write permission on that source's settings can see or change the address. Leave it empty to turn the count off.
+To turn it on, enter the address of the CoreScope instance as **CoreScope URL**. It is a setting per source: on the source's **Settings** page in the Classic layout, and under **Settings → CoreScope observers** in the Workspace layout. Only administrators can see or change the address. Leave it empty to turn the count off.
 
 How it works:
 

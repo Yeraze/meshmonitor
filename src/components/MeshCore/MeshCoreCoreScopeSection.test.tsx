@@ -5,11 +5,11 @@ import { MeshCoreCoreScopeSection } from './MeshCoreCoreScopeSection';
 
 const { api, perms, toast } = vi.hoisted(() => ({
   api: { get: vi.fn(), put: vi.fn() },
-  perms: { write: true },
+  perms: { admin: true },
   toast: vi.fn(),
 }));
 vi.mock('../../services/api', () => ({ default: api }));
-vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ hasPermission: () => perms.write }) }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ authStatus: { user: { isAdmin: perms.admin } }, hasPermission: () => true }) }));
 vi.mock('../ToastContainer', () => ({ useToast: () => ({ showToast: toast }) }));
 vi.mock('react-i18next', () => {
   const t = (k: string, d?: string) => d ?? k;
@@ -21,12 +21,12 @@ const field = () => screen.getByLabelText('CoreScope URL') as HTMLInputElement;
 describe('MeshCoreCoreScopeSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    perms.write = true;
+    perms.admin = true;
     api.get.mockResolvedValue({ success: true, data: { url: 'https://old.example.com' } });
   });
 
-  it('asks for nothing and draws nothing without settings:write', () => {
-    perms.write = false;
+  it('asks for nothing and draws nothing for a non-admin, whatever they are granted', () => {
+    perms.admin = false;
     const { container } = render(<MeshCoreCoreScopeSection sourceId="s 1" />);
     expect(container).toBeEmptyDOMElement();
     expect(api.get).not.toHaveBeenCalled();

@@ -25,24 +25,27 @@ describe('/meshcore/corescope', () => {
     await harness.cleanup();
   });
 
-  it('settings:write saves and reads it on that source only', async () => {
-    await harness.grant(harness.limited.id, 'settings', 'write', harness.sourceA);
-    const agent = await harness.loginAs(harness.limited);
-    const put = await agent.put(path(harness.sourceA)).send({ url: `${URL_A}/` });
+  it('an admin saves and reads it, per source', async () => {
+    const admin = await harness.loginAs(harness.admin);
+    const put = await admin.put(path(harness.sourceA)).send({ url: `${URL_A}/` });
     expect(put.status).toBe(200);
     expect(put.body).toEqual({ success: true, data: { url: URL_A } });
-    expect((await agent.get(path(harness.sourceA))).body.data.url).toBe(URL_A);
-    expect((await agent.put(path(harness.sourceB)).send({ url: URL_A })).status).toBe(403);
-    expect((await agent.get(path(harness.sourceB))).status).toBe(403);
-
-    const admin = await harness.loginAs(harness.admin);
+    expect((await admin.get(path(harness.sourceA))).body.data.url).toBe(URL_A);
     expect((await admin.get(path(harness.sourceB))).body.data.url).toBe('');
     expect((await admin.put(path(harness.sourceA)).send({ url: '' })).body.data.url).toBe('');
   });
 
-  it('settings:read and anonymous never see it, here or in GET /api/settings', async () => {
+  it('settings:write is not enough to save or read it', async () => {
+    await harness.grant(harness.limited.id, 'settings', 'write', harness.sourceA);
+    const agent = await harness.loginAs(harness.limited);
+    expect((await agent.put(path(harness.sourceA)).send({ url: URL_A })).status).toBe(403);
+    expect((await agent.get(path(harness.sourceA))).status).toBe(403);
+    expect(await harness.db.settings.getSettingForSource(harness.sourceA, CORESCOPE_URL_SETTING_KEY)).toBeFalsy();
+  });
+
+  it.each(['read', 'write'] as const)('settings:%s and anonymous never see it, here or in GET /api/settings', async (action) => {
     await harness.db.settings.setSourceSetting(harness.sourceA, CORESCOPE_URL_SETTING_KEY, URL_A);
-    await harness.grant(harness.limited.id, 'settings', 'read', harness.sourceA);
+    await harness.grant(harness.limited.id, 'settings', action, harness.sourceA);
     for (const user of [harness.limited, null]) {
       const agent = await harness.loginAs(user);
       expect([401, 403]).toContain((await agent.get(path(harness.sourceA))).status);
