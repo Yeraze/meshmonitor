@@ -2961,7 +2961,11 @@ body {
 }
 
 .user-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1.2em;
+  line-height: 1;
 }
 
 .user-name {
@@ -2972,7 +2976,11 @@ body {
 }
 
 .admin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.9em;
+  line-height: 1;
   opacity: 0.9;
 }
 
@@ -3094,6 +3102,23 @@ body {
   }
 }
 
+@media (max-width: 768px), (max-height: 500px) and (orientation: landscape) {
+  .dashboard-topbar-actions .user-menu {
+    margin-left: 0;
+  }
+
+  .user-menu-button {
+    padding: 4px 10px;
+    gap: 6px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .user-menu-button {
+    font-size: 0.85em;
+    line-height: 1.2;
+  }
+}
 
 /* Packet Monitor Panel Layout */
 .packet-monitor-container {
