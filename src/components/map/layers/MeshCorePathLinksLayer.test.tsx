@@ -305,16 +305,17 @@ describe('MeshCorePathLinksLayer', () => {
     expect(mocks.createdGroups[0].removeLayer).toHaveBeenCalledWith(poly2);
     expect(mocks.createdCanvas[0].remove).toHaveBeenCalledTimes(1);
 
-    // Re-adding a link reuses the existing renderer/group cleanly.
+    // Re-adding a link draws on a fresh renderer in the same group.
     rerender(
       <MeshCorePathLinksLayer
         links={[links[0]]}
         positionByKey={new Map<string, [number, number]>([[KA, [1, 2]], [KB, [3, 4]]])}
       />,
     );
-    expect(mocks.createdCanvas).toHaveLength(1);
+    expect(mocks.createdCanvas).toHaveLength(2);
+    expect(mocks.createdGroups).toHaveLength(1);
     expect(mocks.createdPolylines).toHaveLength(3);
-    expect(mocks.createdPolylines[2].options.renderer).toBe(mocks.createdCanvas[0]);
+    expect(mocks.createdPolylines[2].options.renderer).toBe(mocks.createdCanvas[1]);
   });
 
   it('refreshes open tooltips when i18next t changes on language switch', () => {

@@ -74,6 +74,18 @@ function resolveAccentColor(): string {
   return resolved && !resolved.startsWith('var(') ? resolved : DEFAULT_PATH_LINK_COLOR;
 }
 
+/**
+ * Leaflet returns `null` when Canvas is unavailable (`Browser.canvas === false`),
+ * even though `@types/leaflet` types it as non-null. Callers then fall back to
+ * the map's default renderer.
+ */
+function createRenderer(): L.Canvas | null {
+  return (L.canvas({
+    padding: PATH_LINK_CANVAS_PADDING,
+    tolerance: PATH_LINK_CANVAS_TOLERANCE,
+  }) as L.Canvas | null) ?? null;
+}
+
 function MeshCorePathLinksLayerImpl({ links, positionByKey, nameByKey }: MeshCorePathLinksLayerProps) {
   const map = useMap();
   const { t } = useTranslation();
@@ -92,16 +104,9 @@ function MeshCorePathLinksLayerImpl({ links, positionByKey, nameByKey }: MeshCor
   useEffect(() => {
     if (!map || typeof map.addLayer !== 'function') return;
 
-    // Leaflet returns `null` when Canvas is unavailable (`Browser.canvas === false`),
-    // even though `@types/leaflet` types it as non-null. Degrade cleanly to the
-    // map's default renderer instead of crashing on unmount.
-    const renderer = (L.canvas({
-      padding: PATH_LINK_CANVAS_PADDING,
-      tolerance: PATH_LINK_CANVAS_TOLERANCE,
-    }) as L.Canvas | null) ?? null;
     const group = L.layerGroup().addTo(map);
     const state: CanvasLayerState = {
-      renderer,
+      renderer: createRenderer(),
       group,
       entries: new Map(),
       color: resolveAccentColor(),
@@ -133,7 +138,7 @@ function MeshCorePathLinksLayerImpl({ links, positionByKey, nameByKey }: MeshCor
       // Detach the canvas renderer BEFORE removing polylines so
       // Canvas._requestRedraw sees `_map == null` and early-returns in O(1)
       // instead of extending redraw bounds for every removed polyline.
-      renderer?.remove();
+      state.renderer?.remove();
       group.remove();
       if (stateRef.current === state) stateRef.current = null;
     };
@@ -253,10 +258,12 @@ function MeshCorePathLinksLayerImpl({ links, positionByKey, nameByKey }: MeshCor
     }
 
     // Release the canvas backing store (and stop mousemove scanning) when no
-    // positioned links remain; Leaflet re-attaches `state.renderer` lazily via
-    // `map.getRenderer(poly)` if positioned links return later.
-    if (state.entries.size === 0) {
-      state.renderer?.remove();
+    // positioned links remain. Start over with a fresh renderer (no DOM until a
+    // line uses it): a detached L.Canvas keeps its cancelled redraw id, so once
+    // re-attached it would not paint again until the map moved.
+    if (state.entries.size === 0 && state.renderer) {
+      state.renderer.remove();
+      state.renderer = createRenderer();
     }
   }, [map, links, positionByKey, nameByKey]);
 

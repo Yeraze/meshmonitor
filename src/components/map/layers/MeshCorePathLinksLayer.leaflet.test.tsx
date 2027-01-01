@@ -148,4 +148,19 @@ describe('MeshCorePathLinksLayer — real Leaflet Canvas integration', () => {
     unmount();
     expect(overlayPane.querySelectorAll('canvas')).toHaveLength(0);
   });
+
+  it('paints links that return after the layer was empty, without waiting for a map move', async () => {
+    const ctx = makeStub2dContext();
+    getContextSpy.mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const now = Date.now();
+    const links = [{ nodeAPublicKey: KA, nodeBPublicKey: KB, observations: 7, firstSeenAt: now, lastSeenAt: now }];
+    const positions = new Map<string, [number, number]>([[KA, [37.42, -122.14]], [KB, [37.45, -122.10]]]);
+    const { rerender } = render(<MeshCorePathLinksLayer links={links} positionByKey={positions} />);
+    await vi.waitFor(() => expect(ctx.stroke).toHaveBeenCalled());
+
+    rerender(<MeshCorePathLinksLayer links={[]} positionByKey={positions} />);
+    vi.mocked(ctx.stroke!).mockClear();
+    rerender(<MeshCorePathLinksLayer links={links} positionByKey={positions} />);
+    await vi.waitFor(() => expect(ctx.stroke).toHaveBeenCalled());
+  });
 });
