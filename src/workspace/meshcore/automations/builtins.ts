@@ -75,6 +75,8 @@ export interface Field {
   maxLength?: number;
   placeholder?: string;
   mono?: boolean;
+  /** text: a cron expression; its row says which time zone it runs in (#7019). */
+  cron?: boolean;
   /** select / multi: the options; `numeric` stores numbers. */
   options?: Option[];
   numeric?: boolean;
@@ -349,7 +351,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
         { kind: 'toggle', key: 'enabled', label: t('workspace.meshcore.auto.announce', 'Auto-announce') },
         { kind: 'toggle', key: 'useSchedule', label: t('automation.auto_announce.scheduled_sends', 'Use Cron Schedule') },
         { kind: 'number', key: 'intervalHours', label: t('automation.auto_announce.interval', 'Announcement Interval (hours)'), min: 1, max: 168, showIf: (v) => !b(v, 'useSchedule') },
-        { kind: 'text', key: 'schedule', label: t('automation.auto_announce.cron_expression', 'Cron Expression'), mono: true,
+        { kind: 'text', key: 'schedule', label: t('automation.auto_announce.cron_expression', 'Cron Expression'), mono: true, cron: true,
           help: t('automation.auto_announce.cron_expression_description', 'Schedule format: minute hour day month weekday.'), showIf: (v) => b(v, 'useSchedule') },
         { kind: 'toggle', key: 'announceOnStart', label: t('meshcore.automation.announce.on_start', 'Announce on connection') },
         { kind: 'textarea', key: 'message', label: t('automation.auto_announce.message_label', 'Announcement Message'), maxLength: 500, help: t('workspace.meshcore.auto.tokens_hint') },
@@ -556,7 +558,7 @@ export function builtinTable(t: TFunction, ctx: BuiltinCtx): Builtin[] {
             { kind: 'toggle', key: 'enabled', label: t('common.enabled', 'Enabled') },
             { kind: 'select', key: 'scheduleType', label: t('meshcore.automation.timers.schedule_type', 'Schedule'), options: [
               { value: 'cron', label: t('meshcore.automation.timers.cron', 'Cron') }, { value: 'interval', label: t('meshcore.automation.timers.interval', 'Interval (minutes)') }] },
-            { kind: 'text', key: 'cronExpression', label: t('meshcore.automation.timers.cron_expr', 'Cron expression'), mono: true, showIf: (x) => x.scheduleType === 'cron' },
+            { kind: 'text', key: 'cronExpression', label: t('meshcore.automation.timers.cron_expr', 'Cron expression'), mono: true, cron: true, showIf: (x) => x.scheduleType === 'cron' },
             { kind: 'number', key: 'intervalMinutes', label: t('meshcore.automation.timers.interval_minutes', 'Interval (minutes)'), min: 1, max: 10080, showIf: (x) => x.scheduleType === 'interval' },
             { kind: 'select', key: 'responseType', label: t('meshcore.automation.timers.response_type', 'Action'), options: [
               { value: 'text', label: t('meshcore.automation.timers.response_text', 'Send text') }, { value: 'advert', label: t('meshcore.automation.timers.response_advert', 'Send advert') },

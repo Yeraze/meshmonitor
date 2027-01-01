@@ -106,6 +106,12 @@ export function listTimeZones(): string[] {
   return FALLBACK_TIME_ZONES;
 }
 
+/** {@link listTimeZones}, with `current` kept selectable when this browser spells it another way. */
+export function timeZoneOptions(current: string): string[] {
+  const zones = listTimeZones();
+  return current && !zones.includes(current) ? [current, ...zones] : zones;
+}
+
 const FALLBACK_TIME_ZONES = [
   'UTC',
   'America/New_York',

@@ -764,7 +764,7 @@ setTimeout(async () => {
 // Import route handlers
 import { MC_REACTION_FORMAT_VERSION } from '../utils/meshcoreReactions.js';
 import { startMeshCoreMessageNotifications } from './services/meshcoreMessageNotifier.js';
-import { startAutomationEngine } from './services/automation/automationEngineSingleton.js';
+import { startAutomationEngine, reloadAutomations } from './services/automation/automationEngineSingleton.js';
 import { startMeshBeaconOfferIngestion } from './services/meshBeaconOfferService.js';
 import { meshwarsForwarder } from './services/meshwarsForwarder.js';
 import { startAdsbFlightMatching } from './services/adsbMatchService.js';
@@ -867,6 +867,19 @@ setSettingsCallbacks({
         mgr.restartTimerScheduler();
       }
     }
+  },
+  applyScheduleTimezone: () => {
+    for (const mgr of sourceManagerRegistry.getAllManagers()) {
+      if (isMeshtasticManager(mgr)) {
+        mgr.restartAnnounceScheduler();
+        mgr.restartTimerScheduler();
+      } else if (isMeshCoreManager(mgr)) {
+        mgr.applyScheduleTimezone().catch((err: Error) =>
+          logger.warn(`Could not apply the schedule time zone to source ${mgr.sourceId}: ${err.message}`));
+      }
+    }
+    reloadAutomations().catch((err: Error) =>
+      logger.warn(`Could not apply the schedule time zone to automations: ${err.message}`));
   },
   restartGeofenceEngine: (sourceId?: string | null) => {
     if (sourceId) {

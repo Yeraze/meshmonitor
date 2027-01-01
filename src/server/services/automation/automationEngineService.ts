@@ -322,6 +322,8 @@ export interface EngineServiceOptions {
   maxActions?: number;
   /** Cron backing for schedule triggers. Defaults to real croner. */
   cron?: CronScheduler;
+  /** Zone for a schedule trigger that names none (#7019). Read on every load(). */
+  defaultTimezone?: () => Promise<string | undefined>;
 }
 
 export class AutomationEngineService {
@@ -341,6 +343,8 @@ export class AutomationEngineService {
   private readonly now: () => number;
   private readonly maxActions: number;
   private readonly cron: CronScheduler;
+  private readonly readDefaultTimezone: EngineServiceOptions['defaultTimezone'];
+  private defaultTimezone: string | undefined;
 
   /** triggerType → loaded automations. */
   private index = new Map<TriggerType, LoadedAutomation[]>();
@@ -395,6 +399,7 @@ export class AutomationEngineService {
     this.now = opts.now ?? (() => Date.now());
     this.maxActions = opts.maxActions ?? 50;
     this.cron = opts.cron ?? REAL_CRON_SCHEDULER;
+    this.readDefaultTimezone = opts.defaultTimezone;
   }
 
   /** (Re)load enabled automations and rebuild the trigger index. */
@@ -441,6 +446,7 @@ export class AutomationEngineService {
 
   async load(): Promise<void> {
     const rows = await this.automationsRepo.listEnabledAutomations();
+    this.defaultTimezone = await this.readDefaultTimezone?.();
     const index = new Map<TriggerType, LoadedAutomation[]>();
     for (const row of rows) {
       const entry = this.buildEntry(row);
@@ -524,9 +530,10 @@ export class AutomationEngineService {
         this.endTimedAutomation(a.id);
         continue;
       }
+      const timezone = window.timeZone ?? this.defaultTimezone;
       const job = this.cron.schedule(cron, () => {
         this.onSchedule(a.id).catch((e) => logger.error(`[AutomationEngine] schedule trigger error: ${e?.message}`));
-      }, window.timeZone ? { timezone: window.timeZone } : undefined);
+      }, timezone ? { timezone } : undefined);
       this.cronJobs.set(a.id, job);
       if (window.endMs !== null) this.armEndTimer(a.id, window.endMs);
     }

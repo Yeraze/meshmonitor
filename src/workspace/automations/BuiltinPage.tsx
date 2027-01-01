@@ -49,6 +49,7 @@ import SendsLine from '../patterns/SendsLine';
 import Sheet from '../patterns/Sheet';
 import SettingSegmented from '../settings/kit/SettingSegmented';
 import { useIsPhone } from '../shell/useIsPhone';
+import { useScheduleTimezone } from '../../hooks/useScheduleTimezone';
 import { BuiltinView, type BuiltinPartProps } from '../meshcore/automations/BuiltinPage';
 import type { Field, Values } from '../meshcore/automations/builtins';
 import type { MeshtasticBuiltin } from './builtins';
@@ -478,6 +479,7 @@ function AnnounceParts({ sourceId, p, receiveOnly, channels }: ExtraProps) {
     refetchOnWindowFocus: false,
   });
   const saved = p.saved;
+  const zone = useScheduleTimezone()?.scheduleTimezone;
   // The server sends the stored announcement (announceRoutes → sendAutoAnnouncement): the confirm quotes it, read when the confirm opens.
   const savedMessage = String(saved.autoAnnounceMessage ?? '');
   const { data: savedPreview } = useQuery({
@@ -491,8 +493,10 @@ function AnnounceParts({ sourceId, p, receiveOnly, channels }: ExtraProps) {
     if (saved.autoAnnounceEnabled !== true) return t('workspace.meshcore.auto.off');
     if (saved.autoAnnounceUseSchedule === true) {
       try {
-        const at = new Cron(String(saved.autoAnnounceSchedule), { paused: true }).nextRun();
-        return at ? at.toLocaleString() : '—';
+        // The server arms the cron in its schedule time zone, not this browser's (#7019).
+        if (!zone) return '—';
+        const at = new Cron(String(saved.autoAnnounceSchedule), { paused: true, timezone: zone }).nextRun();
+        return at ? `${at.toLocaleString(undefined, { timeZone: zone })} (${zone})` : '—';
       } catch {
         return '—';
       }

@@ -186,7 +186,7 @@ notice:
 |---|---|
 | **Start** | The rule does not fire before this date and time. Blank = it can fire now. |
 | **End** | The rule does not fire at or after this. When it passes, the rule **turns itself off**. Blank = it runs until you turn it off. |
-| **Time zone** | The zone the cron, the start and the end are read in (an IANA name such as `America/New_York`). Blank = the server's zone, which is usually UTC in Docker. Required with a start or end; the builder fills in your browser's zone when you pick a date. |
+| **Time zone** | The zone the cron, the start and the end are read in (an IANA name such as `America/New_York`). Blank = the [Schedule time zone](/features/global-settings#schedule-time-zone), or the server's zone (usually UTC in Docker) when that is blank too. Required with a start or end; the builder fills in your browser's zone when you pick a date. |
 
 Example: "every 30 minutes on October 3 from 08:00 to 12:00, New York time" is cron
 `*/30 * * * *`, start `2026-10-03 08:00`, end `2026-10-03 12:00`, zone `America/New_York`. It

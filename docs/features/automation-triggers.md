@@ -70,6 +70,8 @@ Timer schedules use standard 5-field cron syntax:
 - `0 0 1 * *` - First day of every month at midnight
 - `*/15 * * * *` - Every 15 minutes
 
+**Time zone**: Timers run in the [Schedule time zone](/features/global-settings#schedule-time-zone), shown under the schedule field. Left blank, that is the server's zone, which is usually UTC in Docker.
+
 **Cron Helper**: Use [crontab.guru](https://crontab.guru/) to build and validate cron expressions.
 
 ### Script Requirements

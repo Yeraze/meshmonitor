@@ -89,6 +89,7 @@ import {
   AUTO_ACK_MAX_RESPONSES_MIN,
   isValidAutoAckMaxResponses,
 } from '../autoAckResponseCap.js';
+import { normalizeTimeZone } from '../utils/nodeTimezone.js';
 import { clampIntervalSetting, GEOFENCE_WHILE_INSIDE_MINUTES } from '../utils/schedulerInterval.js';
 import { normalizeTracerouteIntervalMinutes } from '../utils/tracerouteInterval.js';
 import { clampTracerouteEventCooldownHours } from '../../constants/tracerouteEventDriven.js';
@@ -211,6 +212,8 @@ export interface SettingsCallbacks {
   stopLowBatteryService?: () => void;
   restartAnnounceScheduler?: (sourceId?: string | null) => void;
   restartTimerScheduler?: (sourceId?: string | null) => void;
+  /** #7019: move every armed cron schedule to the new Schedule time zone. Sends nothing. */
+  applyScheduleTimezone?: () => void;
   restartGeofenceEngine?: (sourceId?: string | null) => void;
   setAutomationAirtimeCutoffThreshold?: (threshold: number, sourceId?: string | null) => void;
   setAutomationAirtimeCutoffSource?: (source: string, sourceId?: string | null) => void;
@@ -560,6 +563,16 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
     if ('reliablePkiSourceMode' in filteredSettings
       && !isValidReliablePkiSourceMode(filteredSettings.reliablePkiSourceMode)) {
       return fail(res, 400, 'INVALID_RELIABLE_PKI_MODE', 'reliablePkiSourceMode must be "inherit", "off", "asNeeded" or "avoid"');
+    }
+
+    // Schedule time zone (#7019): blank (= the server's zone) or a zone this
+    // server knows. Checked only when it changes, as below.
+    if ('scheduleTimezone' in filteredSettings) {
+      const zone = String(filteredSettings.scheduleTimezone ?? '').trim();
+      if (zone && zone !== (currentSettings.scheduleTimezone ?? '') && !normalizeTimeZone(zone)) {
+        return fail(res, 400, 'INVALID_TIMEZONE', 'scheduleTimezone must be blank or an IANA time zone, for example America/New_York');
+      }
+      filteredSettings.scheduleTimezone = zone;
     }
 
     // Default Meshtastic source (#5245): blank (= Automatic) or the id of an
@@ -1743,6 +1756,12 @@ router.post('/', requirePermission('settings', 'write', { sourceIdFrom: 'query' 
 
     if ('timerTriggers' in filteredSettings) {
       callbacks.restartTimerScheduler?.(null);
+    }
+
+    // Settings saves post every global key, so re-arm only on a real change.
+    if ('scheduleTimezone' in filteredSettings
+      && filteredSettings.scheduleTimezone !== (currentSettings.scheduleTimezone ?? '')) {
+      callbacks.applyScheduleTimezone?.();
     }
 
     if ('geofenceTriggers' in filteredSettings) {
