@@ -49,6 +49,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+Path of the health endpoint for the liveness and readiness probes. The server
+mounts its API only under BASE_URL, so the probes need the same prefix (#7037).
+Slashes are normalized the way src/server/config/environment.ts does it: one is
+added in front when missing, and all trailing ones are removed.
+*/}}
+{{- define "meshmonitor.healthPath" -}}
+{{- $base := .Values.env.baseUrl | default "" -}}
+{{- if and $base (not (hasPrefix "/" $base)) -}}
+{{- $base = printf "/%s" $base -}}
+{{- end -}}
+{{- printf "%s/api/health" (regexReplaceAll "/+$" $base "") -}}
+{{- end }}
+
+{{/*
 Type-dependent Service spec fields shared by the main Service and the optional
 virtualNodeService (#5416). Pass the service values map as the context. Each
 field renders only for the Service types Kubernetes accepts it on, so a value

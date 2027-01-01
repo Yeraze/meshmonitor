@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Schedule time zone** in the global settings: pick the zone for cron schedules (Auto Announce, Timer Triggers, and Automation Engine schedules with no zone of their own) and for `{DATE}` and `{TIME}` in messages. Blank keeps the server's zone. Every cron field now says which zone it runs in, and the Workspace Auto Announce page shows its next run in that zone (#7019).
 
 ### Fixed
+- Helm: with `env.baseUrl` set, the **liveness and readiness probes** now use that path, so the pod becomes ready. They got a 404 before, and Kubernetes restarted the pod again and again (#7037).
 - Meshtastic: a Channel Database channel that only **repeats a radio channel** is no longer listed, or counted as unread, a second time in that source's channel list. One that holds a message you can't read on the radio channel stays, marked **(Virtual)** (#7025).
 - Unified Messages: **heard by** counts each source once. A message the server decrypted could list the same source twice (#7025).
 - Meshtastic: the LoRa Radio Configuration summary now names **every region**, for example EU_N_868, not **Unknown (32)** (#7031).
