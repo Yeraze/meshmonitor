@@ -97,6 +97,7 @@ import {
   Play,
   Plus,
   Power,
+  QrCode,
   Radio,
   RadioTower,
   RefreshCw,
@@ -243,6 +244,7 @@ export const UI_ICON_DEFINITIONS = {
   plus: { lucide: Plus, emoji: '➕', usage: 'add and create controls' },
   minus: { lucide: Minus, emoji: '➖', usage: 'step a number down' },
   power: { lucide: Power, emoji: '⚡', usage: 'power controls' },
+  qrCode: { lucide: QrCode, emoji: '📱', usage: 'QR codes for sharing contacts and channels' },
   radio: { lucide: Radio, emoji: '📻', usage: 'MeshCore and radio state' },
   // Three-state status dots (#4217 follow-up). Emoji counterparts are the
   // glyphs these replaced, so emoji-mode users see exactly what they saw before.
