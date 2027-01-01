@@ -75,13 +75,13 @@ spec:
         {{- end }}
         livenessProbe:
           httpGet:
-            path: /api/health
+            path: {{ include "meshmonitor.healthPath" . | quote }}
             port: http
           initialDelaySeconds: 30
           periodSeconds: 10
         readinessProbe:
           httpGet:
-            path: /api/health
+            path: {{ include "meshmonitor.healthPath" . | quote }}
             port: http
           initialDelaySeconds: 10
           periodSeconds: 5
