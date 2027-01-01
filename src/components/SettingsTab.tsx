@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from './icons';
 import { PasswordField } from './shared/config/PasswordField';
 import '../styles/settings.css';
+import { timeZoneOptions } from '../hooks/useNodeTimezone';
 import { useSaveBar } from '../hooks/useSaveBar';
 import { NumberInput } from './common/NumberInput';
 import { NumberInputScope } from './common/NumberInputScope';
@@ -307,6 +308,8 @@ interface SettingsDraft {
   translationGoogleApiKey: string;
   translationDefaultLanguage: string;
   translationDefaultOutgoingLanguage: string;
+  /** IANA zone for cron schedules and {DATE}/{TIME} (#7019). Blank = server zone. */
+  scheduleTimezone: string;
 }
 
 type SettingsDraftAction =
@@ -636,6 +639,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     ...emptyTranslationProviderFieldValues(),
     translationDefaultLanguage: 'en',
     translationDefaultOutgoingLanguage: 'ja',
+    scheduleTimezone: '',
   }));
 
   // Single stable field updater — every JSX onChange calls this instead of a per-field
@@ -738,6 +742,8 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
   // stored keys unmasked from GET /api/settings, so an untouched key field
   // saves back the value it loaded.
   const [initialTranslationFields, setInitialTranslationFields] = useState<TranslationProviderFieldValues>(emptyTranslationProviderFieldValues);
+  const [initialScheduleTimezone, setInitialScheduleTimezone] = useState('');
+  const [serverTimezone, setServerTimezone] = useState('');
   const [initialTranslationDefaultLanguage, setInitialTranslationDefaultLanguage] = useState('en');
   const [initialTranslationDefaultOutgoingLanguage, setInitialTranslationDefaultOutgoingLanguage] = useState('ja');
   // Transient/derived UI state — stays as plain useState (not draft fields, see §1.3 of the Task
@@ -1055,6 +1061,10 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
           updateField('cotFeedPort', cotFeedPort);
           setInitialCotFeedPort(cotFeedPort);
 
+          const scheduleTimezone = typeof settings.scheduleTimezone === 'string' ? settings.scheduleTimezone : '';
+          updateField('scheduleTimezone', scheduleTimezone);
+          setInitialScheduleTimezone(scheduleTimezone);
+
           // Load Virtual Node message replay settings (#6160). Default OFF.
           const vnReplayOn = settings.virtualNodeReplayEnabled === '1' || settings.virtualNodeReplayEnabled === 'true';
           updateField('virtualNodeReplayEnabled', vnReplayOn);
@@ -1091,6 +1101,12 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       }
     };
     void fetchServerSettings();
+    // The zone a blank Schedule time zone stands for (#7019). Label only.
+    void (async () => {
+      try {
+        setServerTimezone((await apiService.getServerInfo())?.serverTimezone ?? '');
+      } catch { /* the option shows no zone name */ }
+    })();
     // #4412 Phase 3 WP4: sourceQuery added so switching sources re-fetches this
     // source's server-stored settings (packet monitor, homoglyph, dimming trio,
     // etc). The previous eslint-disable-next-line here existed because the
@@ -1220,6 +1236,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       ...initialTranslationFields,
       translationDefaultLanguage: initialTranslationDefaultLanguage,
       translationDefaultOutgoingLanguage: initialTranslationDefaultOutgoingLanguage,
+      scheduleTimezone: initialScheduleTimezone,
     };
   }, [maxNodeAgeHours, nodeDetailsMaxAgeHours, inactiveNodeThresholdHours, inactiveNodeCheckIntervalMinutes, inactiveNodeCooldownHours,
       temperatureUnit, distanceUnit, positionHistoryLineStyle, telemetryVisualizationHours, favoriteTelemetryStorageDays,
@@ -1244,7 +1261,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       initialAdsbMatchEnabled, initialAdsbFeed, initialAdsbApiToken,
       initialSolarOpenMeteoApiToken, initialSolarGridSize, initialSolarRefreshHours,
       initialAdsbOpenSkyClientId, initialAdsbOpenSkyClientSecret,
-      initialTranslationEnabled, initialTranslationProvider, initialTranslationFields, initialTranslationDefaultLanguage, initialTranslationDefaultOutgoingLanguage]);
+      initialTranslationEnabled, initialTranslationProvider, initialTranslationFields, initialTranslationDefaultLanguage, initialTranslationDefaultOutgoingLanguage, initialScheduleTimezone]);
 
   // Re-seed the draft's category-A/B fields whenever the upstream props/context values change.
   // PINNED BEHAVIOR (do not add a dirty-guard here — that would be a behavior change, out of
@@ -1460,6 +1477,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
     setInitialTranslationFields(savedTranslationFields);
     setInitialTranslationDefaultLanguage(d.translationDefaultLanguage.trim());
     setInitialTranslationDefaultOutgoingLanguage(d.translationDefaultOutgoingLanguage.trim());
+    setInitialScheduleTimezone(d.scheduleTimezone);
   }, [setNeighborInfoMinZoom, setTelemetryRetentionDays, setDefaultMapCenterLat, setDefaultMapCenterLon, setDefaultMapCenterZoom,
       setMapCenterTargetZoom, setMapZoomGateThreshold, setMapClusteringEnabled, setDefaultLandingPage, setAppearanceMode, setDarkTheme, setLightTheme,
       setNodeHopsCalculation, setPreferredDashboardSortOption, setLinkPreviewsEnabled, setDiscardInvalidPositions,
@@ -1595,6 +1613,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
         translationGoogleApiKey: draft.translationGoogleApiKey.trim(),
         translationDefaultLanguage: draft.translationDefaultLanguage.trim(),
         translationDefaultOutgoingLanguage: draft.translationDefaultOutgoingLanguage.trim(),
+        scheduleTimezone: draft.scheduleTimezone,
       };
 
       // Node Display keys are per-source (#4412 Phase 3), as is the #5376
@@ -1825,6 +1844,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
       updateField('preferredSortDirection', 'asc');
       updateField('timeFormat', '24');
       updateField('dateFormat', 'MM/DD/YYYY');
+      updateField('scheduleTimezone', '');
       updateField('mapTilesetLight', 'osm');
       updateField('mapTilesetDark', 'cartoDark');
       updateField('mapPinStyle', 'meshmonitor');
@@ -2137,6 +2157,21 @@ const SettingsTab: React.FC<SettingsTabProps> = ({
               <option value="MM/DD/YYYY">{t('settings.date_mdy')}</option>
               <option value="DD/MM/YYYY">{t('settings.date_dmy')}</option>
               <option value="YYYY-MM-DD">{t('settings.date_iso')}</option>
+            </select>
+          </div>
+          <div className="setting-item">
+            <label htmlFor="scheduleTimezone">
+              {t('settings.schedule_timezone_label')}
+              <span className="setting-description">{t('settings.schedule_timezone_description')}</span>
+            </label>
+            <select
+              id="scheduleTimezone"
+              value={draft.scheduleTimezone}
+              onChange={(e) => updateField('scheduleTimezone', e.target.value)}
+              className="setting-input"
+            >
+              <option value="">{t('settings.schedule_timezone_server', { zone: serverTimezone || '…' })}</option>
+              {timeZoneOptions(draft.scheduleTimezone).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
             </select>
           </div>
           <div className="setting-item">

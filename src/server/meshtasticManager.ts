@@ -163,6 +163,7 @@ import { MODULE_FIELD_BY_ADMIN_TYPE, CONFIG_TYPE_MAP } from './constants/configT
 import { runStatusMessageReapply } from './services/statusMessageReapply.js';
 import { createRequire } from 'module';
 import { validateCron, scheduleCron, type CronJob } from './utils/cronScheduler.js';
+import { getScheduleTimezone } from './utils/scheduleTimezone.js';
 import {
   shouldExcludeFromPacketLog,
   isPhantomInternalPacket,
@@ -4892,6 +4893,8 @@ class MeshtasticManager implements ISourceManager {
    * Start timer trigger schedulers based on saved settings
    */
   private async startTimerScheduler(): Promise<void> {
+    const timezone = await getScheduleTimezone();
+
     // Stop all existing timer cron jobs
     this.timerCronJobs.forEach((job, id) => {
       job.stop();
@@ -4988,7 +4991,7 @@ class MeshtasticManager implements ISourceManager {
           logger.error(`⏱️ Timer "${trigger.name}" has no valid response configured`);
           await this.updateTimerTriggerResult(trigger.id, 'error', 'No response configured');
         }
-      });
+      }, { timezone });
 
       this.timerCronJobs.set(trigger.id, job);
       logger.debug(`⏱️ Scheduled timer "${trigger.name}" with cron: ${trigger.cronExpression}`);
@@ -13642,10 +13645,11 @@ class MeshtasticManager implements ISourceManager {
         // Date/time formatting is a presentation preference — global setting.
         const dateFormat = await settings.getSetting('dateFormat') || 'MM/DD/YYYY';
         const timeFormat = await settings.getSetting('timeFormat') || '24';
+        const tokenTimeZone = await getScheduleTimezone();
 
         // Use formatDate and formatTime utilities to respect user preferences
-        const receivedDate = formatDate(timestamp, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY');
-        const receivedTime = formatTime(timestamp, timeFormat as '12' | '24');
+        const receivedDate = formatDate(timestamp, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY', tokenTimeZone);
+        const receivedTime = formatTime(timestamp, timeFormat as '12' | '24', tokenTimeZone);
 
         // Replace tokens in the message template
         const ackText = await this.replaceAcknowledgementTokens(autoAckMessage, message.fromNodeId, fromNum, hopsTraveled, receivedDate, receivedTime, channelIndex, isDirectMessage, rxSnr, rxRssi, message.viaMqtt, false, message.relayNode);
@@ -14461,8 +14465,9 @@ class MeshtasticManager implements ISourceManager {
           // dateFormat/timeFormat are global presentation preferences.
           const dateFormat = await settings.getSetting('dateFormat') || 'MM/DD/YYYY';
           const timeFormat = await settings.getSetting('timeFormat') || '24';
-          const receivedDate = formatDate(timestamp, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY');
-          const receivedTime = formatTime(timestamp, timeFormat as '12' | '24');
+          const tokenTimeZone = await getScheduleTimezone();
+          const receivedDate = formatDate(timestamp, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY', tokenTimeZone);
+          const receivedTime = formatTime(timestamp, timeFormat as '12' | '24', tokenTimeZone);
 
           if (trigger.responseType === 'http') {
             // HTTP URL trigger - fetch from URL
@@ -15853,16 +15858,18 @@ class MeshtasticManager implements ISourceManager {
     }
 
     // {DATE} / {TIME} - Current date/time when the announcement is sent, formatted
-    // per the global dateFormat/timeFormat presentation preferences (issue #3382).
+    // per the global dateFormat/timeFormat presentation preferences (issue #3382),
+    // in the Schedule time zone (#7019).
     if (result.includes('{DATE}') || result.includes('{TIME}')) {
       const now = new Date();
       const dateFormat = await databaseService.settings.getSetting('dateFormat') || 'MM/DD/YYYY';
       const timeFormat = await databaseService.settings.getSetting('timeFormat') || '24';
+      const tokenTimeZone = await getScheduleTimezone();
       if (result.includes('{DATE}')) {
-        result = result.replace(/{DATE}/g, encode(formatDate(now, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY')));
+        result = result.replace(/{DATE}/g, encode(formatDate(now, dateFormat as 'MM/DD/YYYY' | 'DD/MM/YYYY', tokenTimeZone)));
       }
       if (result.includes('{TIME}')) {
-        result = result.replace(/{TIME}/g, encode(formatTime(now, timeFormat as '12' | '24')));
+        result = result.replace(/{TIME}/g, encode(formatTime(now, timeFormat as '12' | '24', tokenTimeZone)));
       }
     }
 

@@ -22,6 +22,16 @@ MeshMonitor has three settings pages. **Device Configuration** (satellite icon, 
 - Temperature and distance units, time and date format
 - Preferred node list sorting
 
+### Schedule time zone
+
+The time zone for everything you write as a cron schedule: **Auto Announce**, **Timer Triggers** (Meshtastic and MeshCore), and **Automation Engine** schedules that set no zone of their own. It is also the zone for `{DATE}` and `{TIME}` in announcements, auto-acknowledgements and auto-responses.
+
+- **Default**: Server time zone. That is the `TZ` environment variable, or UTC in Docker when `TZ` is not set.
+- **Where**: **Units & Formats** in the Classic layout, **Server › General** in the Workspace layout.
+- It applies to every source. A change takes effect at once, without a restart, and sends nothing by itself. Interval schedules ("every 6 hours") do not depend on it.
+
+Retention, backup and other server jobs keep the server's zone.
+
 ### Appearance
 
 - Theme (15 built-ins + custom themes), icon style, map pin style and node list style

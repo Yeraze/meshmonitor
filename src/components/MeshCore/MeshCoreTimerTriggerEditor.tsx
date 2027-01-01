@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import ScheduleTimezoneHint from '../ScheduleTimezoneHint';
 import { NumberInput } from '../common/NumberInput';
 import { ScopeSelectField } from './ScopeSelectField';
 import { SplitLongMessagesField } from '../shared/automation/SplitLongMessagesField';
@@ -106,6 +107,7 @@ export const MeshCoreTimerTriggerEditor: React.FC<MeshCoreTimerTriggerEditorProp
               className={`meshcore-input ${styles.mono}`}
             />
             {errors.cronExpression && <span className={styles.error} role="alert">{errors.cronExpression}</span>}
+            <ScheduleTimezoneHint />
           </label>
         ) : (
           <label className={`${styles.field} ${styles.grow}`}>

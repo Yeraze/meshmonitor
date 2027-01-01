@@ -3,7 +3,7 @@
  *
  * Board r4-server-general: Server › General (the Layout and Sources cards of
  * Task 1.8, the Server sidebar and the rest of General of Task 6.4: the
- * default landing page, MeshCore messaging and the Reticulum cap, s13n5).
+ * default landing page, schedule time zone, MeshCore messaging and the Reticulum cap, s13n5).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -216,7 +216,7 @@ describe('Server › General, the rest of the page (Task 6.4, s13n5)', () => {
     renderServer('/server/general');
     await screen.findByText('Classic 9 · Workspace 4');
     const titles = screen.getAllByRole('heading', { level: 2 }).filter((h) => !h.closest('aside')).map((h) => h.textContent);
-    expect(titles).toEqual(['Layout', 'Sources', 'Landing page', 'MeshCore Messaging', 'Reticulum Settings']);
+    expect(titles).toEqual(['Layout', 'Sources', 'Landing page', 'Schedules', 'MeshCore Messaging', 'Reticulum Settings']);
   });
 
   it('the default landing page saves as you go, with today\'s choices and the devices', async () => {
@@ -262,7 +262,7 @@ describe('Server › General, the rest of the page (Task 6.4, s13n5)', () => {
   it('a non-admin settings writer gets only today\'s writer rows: MeshCore Messaging and the Reticulum cap', async () => {
     renderServer('/server/general', { permissions: grants({ write: true }) });
     await screen.findByRole('switch', { name: 'Auto-retry automated MeshCore channel sends' });
-    expect(screen.getAllByRole('heading', { level: 2 }).filter((h) => !h.closest('aside')).map((h) => h.textContent)).toEqual(['MeshCore Messaging', 'Reticulum Settings']);
+    expect(screen.getAllByRole('heading', { level: 2 }).filter((h) => !h.closest('aside')).map((h) => h.textContent)).toEqual(['Schedules', 'MeshCore Messaging', 'Reticulum Settings']);
     expect(screen.queryByRole('combobox', { name: 'Default Landing Page' })).toBeNull();
   });
 

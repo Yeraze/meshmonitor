@@ -18,6 +18,7 @@ export interface ServerField {
 
 export const SERVER_FIELDS: ServerField[] = [
   { id: 'general.defaultLandingPage', page: 'general', labelKey: 'settings.default_landing_page_label', fallback: 'Default Landing Page', gate: 'admin' },
+  { id: 'general.scheduleTimezone', page: 'general', labelKey: 'settings.schedule_timezone_label', fallback: 'Schedule time zone', gate: 'write' },
   { id: 'general.meshcoreChannelRetryEnabled', page: 'general', labelKey: 'settings.meshcore_channel_retry_enabled', fallback: 'Auto-retry automated MeshCore channel sends', gate: 'write' },
   { id: 'general.meshcoreCliTimeoutSeconds', page: 'general', labelKey: 'settings.meshcore_cli_timeout_label', fallback: 'Remote CLI reply timeout (seconds)', gate: 'write' },
   { id: 'general.meshcoreCrossSourceHopResolution', page: 'general', labelKey: 'settings.meshcore_cross_source_hops_label', fallback: 'Use other sources to resolve unknown hops', gate: 'write' },

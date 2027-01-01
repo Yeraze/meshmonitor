@@ -29,6 +29,7 @@
 import { parseHopLimitOverride } from '../../utils/hopLimitOverride.js';
 import type { MeshtasticManager } from '../meshtasticManager.js';
 import databaseService from '../../services/database.js';
+import { getScheduleTimezone } from '../utils/scheduleTimezone.js';
 import { CronOrIntervalScheduler, type ScheduleMode } from './cronOrIntervalScheduler.js';
 import { logger } from '../../utils/logger.js';
 import {
@@ -122,7 +123,7 @@ export class AutoAnnounceService {
     if (useSchedule) {
       const scheduleExpression = (await databaseService.settings.getSettingForSource(sourceId, 'autoAnnounceSchedule')) || '0 */6 * * *';
       logger.debug(`📢 Starting announce scheduler with cron expression: ${scheduleExpression}`);
-      mode = { kind: 'cron', expression: scheduleExpression };
+      mode = { kind: 'cron', expression: scheduleExpression, timezone: await getScheduleTimezone() };
     } else {
       // Clamp to the UI's 3–24 h: nothing upstream bounds the stored value, and
       // above ~596 h the delay overflows so setInterval announces every 1 ms.
