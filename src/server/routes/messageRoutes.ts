@@ -30,6 +30,7 @@ import {
   canWriteVirtualChannelNumber,
   virtualChannelWriteDeniedMessage,
 } from '../utils/virtualChannelPermissions.js';
+import { loadDuplicateVirtualChannels } from '../utils/duplicateVirtualChannels.js';
 import { resolveMessageReadAccess } from '../utils/messageReadAccess.js';
 import { parseDestinationNum } from '../utils/parseDestination.js';
 import { transformDbMessageToMeshMessage } from '../utils/transformDbMessage.js';
@@ -1182,7 +1183,7 @@ router.get('/unread-counts', optionalAuth(), async (req, res) => {
     // `unreadCountsFor` is made on that source: `messages:read` on any one
     // source used to return every source's DM counts, one `?sourceId=` at a time.
     if (unreadSourceId || viewer.isAdmin) {
-      const result = await unreadCountsFor(viewer, unreadSourceId, excludeMqtt);
+      const result = await unreadCountsFor(viewer, unreadSourceId, excludeMqtt, !!unreadSourceId);
       if (!result) return refuseUnread(res);
       res.json(result);
       return;
@@ -1317,7 +1318,13 @@ async function visibleDmSenders(
  * `sourceId` undefined is the admin's every-source read. Null when the viewer
  * holds nothing that reaches unread state there.
  */
-async function unreadCountsFor(viewer: UnreadViewer, sourceId: string | undefined, excludeMqtt: boolean): Promise<UnreadCounts | null> {
+async function unreadCountsFor(
+  viewer: UnreadViewer,
+  sourceId: string | undefined,
+  excludeMqtt: boolean,
+  /** One source's own view: leave out virtual channels it does not list (#7025). */
+  hideDuplicates = false,
+): Promise<UnreadCounts | null> {
   const holds = (resource: ResourceType): boolean =>
     viewer.isAdmin || (!!sourceId && viewer.permissions.can(resource, 'read', sourceId));
   // Only an admin reads every source in one query. Anyone else is counted one
@@ -1339,10 +1346,20 @@ async function unreadCountsFor(viewer: UnreadViewer, sourceId: string | undefine
   // Only count incoming messages (exclude messages sent by our node).
   if (hasChannelsRead || viewer.hasVirtualRead) {
     const rawCounts = await databaseService.getUnreadCountsByChannelAsync(viewer.userId, localNodeInfo?.nodeId, sourceId ?? ALL_SOURCES, excludeMqtt); // cross-source only for an admin with no sourceId
+    const hidden = hideDuplicates && sourceId && viewer.hasVirtualRead && Object.keys(rawCounts).some((id) => isVirtualChannelNumber(Number(id)))
+      ? await loadDuplicateVirtualChannels(
+        sourceId,
+        (slot) => canReadUnreadChannel(viewer, slot, sourceId, hasChannelsRead),
+        viewer.readableVirtual,
+      ).catch((error) => {
+        logger.warn('Could not check for duplicate virtual channels:', error);
+        return [];
+      })
+      : [];
     const channels: { [channelId: number]: number } = {};
     for (const [channelIdStr, count] of Object.entries(rawCounts)) {
       const channelId = Number(channelIdStr);
-      if (mutedChannelIds.has(channelId)) continue;
+      if (mutedChannelIds.has(channelId) || hidden.includes(channelId)) continue;
       if (!canReadUnreadChannel(viewer, channelId, sourceId, hasChannelsRead)) continue;
       channels[channelId] = count as number;
     }

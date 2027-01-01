@@ -80,8 +80,21 @@ describe('Channel Database channels (100+)', () => {
       fixtures: { 'GET /api/poll': poll, 'GET /api/channel-database': () => ({ success: true, count: 1, data: [entry] }) },
     });
     const side = within(await sidebar());
-    expect(await side.findByRole('link', { name: 'Athens Secret' })).toHaveAttribute('href', `${g2}/channel/104`);
+    expect(await side.findByRole('link', { name: 'Athens Secret (Virtual)' })).toHaveAttribute('href', `${g2}/channel/104`);
     expect(await screen.findByText('Decrypted by the server')).toBeInTheDocument();
+  });
+
+  it('is not listed when the server says it only repeats a radio slot (#7025)', async () => {
+    renderChat(`${g2}/channel/0`, {
+      ...nonAdmin,
+      fixtures: {
+        'GET /api/poll': () => ({ ...poll(), hiddenVirtualChannels: [104] }),
+        'GET /api/channel-database': () => ({ success: true, count: 1, data: [entry] }),
+      },
+    });
+    const side = within(await sidebar());
+    await side.findByRole('link', { name: /LongFast/ });
+    await waitFor(() => expect(side.queryByRole('link', { name: /Athens Secret/ })).toBeNull());
   });
 
   it('without the entry it is not listed and the thread is not available', async () => {

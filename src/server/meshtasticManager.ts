@@ -149,6 +149,7 @@ import { detectLocalNodeSpoof, SentPacketIdCache, type SpoofDetectionResult } fr
 import { automationPacketTracker, randomPacketId, type SendOrigin } from './utils/automationPacketTracker.js';
 import { resolveTracerouteChannel, migrateTracerouteChannelForMoves } from './utils/resolveDestinationChannel.js';
 import { applyHomoglyphOptimization } from '../utils/homoglyph.js';
+import { matchDeviceChannelForDbChannel } from './utils/deviceChannelMatch.js';
 import { PortNum, RoutingError, isPkiError, getRoutingErrorName, CHANNEL_DB_OFFSET, TransportMechanism, resolveRadioPacketTransport, isViaMqtt, MIN_TRACEROUTE_INTERVAL_MS, StoreForwardRequestResponse, getStoreForwardRequestResponseName, isUdpBroadcastEnabled, resolveHopLimit, PacketSignaturePolicy, WANT_CONFIG_NONCE_FULL, WANT_CONFIG_NONCE_ONLY_CONFIG, modemPresetChannelName, MAX_MESSAGE_BYTES, readIsAutomationBit } from './constants/meshtastic.js';
 import { SPLIT_PART_GAP_MS } from '../utils/messageSplitLimits.js';
 import {
@@ -8490,7 +8491,7 @@ class MeshtasticManager implements ISourceManager {
           // modem-preset name so default-key LongFast traffic lands on Primary
           // #0 rather than a virtual CHANNEL_DB_OFFSET channel (#6044).
           const presetName = await this.resolveSourceModemPresetName();
-          const matchingDeviceChannel = this.matchDeviceChannelForDbChannel(dbChannel, deviceChannels, presetName);
+          const matchingDeviceChannel = matchDeviceChannelForDbChannel(dbChannel, deviceChannels, presetName);
 
           if (matchingDeviceChannel) {
             // Device channel has the same PSK — use device channel slot instead of database channel
@@ -9138,48 +9139,6 @@ class MeshtasticManager implements ISourceManager {
   }
 
   /**
-   * Find the device channel slot that owns a server-decrypted Channel Database
-   * entry's traffic, matching on BOTH psk AND name. Channels share a PSK by
-   * default — Meshtastic ships the sentinel `AQ==` (single byte 0x01) on every
-   * preset slot — so matching on PSK alone would route every default-PSK packet
-   * to whatever slot scans first (typically slot 0 = primary), no matter which
-   * named slot actually originated it. The on-wire channel hash is
-   * `xorHash(name) ^ xorHash(psk)`, so the name participates in the identity:
-   * two slots with the same PSK but different names are genuinely different
-   * channels and must not be conflated (#2375, #2413).
-   *
-   * Blank-primary exception (#6044): a freshly-connected device reports its
-   * primary slot (role 1, id 0) with an empty name until config syncs, while
-   * the auto-seeded channel-DB row carries the firmware-derived preset name
-   * ("LongFast"). PSK matches (`AQ==`) but `"" !== "LongFast"`, so default-key
-   * primary traffic from the MQTT-proxy path lands on a virtual
-   * `CHANNEL_DB_OFFSET` channel instead of Primary #0. We therefore treat a
-   * blank primary's effective name as `presetName` for the comparison. The
-   * widening is narrow and deliberate: only the blank primary slot is affected,
-   * and only when its preset name equals the DB row's name — a named slot, or a
-   * non-matching preset (e.g. MediumSlow), is never conflated with LongFast
-   * traffic. When `presetName` is `null` the effective name stays blank, so the
-   * seeded "LongFast" row does not match and behavior is unchanged.
-   */
-  private matchDeviceChannelForDbChannel<T extends { id: number; name?: string | null; psk?: string | null; role?: number }>(
-    dbChannel: { psk?: string | null; name?: string | null } | null | undefined,
-    deviceChannels: T[],
-    presetName: string | null,
-  ): T | null {
-    if (!dbChannel?.psk) return null;
-    const dbName = (dbChannel.name ?? '').trim();
-    return (
-      deviceChannels.find(dc => {
-        if (dc.psk !== dbChannel.psk || dc.role === 0) return false;
-        const name = (dc.name ?? '').trim();
-        // Only a blank-name PRIMARY slot (role 1, id 0) borrows the preset name.
-        const effectiveName = name === '' && dc.role === 1 && dc.id === 0 ? (presetName ?? '') : name;
-        return effectiveName === dbName;
-      }) ?? null
-    );
-  }
-
-  /**
    * Resolve the broadcast channel slot/index for a packet from its decryption
    * context, falling back to the raw `meshPacket.channel` only when there is no
    * server-decryption context.
@@ -9207,7 +9166,7 @@ class MeshtasticManager implements ISourceManager {
       // Mirrors the TEXT_MESSAGE_APP path, including the blank-primary → preset
       // name substitution (#6044).
       const presetName = await this.resolveSourceModemPresetName();
-      const matchingDeviceChannel = this.matchDeviceChannelForDbChannel(dbChannel, deviceChannels, presetName);
+      const matchingDeviceChannel = matchDeviceChannelForDbChannel(dbChannel, deviceChannels, presetName);
 
       if (matchingDeviceChannel) {
         logger.debug(`📡 Server-decrypted packet matches device channel ${matchingDeviceChannel.id} ("${matchingDeviceChannel.name}") — using device channel instead of database channel`);
