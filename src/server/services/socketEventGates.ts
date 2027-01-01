@@ -287,6 +287,7 @@ export const SOCKET_EVENT_GATES: Record<DataEventType, SocketEventGate> = {
       if (!isDeviceChannel(payload?.id) || !viewer.can(channelResource(payload.id), 'read', sourceId)) return WITHHOLD;
       return {
         ...transformChannel(payload, { includePsk: viewer.can(channelResource(payload.id), 'write', sourceId) }),
+        // Keep the preset label from `shape`; transformChannel does not know it.
         displayName: payload.displayName,
       };
     },

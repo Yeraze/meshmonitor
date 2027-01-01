@@ -158,7 +158,7 @@ router.get('/:channelId', async (req: Request, res: Response) => {
       ? canSeeMeshcorePsk(access, channelId, sourceId)
       : access.permissions.can(channelResource, 'write', sourceId);
 
-    const presetNameOf = await loadChannelPresetNames([channel], () => sourceId);
+    const presetNameOf = await loadChannelPresetNames(isMeshCore ? [] : [channel], () => sourceId);
 
     res.json({
       success: true,
