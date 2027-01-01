@@ -6,9 +6,10 @@ import ScheduleTimezoneHint from './ScheduleTimezoneHint';
 
 const getServerInfo = vi.hoisted(() => vi.fn());
 vi.mock('../services/api', () => ({ default: { getServerInfo } }));
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, o?: { zone?: string }) => `${key}|${o?.zone}` }),
-}));
+vi.mock('react-i18next', () => {
+  const t = (key: string, o?: { zone?: string }) => `${key}|${o?.zone}`;
+  return { useTranslation: () => ({ t }) };
+});
 
 const withClient = () => render(
   <QueryClientProvider client={new QueryClient()}><ScheduleTimezoneHint /></QueryClientProvider>,
