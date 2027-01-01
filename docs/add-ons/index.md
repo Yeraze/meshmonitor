@@ -10,7 +10,7 @@ These add-ons are developed and maintained by outside contributors, not the Mesh
 :::
 
 ::: tip Mesh etiquette
-Some add-ons send on the mesh. New add-ons must meet the [add-on requirements](/features/bot-etiquette#add-on-requirements) in Bot, Script and Add-on Etiquette, and we recommend them for the ones already listed: say whether it transmits, use the least access it needs, stay off the default public channel, and limit what it sends. Before you turn one on, check with your local mesh group which channel or room it should use.
+Some add-ons send on the mesh. New add-ons must meet the [add-on requirements](/features/bot-etiquette#add-on-requirements) in Bot, Script and Add-on Etiquette, and we recommend them for the ones already listed: say whether it transmits, use the least access it needs, stay off the default public channel, and limit what it sends. Before you turn one on, check with your local mesh group which channel or room it should use, and [set one up](/features/bot-etiquette#set-up-a-channel) if there isn't one.
 :::
 
 ## Virtual Node Sidecars

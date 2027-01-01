@@ -22,7 +22,7 @@ MeshMonitor makes it easy to run bots: [Auto Acknowledge](/features/automation-m
 
 Every new script submitted to the User Scripts Gallery and every new add-on submitted to the Add-ons page must meet the [script requirements](#script-requirements) or [add-on requirements](#add-on-requirements) below. For scripts and add-ons already listed, they are recommendations: not all of them have been checked, so read what one does before you run it.
 
-**In short:** ask your local mesh group first, put bots on a bot channel or room (never the default public channel), answer in a DM when you can, send as little as possible, and set a cooldown on everything.
+**In short:** ask your local mesh group first, put bots on a bot channel or room (never the default public channel, and set one up with your group if there isn't one), answer in a DM when you can, send as little as possible, and set a cooldown on everything.
 
 ## Why it matters
 
@@ -64,6 +64,18 @@ In MeshMonitor:
 - **Auto Responder** triggers each have their own channels.
 - **Automation Engine** rules can be limited to some sources with a source filter, and their message actions pick the channel to send on.
 
+## Set up a channel for alerts and bots {#set-up-a-channel}
+
+If your mesh has no channel for automated messages yet, set one up with your local mesh group instead of falling back to the public channel. People who want the messages add the channel; everyone else never hears them.
+
+- **Agree on the name first.** A channel only works if everyone uses the same name and key. Ask your mesh group before you create one, so you don't end up with three alert channels nobody else joined.
+- **One channel per kind of traffic is plenty.** For example, `PublicAlert` for emergency, airspace and outage alerts, `weather` for weather, and `launches` for rocket launches. Several alert scripts can share one channel.
+- **Meshtastic:** a node has 8 channel slots and a channel name is at most 11 characters (no `#` needed). Use the default key (`AQ==`) for a public channel anyone may join, or share a private key with your group. Turn off MQTT uplink for it unless your mesh wants its messages sent to MQTT.
+- **MeshCore:** use a hashtag channel such as `#PublicAlert` or `#weather`. Its key comes from the name, so anyone who types the same name joins it. Names are case-sensitive: `#PublicAlert` and `#publicalert` are different channels.
+- **Private alerts** that only you need, such as your own node's status, go on a private channel for your own nodes.
+
+Every [script](#script-requirements) and [add-on](#add-on-requirements) should say in its README which channel it is meant for, and suggest setting one up.
+
 ## Send as little as possible
 
 - **Answer only when asked.** A reply to a message someone sent costs one message. A timer that broadcasts all day costs one message every time, whether anyone is listening or not.
@@ -98,6 +110,7 @@ MeshMonitor has these built in. Leave them on.
 7. **Say how it should be set up.** Its description or README states:
    - what it sends, and roughly how long the replies are
    - where it should run: a DM, a bot channel or a room, and not the default public channel
+   - that the operator should check with their local mesh group first, and [set up a channel](#set-up-a-channel) for its messages if their mesh doesn't have one
    - for a timer or scheduled script, the interval it is meant for (rare broadcasts, like [Auto Announce](/features/automation-messages#auto-announce)'s 3 to 24 hours)
    - that the operator should set a cooldown on its trigger
 8. **Be careful with AI chat and bridges.** An AI reply must be cut to fit, and a bridge (Discord, Telegram, another mesh, MQTT) must forward only what was asked for, never a whole feed, onto the radio.
@@ -117,7 +130,7 @@ MeshMonitor has these built in. Leave them on.
 **An add-on that sends on the mesh must also:**
 
 4. **Send only when a person asks or a clear trigger fires.** A person tapping Send, or a message addressed to it (such as a command prefix). No sends just for starting up, reconnecting or polling.
-5. **Not use the default public channel by default.** Out of the box it answers in DMs or on a channel the operator chooses. Its setup example must not point it at the primary channel (channel 0 on Meshtastic, Public on MeshCore). Its README tells operators to [ask their local mesh group](#check-with-your-local-mesh-group-first) which channel or room to use.
+5. **Not use the default public channel by default.** Out of the box it answers in DMs or on a channel the operator chooses. Its setup example must not point it at the primary channel (channel 0 on Meshtastic, Public on MeshCore). Its README tells operators to [ask their local mesh group](#check-with-your-local-mesh-group-first) which channel or room to use, and to [set one up](#set-up-a-channel) if their mesh doesn't have one.
 6. **Limit itself.** It has a per-sender cooldown or rate limit, keeps replies short, and spaces out multi-part replies. Messages sent through the REST API share the web UI's per-minute message limit, but that limit protects the server, not the mesh, so an add-on needs its own.
 7. **Not answer other bots or itself.** It ignores its own messages, and on Meshtastic it skips messages carrying the [automated-message flag](/features/automation#is-automation). It also sets that flag on its own automated sends where its library allows.
 8. **Never retry by sending.** A failed send is reported to the person who asked or logged, not repeated in a loop. Reconnecting to MeshMonitor never resends old messages.

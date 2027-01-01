@@ -320,23 +320,25 @@
     "name": "Carrier Outage Monitor",
     "filename": "index.js",
     "icon": "📡",
-    "description": "Monitors health of mobile carriers, ISPs, and cloud/CDN/DNS infrastructure. Uses conservative detection logic with confidence scoring to identify provider-level outages while avoiding false positives.",
+    "description": "Posts internet outage alerts from a Timer Trigger: major and critical outages on the Cloudflare, GitHub, Google Cloud and Microsoft Azure status pages, and when they are resolved (--watch=status), or when the MeshMonitor host's own internet goes down and comes back (--watch=home). Sends only on a change, at most 4 messages per timer per hour by default. Meant for an alerts channel your mesh agrees on, not the public channel. Also includes the original probe and MQTT aggregator for correlating outages across several nodes.",
     "language": "JavaScript",
-    "tags": ["Carrier", "Outage", "ISP", "Monitoring", "Network", "Infrastructure"],
+    "tags": ["Outage", "Internet", "Cloud", "Status Pages", "ISP", "Alerts", "Monitoring", "Timer Trigger"],
     "githubPath": "maxhayim/meshmonitor-carrier-outage/index.js",
-    "exampleTrigger": "Timer-based (runs every 1-5 minutes)",
+    "exampleTrigger": "Timer Trigger every 5 minutes with Script arguments --watch=status or --watch=home",
     "requirements": [
-      "Node.js 18+",
-      "Optional: mqtt package for MQTT publishing"
+      "Node.js 18+ (no packages for the timer mode)",
+      "Internet access to the status pages (status mode) or to the test pages (home mode)",
+      "Optional: mqtt package for the probe and aggregator mode"
     ],
     "author": "maxhayim",
     "features": [
-      "Multi-provider monitoring (mobile, ISP, cloud)",
-      "Conservative detection with control probe validation",
-      "State tracking (OK, DEGRADED, MAJOR_OUTAGE, RECOVERED)",
-      "Confidence scoring for detected issues",
-      "Optional MQTT publishing",
-      "Customizable provider lists via JSON config"
+      "Major and critical outages from official status pages, plus resolution",
+      "Home internet down and back alerts, sent over the radio while the internet is down",
+      "Quiet first run, changes only, hourly message cap",
+      "A failed status page read never counts as resolved",
+      "--instance for separate Meshtastic and MeshCore timers, --dry-run to check",
+      "Settings through Script Secrets (CO_*)",
+      "Optional multi-node probe and MQTT aggregator"
     ]
   },
   {
