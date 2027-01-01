@@ -163,11 +163,12 @@ router.get('/all', optionalAuth(), async (req: Request, res: Response) => {
       }
     }
 
+    const presetNameOf = await loadChannelPresetNames(accessible, (c) => allChannelsSourceId ?? c.sourceId);
+
     // MM-SEC-2 follow-up: include the raw `psk` only for callers with write
     // permission to the specific channel (or admins). Without this, the
     // channel-config edit dialog and Info popup can't display the existing
     // key for the operator who is allowed to change it. See issue #2951.
-    const presetNameOf = await loadChannelPresetNames(accessible, (c) => allChannelsSourceId ?? c.sourceId);
     const projected = await Promise.all(accessible.map(async (channel) => {
       const channelResource = `channel_${channel.id}` as import('../../types/permission.js').ResourceType;
       const includePsk = isAdmin || (req.user
@@ -299,13 +300,14 @@ router.get('/', optionalAuth(), async (req: Request, res: Response) => {
       filteredChannels.unshift(primary);
     }
 
+    // An unnamed slot 0 displays as its own source's modem preset
+    // ("MediumFast", "LongFast", …), the label the firmware uses on the wire.
+    const presetNameOf = await loadChannelPresetNames(filteredChannels, (c) => channelsSourceId ?? c.sourceId);
+
     // MM-SEC-2 follow-up: include the raw `psk` only for callers with write
     // permission to the specific channel (or admins). Without this, the
     // channel-config edit dialog can't display the existing key for the
     // operator who is allowed to change it. See issue #2951.
-    // An unnamed slot 0 displays as its own source's modem preset
-    // ("MediumFast", "LongFast", …), the label the firmware uses on the wire.
-    const presetNameOf = await loadChannelPresetNames(filteredChannels, (c) => channelsSourceId ?? c.sourceId);
     const projected = await Promise.all(filteredChannels.map(async (channel) => {
       const channelResource = `channel_${channel.id}` as import('../../types/permission.js').ResourceType;
       const includePsk = isAdmin || (req.user
