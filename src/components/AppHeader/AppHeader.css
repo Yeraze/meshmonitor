@@ -117,6 +117,9 @@
 
 /* Back to sources button */
 .back-to-sources-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   background: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
@@ -290,7 +293,11 @@
 
 /* Update method indicator (WebSocket vs Polling) */
 .update-method-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.85rem;
+  line-height: 1;
   margin-left: 4px;
   opacity: 0.8;
 }
@@ -354,6 +361,13 @@
   background: var(--color-accent-hover);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.app-header .login-button > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 /* Mobile responsive */
