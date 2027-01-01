@@ -6,9 +6,10 @@ const PK = 'aa'.repeat(32);
 const node = (extra: Partial<MeshCoreNode>): MeshCoreNode => ({ publicKey: PK, name: 'n', advType: 1, ...extra });
 
 describe('mergeNodeFields', () => {
-  it('copies battery and first heard only into gaps', () => {
+  it('copies battery and first heard into missing or zero gaps', () => {
     const idx = indexNodeFields([node({ batteryMv: 4000, firstHeard: 5 })]);
     expect(mergeNodeFields({ publicKey: PK }, idx)).toMatchObject({ batteryMv: 4000, firstHeard: 5 });
+    expect(mergeNodeFields({ publicKey: PK, firstHeard: 0 }, idx)).toMatchObject({ batteryMv: 4000, firstHeard: 5 });
     expect(mergeNodeFields({ publicKey: PK, batteryMv: 3, firstHeard: 9 }, idx)).toMatchObject({ batteryMv: 3, firstHeard: 9 });
   });
   it('node row wins for advert position, falling back per field', () => {
@@ -40,5 +41,15 @@ describe('mergeNodeFields', () => {
     expect(c.batteryMv).toBeUndefined();
     expect(c.firstHeard).toBeUndefined();
     expect(c.advertSignatureVerified).toBe(false);
+  });
+  it('matches public keys case-insensitively and ignores zero firstHeard', () => {
+    const idx = indexNodeFields([
+      node({ publicKey: PK.toLowerCase(), batteryMv: 3880, firstHeard: 0, clockOffsetSeconds: 600 }),
+    ]);
+    const merged = mergeNodeFields({ publicKey: PK.toUpperCase() }, idx);
+    expect(merged.batteryMv).toBe(3880);
+    expect(merged.clockOffsetSeconds).toBe(600);
+    expect(merged.firstHeard).toBeUndefined();
+    expect(idx.firstHeard.size).toBe(0);
   });
 });

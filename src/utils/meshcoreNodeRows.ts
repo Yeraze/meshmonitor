@@ -14,6 +14,130 @@ import type { SortKey } from './nodeSort.js';
 import type { NodeFilterSubject } from './nodeAdvancedFilter.js';
 import type { ExportColumn } from './nodeExport.js';
 import { findNameReuse, nameReuseSuspectKeys } from './meshcoreNameReuse.js';
+import { shouldDiscardPosition } from './nullIsland.js';
+import { getDiscardInvalidPositions } from './positionDisplayConfig.js';
+
+export function hasValidMeshCorePosition(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+  discardInvalidPositions: boolean = getDiscardInvalidPositions(),
+): boolean {
+  return typeof lat === 'number' && Number.isFinite(lat)
+    && typeof lng === 'number' && Number.isFinite(lng)
+    && !shouldDiscardPosition(lat, lng, undefined, discardInvalidPositions);
+}
+
+function normalizeSignatureVerified(
+  raw: boolean | number | null | undefined,
+): boolean | undefined {
+  if (raw === true || raw === 1) return true;
+  if (raw === false || raw === 0) return false;
+  return undefined;
+}
+
+/**
+ * Project a durable `MeshCoreNode` row into a `MeshCoreContact` shape when
+ * the node is not in the live `contacts` array (e.g. a Companion with
+ * auto-add disabled after a reconnect/restart, or a node evicted from the
+ * radio's contact table). Lets the map and node detail views render persisted
+ * nodes without polluting the radio's contact table or Virtual Node feeds.
+ *
+ * `onDevice` stays unset by default (matching server `contactFromNodeRow`): a
+ * DB row alone does not prove whether the radio currently holds the contact.
+ * Callers that know a connected Companion's live contact table has already
+ * loaded and omitted this non-self node may pass `opts.onDevice = false`.
+ * `pathLen` stays unset because `MeshCoreNode` carries no `outPath` (leaving
+ * `Trace Path` disabled until a live contact route is known).
+ */
+export function contactFromMeshCoreNode(
+  node: MeshCoreNode,
+  opts?: { displayName?: string; forceDisplayName?: boolean; onDevice?: boolean },
+): MeshCoreContact {
+  const rawName = typeof node.name === 'string' && node.name.trim() !== '' ? node.name : undefined;
+  const name = opts?.forceDisplayName && opts.displayName !== undefined
+    ? opts.displayName
+    : (rawName ?? opts?.displayName);
+  const advertSignatureVerified = normalizeSignatureVerified(
+    node.advertSignatureVerified as boolean | number | null | undefined,
+  );
+  return {
+    publicKey: node.publicKey,
+    advName: name,
+    name,
+    advType: node.advType,
+    rssi: node.rssi,
+    snr: node.snr,
+    batteryMv: node.batteryMv,
+    latitude: node.latitude,
+    longitude: node.longitude,
+    lastAdvertHadPosition: node.lastAdvertHadPosition ?? undefined,
+    positionSource: node.positionSource ?? undefined,
+    advertSignatureVerified,
+    clockOffsetSeconds: typeof node.clockOffsetSeconds === 'number' ? node.clockOffsetSeconds : undefined,
+    positionSignFlipCorrected: node.positionSignFlipCorrected,
+    reportedLatitude: node.reportedLatitude,
+    reportedLongitude: node.reportedLongitude,
+    positionIsOverride: node.positionIsOverride,
+    positionOverrideEnabled: node.positionOverrideEnabled,
+    positionOverrideIsPrivate: node.positionOverrideIsPrivate,
+    firstHeard: typeof node.firstHeard === 'number' && node.firstHeard > 0 ? node.firstHeard : undefined,
+    lastSeen: typeof node.lastHeard === 'number' && node.lastHeard > 0 ? node.lastHeard : undefined,
+    ...(opts?.onDevice !== undefined ? { onDevice: opts.onDevice } : {}),
+  };
+}
+
+/**
+ * Infer `onDevice` for a DB-only node (present in `nodes`, absent from `contacts`).
+ *
+ * Returns `false` only when a connected Companion already has at least one
+ * non-local, non-off-device contact loaded (proving the radio's live table has
+ * synced rather than holding only the synthetic `isLocal` row or off-device
+ * advert entries) and the node is not the local node itself. Otherwise returns
+ * `undefined` so Repeaters, offline/unloaded sources, and self never show a
+ * spurious "Not in the radio's contact list" notice.
+ */
+export function inferDbNodeOnDevice(opts: {
+  isCompanion: boolean;
+  connected: boolean;
+  contacts: readonly MeshCoreContact[];
+  publicKey: string;
+  selfPublicKey?: string | null;
+}): boolean | undefined {
+  if (!opts.isCompanion || !opts.connected) return undefined;
+  if (opts.selfPublicKey && opts.publicKey.toLowerCase() === opts.selfPublicKey.toLowerCase()) {
+    return undefined;
+  }
+  const hasLoadedRadioContact = opts.contacts.some(
+    (c) => c.isLocal !== true && c.onDevice !== false,
+  );
+  return hasLoadedRadioContact ? false : undefined;
+}
+
+/**
+ * Combine live `contacts` with projected DB-only `nodes` (deduped case-insensitively,
+ * live contacts win). Shared by DM canonicalization and `useMeshCoreUnread` so
+ * 12-hex inbound DM prefixes always resolve to the same canonical key.
+ */
+export function mergeKnownContacts(
+  contacts: MeshCoreContact[],
+  nodes: readonly MeshCoreNode[],
+): MeshCoreContact[] {
+  if (nodes.length === 0) return contacts;
+  let out: MeshCoreContact[] | null = null;
+  const seen = new Set<string>();
+  for (const c of contacts) {
+    if (c.publicKey) seen.add(c.publicKey.toLowerCase());
+  }
+  for (const n of nodes) {
+    if (!n.publicKey) continue;
+    const lower = n.publicKey.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    if (!out) out = [...contacts];
+    out.push(contactFromMeshCoreNode(n));
+  }
+  return out ?? contacts;
+}
 
 export interface MeshCoreNodeRow {
   publicKey: string;
@@ -58,11 +182,13 @@ export function mergeNodesAndContacts(
   nodes: readonly MeshCoreNode[],
   contacts: readonly MeshCoreContact[],
   ignoredKeys?: ReadonlySet<string>,
+  discardInvalidPositions?: boolean,
 ): MeshCoreNodeRow[] {
+  const discardInvalid = discardInvalidPositions ?? getDiscardInvalidPositions();
   const byKey = new Map<string, MeshCoreNodeRow>();
   for (const n of nodes) {
     if (!n.publicKey) continue;
-    byKey.set(n.publicKey, {
+    byKey.set(n.publicKey.toLowerCase(), {
       publicKey: n.publicKey,
       name: n.name || 'Unknown',
       hasName: typeof n.name === 'string' && n.name.trim() !== '',
@@ -70,27 +196,29 @@ export function mergeNodesAndContacts(
       rssi: n.rssi,
       snr: n.snr,
       lastHeard: n.lastHeard,
-      firstHeard: typeof n.firstHeard === 'number' ? n.firstHeard : undefined,
+      firstHeard: typeof n.firstHeard === 'number' && n.firstHeard > 0 ? n.firstHeard : undefined,
       batteryMv: n.batteryMv,
       uptimeSecs: n.uptimeSecs,
+      pathLen: n.pathLen,
       latitude: n.latitude,
       longitude: n.longitude,
-      hasPosition: false,
+      hasPosition: hasValidMeshCorePosition(n.latitude, n.longitude, discardInvalid),
       isFavorite: n.isFavorite ?? false,
       isIgnored: false,
       isRepeaterNeighbor: typeof n.repeaterNeighborAt === 'number' && n.repeaterNeighborAt > 0,
       // `MeshCoreNode` never carries `isLocal`; only the synthetic local
       // contact row does (#4438). Filled in when a matching contact merges.
       isLocal: false,
-      advertSignatureFailed: n.advertSignatureVerified === false,
+      advertSignatureFailed: normalizeSignatureVerified(n.advertSignatureVerified as boolean | number | null | undefined) === false,
       nameReuseSuspect: false,
       isMeshCore: true,
     });
   }
   for (const c of contacts) {
     if (!c.publicKey) continue;
-    const existing = byKey.get(c.publicKey);
-    const hasPos = typeof c.latitude === 'number' && typeof c.longitude === 'number';
+    const lowerKey = c.publicKey.toLowerCase();
+    const existing = byKey.get(lowerKey);
+    const hasPos = hasValidMeshCorePosition(c.latitude, c.longitude, discardInvalid);
     if (existing) {
       existing.name = existing.name === 'Unknown'
         ? (c.advName || c.name || existing.name)
@@ -113,7 +241,7 @@ export function mergeNodesAndContacts(
         existing.longitude = c.longitude;
       }
     } else {
-      byKey.set(c.publicKey, {
+      byKey.set(lowerKey, {
         publicKey: c.publicKey,
         name: c.advName || c.name || 'Unknown',
         hasName: (c.advName || c.name || '').trim() !== '',
@@ -121,7 +249,7 @@ export function mergeNodesAndContacts(
         rssi: c.rssi,
         snr: c.snr,
         lastHeard: meshcoreLastHeardMs(c) ?? undefined,
-        firstHeard: typeof c.firstHeard === 'number' ? c.firstHeard : undefined,
+        firstHeard: typeof c.firstHeard === 'number' && c.firstHeard > 0 ? c.firstHeard : undefined,
         batteryMv: c.batteryMv,
         pathLen: c.pathLen,
         latitude: c.latitude,
@@ -131,7 +259,7 @@ export function mergeNodesAndContacts(
         isIgnored: false,
         isRepeaterNeighbor: false,
         isLocal: c.isLocal === true,
-        advertSignatureFailed: c.advertSignatureVerified === false,
+        advertSignatureFailed: normalizeSignatureVerified(c.advertSignatureVerified as boolean | number | null | undefined) === false,
         nameReuseSuspect: false,
         isMeshCore: true,
       });

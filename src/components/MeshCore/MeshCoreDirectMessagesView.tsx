@@ -51,6 +51,12 @@ import { compareMeshCoreMessages } from './messageOrder';
 import { useCsrfFetch } from '../../hooks/useCsrfFetch';
 import { parseJsonResponse } from '../../utils/parseJsonResponse';
 import { indexNodeFields, mergeNodeFields } from '../../utils/meshcoreNodeFieldMerge';
+import {
+  contactFromMeshCoreNode,
+  hasValidMeshCorePosition,
+  inferDbNodeOnDevice,
+  mergeKnownContacts,
+} from '../../utils/meshcoreNodeRows';
 import { readRequiredRepeaters, mergeMeshCoreCopies, type RequiredRepeaterMode } from '../../utils/meshcoreHeardBy';
 import { isMobileLayoutViewport } from '../../utils/sidebarWidth';
 
@@ -121,12 +127,13 @@ const DM_FILTER_OPTIONS: readonly DmFilter[] = ['all', 'unread', 'recent', 'favo
 // from this list (they live in the Rooms view), so they can never match here.
 type DmTypeFilter = 'all' | 1 | 2 | 4;
 const DM_TYPE_FILTER_OPTIONS: readonly (1 | 2 | 4)[] = [1, 2, 4];
+const EMPTY_NODES: MeshCoreNode[] = [];
 
 export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProps> = ({
   messages,
   reactionResolutions,
   contacts,
-  nodes = [],
+  nodes = EMPTY_NODES,
   status,
   actions,
   baseUrl,
@@ -147,7 +154,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   // Honor the user's Temperature Unit + telemetry time-range settings on the
   // per-node telemetry graph, consistent with the Meshtastic DM view and the
   // MeshCore Telemetry dashboard (#3659).
-  const { temperatureUnit, telemetryVisualizationHours, tapbackEmojis } = useSettings();
+  const { temperatureUnit, telemetryVisualizationHours, tapbackEmojis, discardInvalidPositions } = useSettings();
   const canSend = hasPermission('messages', 'write');
   // Contact-share tokens (#6370): import from messages; share in the composer.
   const contactTokenImport = useContactTokenImport(status, actions.importContactToken);
@@ -287,7 +294,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     }
   }, [initialSelectedContact]);
 
-  const selfKey = status?.localNode?.publicKey;
+  const selfKey = status?.localNode?.publicKey ?? status?.publicKey ?? undefined;
   const connected = status?.connected ?? false;
   // Outbound reactions (#5762): needs the per-source switch and a live, non-receive-only link.
   const canReact = canSend && connected && !receiveOnly && status?.reactionsOutboundEnabled === true;
@@ -302,13 +309,29 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   // next mount. We don't subscribe to settings changes here — the panel
   // is mounted often enough that polling isn't worth the complexity.
   // Contacts that have at least one DM thread (filtered on top).
-  const contactsByKey = useMemo(() => {
+  const contactsByLowerKey = useMemo(() => {
     const map = new Map<string, MeshCoreContact>();
     for (const c of contacts) {
-      if (c.publicKey) map.set(c.publicKey, c);
+      if (c.publicKey) map.set(c.publicKey.toLowerCase(), c);
     }
     return map;
   }, [contacts]);
+
+  const nodesByLowerKey = useMemo(() => {
+    const map = new Map<string, MeshCoreNode>();
+    for (const n of nodes) {
+      if (n.publicKey) map.set(n.publicKey.toLowerCase(), n);
+    }
+    return map;
+  }, [nodes]);
+
+  // Live contacts plus projected DB-only nodes for prefix canonicalization,
+  // unread attribution, and message author resolution — without adding all
+  // heard nodes into the DM contact sidebar.
+  const allKnownContacts = useMemo<MeshCoreContact[]>(
+    () => mergeKnownContacts(contacts, nodes),
+    [contacts, nodes],
+  );
 
   // Favorite status lives server-side on the node list (issue #3588), not on
   // contacts. Build a publicKey -> isFavorite lookup so favorited peers can be
@@ -333,29 +356,35 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   const favoriteByKey = useMemo(() => {
     const map = new Map<string, boolean>();
     for (const n of nodes) {
-      if (n.publicKey && n.isFavorite) map.set(n.publicKey, true);
+      if (n.publicKey && n.isFavorite) map.set(n.publicKey.toLowerCase(), true);
     }
     return map;
   }, [nodes]);
 
   // Inbound `contact_message` arrives with only `pubkey_prefix` (typically
   // 12 hex chars), while contacts and outbound messages use the full pubkey.
-  // Canonicalize any prefix to the matching contact's full pubkey so a single
-  // peer doesn't show up as two sidebar entries.
+  // Canonicalize any prefix to the matching contact's (or durable node's)
+  // full pubkey so a single peer doesn't show up as two sidebar entries.
   const canonicalize = useMemo(() => {
     return (key: string): string => {
       if (!key) return key;
-      if (contactsByKey.has(key)) return key;
+      const lower = key.toLowerCase();
+      const exactContact = contactsByLowerKey.get(lower);
+      if (exactContact) return exactContact.publicKey;
+      const exactNode = nodesByLowerKey.get(lower);
+      if (exactNode) return exactNode.publicKey;
       // Unique match only (#5349): an ambiguous prefix keeps its own entry
       // rather than merging into whichever colliding contact comes first.
-      return uniquePrefixMatch(contacts, key)?.publicKey ?? key;
+      return uniquePrefixMatch(allKnownContacts, key)?.publicKey ?? key;
     };
-  }, [contacts, contactsByKey]);
+  }, [allKnownContacts, contactsByLowerKey, nodesByLowerKey]);
 
   const keysMatch = (a: string, b: string): boolean => {
     if (!a || !b) return false;
-    if (a === b) return true;
-    return a.startsWith(b) || b.startsWith(a);
+    const al = a.toLowerCase();
+    const bl = b.toLowerCase();
+    if (al === bl) return true;
+    return al.startsWith(bl) || bl.startsWith(al);
   };
 
   const ignoredModeByKey = useMemo(
@@ -428,9 +457,11 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
       }
     }
     // Ignore / Block (#5408): hide listed peers, except the open one.
+    const selectedLower = selected?.toLowerCase();
     if (ignoredModeByKey.size > 0) {
       for (const key of Array.from(peers)) {
-        if (ignoredModeByKey.has(key.toLowerCase()) && key !== selected) peers.delete(key);
+        const lower = key.toLowerCase();
+        if (ignoredModeByKey.has(lower) && lower !== selectedLower) peers.delete(key);
       }
     }
     return { peers: Array.from(peers), lastMessageAt, lastText };
@@ -438,15 +469,16 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
 
   const dmPeers = useMemo(() => {
     const peerNameFor = (key: string): string => {
-      const c = contactsByKey.get(key);
-      return c?.advName || c?.name || key;
+      const lower = key.toLowerCase();
+      const c = contactsByLowerKey.get(lower);
+      return c?.advName || c?.name || nodesByLowerKey.get(lower)?.name || key;
     };
     const dir = sortDirection === 'asc' ? 1 : -1;
     return [...dmPeerData.peers].sort((a, b) => {
       // Favorites pin to the top regardless of sort field/direction, matching
       // the Meshtastic DM list and the MeshCore node list (issue #3620).
-      const aFav = favoriteByKey.get(a) ?? false;
-      const bFav = favoriteByKey.get(b) ?? false;
+      const aFav = favoriteByKey.get(a.toLowerCase()) ?? false;
+      const bFav = favoriteByKey.get(b.toLowerCase()) ?? false;
       if (aFav !== bFav) return aFav ? -1 : 1;
       if (sortField === 'name') {
         return peerNameFor(a).localeCompare(peerNameFor(b), undefined, { sensitivity: 'base' }) * dir;
@@ -459,7 +491,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
       const bt = dmPeerData.lastMessageAt.get(b) ?? 0;
       return (at - bt) * dir;
     });
-  }, [dmPeerData, contactsByKey, favoriteByKey, sortField, sortDirection]);
+  }, [dmPeerData, contactsByLowerKey, nodesByLowerKey, favoriteByKey, sortField, sortDirection]);
 
   // Issue #3922 (MeshCore): let the conversation filter match on message
   // *content*, not just the contact's name / public key. Precompute the set of
@@ -486,34 +518,42 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     if (!sourceId) return new Set<string>();
     return computeUnreadDmPeers({
       messages,
-      contacts,
+      contacts: allKnownContacts,
       selfKey,
       dmLastRead: loadDmLastRead(sourceId),
       activePeerKey: selected,
     });
-  }, [sourceId, messages, contacts, selfKey, selected, unreadTick]);
+  }, [sourceId, messages, allKnownContacts, selfKey, selected, unreadTick]);
 
   const filteredPeers = useMemo(() => {
     let peers = dmPeers;
-    // Node-type filter (#3890). A peer that only exists via a message thread
-    // (no matching contact) has no advType and is hidden by any specific-type
-    // filter — expected, since the filter targets known node roles.
+    // Node-type filter (#3890). A message-only peer with neither a matching
+    // contact nor a durable node row has no advType and is hidden by any
+    // specific-type filter — expected, since the filter targets known roles.
     if (typeFilter !== 'all') {
-      peers = peers.filter(key => contactsByKey.get(key)?.advType === typeFilter);
+      peers = peers.filter(key => {
+        const lower = key.toLowerCase();
+        return (contactsByLowerKey.get(lower)?.advType ?? nodesByLowerKey.get(lower)?.advType) === typeFilter;
+      });
     }
     if (dmFilter !== 'all') {
       const nowMs = Date.now();
+      const selectedLower = selected?.toLowerCase();
       peers = peers.filter(key => {
+        const lower = key.toLowerCase();
         // The open conversation never drops out from under the user.
-        if (key === selected) return true;
-        const c = contactsByKey.get(key);
+        if (lower === selectedLower) return true;
+        const c = contactsByLowerKey.get(lower);
+        const n = nodesByLowerKey.get(lower);
+        const hasPos = hasValidMeshCorePosition(c?.latitude, c?.longitude, discardInvalidPositions)
+          || hasValidMeshCorePosition(n?.latitude, n?.longitude, discardInvalidPositions);
         return passesDmFilter(
           {
             unread: unreadPeers.has(key),
             lastMessageTime: dmPeerData.lastMessageAt.get(key) ?? 0,
-            isFavorite: favoriteByKey.get(key) ?? false,
-            hasPosition: typeof c?.latitude === 'number' && typeof c?.longitude === 'number',
-            isInfrastructure: isMeshCoreInfrastructureAdvType(c?.advType),
+            isFavorite: favoriteByKey.get(lower) ?? false,
+            hasPosition: hasPos,
+            isInfrastructure: isMeshCoreInfrastructureAdvType(c?.advType ?? n?.advType),
           },
           dmFilter,
           nowMs
@@ -523,16 +563,17 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     if (!searchQuery.trim()) return peers;
     const q = searchQuery.toLowerCase();
     return peers.filter(key => {
-      const c = contactsByKey.get(key);
-      const name = c?.advName || c?.name || '';
+      const lower = key.toLowerCase();
+      const c = contactsByLowerKey.get(lower);
+      const name = c?.advName || c?.name || nodesByLowerKey.get(lower)?.name || '';
       return (
         name.toLowerCase().includes(q) ||
-        key.toLowerCase().includes(q) ||
+        lower.includes(q) ||
         // Issue #3922: also match conversations by message content.
         messageContentMatchKeys.has(key)
       );
     });
-  }, [dmPeers, searchQuery, contactsByKey, typeFilter, messageContentMatchKeys, dmFilter, selected, unreadPeers, dmPeerData, favoriteByKey]);
+  }, [dmPeers, searchQuery, contactsByLowerKey, nodesByLowerKey, typeFilter, messageContentMatchKeys, dmFilter, selected, unreadPeers, dmPeerData, favoriteByKey, discardInvalidPositions]);
 
   // The server backlog is "ready" only once it matches the selected peer, so a
   // previous peer's history is never drawn while this one loads (#6186).
@@ -579,10 +620,10 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
       setEntryLastRead(null);
       return;
     }
-    const peer = canonicalizePeerKey(selected, contacts);
+    const peer = canonicalizePeerKey(selected, allKnownContacts);
     setEntryLastRead(loadDmLastRead(sourceId)[peer] ?? 0);
-    // `contacts` is intentionally omitted: it re-resolves on every contact
-    // refresh, which would re-pin mid-conversation and erase the line.
+    // `allKnownContacts` is intentionally omitted: it re-resolves on every
+    // contact refresh, which would re-pin mid-conversation and erase the line.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- #4607 pin-once-per-conversation is the point
   }, [sourceId, selected]);
 
@@ -592,10 +633,10 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   // a no-op when the marker is already current, so this stays cheap.
   useEffect(() => {
     if (!sourceId || !selected) return;
-    const peer = canonicalizePeerKey(selected, contacts);
+    const peer = canonicalizePeerKey(selected, allKnownContacts);
     const latest = filtered.reduce((mx, m) => Math.max(mx, meshcoreReceiptTimeMs(m)), 0);
     markDmRead(sourceId, peer, latest || Date.now());
-  }, [sourceId, selected, contacts, filtered]);
+  }, [sourceId, selected, allKnownContacts, filtered]);
 
   // Mark-all-read (#6261): every peer with an incoming DM past its marker,
   // muted peers included (muting hides the dot, not the backlog).
@@ -604,11 +645,11 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     if (!sourceId) return [];
     const lastRead = loadDmLastRead(sourceId);
     const out: Array<{ kind: 'meshcore_dm'; key: string; ts: number }> = [];
-    for (const [peer, ts] of latestIncomingDmByPeer({ messages, contacts, selfKey })) {
+    for (const [peer, ts] of latestIncomingDmByPeer({ messages, contacts: allKnownContacts, selfKey })) {
       if (ts > (lastRead[peer] ?? 0)) out.push({ kind: 'meshcore_dm', key: peer, ts });
     }
     return out;
-  }, [sourceId, messages, contacts, selfKey, unreadTick]);
+  }, [sourceId, messages, allKnownContacts, selfKey, unreadTick]);
 
   const handleSelectContact = (key: string) => {
     setSelected(key);
@@ -641,8 +682,53 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
     return state;
   }, [actions]);
 
+  // Resolve the selected peer from live contacts first, falling back to the
+  // durable `nodes` list so clicking a DB-only node from the Nodes list or Map
+  // still renders its full detail panel and repeater guard. Mark `onDevice: false`
+  // only when a connected Companion has already loaded its contact table (so
+  // `#5349` "Add to radio" appears and radio-only controls disable), leaving it
+  // unset for Repeaters, offline/unloaded lists, or the local node itself.
+  const selectedContact = useMemo<MeshCoreContact | null>(() => {
+    if (!selected) return null;
+    const lower = selected.toLowerCase();
+    const raw = contactsByLowerKey.get(lower);
+    const nodeRow = nodesByLowerKey.get(lower);
+    if (raw) {
+      let merged = mergeNodeFields(raw, nodeFieldIndex, ['batteryMv', 'advertPosition', 'advertSignatureVerified', 'clockOffset']);
+      if (
+        raw.isLocal !== true
+        && nodeRow
+        && !hasValidMeshCorePosition(merged.latitude, merged.longitude, discardInvalidPositions)
+        && hasValidMeshCorePosition(nodeRow.latitude, nodeRow.longitude, discardInvalidPositions)
+      ) {
+        merged = {
+          ...merged,
+          latitude: nodeRow.latitude,
+          longitude: nodeRow.longitude,
+          positionSignFlipCorrected: nodeRow.positionSignFlipCorrected,
+          reportedLatitude: nodeRow.reportedLatitude,
+          reportedLongitude: nodeRow.reportedLongitude,
+          positionIsOverride: nodeRow.positionIsOverride,
+          positionOverrideEnabled: nodeRow.positionOverrideEnabled,
+          positionOverrideIsPrivate: nodeRow.positionOverrideIsPrivate,
+        };
+      }
+      return merged;
+    }
+    if (!nodeRow) return null;
+    return contactFromMeshCoreNode(nodeRow, {
+      onDevice: inferDbNodeOnDevice({
+        isCompanion,
+        connected,
+        contacts,
+        publicKey: nodeRow.publicKey,
+        selfPublicKey: selfKey,
+      }),
+    });
+  }, [selected, contactsByLowerKey, nodeFieldIndex, nodesByLowerKey, discardInvalidPositions, isCompanion, connected, contacts, selfKey]);
+
   const selectedContactName = selected
-    ? (contactsByKey.get(selected)?.advName || contactsByKey.get(selected)?.name || `${selected.substring(0, 8)}…`)
+    ? (selectedContact?.advName || selectedContact?.name || `${selected.substring(0, 8)}…`)
     : '';
 
   // Repeaters (advType=2) cannot receive direct messages — the firmware acks
@@ -650,9 +736,9 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
   // the repeater listed in the contact sidebar and still render its detail panel
   // (telemetry/position/remote-admin), but drop the messaging UI entirely rather
   // than send messages that can never arrive (issue #3755).
-  const isSelectedRepeater = selected ? contactsByKey.get(selected)?.advType === 2 : false;
+  const isSelectedRepeater = selectedContact?.advType === 2;
 
-  const muteKey = selected ? canonicalizePeerKey(selected, contacts) : '';
+  const muteKey = selected ? canonicalizePeerKey(selected, allKnownContacts) : '';
   const mobileClass = mobileShowContent ? 'mobile-show-content' : 'mobile-show-list';
 
   return (
@@ -755,10 +841,13 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
               </div>
             )}
             renderRow={key => {
-              const c = contactsByKey.get(key);
-              const name = c?.advName || c?.name || `${key.substring(0, 8)}…`;
-              const isFavorite = favoriteByKey.get(key) ?? false;
-              const roleIcon = meshcoreRoleIconName(c?.advType);
+              const lower = key.toLowerCase();
+              const c = contactsByLowerKey.get(lower);
+              const n = nodesByLowerKey.get(lower);
+              const name = c?.advName || c?.name || n?.name || `${key.substring(0, 8)}…`;
+              const isFavorite = favoriteByKey.get(lower) ?? false;
+              const advType = c?.advType ?? n?.advType;
+              const roleIcon = meshcoreRoleIconName(advType);
               const isMuted = mute?.isDMMuted(key) ?? false;
               const hasUnread = unreadPeers.has(key) && !isMuted;
               const lastText = dmPeerData.lastText.get(key);
@@ -768,7 +857,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
               return (
                 <button
                   key={key}
-                  className={`mc-node-row ${selected === key ? 'selected' : ''}`}
+                  className={`mc-node-row ${selected?.toLowerCase() === lower ? 'selected' : ''}`}
                   onClick={() => handleSelectContact(key)}
                 >
                   <div className="mc-node-row-name">
@@ -783,8 +872,8 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                       <span
                         className="mc-node-role-icon"
                         role="img"
-                        aria-label={t(meshcoreRoleLabelKey(c?.advType), meshcoreRoleLabel(c?.advType))}
-                        title={t(meshcoreRoleLabelKey(c?.advType), meshcoreRoleLabel(c?.advType))}
+                        aria-label={t(meshcoreRoleLabelKey(advType), meshcoreRoleLabel(advType))}
+                        title={t(meshcoreRoleLabelKey(advType), meshcoreRoleLabel(advType))}
                       >
                         <UiIcon name={roleIcon} size={16} />
                       </span>
@@ -802,7 +891,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                       : previewText ?? (hasKnownMessage ? '' : t('messages.no_messages_preview'))}
                   </div>
                   <div className="node-stats">
-                    <NodeStatChips snr={c?.snr} hops={c?.pathLen} />
+                    <NodeStatChips snr={c?.snr ?? n?.snr} hops={c?.pathLen ?? n?.pathLen} />
                   </div>
                 </button>
               );
@@ -860,7 +949,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                   contactShare={contactShare}
                   messages={filtered}
                   reactionResolutions={reactionResolutions}
-                  contacts={contacts}
+                  contacts={allKnownContacts}
                   sourceId={sourceId}
                   selfPublicKey={selfKey}
                   disabled={!connected || !canSend || receiveOnly}
@@ -887,14 +976,11 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
             )}
             <div className="meshcore-detail-pane">
               <MeshCoreContactDetailPanel
-                contact={(() => {
-                  const raw = contactsByKey.get(selected);
-                  return raw ? mergeNodeFields(raw, nodeFieldIndex, ['batteryMv', 'advertPosition', 'advertSignatureVerified', 'clockOffset']) : null;
-                })()}
+                contact={selectedContact}
                 publicKey={selected}
                 // An ignored or blocked node is off the map (#5408).
                 onShowOnMap={ignoredModeByKey.has(selected.toLowerCase()) ? undefined : onShowOnMap}
-                isFavorite={favoriteByKey.get(selected) ?? false}
+                isFavorite={favoriteByKey.get(selected.toLowerCase()) ?? false}
                 onToggleFavorite={actions.setNodeFavorite}
                 onSetPositionOverride={actions.setNodePositionOverride}
                 canEditPositionOverride={canWriteNodes}
@@ -948,7 +1034,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                 }}
                 localRadio={{ sf: status?.localNode?.radioSf, bw: status?.localNode?.radioBw, cr: status?.localNode?.radioCr }}
                 receiveOnly={receiveOnly}
-                firstHeard={nodeFieldIndex.firstHeard.get(selected)}
+                firstHeard={nodeFieldIndex.firstHeard.get(selected.toLowerCase()) ?? selectedContact?.firstHeard}
                 localNativeCli={localNativeCli}
                 onSetRemoteCli={actions.setContactRemoteCli}
                 canWriteConfig={canWriteConfig && connected}
@@ -959,10 +1045,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                   publicKey={selected}
                   mode={ignoredModeByKey.get(selected.toLowerCase()) ?? null}
                   canWrite={canWriteNodes}
-                  onSet={(mode) => {
-                    const c = contactsByKey.get(selected);
-                    return onSetIgnoredNode(selected, mode, c?.advName || c?.name || null);
-                  }}
+                  onSet={(mode) => onSetIgnoredNode(selected, mode, selectedContact?.advName || selectedContact?.name || null)}
                   onRemove={() => onRemoveIgnoredNode(selected)}
                 />
               )}
@@ -972,11 +1055,11 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                     baseUrl={baseUrl}
                     sourceId={sourceId}
                     publicKey={selected}
-                    nodeLabel={contactsByKey.get(selected)?.advName || contactsByKey.get(selected)?.name || undefined}
+                    nodeLabel={selectedContact?.advName || selectedContact?.name || undefined}
                     receiveOnly={receiveOnly}
                   />
                   {authStatus?.authenticated === true
-                    && SUBSCRIBABLE_ADV_TYPES.includes(contactsByKey.get(selected)?.advType ?? -1) && (
+                    && SUBSCRIBABLE_ADV_TYPES.includes(selectedContact?.advType ?? -1) && (
                     <MeshCoreTelemetrySubscription
                       baseUrl={baseUrl}
                       sourceId={sourceId}
@@ -994,7 +1077,7 @@ export const MeshCoreDirectMessagesView: React.FC<MeshCoreDirectMessagesViewProp
                     baseUrl={baseUrl}
                     sourceId={sourceId}
                     publicKey={selected}
-                    nodeLabel={contactsByKey.get(selected)?.advName || contactsByKey.get(selected)?.name || undefined}
+                    nodeLabel={selectedContact?.advName || selectedContact?.name || undefined}
                     receiveOnly={receiveOnly}
                   />
                   <TelemetryGraphs

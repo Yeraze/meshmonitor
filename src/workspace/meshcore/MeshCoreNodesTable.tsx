@@ -110,7 +110,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   const isPhone = useIsPhone();
   const { showToast } = useToast();
   const { hasPermission, authStatus } = useAuth();
-  const { timeFormat, dateFormat } = useSettings();
+  const { timeFormat, dateFormat, discardInvalidPositions } = useSettings();
   const { sourceId, deviceName, meshCore, receiveOnly } = useMeshCoreRuntime();
   const { nodes, contacts, status, actions, hasLoadedOnce } = meshCore;
   const display = useNodeDisplaySettings(sourceId);
@@ -142,7 +142,7 @@ export default function MeshCoreNodesTable({ feed = false }: MeshCoreNodesTableP
   // A Dashboard health tile opens the list on its scope (`?show=`, Task 8.1), shown as a chip while on.
   const [tileScope, setTileScope] = useState<TileScope | null>(() => (feed ? null : TILE_SCOPES.find((x) => x === params.get('show')) ?? null));
 
-  const merged = useMemo(() => mergeNodesAndContacts(nodes, contacts, hidden), [nodes, contacts, hidden]);
+  const merged = useMemo(() => mergeNodesAndContacts(nodes, contacts, hidden, discardInvalidPositions), [nodes, contacts, hidden, discardInvalidPositions]);
   // A region feed lists every advert it holds, so its count and its rows agree: no age window.
   const aged = useMemo(
     () => feed ? merged : filterMeshCoreRowsByAge(merged, {

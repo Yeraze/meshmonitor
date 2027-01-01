@@ -12,7 +12,7 @@
  *
  * Talks to /api/sources/:id/meshcore/* via useMeshCore.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTxStatus } from '../../hooks/useTxStatus';
 import { useMeshCore, ConnectionStatus } from './hooks/useMeshCore';
@@ -36,6 +36,7 @@ import { MeshCoreChannelsView } from './MeshCoreChannelsView';
 import { MeshCoreDirectMessagesView } from './MeshCoreDirectMessagesView';
 import { MeshCoreInfoView } from './MeshCoreInfoView';
 import { canExportMeshCoreContact } from './meshcoreContactQr';
+import { mergeKnownContacts } from '../../utils/meshcoreNodeRows';
 import { MeshCoreTelemetryView } from './MeshCoreTelemetryView';
 import { MeshCorePacketMonitorView } from './MeshCorePacketMonitorView';
 import { MeshCoreConfigurationView } from './MeshCoreConfigurationView';
@@ -175,13 +176,15 @@ export const MeshCorePage: React.FC<MeshCorePageProps> = ({ baseUrl, sourceId, e
   );
 
   // Muted channels never light the sidebar Channels dot (#5487); muted DM peers and
-  // rooms light no dot either (#6261).
+  // rooms light no dot either (#6261). Include DB-only nodes so 12-hex inbound DM
+  // prefixes canonicalize identically to MeshCoreDirectMessagesView.
   const channelMute = useOptionalMuteSettings();
+  const allKnownContacts = useMemo(() => mergeKnownContacts(contacts, nodes), [contacts, nodes]);
   const unread = useMeshCoreUnread({
     baseUrl,
     sourceId,
     messages,
-    contacts,
+    contacts: allKnownContacts,
     selfKey: status?.localNode?.publicKey,
     enabled: enabled ?? true,
     isChannelMuted: channelMute?.isChannelMuted,

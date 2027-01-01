@@ -21,7 +21,7 @@ vi.mock('react-i18next', async () => {
 
 vi.mock('../../contexts/AuthContext', async () => ({
   AuthContext: (await import('react')).createContext(null),
-  useAuth: () => ({ hasPermission: () => true }),
+  useAuth: () => ({ authStatus: { authenticated: true }, hasPermission: () => true }),
 }));
 
 vi.mock('../../contexts/SettingsContext', () => ({
@@ -91,6 +91,7 @@ function makeActions(overrides: Partial<MeshCoreActions> = {}): MeshCoreActions 
     pingContactZeroHop: vi.fn().mockResolvedValue({ ok: false, error: 'no reply' }),
     discoverContactPath: vi.fn().mockResolvedValue({ suggestedTimeoutMs: 0, discoveryTimeoutMs: 30000 }),
     removeContact: vi.fn().mockResolvedValue(true),
+    addContactToDevice: vi.fn().mockResolvedValue({ success: true, status: 'added' }),
     exportContact: vi.fn().mockResolvedValue(null),
     getNeighbours: vi.fn().mockResolvedValue(null),
     loginRemote: vi.fn().mockResolvedValue({ success: false }),
@@ -969,5 +970,219 @@ describe('MeshCoreDirectMessagesView — DM list parity (#6259)', () => {
     renderView([]);
     fireEvent.change(screen.getByTitle('Sort by'), { target: { value: 'name' } });
     expect(JSON.parse(localStorage.getItem('meshcoreDmSort') || '{}').field).toBe('name');
+  });
+});
+
+describe('MeshCoreDirectMessagesView — DB-only persisted nodes fallback', () => {
+  const DB_COMPANION_PK = 'c'.repeat(64);
+  const DB_REPEATER_PK = 'd'.repeat(64);
+
+  it('renders full details for a DB-only companion without falsely claiming Not-in-radio or 1970 firstHeard', () => {
+    const dbNodes: MeshCoreNode[] = [
+      {
+        publicKey: DB_COMPANION_PK,
+        name: 'Field Companion',
+        advType: 1,
+        latitude: 37.42,
+        longitude: -122.14,
+        rssi: -75,
+        snr: 6,
+        firstHeard: 0,
+        lastHeard: Date.now() - 60_000,
+      },
+    ];
+    render(
+      <MeshCoreDirectMessagesView
+        messages={[]}
+        contacts={[]}
+        nodes={dbNodes}
+        status={makeStatus()}
+        actions={makeActions()}
+        initialSelectedContact={DB_COMPANION_PK}
+      />,
+    );
+
+    expect(screen.getByText('Field Companion')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Type a message…')).toBeTruthy();
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+    expect(document.body.textContent).not.toContain('1970');
+  });
+
+  it('marks a DB-only node as not-on-device (showing Add to radio & disabling Export, keeping QR enabled) once Companion contacts have loaded', () => {
+    const dbNodes: MeshCoreNode[] = [
+      {
+        publicKey: DB_COMPANION_PK,
+        name: 'Field Companion',
+        advType: 1,
+        latitude: 37.42,
+        longitude: -122.14,
+        lastHeard: Date.now() - 60_000,
+      },
+    ];
+    const { unmount } = render(
+      <MeshCoreDirectMessagesView
+        messages={[]}
+        contacts={[realContact]}
+        nodes={dbNodes}
+        status={makeStatus()}
+        actions={makeActions()}
+        initialSelectedContact={DB_COMPANION_PK}
+      />,
+    );
+
+    expect(screen.getByText('Field Companion')).toBeTruthy();
+    expect(screen.getByTestId('meshcore-not-on-device')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to radio' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'QR Code' })).toBeEnabled();
+    unmount();
+
+    // Contacts containing only the synthetic local row (before get_contacts finishes)
+    // must NOT falsely flag DB-only nodes as off-device.
+    const localOnlyContact: MeshCoreContact = {
+      publicKey: makeStatus().localNode!.publicKey,
+      advName: 'Self (local)',
+      advType: 1,
+      isLocal: true,
+    };
+    const { unmount: u2 } = render(
+      <MeshCoreDirectMessagesView
+        messages={[]}
+        contacts={[localOnlyContact]}
+        nodes={dbNodes}
+        status={makeStatus()}
+        actions={makeActions()}
+        initialSelectedContact={DB_COMPANION_PK}
+      />,
+    );
+    expect(screen.getByText('Field Companion')).toBeTruthy();
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+    u2();
+
+    // Repeater sources do not have a Companion contact table, so no not-on-device banner.
+    render(
+      <MeshCoreDirectMessagesView
+        messages={[]}
+        contacts={[realContact]}
+        nodes={dbNodes}
+        status={{ ...makeStatus(), deviceType: 2, deviceTypeName: 'Repeater' }}
+        actions={makeActions()}
+        initialSelectedContact={DB_COMPANION_PK}
+      />,
+    );
+    expect(screen.getByText('Field Companion')).toBeTruthy();
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+  });
+
+  it('hides the DM composer and renders details for a DB-only repeater', () => {
+    const dbNodes: MeshCoreNode[] = [
+      {
+        publicKey: DB_REPEATER_PK,
+        name: 'Ridge Repeater',
+        advType: 2,
+        latitude: 37.45,
+        longitude: -122.20,
+        lastHeard: Date.now() - 60_000,
+      },
+    ];
+    render(
+      <MeshCoreDirectMessagesView
+        messages={[]}
+        contacts={[]}
+        nodes={dbNodes}
+        status={makeStatus()}
+        actions={makeActions()}
+        initialSelectedContact={DB_REPEATER_PK}
+      />,
+    );
+
+    expect(screen.getByText('Ridge Repeater')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Type a message…')).toBeNull();
+    expect(screen.getByText(/Repeaters cannot receive direct messages/i)).toBeTruthy();
+    expect(screen.queryByTestId('meshcore-not-on-device')).toBeNull();
+  });
+
+  it('canonicalizes 12-hex inbound DM prefixes and filters DB-only historical peers by type, favorites, and valid position', () => {
+    const selfPk = makeStatus().localNode!.publicKey;
+    const peerA = 'c1'.repeat(32);
+    const peerB = 'd2'.repeat(32);
+    const dbNodes: MeshCoreNode[] = [
+      {
+        publicKey: peerA.toUpperCase(),
+        name: 'Evicted Companion',
+        advType: 1,
+        snr: 4.5,
+        latitude: 37.42,
+        longitude: -122.14,
+        isFavorite: true,
+        lastHeard: Date.now() - 60_000,
+      },
+      {
+        publicKey: peerB,
+        name: 'NullIsland Sensor',
+        advType: 4,
+        latitude: 0,
+        longitude: 0,
+        lastHeard: Date.now() - 60_000,
+      },
+    ];
+    const dmMessages: MeshCoreMessage[] = [
+      // Outbound uses full 64-hex key, inbound uses 12-hex prefix — must merge into one row.
+      {
+        id: 'dm-out-1',
+        fromPublicKey: selfPk,
+        toPublicKey: peerA,
+        text: 'ping',
+        timestamp: Date.now() - 20_000,
+        messageType: 'text',
+      } as unknown as MeshCoreMessage,
+      {
+        id: 'dm-in-1',
+        fromPublicKey: peerA.slice(0, 12),
+        toPublicKey: selfPk,
+        text: 'pong',
+        timestamp: Date.now() - 10_000,
+        messageType: 'text',
+      } as unknown as MeshCoreMessage,
+      {
+        id: 'dm-in-2',
+        fromPublicKey: peerB,
+        toPublicKey: selfPk,
+        text: 'sensor msg',
+        timestamp: Date.now() - 5_000,
+        messageType: 'text',
+      } as unknown as MeshCoreMessage,
+    ];
+    render(
+      <MeshCoreDirectMessagesView
+        messages={dmMessages}
+        contacts={[]}
+        nodes={dbNodes}
+        status={makeStatus()}
+        actions={makeActions()}
+      />,
+    );
+
+    const rowNames = () =>
+      Array.from(document.querySelectorAll('.mc-node-row .mc-node-row-display-name')).map((el) => el.textContent || '');
+    // Single merged row for peerA (pinned first as favorite despite case difference) + peerB.
+    expect(rowNames()).toEqual(['Evicted Companion', 'NullIsland Sensor']);
+
+    // withPosition keeps peerA (valid coords) and drops peerB (Null Island 0,0).
+    const filter = screen.getByTitle('messages.filter_conversations_title') as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: 'withPosition' } });
+    expect(rowNames()).toEqual(['Evicted Companion']);
+
+    // Reset dmFilter and filter by Sensor role (advType=4).
+    fireEvent.change(filter, { target: { value: 'all' } });
+    const typeSelect = screen.getByTitle('Filter by node type') as HTMLSelectElement;
+    fireEvent.change(typeSelect, { target: { value: '4' } });
+    expect(rowNames()).toEqual(['NullIsland Sensor']);
+
+    // Selecting the mixed-case DB-only peer still renders its live DM messages.
+    fireEvent.change(typeSelect, { target: { value: 'all' } });
+    fireEvent.click(screen.getByText('Evicted Companion'));
+    expect(screen.getAllByText('ping').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('pong').length).toBeGreaterThan(0);
   });
 });
