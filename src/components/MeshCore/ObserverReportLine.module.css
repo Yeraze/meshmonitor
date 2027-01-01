@@ -1,0 +1,14 @@
+/* The CoreScope observer line under one of our own MeshCore sends (#7015). */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.line svg {
+  flex-shrink: 0;
+}

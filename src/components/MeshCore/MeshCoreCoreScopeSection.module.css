@@ -1,0 +1,14 @@
+/* MeshCoreCoreScopeSection (#7015). */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+/* Outranks `.meshcore-form-view input { width: 100% }`. */
+.row input[type='url'] {
+  flex: 1 1 16rem;
+  width: auto;
+}

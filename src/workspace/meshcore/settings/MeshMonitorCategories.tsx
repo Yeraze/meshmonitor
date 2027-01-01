@@ -2,7 +2,7 @@
  * A MeshCore device's In MeshMonitor pages on the row kit (note s8n4):
  * Connection (connect / disconnect, the local node and Answer discovery
  * requests), Receive-only (strict), Regions (the saved regions), Reactions,
- * Required repeaters (Any/All) and Notifications (audio). Each sends today's
+ * Required repeaters (Any/All), CoreScope observers and Notifications (audio). Each sends today's
  * request(s): the switches that saved as you go today still do (Answer
  * discovery, Receive-only, a region added or removed); Reactions, Required
  * repeaters and Notifications save from the page's own bar (s8n4), sending
@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../../components/icons';
 import { useToast } from '../../../components/ToastContainer';
 import { MeshCoreReceiveOnlyNote } from '../../../components/MeshCore/MeshCoreReceiveOnlyNote';
+import { useCoreScopeUrl } from '../../../components/MeshCore/hooks/useCoreScopeUrl';
 import type { SavedRegion } from '../../../components/MeshCore/hooks/useMeshCore';
 import { useCsrfFetch } from '../../../hooks/useCsrfFetch';
 import ChannelSoundPicker from '../../../components/ChannelSoundPicker';
@@ -23,6 +24,7 @@ import type { MeshCoreContact } from '../../../utils/meshcoreHelpers';
 import { RELAY_ADV_TYPES, readRequiredRepeaters, type RequiredRepeaterMode } from '../../../utils/meshcoreHeardBy';
 import { MC_REACTION_FORMAT_VERSION } from '../../../utils/meshcoreReactions';
 import { MESHCORE_REACTIONS_OUTBOUND_DEFAULT, resolveReactionsOutbound } from '../../../utils/meshcoreReactionTarget';
+import SettingText from '../../settings/kit/SettingText';
 import SettingSelect from '../../settings/kit/SettingSelect';
 import { useDraft } from './useDraft';
 import { appBasename } from '../../../init';
@@ -476,6 +478,46 @@ export function RequiredRepeatersCategory({ sourceId, readOnly }: CategoryProps)
         saving={saving}
         blocked={off}
         onSave={() => void save()}
+        onDiscard={draft.discard}
+      />
+    </McPage>
+  );
+}
+
+/** The CoreScope URL this source asks who heard its sends (#7015); empty = off. */
+export function CoreScopeCategory({ sourceId, readOnly }: CategoryProps) {
+  const { t } = useTranslation();
+  const off = useReadOnly(readOnly);
+  const { showToast } = useToast();
+  const { canEdit, loaded, saved, saving, save } = useCoreScopeUrl(sourceId);
+  const draft = useDraft({ url: saved });
+  const label = t('meshcore.corescope.url_label', 'CoreScope URL');
+  const blocked = off || !canEdit || !loaded;
+  const onSave = async () => {
+    const error = await save(draft.value('url'));
+    if (error) showToast(error, 'error');
+    else draft.discard();
+  };
+  return (
+    <McPage>
+      <SettingGroup>
+        <SettingRow id="meshcore.corescopeUrl" label={label} help={t('meshcore.corescope.help')}>
+          <SettingText
+            value={draft.value('url')}
+            placeholder="https://corescope.example.com"
+            readOnly={blocked || saving}
+            onChange={(v) => draft.set('url', v)}
+          />
+        </SettingRow>
+      </SettingGroup>
+      <McDock
+        changes={draft.isChanged('url') ? [label] : []}
+        page={t('workspace.meshcore.settings.corescope')}
+        sends={t('workspace.settings.savebar.sends_nothing')}
+        saveLabel={t('common.save', 'Save')}
+        saving={saving}
+        blocked={blocked}
+        onSave={() => void onSave()}
         onDiscard={draft.discard}
       />
     </McPage>

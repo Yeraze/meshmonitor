@@ -11954,5 +11954,13 @@
   "messages.quick_messages_no_text": "Add the message text",
   "messages.quick_messages_meshcore": "Too long for MeshCore",
   "messages.quick_messages_save_failed": "Could not save your quick messages. Try again.",
-  "messages.quick_messages_load_failed": "Could not load your quick messages."
+  "messages.quick_messages_load_failed": "Could not load your quick messages.",
+  "meshcore.observer_report.count_one": "Heard by {{count}} observer",
+  "meshcore.observer_report.count_other": "Heard by {{count}} observers",
+  "meshcore.observer_report.tooltip": "CoreScope observers that received this message",
+  "meshcore.corescope.title": "CoreScope observers",
+  "meshcore.corescope.url_label": "CoreScope URL",
+  "meshcore.corescope.saved": "CoreScope URL saved",
+  "meshcore.corescope.help": "Shows under each message you send how many observers of this CoreScope instance received it, and in which regions. MeshMonitor asks 10, 30 and 60 seconds after a send. It gives the instance only the packet hash, never the text, and sends nothing on the mesh. For a direct message the count needs a repeater in your radio's range to relay it. Leave empty to turn this off.",
+  "workspace.meshcore.settings.corescope": "CoreScope observers"
 }

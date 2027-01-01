@@ -78,6 +78,7 @@ export const MESHCORE_FIELDS: MeshCoreField[] = [
   { id: 'meshcore.meshcoreReactionsOutboundEnabled', categoryId: 'reactions', labelKey: 'meshcore.reactions.settings.outbound_label' },
   { id: 'meshcore.meshcoreReactionsAckOnReceive', categoryId: 'reactions', labelKey: 'meshcore.reactions.settings.ack_label' },
   { id: 'meshcore.requiredRepeaterMode', categoryId: 'required-repeaters', labelKey: 'meshcore.required_repeater.mode_label' },
+  { id: 'meshcore.corescopeUrl', categoryId: 'corescope', labelKey: 'meshcore.corescope.url_label' },
   { id: 'meshcore.display.maxNodeAgeHours', categoryId: 'display', labelKey: 'settings.node_window_label' },
   { id: 'meshcore.display.maxInfraNodeAgeHours', categoryId: 'display', labelKey: 'meshcore.settings.node_display.max_infra_age_label', fallback: 'Maximum Age of Infrastructure Nodes (hours)' },
   { id: 'meshcore.display.hideIncompleteNodes', categoryId: 'display', labelKey: 'settings.hide_incomplete_nodes' },

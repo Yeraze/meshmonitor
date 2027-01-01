@@ -74,6 +74,8 @@ export const meshcoreMessagesSqlite = sqliteTable('meshcore_messages', {
   // The channel's name when its slot on THIS source was removed or given another
   // key (#7003, migration 276). Null on every other keyed row.
   keyChannelName: text('keyChannelName'),
+  // CoreScope observer count of our own send, as JSON (#7015).
+  observerReport: text('observerReport'),
 
   // Message type (for future use: text, location, etc.)
   messageType: text('messageType').default('text'),
@@ -117,6 +119,7 @@ export const meshcoreMessagesPostgres = pgTable('meshcore_messages', {
   keyChannelIdx: pgInteger('keyChannelIdx'),
   keyFingerprint: pgText('keyFingerprint'),
   keyChannelName: pgText('keyChannelName'),
+  observerReport: pgText('observerReport'),
   messageType: pgText('messageType').default('text'),
   delivered: pgBoolean('delivered').default(false),
   deliveredAt: pgBigint('deliveredAt', { mode: 'number' }),
@@ -152,6 +155,7 @@ export const meshcoreMessagesMysql = mysqlTable('meshcore_messages', {
   keyChannelIdx: myInt('keyChannelIdx'),
   keyFingerprint: myVarchar('keyFingerprint', { length: 32 }),
   keyChannelName: myVarchar('keyChannelName', { length: 255 }),
+  observerReport: myText('observerReport'),
   messageType: myVarchar('messageType', { length: 32 }).default('text'),
   delivered: myBoolean('delivered').default(false),
   deliveredAt: myBigint('deliveredAt', { mode: 'number' }),

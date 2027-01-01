@@ -30,6 +30,7 @@ import { UiIcon } from '../../components/icons';
 import { MuteMenu } from '../../components/notifications/MuteMenu';
 import { MeshCoreClockOffset } from '../../components/MeshCore/MeshCoreClockOffset';
 import { heardByModel } from '../../components/MeshCore/HeardByBubble';
+import { ObserverReportLine } from '../../components/MeshCore/ObserverReportLine';
 import type { MeshCoreMessage } from '../../components/MeshCore/hooks/useMeshCore';
 import { isReactableRow, reactionEmojiOptions } from '../../components/MeshCore/meshcoreReactionClient';
 import { RESEND_MAX, resendAvailability, type ResendAvailabilityOpts } from '../../components/MeshCore/meshcoreResend';
@@ -281,6 +282,7 @@ export default function MeshCoreChannelThread({ idx }: { idx: number }) {
           </p>
         )}
         {ownSend && heardBox(row)}
+        {ownSend && <ObserverReportLine report={m.observerReport} />}
       </>
     );
   };

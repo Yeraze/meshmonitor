@@ -26,7 +26,7 @@ describe('8-22-settings-list', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings' });
     await within(nav).findByText('EU/UK (Narrow)');
     expect(within(nav).getByText('On the radio · 12')).toBeInTheDocument();
-    expect(within(nav).getByText('In MeshMonitor · 8')).toBeInTheDocument();
+    expect(within(nav).getByText('In MeshMonitor · 9')).toBeInTheDocument();
     await within(nav).findByText('3 of 8');
     expect(within(nav).getByText('Serial CLI')).toBeInTheDocument();
     expect(within(nav).getByText('TCP')).toBeInTheDocument();

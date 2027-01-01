@@ -213,6 +213,8 @@ import {
   isChannelEchoObservable,
   tryDecodeGroupDataPayload,
   tryDecodeGroupTextPayload,
+  encodeGroupDataPayload,
+  encodeGroupTextPayload,
 } from './utils/meshcoreGroupEcho.js';
 import { getMeshCoreSourcePkiKeyStore } from './services/meshcoreSourcePkiKeyStore.js';
 import { deriveMeshCoreDmSecret, tryDecodeDmTextPayload } from './utils/meshcoreDmCrypto.js';
@@ -251,6 +253,8 @@ import {
   type ManualMeshTxStatus,
 } from './services/meshcoreManualTxQueue.js';
 import { parseObserverFrame, meshCorePacketHashOrUndefined } from './services/meshcoreObserverPacket.js';
+import { meshcoreCoreScopeService, meshCorePayloadHash } from './services/meshcoreCoreScopeService.js';
+import { parseMeshCoreObserverReport, type MeshCoreObserverReport } from '../utils/meshcoreObserverReport.js';
 import { getPayloadTypeName, getRouteTypeName } from '@michaelhart/meshcore-decoder';
 import {
   fetchNeighbourPages,
@@ -1155,6 +1159,8 @@ export interface MeshCoreMessage extends MeshCoreReactionFields {
   /** True while the automated echo-miss retry (#3979) is armed for this
    *  message (#5512). Computed on read; never persisted. */
   autoRetryPending?: boolean;
+  /** How many CoreScope observers heard this own send (#7015). */
+  observerReport?: MeshCoreObserverReport | null;
 }
 
 export interface MeshCoreStatus {
@@ -3681,6 +3687,64 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     this.pendingChannelSends.set(messageId, { channelIdx, sentAt: now, text, ...(extra ?? {}) });
   }
 
+  /**
+   * Ask CoreScope who heard this channel send (#7015). A channel packet is a pure
+   * function of key, name, text and timestamp, so its hash is known without hearing
+   * an echo. If the radio cut the text short the hash is wrong and finds nothing;
+   * an echo then supplies the right one ({@link followEchoInCoreScope}). HTTP only.
+   */
+  private async followChannelSendInCoreScope(
+    messageId: string,
+    channelIdx: number,
+    wire: { payloadHex: string } | { datagramHex: string } | { text: string; senderTimestamp: number },
+    isResend: boolean,
+  ): Promise<void> {
+    try {
+      if (!(await meshcoreCoreScopeService.getUrl(this.sourceId))) return;
+      let payloadType = MeshCoreManager.PAYLOAD_TYPE_GRP_TXT;
+      let payloadHex: string;
+      if ('payloadHex' in wire) {
+        payloadHex = wire.payloadHex;
+      } else {
+        const secret = await this.loadChannelSecret(channelIdx);
+        if (!secret) return;
+        if ('datagramHex' in wire) {
+          payloadType = MeshCoreManager.PAYLOAD_TYPE_GRP_DATA;
+          payloadHex = encodeGroupDataPayload(secret, MCO_ADVANCED_DATA_TYPE, Buffer.from(wire.datagramHex, 'hex'));
+        } else {
+          const name = this.localNode?.name;
+          if (!name) return;
+          payloadHex = encodeGroupTextPayload(secret, name, wire.text, wire.senderTimestamp);
+        }
+      }
+      this.followInCoreScope(messageId, meshCorePayloadHash(payloadType, payloadHex), isResend);
+    } catch (err) {
+      logger.debug(`[MeshCore:${this.sourceId}] CoreScope lookup not started: ${(err as Error).message}`);
+    }
+  }
+
+  /** The same from a heard copy of our packet: the only way to learn a DM's hash. */
+  private followEchoInCoreScope(messageId: string, rawHex: unknown): void {
+    const hash = typeof rawHex === 'string' ? meshCorePacketHashOrUndefined(rawHex) : undefined;
+    if (!hash || this.messages.some((m) => m.id === messageId && m.reactionEmoji)) return;
+    this.followInCoreScope(messageId, hash, false);
+  }
+
+  private followInCoreScope(messageId: string, hash: string, restart: boolean): void {
+    void meshcoreCoreScopeService.track({
+      sourceId: this.sourceId,
+      messageId,
+      hash,
+      restart,
+      onReport: async (observerReport) => {
+        if (!(await databaseService.meshcore.saveObserverReport(this.sourceId, messageId, observerReport))) return;
+        const msg = this.messages.find((m) => m.id === messageId);
+        if (msg) msg.observerReport = observerReport;
+        dataEventEmitter.emitMeshCoreMessageUpdated({ id: messageId, observerReport }, this.sourceId);
+      },
+    });
+  }
+
   /** Remember a raw send so the radio's copy of it can be dropped (#6282). */
   private registerOwnRawEcho(wireSecond: number, wireText: string, now: number = Date.now()): void {
     for (const [k, until] of this.ownRawEchoes) if (until <= now) this.ownRawEchoes.delete(k);
@@ -3866,6 +3930,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // copy arriving mid-write is still dropped.
       if (this.attributedChannelEchoes.has(match.echoKey)) return;
       this.attributedChannelEchoes.set(match.echoKey, now);
+      this.followEchoInCoreScope(match.messageId, data.raw_hex);
 
       const snr = typeof data.snr === 'number' ? data.snr : null;
       const run = this.channelEchoAttributionQueue.then(() => this.attributeChannelEcho(match, snr, now));
@@ -3935,6 +4000,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       // is still dropped.
       if (this.attributedDmEchoes.has(match.echoKey)) return;
       this.attributedDmEchoes.set(match.echoKey, now);
+      this.followEchoInCoreScope(match.messageId, data.raw_hex);
 
       const snr = typeof data.snr === 'number' ? data.snr : null;
       // Reuse the channel attribution queue: a DM echo and a channel echo never
@@ -5774,6 +5840,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       reactionTargetSender: dbMsg.reactionTargetSender ?? null,
       reactionTargetId: dbMsg.reactionTargetId ?? null,
       reactionRawText: dbMsg.reactionRawText ?? null,
+      observerReport: parseMeshCoreObserverReport(dbMsg.observerReport),
     };
   }
 
@@ -6966,6 +7033,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
           this.registerPendingChannelSend(msgId, channelIdx!, text, {
             datagramHex: Buffer.from(datagram).toString('hex'),
           });
+          void this.followChannelSendInCoreScope(msgId, channelIdx!, { datagramHex: Buffer.from(datagram).toString('hex') }, false);
           // An echo too big for the RX log can never be heard, so Auto
           // Resend would always fire: don't arm it. Manual Resend stays.
           if (!isAutoRetry && this.isOwnChannelEchoObservable(text, region !== '', datagram.length)) {
@@ -6974,6 +7042,11 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         } else if (isChannelSend) {
           // Channel send (#3700): matched by decrypting the GRP_TXT echo.
           this.registerPendingChannelSend(existingMessageId ?? msgId, channelIdx!, text);
+          if (!reaction) {
+            void this.followChannelSendInCoreScope(
+              existingMessageId ?? msgId, channelIdx!, { text, senderTimestamp }, existingMessageId !== undefined,
+            );
+          }
 
           // Arm the automated channel-send auto-retry (#3979 Part 2) when the
           // caller opted in AND this is not itself a resend. Gated on the global
@@ -7129,6 +7202,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
         payloadHex: built.payloadHex,
         senderName,
       });
+      void this.followChannelSendInCoreScope(o.resend.messageId, channelIdx, { payloadHex: built.payloadHex }, true);
       return { ok: true, senderTimestamp: ts };
     }
 
@@ -7153,6 +7227,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     dataEventEmitter.emitMeshCoreMessage(sentMessage, this.sourceId);
     this.recordMessageEvent(msgId, 'submitted', 'observed');
     this.registerPendingChannelSend(msgId, channelIdx, text, { payloadHex: built.payloadHex, senderName });
+    void this.followChannelSendInCoreScope(msgId, channelIdx, { payloadHex: built.payloadHex }, false);
     void this.maybeArmAutoResend(msgId, sentMessage.toPublicKey!);
     logger.debug(`[MeshCore:${this.sourceId}] Raw channel send as override name (${built.wireText.length} chars)`);
     return { ok: true, senderTimestamp: ts, message: sentMessage };
@@ -8124,6 +8199,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       });
       if (!response.success) return false;
       this.registerPendingChannelSend(messageId, channelIdx, text, { datagramHex });
+      void this.followChannelSendInCoreScope(messageId, channelIdx, { datagramHex }, true);
       return true;
     } catch (err) {
       logger.warn(`[MeshCore:${this.sourceId}] Picture resend failed: ${(err as Error).message}`);

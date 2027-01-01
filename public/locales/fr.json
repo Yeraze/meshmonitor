@@ -11906,5 +11906,13 @@
     "meshcore.security.read_failed": "L'appareil n'a pas fourni sa clé privée. Le message en haut de la page indique pourquoi.",
     "meshcore.security.private_key_placeholder": "Collez une clé privée hexadécimale (128 caractères)",
     "meshcore.route_detail_confidence": "{{name}} : sûr à {{percent}} %",
-    "meshcore.route_detail_other_matches": "Autres répéteurs avec ce hachage"
+    "meshcore.route_detail_other_matches": "Autres répéteurs avec ce hachage",
+    "meshcore.observer_report.count_one": "Entendu par {{count}} observateur",
+    "meshcore.observer_report.count_other": "Entendu par {{count}} observateurs",
+    "meshcore.observer_report.tooltip": "Observateurs CoreScope ayant reçu ce message",
+    "meshcore.corescope.title": "Observateurs CoreScope",
+    "meshcore.corescope.url_label": "URL CoreScope",
+    "meshcore.corescope.saved": "URL CoreScope enregistrée",
+    "meshcore.corescope.help": "Affiche sous chaque message envoyé combien d'observateurs de cette instance CoreScope l'ont reçu, et dans quelles régions. MeshMonitor interroge l'instance 10, 30 et 60 secondes après un envoi. Il ne lui transmet que l'empreinte du paquet, jamais le texte, et n'émet rien sur le réseau maillé. Pour un message direct, il faut qu'un répéteur à portée de votre radio le relaie. Laissez vide pour désactiver.",
+    "workspace.meshcore.settings.corescope": "Observateurs CoreScope"
 }
