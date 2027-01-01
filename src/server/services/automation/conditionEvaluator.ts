@@ -5,7 +5,7 @@
  * Operands may be literals or `{{ }}` templates (resolved async, incl. var.*).
  * Unknown/missing data evaluates to false (a condition never throws).
  */
-import type { AutomationNode, NumericOp } from '../../../types/automation.js';
+import { type AutomationNode, NUMERIC_OPS, type NumericOp } from '../../../types/automation.js';
 import {
   type EngineEvalContext,
   resolveFieldValue,
@@ -67,7 +67,7 @@ function stringCompare(op: string, a: string, b: string): boolean {
 
 function asNumber(v: unknown): number {
   if (typeof v === 'number') return v;
-  if (typeof v === 'string') return Number(v);
+  if (typeof v === 'string') return v.trim().length === 0 ? NaN : Number(v);
   if (typeof v === 'boolean') return v ? 1 : 0;
   return NaN;
 }
@@ -144,13 +144,19 @@ export async function evaluateCondition(node: AutomationNode, ctx: EngineEvalCon
         if (typeof value === 'number') return value !== 0;
         return String(value).length > 0;
       }
+      const op = String(p.op);
       const right = await resolveOperand(ctx, p.value);
-      const rn = asNumber(right);
-      const ln = asNumber(value);
-      if (Number.isFinite(rn) && Number.isFinite(ln)) {
-        return numericCompare(String(p.op), ln, rn);
+      if (NUMERIC_OPS.includes(op as NumericOp)) {
+        if (value == null || right == null) return false;
+        const rn = asNumber(right);
+        const ln = asNumber(value);
+        if (Number.isFinite(rn) && Number.isFinite(ln)) {
+          return numericCompare(op, ln, rn);
+        }
+        const stringOp = op === '==' ? 'eq' : op === '!=' ? 'neq' : op;
+        return stringCompare(stringOp, String(value), String(right));
       }
-      return stringCompare(String(p.op), String(value ?? ''), String(right ?? ''));
+      return stringCompare(op, String(value ?? ''), String(right ?? ''));
     }
 
     case 'condition.distance': {
