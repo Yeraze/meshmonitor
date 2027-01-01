@@ -72,6 +72,12 @@ const TIME_12H_OPTIONS: Intl.DateTimeFormatOptions = {
   hour12: true
 };
 
+const DATE_PARTS_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+};
+
 const TIME_24H_OPTIONS: Intl.DateTimeFormatOptions = {
   hour: '2-digit',
   minute: '2-digit',
@@ -95,12 +101,20 @@ export function formatTime(date: Date, format: TimeFormat = '24', timeZone?: str
  * Formats a date according to the user's preferred date format
  * @param date - Date object to format
  * @param format - 'MM/DD/YYYY', 'DD/MM/YYYY', or 'YYYY-MM-DD' (ISO 8601)
+ * @param timeZone - IANA zone to render in (#7019); the runtime's zone when absent
  * @returns Formatted date string
  */
-export function formatDate(date: Date, format: DateFormat = 'MM/DD/YYYY'): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const year = date.getFullYear();
+export function formatDate(date: Date, format: DateFormat = 'MM/DD/YYYY', timeZone?: string): string {
+  let month = String(date.getMonth() + 1).padStart(2, '0');
+  let day = String(date.getDate()).padStart(2, '0');
+  let year = String(date.getFullYear());
+  if (timeZone && !Number.isNaN(date.getTime())) {
+    const parts = getZonedDateTimeFormat('en-US', DATE_PARTS_OPTIONS, timeZone).formatToParts(date);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+    month = part('month');
+    day = part('day');
+    year = part('year');
+  }
 
   if (format === 'DD/MM/YYYY') {
     return `${day}/${month}/${year}`;

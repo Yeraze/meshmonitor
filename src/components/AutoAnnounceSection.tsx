@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import ScheduleTimezoneHint from './ScheduleTimezoneHint';
 import { isValidCron } from 'cron-validator';
 
 import { Channel } from '../types/device';
@@ -482,6 +483,7 @@ const AutoAnnounceSection: React.FC<AutoAnnounceSectionProps> = ({
                   {t('automation.auto_announce.cron_help_link')}
                 </a>
               </span>
+              <ScheduleTimezoneHint />
             </label>
             <input
               id="scheduleExpression"

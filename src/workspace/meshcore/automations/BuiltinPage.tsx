@@ -28,6 +28,7 @@ import { formatDateTime } from '../../../utils/datetime';
 import type { AutoFloodStatsView } from '../../../components/MeshCore/MeshCoreAutoFloodBudget';
 import { FORWARDED_MARKER, FORWARDING_MAX_PER_WINDOW, FORWARDING_MAX_TEXT_CHARS } from '../../../types/forwarding';
 import { LEGACY_MESHCORE_ADVERT_MODE } from '../../../types/meshcoreAdvert';
+import ScheduleTimezoneHint from '../../../components/ScheduleTimezoneHint';
 import ConfirmSheet from '../../patterns/ConfirmSheet';
 import SendsLine from '../../patterns/SendsLine';
 import Sheet from '../../patterns/Sheet';
@@ -309,7 +310,7 @@ export function FieldRow({ field: f, id, values, readOnly, onChange, savedItems 
       return null;
   }
   return (
-    <SettingRow id={id} label={f.label} help={f.help} stacked={f.kind === 'textarea' || f.kind === 'multi'}>
+    <SettingRow id={id} label={f.label} help={f.cron ? <>{f.help} <ScheduleTimezoneHint className="" /></> : f.help} stacked={f.kind === 'textarea' || f.kind === 'multi'}>
       {control}
       {f.bytes && <ByteCount {...f.bytes(values)} />}
       {f.warn && (!f.warnIf || f.warnIf(values)) && <Warn>{f.warn}</Warn>}

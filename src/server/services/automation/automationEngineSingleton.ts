@@ -14,6 +14,7 @@ import type { MeshCoreMessage } from '../../meshcoreManager.js';
 import type { ReticulumMessageRow } from '../../../db/repositories/reticulum.js';
 import { AutomationEngineService } from './automationEngineService.js';
 import { VariableResolver } from './variableResolver.js';
+import { getScheduleTimezone } from '../../utils/scheduleTimezone.js';
 import { createMeshActionDeps } from './meshActionDeps.js';
 import { createMeshNodeDataProvider } from './meshNodeData.js';
 import { estimateHomeFromNodeHistory } from './leftHomeFromHistory.js';
@@ -78,6 +79,7 @@ export async function startAutomationEngine(): Promise<void> {
     varResolver,
     deps: createMeshActionDeps(),
     data: createMeshNodeDataProvider(),
+    defaultTimezone: getScheduleTimezone,
     homeAnchorsRepo: databaseService.automationHomeAnchorsRepo,
     fireStateRepo: databaseService.automationFireStateRepo,
     estimateHomeFromHistory: async (nodeNum, thresholdMeters) => {

@@ -76,7 +76,7 @@ node(s) in **Dashboard → Sources**.
 | `DATABASE_PATH` | SQLite database file path | `/data/meshmonitor.db` |
 | `TRACEROUTE_HISTORY_LIMIT` | Traceroute history rows to keep per node pair | `50` |
 | `BASE_URL` | Base path if serving from subfolder (e.g., `/meshmonitor`). Trailing slashes are stripped, so `/meshmonitor//` works like `/meshmonitor`. | `/` (root) |
-| `TZ` | Timezone for log timestamps and scheduled tasks | `UTC` |
+| `TZ` | Timezone for log timestamps and scheduled tasks. Automation schedules can use another zone: see [Schedule time zone](/features/global-settings#schedule-time-zone) | `UTC` |
 | `PUID` / `PGID` | Docker: uid/gid of the unprivileged `node` user every process runs as. See [Docker Security](/configuration/production#docker-security) | `1000` / `1000` |
 
 ### Meshtastic Connection Variables
