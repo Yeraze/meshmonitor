@@ -712,15 +712,15 @@ describe('GET /poll: every section is gated on the source its data comes from', 
   });
 
   describe('an admin', () => {
-    it('gets every section for a named source, and every section but messages with none named', async () => {
+    it('gets every section for a named source, and all but the source-only ones with none named', async () => {
       const admin = await harness.loginAs(harness.admin);
 
       const named = await admin.get('/poll').query({ sourceId: harness.sourceB });
       const unscoped = await admin.get('/poll');
 
       expect(Object.keys(named.body).sort()).toEqual(ALL_KEYS);
-      // No messages section without a sourceId, for any caller (as before).
-      expect(Object.keys(unscoped.body).sort()).toEqual(ALL_KEYS.filter((key) => key !== 'messages'));
+      // These two need a sourceId, for any caller.
+      expect(Object.keys(unscoped.body).sort()).toEqual(ALL_KEYS.filter((key) => key !== 'messages' && key !== 'hiddenVirtualChannels'));
       expect(nodeNames(named.body)).toEqual([B_ONLY_NAME, B.name].sort());
       expect(text(named.body.deviceConfig)).toContain(B.deviceConfig);
       expect(named.body.deviceNodeNums).toEqual([SHARED_NUM, ONLY_B_NUM]);

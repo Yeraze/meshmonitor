@@ -184,6 +184,8 @@ export interface PollData {
   messages?: RawMessage[];
   unreadCounts?: UnreadCounts;
   channels?: Channel[];
+  /** Virtual channels that only repeat a radio slot of this source (#7025). */
+  hiddenVirtualChannels?: number[];
   telemetryNodes?: TelemetryNodes;
   config?: PollConfig;
   deviceConfig?: DeviceConfig;

@@ -2779,6 +2779,7 @@ function App() {
           <ChannelsTab
             channels={channels}
             channelDatabaseEntries={channelDatabaseEntries}
+            hiddenVirtualChannels={pollData?.hiddenVirtualChannels}
             channelMessages={channelMessages}
             messages={messages}
             currentNodeId={currentNodeId}

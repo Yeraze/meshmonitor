@@ -113,6 +113,8 @@ export interface ChannelsTabProps {
    * arrays is needed in this component.
    */
   sourceId?: string | null;
+  /** Virtual channels to leave out: each only repeats a radio slot (#7025). */
+  hiddenVirtualChannels?: readonly number[];
 
   // Connection state
   connectionStatus: string;
@@ -219,6 +221,7 @@ export default function ChannelsTab({
   messages,
   currentNodeId,
   sourceId = null,
+  hiddenVirtualChannels,
   connectionStatus,
   txDisabled = false,
   composerTxDisabled = txDisabled,
@@ -262,7 +265,8 @@ export default function ChannelsTab({
   const { t } = useTranslation();
   // Protocol stripe on each bubble (#5744). No source type (legacy
   // single-source view) reads as Meshtastic.
-  const meshProtocol = sourceTypeMeshProtocol(useSource().sourceType);
+  const { sourceType } = useSource();
+  const meshProtocol = sourceTypeMeshProtocol(sourceType);
   const { nodes } = useNodes();
   // Status message per sender, for the avatar badge (#5645). One pass over the
   // node list rather than a lookup per message row.
@@ -573,6 +577,7 @@ export default function ChannelsTab({
     return Array.from(channelSet)
       .filter(ch => {
         if (ch === -1) return false; // Exclude DM channel
+        if (sourceId && hiddenVirtualChannels?.includes(ch)) return false;
 
         // Check if channel has a configuration
         const channelConfig = channels.find(c => c.id === ch);
@@ -617,6 +622,24 @@ export default function ChannelsTab({
   }, [channelDatabaseEntries, setChannelInfoModal]);
 
   const availableChannels = getAvailableChannels();
+
+  // The open channel is no longer listed: move to the slot that holds its
+  // messages, found by name, else the first channel (#7025).
+  const replacementChannel = sourceId && hiddenVirtualChannels?.includes(selectedChannel)
+    ? availableChannels.find(id => id < CHANNEL_DB_OFFSET && getChannelName(id) === getChannelName(selectedChannel)) ?? availableChannels[0]
+    : undefined;
+  useEffect(() => {
+    if (replacementChannel === undefined) return;
+    setSelectedChannel(replacementChannel);
+    selectedChannelRef.current = replacementChannel;
+  }, [replacementChannel, setSelectedChannel, selectedChannelRef]);
+
+  // On a radio source, tell a virtual channel from a slot of the same name
+  // (#7025). An MQTT source lists only virtual channels, so it needs no tag.
+  const virtualTag = (channelId: number): string | null =>
+    sourceId && sourceType === 'meshtastic_tcp' && channelId >= CHANNEL_DB_OFFSET
+      ? t('meshcore.channels.virtual_tag', '(Virtual)')
+      : null;
 
   /**
    * "Send alert bell" and "Send position" (#5265).
@@ -747,7 +770,7 @@ export default function ChannelsTab({
 
                   return (
                     <option key={channelId} value={channelId} title={optionTitle}>
-                      {encryptionIcon}{locationIcon ? ` ${locationIcon}` : ''} {displayName} #{channelId} {uplink}
+                      {encryptionIcon}{locationIcon ? ` ${locationIcon}` : ''} {displayName}{virtualTag(channelId) ? ` ${virtualTag(channelId)}` : ''} #{channelId} {uplink}
                       {downlink}{unreadBadge}
                     </option>
                   );
@@ -937,6 +960,7 @@ export default function ChannelsTab({
                       <div className="channel-button-left">
                         <div className="channel-button-header">
                           <span className="channel-name"><MutedName muted={isChannelMuted(channelId)}>{displayName}</MutedName></span>
+                          {virtualTag(channelId) && <small>{virtualTag(channelId)}</small>}
                           <span className="channel-id">#{channelId}</span>
                         </div>
                         <div className="channel-button-indicators">
