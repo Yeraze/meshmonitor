@@ -171,6 +171,7 @@ describe('AutoTracerouteSection — filter combine modes (#5230)', () => {
     { nodeNum: 1, nodeId: '!00000001', longName: 'A', channel: 163, hopsAway: 1 },
     { nodeNum: 2, nodeId: '!00000002', longName: 'B', channel: 102, hopsAway: 1 },
     { nodeNum: 3, nodeId: '!00000003', longName: 'C', hopsAway: 1 }, // no channel
+    { nodeNum: 4, nodeId: '!00000004', longName: 'D', channel: 0, hopsAway: 1 },
   ];
 
   function mockApi(over: Record<string, unknown> = {}) {
@@ -189,7 +190,7 @@ describe('AutoTracerouteSection — filter combine modes (#5230)', () => {
         return Promise.resolve({ ok: true, json: async () => ({ success: true, count: 2, data: [{ id: 63, name: 'LongTurbo' }, { id: 2, name: 'LongFast' }] }) });
       }
       if (url.includes('/api/channels')) {
-        return Promise.resolve({ ok: true, json: async () => [{ id: 0, name: 'Primary' }] });
+        return Promise.resolve({ ok: true, json: async () => [{ id: 0, name: '', displayName: 'NarrowFast' }] });
       }
       if (url.includes('/api/settings')) {
         return Promise.resolve({ ok: true, json: async () => ({ tracerouteScheduleEnabled: 'false' }) });
@@ -265,6 +266,8 @@ describe('AutoTracerouteSection — filter combine modes (#5230)', () => {
     await waitFor(() => expect(container.textContent).toContain('LongTurbo'));
     expect(container.textContent).toContain('LongFast');
     expect(container.textContent).not.toContain('Ch 163');
+    // An unnamed primary shows its modem preset (#7024).
+    expect(container.textContent).toContain('NarrowFast');
   });
 
   it('warns how many nodes an AND channel scope excludes', async () => {

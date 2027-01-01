@@ -10,6 +10,7 @@ import databaseService from '../../../services/database.js';
 import { logger } from '../../../utils/logger.js';
 import { ResourceType } from '../../../types/permission.js';
 import { transformChannel } from '../../utils/channelView.js';
+import { loadChannelPresetNames } from '../../utils/unifiedChannelNames.js';
 import { loadV1Access, requireScopedSourceId } from './sourceParam.js';
 import { isAnyMeshCoreSourceType } from '../../../utils/nodeTypeCategory.js';
 import { withMeshtasticProtocol } from '../../utils/protocolRows.js';
@@ -65,12 +66,14 @@ export async function listChannelsV1(req: Request, res: Response) {
       return res.json({ success: true, count: data.length, data });
     }
 
+    const presetNameOf = await loadChannelPresetNames(allChannels, () => sourceId);
+
     // If admin, return all channels with PSKs included (admin can configure them)
     if (access.isAdmin) {
       return res.json({
         success: true,
         count: allChannels.length,
-        data: allChannels.map((c) => withMeshtasticProtocol(transformChannel(c, { includePsk: true })))
+        data: allChannels.map((c) => withMeshtasticProtocol(transformChannel(c, { includePsk: true, presetName: presetNameOf(c) })))
       });
     }
 
@@ -82,6 +85,7 @@ export async function listChannelsV1(req: Request, res: Response) {
       .filter((channel) => access.permissions.can(`channel_${channel.id}` as ResourceType, 'read', sourceId))
       .map((channel) => withMeshtasticProtocol(transformChannel(channel, {
         includePsk: access.permissions.can(`channel_${channel.id}` as ResourceType, 'write', sourceId),
+        presetName: presetNameOf(channel),
       })));
 
     res.json({
@@ -154,11 +158,13 @@ router.get('/:channelId', async (req: Request, res: Response) => {
       ? canSeeMeshcorePsk(access, channelId, sourceId)
       : access.permissions.can(channelResource, 'write', sourceId);
 
+    const presetNameOf = await loadChannelPresetNames(isMeshCore ? [] : [channel], () => sourceId);
+
     res.json({
       success: true,
       data: isMeshCore
         ? { ...transformChannel(channel, { includePsk }), protocol: 'meshcore' as const }
-        : withMeshtasticProtocol(transformChannel(channel, { includePsk }))
+        : withMeshtasticProtocol(transformChannel(channel, { includePsk, presetName: presetNameOf(channel) }))
     });
   } catch (error) {
     logger.error('Error getting channel:', error);
