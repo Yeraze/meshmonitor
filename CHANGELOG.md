@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Schedule time zone** in the global settings: pick the zone for cron schedules (Auto Announce, Timer Triggers, and Automation Engine schedules with no zone of their own) and for `{DATE}` and `{TIME}` in messages. Blank keeps the server's zone. Every cron field now says which zone it runs in, and the Workspace Auto Announce page shows its next run in that zone (#7019).
 
 ### Fixed
+- Meshtastic: the LoRa Radio Configuration summary now names **every region**, for example EU_N_868, not **Unknown (32)** (#7031).
 - Meshtastic: an unnamed primary channel now shows its source's **modem preset name** (for example NarrowFast) everywhere, not **Primary** in some views. The v1 channels API returns the same `displayName` (#7024).
 - Meshtastic: after channels are reordered, in MeshMonitor or in the Android app through a Virtual Node, **automations follow their channel** to its new slot, on that source only. Importing a channel URL no longer moves history twice (#7026).
 - Packet Monitor: scrolling sideways shows the rest of the columns instead of **blank space**, and the header stays in view when you scroll down (#7008).

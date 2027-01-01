@@ -384,6 +384,17 @@ export const REGION_SHORT_NAME: Record<number, string> = {
 };
 
 /**
+ * Every RegionCode → protobuf enum name, including 0 (UNSET), for readers that
+ * show or export the configured region. `REGION_SHORT_NAME` leaves UNSET out
+ * because its callers treat a missing name as "no region". Kept in step with
+ * the protobuf by `regionCodeMapping.test.ts` (#7031).
+ */
+export const REGION_CODE_NAMES: Record<number, string> = {
+  0: 'UNSET',
+  ...REGION_SHORT_NAME,
+};
+
+/**
  * DJB2 hash algorithm — matches the Meshtastic firmware's hash() function
  * in RadioInterface.cpp. Used to compute the default frequency slot when
  * channelNum is 0 (not explicitly set by the user).

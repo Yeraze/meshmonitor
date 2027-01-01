@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import protobuf from 'protobufjs';
 import { REGION_MAP, REGION_OPTIONS } from './constants';
+import { REGION_CODE_NAMES } from '../../utils/loraFrequency';
 
 /** Name -> value, straight from `enum RegionCode`. */
 function protobufRegions(): Record<string, number> {
@@ -73,5 +74,14 @@ describe('REGION_MAP stays in step with the protobuf', () => {
     expect(REGION_MAP['ITU23_2M']).toBe(28);
     expect(REGION_MAP['ITU2_2M']).toBe(28);
     expect(REGION_MAP['ITU3_2M']).toBe(33);
+  });
+});
+
+describe('REGION_CODE_NAMES stays in step with the protobuf (#7031)', () => {
+  it('names every region code exactly as the protobuf does', () => {
+    const expected = Object.fromEntries(
+      Object.entries(protobufRegions()).map(([name, value]) => [value, name]),
+    );
+    expect(REGION_CODE_NAMES).toEqual(expected);
   });
 });

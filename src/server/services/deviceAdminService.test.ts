@@ -410,6 +410,26 @@ describe('DeviceAdminService', () => {
       expect(config.channels[0]).toMatchObject({ index: 0, name: 'Primary' });
     });
 
+    // #7031: a private region table here stopped at 15, so later codes showed
+    // as "Unknown (N)". The table itself is checked against the protobuf in
+    // regionCodeMapping.test.ts.
+    it.each([
+      [0, 'UNSET'],
+      [15, 'UA_868'],
+      [16, 'MY_433'],
+      [32, 'EU_N_868'],
+      [37, 'ITU2_125CM'],
+      [9999, 'Unknown (9999)'],
+    ])('shows region code %i as %s and leaves the raw value alone', async (region, label) => {
+      const mgr = makeFakeManager({ actualDeviceConfig: { lora: { region } } });
+      const svc = new DeviceAdminService(mgr as any);
+
+      const config = await svc.buildDeviceConfigFromActual();
+
+      expect(config.radio.region).toBe(label);
+      expect(config.lora.region).toBe(region);
+    });
+
     it('falls back to the single default Primary channel when the DB has none', async () => {
       const mgr = makeFakeManager();
       getAllChannels.mockResolvedValue([]);
