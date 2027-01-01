@@ -197,9 +197,17 @@ function resolveMatrix(raw: Record<string, string | undefined>): MatrixResolutio
 
 // ─── §4.1-adjacent defaulting helpers ──────────────────────────────────────
 
-// Mirrors meshtasticManager.ts's own falsy-check defaulting exactly (`autoAckRegex || '...'`
+// Mirrors meshtasticManager.ts's own falsy-check defaulting (`autoAckRegex || '...'`
 // etc.) — NOT a `.trim()`-based blank check, so behaviour matches byte-for-byte.
-function resolveRegex(raw: string | undefined): string { return raw || AUTOACK_DEFAULT_REGEX; }
+// Auto-Acknowledge compiles its regex with the `'i'` flag (case-insensitive), whereas
+// the Automation Engine's `trigger.message` compiles with RE2 without flags. Prepend
+// `(?i)` unless the pattern already opens with a standalone inline flag group that
+// sets or clears `i`.
+const LEADING_INLINE_CASE_FLAG = /^\(\?[a-zA-Z-]*i[a-zA-Z-]*\)/;
+function resolveRegex(raw: string | undefined): string {
+  const pattern = raw || AUTOACK_DEFAULT_REGEX;
+  return LEADING_INLINE_CASE_FLAG.test(pattern) ? pattern : `(?i)${pattern}`;
+}
 function resolveMessage(raw: string | undefined): string { return raw || AUTOACK_DEFAULT_MESSAGE; }
 function resolveMessageDirect(raw: string | undefined): string { return raw || ''; }
 function resolveCooldownSeconds(raw: string | undefined): number {
@@ -351,8 +359,10 @@ export function buildAutoAckAutomations(input: AutoAckConverterInput): AutoAckCo
     key: 'autoAckRegex',
     label: 'Trigger regex',
     detail: settings.regex
-      ? 'Emitted verbatim as trigger.message\'s regex.'
-      : `Blank — emitted Auto-Acknowledge's own default ("${AUTOACK_DEFAULT_REGEX}"); the engine's blank regex means "match anything", so leaving it blank would have widened the trigger.`,
+      ? (LEADING_INLINE_CASE_FLAG.test(settings.regex)
+        ? 'Emitted verbatim as trigger.message\'s regex (already carries an inline case flag).'
+        : 'Emitted as trigger.message\'s regex prefixed with (?i) to preserve Auto-Acknowledge\'s case-insensitive matching.')
+      : `Blank — emitted Auto-Acknowledge's own default ("${regex}"); the engine's blank regex means "match anything", so leaving it blank would have widened the trigger, and (?i) preserves case-insensitive matching.`,
   });
 
   const cooldownSeconds = resolveCooldownSeconds(settings.cooldownSecondsRaw);
