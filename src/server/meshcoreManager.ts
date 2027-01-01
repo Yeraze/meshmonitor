@@ -15110,7 +15110,7 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
     if (this.deviceType === MeshCoreDeviceType.REPEATER) return { ok: false, reason: 'repeater cannot transmit chat' };
 
     const raw = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreTimerTriggers')) || '[]';
-    let triggers: MeshCoreTimerTrigger[] = [];
+    let triggers: MeshCoreTimerTrigger[];
     try { triggers = JSON.parse(raw); } catch { triggers = []; }
     const trigger = triggers.find(t => t?.id === triggerId);
     if (!trigger) return { ok: false, reason: 'trigger not found' };
@@ -15185,13 +15185,38 @@ class MeshCoreManager extends EventEmitter implements ISourceManager {
       reason = (err as Error).message;
     }
 
-    // Persist last-run state back into the trigger row.
-    const updated = triggers.map(t => t?.id === triggerId
-      ? { ...t, lastRun: Date.now(), lastResult: ok ? 'success' as const : 'error' as const, lastError: ok ? undefined : reason }
-      : t);
-    await databaseService.settings.setSourceSetting(this.sourceId, 'meshcoreTimerTriggers', JSON.stringify(updated));
+    await this.recordTimerTriggerResult(triggerId, ok, reason);
 
     return { ok, reason };
+  }
+
+  /** Serializes timer last-run writes on this source (see recordTimerTriggerResult). */
+  private timerResultWrites: Promise<void> = Promise.resolve();
+
+  /**
+   * Persist one timer's last-run state. Re-reads the trigger list at write
+   * time instead of reusing the copy read before the script ran: a script can
+   * run for many seconds, and writing that stale copy back erased another
+   * timer's result when two fired together, and reverted any timer edits the
+   * user saved during the run. Writes on one source are queued so two results
+   * can't interleave their read and write. A trigger deleted during the run is
+   * not re-added.
+   */
+  private recordTimerTriggerResult(triggerId: string, ok: boolean, reason?: string): Promise<void> {
+    const write = this.timerResultWrites.then(async () => {
+      const raw = (await databaseService.settings.getSettingForSource(this.sourceId, 'meshcoreTimerTriggers')) || '[]';
+      let current: MeshCoreTimerTrigger[];
+      try { current = JSON.parse(raw); } catch { return; }
+      if (!Array.isArray(current) || !current.some(t => t?.id === triggerId)) return;
+      const updated = current.map(t => t?.id === triggerId
+        ? { ...t, lastRun: Date.now(), lastResult: ok ? 'success' as const : 'error' as const, lastError: ok ? undefined : reason }
+        : t);
+      await databaseService.settings.setSourceSetting(this.sourceId, 'meshcoreTimerTriggers', JSON.stringify(updated));
+    });
+    this.timerResultWrites = write.catch((err: Error) => {
+      logger.warn(`[MeshCore:${this.sourceId}] Timer trigger ${triggerId}: could not save last-run result: ${err.message}`);
+    });
+    return this.timerResultWrites;
   }
 
   // ============ Auto-Responder ============
