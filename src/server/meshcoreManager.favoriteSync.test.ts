@@ -15,11 +15,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const getNodesBySource = vi.fn();
+const getNodeByPublicKeyAndSource = vi.fn();
 const dbSetNodeFavorite = vi.fn();
 vi.mock('../services/database.js', () => ({
   default: {
     meshcore: {
       getNodesBySource: (...args: unknown[]) => getNodesBySource(...args),
+      // Needs its `this`, like the real repository method.
+      tables: {},
+      getNodeByPublicKeyAndSource(this: { tables: object }, ...args: unknown[]) {
+        if (!this.tables) throw new Error('no tables');
+        return getNodeByPublicKeyAndSource(...args);
+      },
       setNodeFavorite: (...args: unknown[]) => dbSetNodeFavorite(...args),
     },
   },
@@ -40,6 +47,7 @@ import { logger } from '../utils/logger.js';
 type Private = {
   deviceType: MeshCoreDeviceType;
   connected: boolean;
+  localNode: { publicKey: string; manualAddContacts?: number } | null;
   contacts: Map<string, MeshCoreContact>;
   sendBridgeCommand: (cmd: string, params: Record<string, unknown>) => Promise<unknown>;
   reconcileDeviceFavorites(): Promise<void>;
@@ -57,20 +65,23 @@ const makeCompanion = (connected = true) => {
   return { m, p, bridge };
 };
 
-const dbNode = (publicKey: string, isFavorite: boolean) => ({
+const dbNode = (publicKey: string, isFavorite: boolean, isLocalNode = false) => ({
   publicKey,
   name: 'N',
   advType: MeshCoreDeviceType.REPEATER,
-  isLocalNode: false,
+  isLocalNode,
   isFavorite,
 });
 
 const KEY_A = 'a1'.repeat(32);
 const KEY_B = 'b2'.repeat(32);
+const KEY_SELF = '18'.repeat(32);
 
 describe('MeshCoreManager favourite ↔ device sync', () => {
   beforeEach(() => {
     getNodesBySource.mockReset();
+    getNodeByPublicKeyAndSource.mockReset();
+    getNodeByPublicKeyAndSource.mockResolvedValue(null);
     dbSetNodeFavorite.mockReset();
     dbSetNodeFavorite.mockResolvedValue(undefined);
     getNodesBySource.mockResolvedValue([]);
@@ -115,6 +126,42 @@ describe('MeshCoreManager favourite ↔ device sync', () => {
       p.sendBridgeCommand = vi.fn().mockResolvedValue({ success: false, error: 'Favorite target not in device contact list' }) as unknown as Private['sendBridgeCommand'];
       await expect(m.setNodeFavorite(KEY_A, true)).resolves.toBeUndefined();
       expect(dbSetNodeFavorite).toHaveBeenCalledWith('src-a', KEY_A, true);
+    });
+
+    it('persists locally but skips pushing to the device for the local node itself', async () => {
+      const { m, p, bridge } = makeCompanion(true);
+      p.localNode = { publicKey: KEY_SELF };
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await m.setNodeFavorite(KEY_SELF.toUpperCase(), true);
+
+        expect(dbSetNodeFavorite).toHaveBeenCalledWith('src-a', KEY_SELF.toUpperCase(), true);
+        expect(bridge).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('skips pushing when localNode is null if persisted row is marked isLocalNode', async () => {
+      const { m, p, bridge } = makeCompanion(true);
+      p.localNode = null;
+      getNodeByPublicKeyAndSource.mockImplementation((pk: string) =>
+        Promise.resolve(pk === KEY_SELF ? dbNode(KEY_SELF, true, true) : null),
+      );
+      await m.setNodeFavorite(KEY_SELF.toUpperCase(), true);
+
+      expect(dbSetNodeFavorite).toHaveBeenCalledWith('src-a', KEY_SELF.toUpperCase(), true);
+      expect(bridge).not.toHaveBeenCalled();
+    });
+
+    it('updates the in-memory deviceFavorite mirror when called with uppercase hex', async () => {
+      const { m, p } = makeCompanion(true);
+      p.contacts.set(KEY_A, { publicKey: KEY_A, deviceFavorite: true });
+
+      await m.setNodeFavorite(KEY_A.toUpperCase(), false);
+
+      expect(p.contacts.get(KEY_A)!.deviceFavorite).toBe(false);
     });
   });
 
@@ -186,13 +233,98 @@ describe('MeshCoreManager favourite ↔ device sync', () => {
       // KEY_A is favourited locally but NOT in this.contacts (evicted, not re-adverted).
       getNodesBySource.mockResolvedValue([dbNode(KEY_A, true)]);
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await p.reconcileDeviceFavorites();
 
-      await p.reconcileDeviceFavorites();
+        expect(bridge).not.toHaveBeenCalled();
+        expect(dbSetNodeFavorite).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('not in the device contact table'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
 
-      expect(bridge).not.toHaveBeenCalled();
-      expect(dbSetNodeFavorite).not.toHaveBeenCalled();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('not in the device contact table'));
-      warn.mockRestore();
+    it('does not warn or push when the only missing local favourite is the local node itself (by publicKey or isLocalNode)', async () => {
+      const { p, bridge } = makeCompanion(true);
+      p.localNode = { publicKey: KEY_SELF, manualAddContacts: 1 };
+      // Even if a self entry appears in `this.contacts`, it must be skipped.
+      p.contacts.set(KEY_SELF, { publicKey: KEY_SELF, deviceFavorite: false, onDevice: true });
+      getNodesBySource.mockResolvedValue([
+        dbNode(KEY_SELF.toUpperCase(), true, false),
+        dbNode(KEY_B, true, true),
+      ]);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await p.reconcileDeviceFavorites();
+
+        expect(bridge).not.toHaveBeenCalled();
+        expect(dbSetNodeFavorite).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('counts only non-local missing favourites when localNode is null and a local node is starred alongside a real missing favourite', async () => {
+      const { p, bridge } = makeCompanion(true);
+      p.localNode = null;
+      getNodesBySource.mockResolvedValue([
+        dbNode(KEY_SELF, true, true),
+        dbNode(KEY_A, true, false),
+      ]);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await p.reconcileDeviceFavorites();
+
+        expect(bridge).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('1 locally-favourited node(s) not in the device contact table'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('matches mixed-case DB favourites without clobbering true across duplicate case-variant rows', async () => {
+      const { p, bridge } = makeCompanion(true);
+      p.contacts.set(KEY_A, { publicKey: KEY_A, deviceFavorite: false, onDevice: true });
+      getNodesBySource.mockResolvedValue([
+        dbNode(KEY_A.toLowerCase(), true),
+        dbNode(KEY_A.toUpperCase(), false),
+      ]);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await p.reconcileDeviceFavorites();
+
+        expect(bridge).toHaveBeenCalledTimes(1);
+        expect(bridge).toHaveBeenCalledWith('set_contacts_favorite', {
+          favorites: [{ public_key: KEY_A, favorite: true }],
+        });
+        expect(dbSetNodeFavorite).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('skips off-device contacts for both re-assertion and stale deviceFavorite mirroring, and warns for missing app favourites', async () => {
+      const { p, bridge } = makeCompanion(true);
+      p.contacts.set(KEY_A, { publicKey: KEY_A, deviceFavorite: false, onDevice: false });
+      // Evicted contact still carrying stale deviceFavorite=true must not mirror back to DB.
+      p.contacts.set(KEY_B, { publicKey: KEY_B, deviceFavorite: true, onDevice: false });
+      getNodesBySource.mockResolvedValue([
+        dbNode(KEY_A, true),
+        dbNode(KEY_B, false),
+      ]);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        await p.reconcileDeviceFavorites();
+
+        expect(bridge).not.toHaveBeenCalled();
+        expect(dbSetNodeFavorite).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('1 locally-favourited node(s) not in the device contact table'));
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('is a no-op for repeater sources', async () => {
