@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 - Meshtastic: a Channel Database channel that only **repeats a radio channel** is no longer listed, or counted as unread, a second time in that source's channel list. One that holds a message you can't read on the radio channel stays, marked **(Virtual)** (#7025).
+||||||| 58f2692c9
+- Unified Messages: **heard by** counts each source once. A message the server decrypted could list the same source twice (#7025).
 - Meshtastic: the LoRa Radio Configuration summary now names **every region**, for example EU_N_868, not **Unknown (32)** (#7031).
 - Meshtastic: an unnamed primary channel now shows its source's **modem preset name** (for example NarrowFast) everywhere, not **Primary** in some views. The v1 channels API returns the same `displayName` (#7024).
 - Meshtastic: after channels are reordered, in MeshMonitor or in the Android app through a Virtual Node, **automations follow their channel** to its new slot, on that source only. Importing a channel URL no longer moves history twice (#7026).
