@@ -327,6 +327,7 @@ const lastRealConnRef: { current: InMemoryRealConnection | null } = { current: n
 function installMock(opts?: {
   includeNativeV3Codes?: boolean;
   includeNativeV3Handlers?: boolean;
+  includeUpstream114V3Handlers?: boolean;
   omitChannelDataRecvCode?: boolean;
   nextConnSetup?: (conn: WireMockConnection) => void;
 }) {
@@ -341,15 +342,45 @@ function installMock(opts?: {
   class TrackedWireMockConnection extends WireMockConnection {
     onContactMsgRecvV3Response?: () => void;
     onChannelMsgRecvV3Response?: () => void;
+    onContactMsgRecvResponse?: (br: unknown, isV3: boolean) => void;
+    onChannelMsgRecvResponse?: (br: unknown, isV3: boolean) => void;
+    public upstream114DelegatedCount = 0;
     constructor() {
       super();
-      this.nativeV3 = Boolean(opts?.includeNativeV3Codes && opts?.includeNativeV3Handlers);
+      this.nativeV3 = Boolean(
+        opts?.includeNativeV3Codes && (opts?.includeNativeV3Handlers || opts?.includeUpstream114V3Handlers),
+      );
       if (opts?.includeNativeV3Handlers) {
         this.onContactMsgRecvV3Response = () => {};
         this.onChannelMsgRecvV3Response = () => {};
       }
+      if (opts?.includeUpstream114V3Handlers) {
+        // Mirrors upstream liamcottle/meshcore.js v1.14.0 (commit d7d6721):
+        // 2-arg onContactMsgRecvResponse(bufferReader, isV3) emitting code 7/8 with `snr`.
+        this.onContactMsgRecvResponse = (_br: unknown, _isV3: boolean) => {};
+        this.onChannelMsgRecvResponse = (_br: unknown, _isV3: boolean) => {};
+      }
       opts?.nextConnSetup?.(this);
       lastConnRef.current = this;
+    }
+
+    override onFrameReceived(frame: ArrayLike<number>) {
+      if (opts?.includeUpstream114V3Handlers) {
+        const bytes = frame instanceof Uint8Array ? frame : Uint8Array.from(frame);
+        if (bytes[0] === 16 || bytes[0] === 17) {
+          this.emit('rx', frame);
+          this.upstream114DelegatedCount++;
+          if (bytes[0] === 16) {
+            const decoded = parseContactMsgRecvV3Frame(bytes);
+            if (decoded) this.emit(BaseResponseCodes.ContactMsgRecv, decoded);
+          } else {
+            const decoded = parseChannelMsgRecvV3Frame(bytes);
+            if (decoded) this.emit(BaseResponseCodes.ChannelMsgRecv, decoded);
+          }
+          return;
+        }
+      }
+      super.onFrameReceived(frame);
     }
   }
   __setMeshCoreModule({
@@ -855,6 +886,50 @@ describe('MeshCoreNativeBackend V3 message draining and edge cases', () => {
       room_pubkey_prefix: 'aabbccddeeff',
       author_pubkey_prefix: '99887766',
       text: 'Hi room',
+      snr: undefined,
+    });
+
+    // Case C: upstream liamcottle/meshcore.js v1.14.0 (commit d7d6721) —
+    // 2-arg onContactMsgRecvResponse(br, isV3) / onChannelMsgRecvResponse(br, isV3)
+    // emitting code 7/8 with `snr`: our wrapper yields cleanly with zero double-emit.
+    installMock({ includeNativeV3Codes: true, includeUpstream114V3Handlers: true });
+    const backendC = new MeshCoreNativeBackend('src-upstream-114', {
+      connectionType: 'tcp',
+      tcpHost: '127.0.0.1',
+      tcpPort: 5000,
+    });
+    const eventsC: Array<{ event_type: string; data: any }> = [];
+    backendC.on('event', (e) => eventsC.push(e));
+    await backendC.connect();
+
+    const connC = lastConnRef.current! as WireMockConnection & { upstream114DelegatedCount: number };
+    connC.syncScript.push(
+      () =>
+        connC.onFrameReceived(
+          buildChannelMsgV3Frame({ snrRaw: 32, channelIdx: 3, pathLen: 2, senderTimestamp: 1798842810, text: 'Upstream 1.14' }),
+        ),
+      () =>
+        connC.onFrameReceived(
+          buildContactMsgV3Frame({
+            snrRaw: 16,
+            pubKeyPrefix: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66],
+            pathLen: 0xff,
+            txtType: TxtTypes.SignedPlain,
+            senderTimestamp: 1798842811,
+            payload: Uint8Array.from([0xfe, 0xdc, 0xba, 0x98, ...new TextEncoder().encode('Room 1.14')]),
+          }),
+        ),
+      () => connC.onFrameReceived(Uint8Array.from([BaseResponseCodes.NoMoreMessages])),
+    );
+    connC.emit(PushCodes.MsgWaiting);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connC.upstream114DelegatedCount).toBe(2);
+    expect(eventsC).toHaveLength(2);
+    expect(eventsC[0].data).toMatchObject({ channel_idx: 3, text: 'Upstream 1.14', snr: 8 });
+    expect(eventsC[1].data).toMatchObject({
+      room_pubkey_prefix: '112233445566',
+      author_pubkey_prefix: 'fedcba98',
+      text: 'Room 1.14',
       snr: undefined,
     });
   });

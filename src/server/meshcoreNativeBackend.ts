@@ -1198,14 +1198,22 @@ export class MeshCoreNativeBackend extends EventEmitter {
     // source pubkey prefix.
     const rxConn = this.connection;
     // Only treat v3 as natively supported when meshcore.js defines BOTH the
-    // ResponseCode AND the corresponding handler method — constants.js can
-    // declare reserved codes before connection.js parses them (cf. LoginFail).
+    // ResponseCode AND a v3-capable handler — constants.js can declare
+    // reserved codes before connection.js parses them (cf. LoginFail).
+    // Upstream meshcore.js v1.14.0 (d7d6721) handles v3 via a 2-arg
+    // `onContactMsgRecvResponse(bufferReader, isV3)` /
+    // `onChannelMsgRecvResponse(bufferReader, isV3)` signature (emitting
+    // ContactMsgRecv / ChannelMsgRecv with `snr`).
     const hasNativeContactV3 =
       typeof ResponseCodes.ContactMsgRecvV3 === 'number' &&
-      typeof rxConn.onContactMsgRecvV3Response === 'function';
+      (typeof rxConn.onContactMsgRecvV3Response === 'function' ||
+        (typeof rxConn.onContactMsgRecvResponse === 'function' &&
+          rxConn.onContactMsgRecvResponse.length >= 2));
     const hasNativeChannelV3 =
       typeof ResponseCodes.ChannelMsgRecvV3 === 'number' &&
-      typeof rxConn.onChannelMsgRecvV3Response === 'function';
+      (typeof rxConn.onChannelMsgRecvV3Response === 'function' ||
+        (typeof rxConn.onChannelMsgRecvResponse === 'function' &&
+          rxConn.onChannelMsgRecvResponse.length >= 2));
 
     const txtTypes = this.constants.TxtTypes;
     const handleContactMsg = (msg: ContactMsgRecvEvent) => {
