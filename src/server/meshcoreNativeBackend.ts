@@ -236,8 +236,92 @@ interface ConsumedRxPath {
 }
 
 const CONTACT_MSG_RECV_CODE = 7;
+/** Companion protocol v3 recv codes (firmware MyMesh.cpp, app_target_ver >= 3).
+ *  `@liamcottle/meshcore.js` only parses v1 (7/8); a shared proxy (e.g.
+ *  meshcore-proxy) serving a v3 client such as meshcore_py flips the radio
+ *  globally to 16/17. */
+const CONTACT_MSG_RECV_V3_CODE = 16;
+const CHANNEL_MSG_RECV_V3_CODE = 17;
 /** RESP_CODE_CHANNEL_DATA_RECV (firmware MyMesh.cpp); fallback when Constants lacks it (#6680). */
 const CHANNEL_DATA_RECV_CODE = 27;
+
+/** Shared stateless UTF-8 decoder for companion message frame text payloads. */
+const utf8Decoder = new TextDecoder();
+
+/** Per-message timeout when draining the radio's queue via CMD_SYNC_NEXT_MESSAGE. */
+export const MESHCORE_SYNC_NEXT_MESSAGE_TIMEOUT_MS = 10_000;
+
+export interface DecodedContactMsgRecv {
+  pubKeyPrefix: Uint8Array;
+  pathLen: number;
+  txtType: number;
+  senderTimestamp: number;
+  text: string;
+  snr: number;
+}
+
+export interface DecodedChannelMsgRecv {
+  channelIdx: number;
+  pathLen: number;
+  txtType: number;
+  senderTimestamp: number;
+  text: string;
+  snr: number;
+}
+
+interface ContactMsgRecvEvent {
+  pubKeyPrefix?: Uint8Array | number[];
+  pathLen?: number;
+  txtType?: number;
+  senderTimestamp?: number;
+  text?: string;
+  snr?: number;
+}
+
+interface ChannelMsgRecvEvent {
+  channelIdx?: number;
+  pathLen?: number;
+  txtType?: number;
+  senderTimestamp?: number;
+  text?: string;
+  snr?: number;
+}
+
+/**
+ * Decode a companion-protocol v3 ContactMsgRecvV3 (code 16 / 0x10) frame:
+ * `[16][snr×4 i8][reserved x2][pubKeyPrefix x6][pathLen u8][txtType u8][senderTimestamp u32le][text…]`.
+ */
+export function parseContactMsgRecvV3Frame(frame: ArrayLike<number>): DecodedContactMsgRecv | null {
+  if (!frame) return null;
+  const bytes = frame instanceof Uint8Array ? frame : Uint8Array.from(frame);
+  if (bytes.length < 16 || bytes[0] !== CONTACT_MSG_RECV_V3_CODE) return null;
+  const snr = ((bytes[1] << 24) >> 24) / 4;
+  const pubKeyPrefix = bytes.slice(4, 10);
+  const pathLen = bytes[10];
+  const txtType = bytes[11];
+  const senderTimestamp =
+    (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0;
+  const text = utf8Decoder.decode(bytes.subarray(16));
+  return { pubKeyPrefix, pathLen, txtType, senderTimestamp, text, snr };
+}
+
+/**
+ * Decode a companion-protocol v3 ChannelMsgRecvV3 (code 17 / 0x11) frame:
+ * `[17][snr×4 i8][reserved x2][channelIdx u8][pathLen u8][txtType u8][senderTimestamp u32le][text…]`.
+ */
+export function parseChannelMsgRecvV3Frame(frame: ArrayLike<number>): DecodedChannelMsgRecv | null {
+  if (!frame) return null;
+  const bytes = frame instanceof Uint8Array ? frame : Uint8Array.from(frame);
+  if (bytes.length < 11 || bytes[0] !== CHANNEL_MSG_RECV_V3_CODE) return null;
+  const snr = ((bytes[1] << 24) >> 24) / 4;
+  const channelIdx = bytes[4];
+  const pathLen = bytes[5];
+  const txtType = bytes[6];
+  const senderTimestamp =
+    (bytes[7] | (bytes[8] << 8) | (bytes[9] << 16) | (bytes[10] << 24)) >>> 0;
+  const text = utf8Decoder.decode(bytes.subarray(11));
+  return { channelIdx, pathLen, txtType, senderTimestamp, text, snr };
+}
 
 /** TXT_TYPE_CLI_COMMAND (fw 1.18.0, #5867): a CLI line for another companion.
  *  meshcore.js's TxtTypes stops at SignedPlain (2). */
@@ -247,17 +331,20 @@ const TXT_TYPE_CLI_COMMAND = 3;
 export const CONTACT_FLAG_REMOTE_CLI = 0x10;
 
 /**
- * Split a raw ContactMsgRecv frame carrying a SignedPlain (room) post:
- * `[7][pubKeyPrefix x6][pathLen][txtType][senderTimestamp u32le][author x4][body…]`.
+ * Split a raw ContactMsgRecv (v1 code 7) or ContactMsgRecvV3 (v3 code 16)
+ * frame carrying a SignedPlain (room) post:
+ * - v1: `[7][pubKeyPrefix x6][pathLen][txtType][senderTimestamp u32le][author x4][body…]`
+ * - v3: `[16][snr][reserved x2][pubKeyPrefix x6][pathLen][txtType][senderTimestamp u32le][author x4][body…]`
  * The author prefix is raw key bytes and the body is UTF-8 text.
  */
 export function splitSignedPlainPayload(frame: ArrayLike<number>): { authorPrefixHex: string; body: string } {
   // meshcore.js's serial and TCP transports hand frames over as plain number[].
   const bytes = frame instanceof Uint8Array ? frame : Uint8Array.from(frame);
-  const payload = bytes.subarray(13);
+  const payloadOffset = bytes.length > 0 && bytes[0] === CONTACT_MSG_RECV_V3_CODE ? 16 : 13;
+  const payload = bytes.subarray(payloadOffset);
   return {
     authorPrefixHex: bytesToHex(payload.subarray(0, 4)),
-    body: new TextDecoder().decode(payload.subarray(4)),
+    body: utf8Decoder.decode(payload.subarray(4)),
   };
 }
 
@@ -446,14 +533,14 @@ type AutoAddExchangeResult =
   | { kind: 'timeout' };
 
 export class MeshCoreNativeBackend extends EventEmitter {
-  /** Latest raw ContactMsgRecv frame, awaiting its decoded event (#5774). */
+  /** Latest raw ContactMsgRecv (v1 or v3) frame, awaiting its decoded event (#5774). */
   private lastContactMsgFrame: Uint8Array | null = null;
 
   /**
    * Hand back the raw frame for this decoded ContactMsgRecv event, once.
    * Returns null unless the frame is the same one: it must carry the same
    * sender prefix, txtType and sender timestamp, and be long enough to hold a
-   * 4-byte author prefix.
+   * 4-byte author prefix. Supports both v1 (code 7) and v3 (code 16) frames.
    */
   private takeContactMsgFrame(msg: {
     pubKeyPrefix?: Uint8Array;
@@ -462,12 +549,22 @@ export class MeshCoreNativeBackend extends EventEmitter {
   }): Uint8Array | null {
     const frame = this.lastContactMsgFrame;
     this.lastContactMsgFrame = null;
-    if (!frame || frame.length < 17 || !msg?.pubKeyPrefix) return null;
+    if (!frame || !msg?.pubKeyPrefix || msg.pubKeyPrefix.length < 6) return null;
+    const isV3 = frame[0] === CONTACT_MSG_RECV_V3_CODE;
+    if (frame[0] !== CONTACT_MSG_RECV_CODE && !isV3) return null;
+    const base = isV3 ? 4 : 1;
+    const minLen = base + 16; // 6 pubkey + 1 pathLen + 1 txtType + 4 ts + 4 author prefix
+    if (frame.length < minLen) return null;
     for (let i = 0; i < 6; i++) {
-      if (frame[1 + i] !== msg.pubKeyPrefix[i]) return null;
+      if (frame[base + i] !== msg.pubKeyPrefix[i]) return null;
     }
-    if (frame[8] !== msg.txtType) return null;
-    const ts = (frame[9] | (frame[10] << 8) | (frame[11] << 16) | (frame[12] << 24)) >>> 0;
+    if (frame[base + 7] !== msg.txtType) return null;
+    const ts =
+      (frame[base + 8] |
+        (frame[base + 9] << 8) |
+        (frame[base + 10] << 16) |
+        (frame[base + 11] << 24)) >>>
+      0;
     if (ts !== ((msg.senderTimestamp ?? 0) >>> 0)) return null;
     return frame;
   }
@@ -485,6 +582,32 @@ export class MeshCoreNativeBackend extends EventEmitter {
   private connected: boolean = false;
   private commandSeq: number = 0;
   private drainInFlight: boolean = false;
+  /** Set when a MsgWaiting push arrives while a drain is already running. */
+  private drainPending: boolean = false;
+  /** Incremented on connect/disconnect so an abandoned drain from an older
+   *  session cannot clobber the current session's drain state. */
+  private drainSession: number = 0;
+  /** Cancels the currently pending syncNextMessage wait (clears timer + listeners)
+   *  on disconnect/reconnect so no dangling timer or listeners outlive the link. */
+  private abortSyncNextMessage: (() => void) | null = null;
+  /** Fails the active syncNextMessage wait immediately when a malformed v3
+   *  message reply arrives instead of stalling for the full 10s timeout. */
+  private rejectSyncNextMessage: ((err: Error) => void) | null = null;
+
+  /** Diagnostic threshold: warn once if a single drain pass pulls more messages
+   *  than expected (e.g. a proxy failing to pop its queue). */
+  private static readonly DRAIN_WARN_THRESHOLD = 256;
+
+  /** Invalidate any active drain session and tear down pending timer/listeners. */
+  private resetDrainState(): void {
+    this.drainSession++;
+    this.abortSyncNextMessage?.();
+    this.abortSyncNextMessage = null;
+    this.rejectSyncNextMessage = null;
+    this.drainInFlight = false;
+    this.drainPending = false;
+    this.lastContactMsgFrame = null;
+  }
   /** Tags of traces this backend sent, so a TraceData push can be told apart
    *  from one the radio merely overheard (#5722). tag → expiry ms. */
   private readonly ownTraceTags = new Map<number, number>();
@@ -631,6 +754,8 @@ export class MeshCoreNativeBackend extends EventEmitter {
       this.connection = new mod.NodeJSSerialConnection(this.config.serialPort);
     }
 
+    this.resetDrainState();
+
     // Wire all push handlers BEFORE connect — meshcore.js may emit immediately.
     this.wirePushEvents();
 
@@ -638,8 +763,11 @@ export class MeshCoreNativeBackend extends EventEmitter {
     // during or right after the transport opens (e.g. before the SelfInfo
     // handshake completes) is still observed — not only drops after a fully
     // established connection.
-    this.connection.on('disconnected', () => {
+    const conn = this.connection;
+    conn.on('disconnected', () => {
+      if (this.connection !== conn) return;
       this.connected = false;
+      this.resetDrainState();
       this.emit('disconnected');
     });
 
@@ -671,6 +799,12 @@ export class MeshCoreNativeBackend extends EventEmitter {
         logger.debug(`[MeshCoreNative:${this.sourceId}] deviceQuery for version failed: ${detail}`);
       }
     } catch (err) {
+      // Detach `this.connection` BEFORE resetting drain state and awaiting
+      // close() so a deferred events.js `MsgWaiting` firing while close()
+      // yields cannot pass `this.connection !== rxConn` and re-arm a drain.
+      const failedConn = this.connection;
+      this.connection = null;
+      this.resetDrainState();
       // A failed connect (e.g. a SelfInfo handshake timeout right after a USB
       // replug) MUST release the serial fd. Otherwise the OS-level handle
       // lingers with the port held open and blocks every subsequent open on
@@ -678,7 +812,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
       // (#4922). The library close() is best-effort — a port that never
       // finished opening may throw "Port is not open"; swallow that.
       try {
-        await this.connection?.close?.();
+        await failedConn?.close?.();
       } catch (closeErr) {
         // meshcore.js can reject with NO argument on an uncorrelated Err ack
         // (#5102) — don't assume closeErr is an Error.
@@ -687,7 +821,6 @@ export class MeshCoreNativeBackend extends EventEmitter {
           `[MeshCoreNative:${this.sourceId}] close after failed connect threw: ${detail}`,
         );
       }
-      this.connection = null;
       throw err;
     }
 
@@ -697,16 +830,18 @@ export class MeshCoreNativeBackend extends EventEmitter {
 
   async disconnect(): Promise<void> {
     this.connected = false;
-    if (this.connection) {
+    const conn = this.connection;
+    this.connection = null;
+    this.resetDrainState();
+    if (conn) {
       try {
-        await this.connection.close?.();
+        await conn.close?.();
       } catch (err) {
         // meshcore.js can reject with NO argument on an uncorrelated Err ack
         // (#5102) — don't assume err is an Error.
         const detail = err instanceof Error ? err.message : String(err);
         logger.debug(`[MeshCoreNative:${this.sourceId}] close threw: ${detail}`);
       }
-      this.connection = null;
     }
     this.cachedSelfInfo = null;
     this.cachedFirmwareVer = null;
@@ -1053,18 +1188,49 @@ export class MeshCoreNativeBackend extends EventEmitter {
       });
     }
 
-    // ContactMsgRecv → contact_message (plain DM), cli_reply (txtType=CliData),
-    // or room_message (txtType=SignedPlain, pushed by a room server).
+    // ContactMsgRecv (v1 code 7 / v3 code 16) → contact_message (plain DM),
+    // cli_reply (txtType=CliData), or room_message (txtType=SignedPlain, pushed
+    // by a room server).
     // MeshCore overlays its remote-admin CLI on the same TXT_MSG packet type;
     // the only distinguisher is the 1-byte txtType field. Routing the three to
     // separate bridge events keeps CLI output out of the chat log, room posts
     // out of the DM stream, and lets sendCliCommand correlate replies by
     // source pubkey prefix.
+    const rxConn = this.connection;
+    // Only treat v3 as natively supported when meshcore.js defines BOTH the
+    // ResponseCode AND a v3-capable handler — constants.js can declare
+    // reserved codes before connection.js parses them (cf. LoginFail).
+    // Upstream meshcore.js v1.14.0 (d7d6721) handles v3 via a 2-arg
+    // `onContactMsgRecvResponse(bufferReader, isV3)` /
+    // `onChannelMsgRecvResponse(bufferReader, isV3)` signature (emitting
+    // ContactMsgRecv / ChannelMsgRecv with `snr`).
+    const hasNativeContactV3 =
+      typeof ResponseCodes.ContactMsgRecvV3 === 'number' &&
+      (typeof rxConn.onContactMsgRecvV3Response === 'function' ||
+        (typeof rxConn.onContactMsgRecvResponse === 'function' &&
+          rxConn.onContactMsgRecvResponse.length >= 2));
+    const hasNativeChannelV3 =
+      typeof ResponseCodes.ChannelMsgRecvV3 === 'number' &&
+      (typeof rxConn.onChannelMsgRecvV3Response === 'function' ||
+        (typeof rxConn.onChannelMsgRecvResponse === 'function' &&
+          rxConn.onChannelMsgRecvResponse.length >= 2));
+
     const txtTypes = this.constants.TxtTypes;
-    this.connection.on(ResponseCodes.ContactMsgRecv, (msg: any) => {
+    const handleContactMsg = (msg: ContactMsgRecvEvent) => {
+      if (this.connection !== rxConn) return;
+      const pubKeyPrefix =
+        msg.pubKeyPrefix instanceof Uint8Array
+          ? msg.pubKeyPrefix
+          : msg.pubKeyPrefix
+            ? Uint8Array.from(msg.pubKeyPrefix)
+            : undefined;
       // Consumed exactly once per decoded event, so one frame's bytes can never
       // attach to another message. Only room posts use it.
-      const rawFrame = this.takeContactMsgFrame(msg);
+      const rawFrame = this.takeContactMsgFrame({
+        pubKeyPrefix,
+        txtType: msg.txtType,
+        senderTimestamp: msg.senderTimestamp,
+      });
       const isCliReply =
         txtTypes && typeof msg.txtType === 'number' && msg.txtType === txtTypes.CliData;
       const isRoomPost =
@@ -1075,9 +1241,9 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // lacks the remote-CLI bit, so the firmware handed it to the app
         // instead of running it. It is not a chat message: storing it as a DM
         // would let auto-ack / auto-responders answer it over the air.
-        this.consumePendingPath({ kind: 'dm', pubKeyPrefix: msg.pubKeyPrefix, pathLen: msg.pathLen });
+        this.consumePendingPath({ kind: 'dm', pubKeyPrefix, pathLen: msg.pathLen, snr: msg.snr });
         logger.info(
-          `[MeshCoreNative:${this.sourceId}] dropped a CLI command from ${bytesToHex(msg.pubKeyPrefix)} (remote CLI not allowed for that contact)`,
+          `[MeshCoreNative:${this.sourceId}] dropped a CLI command from ${bytesToHex(pubKeyPrefix ?? new Uint8Array())} (remote CLI not allowed for that contact)`,
         );
         return;
       }
@@ -1092,7 +1258,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // the room post's own buffer can't leak onto the NEXT contact/channel
         // message — that leak attached a stale SNR/route to an unrelated
         // message (part of issue #3589). We don't surface SNR on room posts.
-        this.consumePendingPath({ kind: 'dm', pubKeyPrefix: msg.pubKeyPrefix, pathLen: msg.pathLen });
+        this.consumePendingPath({ kind: 'dm', pubKeyPrefix, pathLen: msg.pathLen, snr: msg.snr });
         // meshcore.js decodes the whole payload as UTF-8 before we see it, so
         // every author-prefix byte >= 0x80 is already U+FFFD in `msg.text`
         // (#5774). The raw frame, tapped from the 'rx' event that fires just
@@ -1113,7 +1279,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
         }
 
         this.emitBridgeEvent('room_message', {
-          room_pubkey_prefix: bytesToHex(msg.pubKeyPrefix),
+          room_pubkey_prefix: bytesToHex(pubKeyPrefix ?? new Uint8Array()),
           author_pubkey_prefix: authorPrefixHex,
           text: postBody,
           sender_timestamp: msg.senderTimestamp,
@@ -1127,14 +1293,13 @@ export class MeshCoreNativeBackend extends EventEmitter {
       // absent, stale, or for a different sender (issue #3589).
       const consumedPath = this.consumePendingPath({
         kind: 'dm',
-        pubKeyPrefix: msg.pubKeyPrefix,
+        pubKeyPrefix,
         pathLen: msg.pathLen,
-        // Only v3 recv frames carry SNR; meshcore.js parses v1, so this is
-        // normally undefined and path_len alone breaks src_hash ties.
         snr: msg.snr,
       });
+      const fallbackSnr = typeof msg.snr === 'number' && Number.isFinite(msg.snr) ? msg.snr : undefined;
       const payload = {
-        pubkey_prefix: bytesToHex(msg.pubKeyPrefix),
+        pubkey_prefix: bytesToHex(pubKeyPrefix ?? new Uint8Array()),
         text: msg.text,
         sender_timestamp: msg.senderTimestamp,
         txt_type: typeof msg.txtType === 'number' ? msg.txtType : undefined,
@@ -1146,7 +1311,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // LogRxData event (raw OTA bytes). undefined when LogRxData is
         // not available (e.g. backend started without raw logging).
         path_hops: consumedPath?.hops,
-        snr: consumedPath?.snr,
+        snr: consumedPath?.snr ?? fallbackSnr,
         // RSSI rides the same buffered LogRxData as SNR (#4504). It was already
         // parsed from the OTA metadata; it just never reached the message.
         rssi: consumedPath?.rssi,
@@ -1158,10 +1323,15 @@ export class MeshCoreNativeBackend extends EventEmitter {
         packet_hash: consumedPath?.packetHash,
       };
       this.emitBridgeEvent(isCliReply ? 'cli_reply' : 'contact_message', payload);
-    });
+    };
+    rxConn.on(ResponseCodes.ContactMsgRecv, handleContactMsg);
+    if (hasNativeContactV3 && ResponseCodes.ContactMsgRecvV3 !== ResponseCodes.ContactMsgRecv) {
+      rxConn.on(ResponseCodes.ContactMsgRecvV3, handleContactMsg);
+    }
 
-    // ChannelMsgRecv → channel_message
-    this.connection.on(ResponseCodes.ChannelMsgRecv, (msg: any) => {
+    // ChannelMsgRecv (v1 code 8 / v3 code 17) → channel_message
+    const handleChannelMsg = (msg: ChannelMsgRecvEvent) => {
+      if (this.connection !== rxConn) return;
       // Decrypt-and-verify (#5357): only a buffered GRP_TXT that decrypts to
       // this exact timestamp + text is attached; otherwise nothing is.
       const consumedPath = this.consumePendingPath({
@@ -1170,6 +1340,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
         senderTimestamp: msg.senderTimestamp,
         text: msg.text,
       });
+      const fallbackSnr = typeof msg.snr === 'number' && Number.isFinite(msg.snr) ? msg.snr : undefined;
       this.emitBridgeEvent('channel_message', {
         channel_idx: msg.channelIdx,
         text: msg.text,
@@ -1177,7 +1348,7 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // Same packed-byte semantics as contact_message above.
         path_len: typeof msg.pathLen === 'number' ? msg.pathLen : undefined,
         path_hops: consumedPath?.hops,
-        snr: consumedPath?.snr,
+        snr: consumedPath?.snr ?? fallbackSnr,
         // Same buffered LogRxData that carries SNR (#4504).
         rssi: consumedPath?.rssi,
         // Raw OTA bytes for scope/region resolution (#3742 Phase 2).
@@ -1185,7 +1356,11 @@ export class MeshCoreNativeBackend extends EventEmitter {
         // MeshCore packet hash of the verified frame (#5357).
         packet_hash: consumedPath?.packetHash,
       });
-    });
+    };
+    rxConn.on(ResponseCodes.ChannelMsgRecv, handleChannelMsg);
+    if (hasNativeChannelV3 && ResponseCodes.ChannelMsgRecvV3 !== ResponseCodes.ChannelMsgRecv) {
+      rxConn.on(ResponseCodes.ChannelMsgRecvV3, handleChannelMsg);
+    }
 
     // ChannelDataRecv (0x1B) → channel_message, for MCOimg pictures only (#6680).
     // MeshCore One sends a channel drawing as group data, not text. The frame
@@ -1240,13 +1415,81 @@ export class MeshCoreNativeBackend extends EventEmitter {
     //                        (only when "overwrite oldest" is enabled; it never
     //                        evicts a favourite)
     //   0x90               — a new contact could not be stored: table full
-    // Remember the latest ContactMsgRecv frame: meshcore.js emits 'rx' with the
-    // frame and then, synchronously, the decoded event for that same frame.
-    // The serial and TCP transports emit a plain number[] (not a Uint8Array):
-    // copy it, so later byte operations never meet an array without subarray.
-    this.connection.on('rx', (frame: ArrayLike<number>) => {
+    // Decode v3 message frames (16/17) when the installed meshcore.js lacks
+    // native v3 handlers, suppressing meshcore.js's `console.log('unhandled
+    // frame: code=16/17', frame)` fallthrough (which dumps raw plaintext bytes
+    // to stdout).
+    //
+    // CRITICAL: meshcore.js's custom EventEmitter delivers every emit() via
+    // `setTimeout(..., 0)`. Decoding and emitting ContactMsgRecv/ChannelMsgRecv
+    // synchronously inside onFrameReceived immediately after `emit('rx', frame)`
+    // mirrors v1 framing so `[rx(frame1), decoded(frame1)]` stay adjacent in the
+    // timer queue across coalesced multi-frame bursts (preserving
+    // `lastContactMsgFrame` for SignedPlain room posts and LogRxData ordering).
+    const dispatchV3Frame = (frame: ArrayLike<number>): void => {
+      const code = frame && frame.length > 0 ? frame[0] : -1;
+      if (code === CONTACT_MSG_RECV_V3_CODE && !hasNativeContactV3) {
+        const decoded = parseContactMsgRecvV3Frame(frame);
+        if (decoded) {
+          rxConn.emit(ResponseCodes.ContactMsgRecv, decoded);
+        } else {
+          const msg = `Malformed ContactMsgRecvV3 frame (len=${frame?.length ?? 0})`;
+          if (this.rejectSyncNextMessage) {
+            this.rejectSyncNextMessage(new Error(msg));
+          } else {
+            logger.warn(`[MeshCoreNative:${this.sourceId}] Dropped ${msg}`);
+          }
+        }
+      } else if (code === CHANNEL_MSG_RECV_V3_CODE && !hasNativeChannelV3) {
+        const decoded = parseChannelMsgRecvV3Frame(frame);
+        if (decoded) {
+          rxConn.emit(ResponseCodes.ChannelMsgRecv, decoded);
+        } else {
+          const msg = `Malformed ChannelMsgRecvV3 frame (len=${frame?.length ?? 0})`;
+          if (this.rejectSyncNextMessage) {
+            this.rejectSyncNextMessage(new Error(msg));
+          } else {
+            logger.warn(`[MeshCoreNative:${this.sourceId}] Dropped ${msg}`);
+          }
+        }
+      }
+    };
+
+    const hasOnFrameReceived = typeof rxConn.onFrameReceived === 'function';
+    if ((!hasNativeContactV3 || !hasNativeChannelV3) && hasOnFrameReceived) {
+      const origOnFrameReceived = rxConn.onFrameReceived.bind(rxConn);
+      rxConn.onFrameReceived = (frame: ArrayLike<number>) => {
+        if (this.connection !== rxConn) return;
+        const code = frame && frame.length > 0 ? frame[0] : -1;
+        if (
+          (code === CONTACT_MSG_RECV_V3_CODE && !hasNativeContactV3) ||
+          (code === CHANNEL_MSG_RECV_V3_CODE && !hasNativeChannelV3)
+        ) {
+          rxConn.emit('rx', frame);
+          dispatchV3Frame(frame);
+          return;
+        }
+        origOnFrameReceived(frame);
+      };
+    }
+
+    // Remember the latest ContactMsgRecv (v1 code 7 or v3 code 16) frame:
+    // meshcore.js emits 'rx' with the frame and then, in the same turn, the
+    // decoded event for that same frame. The serial and TCP transports emit a
+    // plain number[] (not a Uint8Array): copy it, so later byte operations
+    // never meet an array without subarray.
+    rxConn.on('rx', (frame: ArrayLike<number>) => {
+      if (this.connection !== rxConn) return;
+      const code = frame && frame.length > 0 ? frame[0] : -1;
       this.lastContactMsgFrame =
-        frame && frame.length > 0 && frame[0] === CONTACT_MSG_RECV_CODE ? Uint8Array.from(frame) : null;
+        code === CONTACT_MSG_RECV_CODE || code === CONTACT_MSG_RECV_V3_CODE
+          ? Uint8Array.from(frame)
+          : null;
+
+      // Fallback for minimal EventEmitter mocks that emit 'rx' without onFrameReceived().
+      if (!hasOnFrameReceived) {
+        dispatchV3Frame(frame);
+      }
     });
 
     const PUSH_CONTACT_DELETED = 0x8F;
@@ -1416,8 +1659,10 @@ export class MeshCoreNativeBackend extends EventEmitter {
 
     // MsgWaiting → drain via syncNextMessage; meshcore.js does NOT auto-drain
     // the way python-meshcore did. Pulling the messages causes ContactMsgRecv
-    // / ChannelMsgRecv to fire normally.
-    this.connection.on(PushCodes.MsgWaiting, () => {
+    // / ChannelMsgRecv to fire normally. Guard against stale deferred pushes
+    // emitted by an older connection after disconnect/reconnect.
+    rxConn.on(PushCodes.MsgWaiting, () => {
+      if (this.connection !== rxConn) return;
       void this.drainWaitingMessages();
     });
   }
@@ -1515,15 +1760,175 @@ export class MeshCoreNativeBackend extends EventEmitter {
     };
   }
 
-  private async drainWaitingMessages(): Promise<void> {
-    if (this.drainInFlight) return;
+  private syncNextMessageOnce(conn: AnyConnection, timeoutMs: number): Promise<unknown> {
+    // Preserve custom `syncNextMessage` stubs/overrides used by unit tests
+    // (MockConnection without `sendCommandSyncNextMessage`, or tests that
+    // assign `conn.syncNextMessage = ...`), while still bounding them with a
+    // timeout and disconnect abort so a hung promise can never wedge
+    // `drainInFlight` or leak a timer.
+    const hasOwnSyncOverride = Object.prototype.hasOwnProperty.call(conn, 'syncNextMessage');
+    if (hasOwnSyncOverride || typeof conn.sendCommandSyncNextMessage !== 'function') {
+      return new Promise<unknown>((resolve, reject) => {
+        let settled = false;
+        let timer: NodeJS.Timeout | undefined;
+        const cleanup = () => {
+          if (timer) {
+            clearTimeout(timer);
+            timer = undefined;
+          }
+          if (this.abortSyncNextMessage === onAbort) this.abortSyncNextMessage = null;
+          if (this.rejectSyncNextMessage === onReject) this.rejectSyncNextMessage = null;
+        };
+        const finishResolve = (value: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(value);
+        };
+        const finishReject = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        };
+        const onAbort = () => finishResolve(null);
+        const onReject = (err: Error) => finishReject(err);
+        this.abortSyncNextMessage = onAbort;
+        this.rejectSyncNextMessage = onReject;
+        timer = setTimeout(() => finishReject(new Error('Native command timeout: syncNextMessage')), timeoutMs);
+        try {
+          Promise.resolve(conn.syncNextMessage()).then(finishResolve, finishReject);
+        } catch (err) {
+          finishReject(err);
+        }
+      });
+    }
+
+    // On real meshcore.js connections, drive CMD_SYNC_NEXT_MESSAGE directly so
+    // we own the timeout, disconnect abort, and listener teardown.
+    //
+    // IMPORTANT: use `conn.on` + `conn.off` (NOT `conn.once`). meshcore.js's
+    // custom EventEmitter (`src/events.js`) wraps `once()` callbacks in an
+    // anonymous `internalCallback` that `off(event, originalCb)` cannot match
+    // by reference, so `once()` + `off()` leaks every un-fired listener on
+    // every single message drained. `finishResolve`/`finishReject` enforce
+    // 1-shot settlement and remove every listener cleanly via `conn.off`.
+    const { ResponseCodes } = this.constants!;
+    const channelDataCode = ResponseCodes.ChannelDataRecv ?? CHANNEL_DATA_RECV_CODE;
+    const contactV3Code =
+      typeof ResponseCodes.ContactMsgRecvV3 === 'number' &&
+      ResponseCodes.ContactMsgRecvV3 !== ResponseCodes.ContactMsgRecv
+        ? ResponseCodes.ContactMsgRecvV3
+        : null;
+    const channelV3Code =
+      typeof ResponseCodes.ChannelMsgRecvV3 === 'number' &&
+      ResponseCodes.ChannelMsgRecvV3 !== ResponseCodes.ChannelMsgRecv
+        ? ResponseCodes.ChannelMsgRecvV3
+        : null;
+
+    return new Promise<unknown>((resolve, reject) => {
+      let settled = false;
+      let timer: NodeJS.Timeout | undefined;
+
+      const cleanup = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        if (this.abortSyncNextMessage === onAbort) {
+          this.abortSyncNextMessage = null;
+        }
+        if (this.rejectSyncNextMessage === onReject) {
+          this.rejectSyncNextMessage = null;
+        }
+        conn.off(ResponseCodes.ContactMsgRecv, onContactMsg);
+        conn.off(ResponseCodes.ChannelMsgRecv, onChannelMsg);
+        conn.off(channelDataCode, onChannelData);
+        conn.off(ResponseCodes.NoMoreMessages, onNoMoreMessages);
+        if (contactV3Code !== null) conn.off(contactV3Code, onContactMsg);
+        if (channelV3Code !== null) conn.off(channelV3Code, onChannelMsg);
+        conn.off('disconnected', onDisconnected);
+      };
+
+      const finishResolve = (value: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+
+      const finishReject = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      const onContactMsg = (message: unknown) => finishResolve({ contactMessage: message });
+      const onChannelMsg = (message: unknown) => finishResolve({ channelMessage: message });
+      const onChannelData = (message: unknown) => finishResolve({ channelData: message });
+      const onNoMoreMessages = () => finishResolve(null);
+      const onDisconnected = () => finishResolve(null);
+      const onAbort = () => finishResolve(null);
+      const onReject = (err: Error) => finishReject(err);
+      this.abortSyncNextMessage = onAbort;
+      this.rejectSyncNextMessage = onReject;
+
+      conn.on(ResponseCodes.ContactMsgRecv, onContactMsg);
+      conn.on(ResponseCodes.ChannelMsgRecv, onChannelMsg);
+      conn.on(channelDataCode, onChannelData);
+      conn.on(ResponseCodes.NoMoreMessages, onNoMoreMessages);
+      if (contactV3Code !== null) conn.on(contactV3Code, onContactMsg);
+      if (channelV3Code !== null) conn.on(channelV3Code, onChannelMsg);
+      conn.on('disconnected', onDisconnected);
+
+      timer = setTimeout(() => {
+        finishReject(new Error('Native command timeout: syncNextMessage'));
+      }, timeoutMs);
+
+      try {
+        Promise.resolve(conn.sendCommandSyncNextMessage()).catch(finishReject);
+      } catch (err) {
+        finishReject(err);
+      }
+    });
+  }
+
+  private async drainWaitingMessages(isRetry: boolean = false): Promise<void> {
+    const conn = this.connection;
+    if (!conn) return;
+    if (this.drainInFlight) {
+      // A MsgWaiting push arrived while a drain is already running (e.g.
+      // right as the radio replied NoMoreMessages, or while an earlier sync
+      // was timing out). Remember it so we do one more pass when done.
+      this.drainPending = true;
+      return;
+    }
+    const session = this.drainSession;
     this.drainInFlight = true;
+    let failed = false;
+    let hadProgress = false;
+    let drainedCount = 0;
+    let warnedHighCount = false;
     try {
-      while (this.connection) {
-        const next = await this.connection.syncNextMessage();
-        if (!next) break;
+      while (this.connection === conn && this.drainSession === session) {
+        this.drainPending = false;
+        const next = await this.syncNextMessageOnce(conn, MESHCORE_SYNC_NEXT_MESSAGE_TIMEOUT_MS);
+        if (next) {
+          hadProgress = true;
+          drainedCount++;
+          if (!warnedHighCount && drainedCount > MeshCoreNativeBackend.DRAIN_WARN_THRESHOLD) {
+            warnedHighCount = true;
+            logger.warn(
+              `[MeshCoreNative:${this.sourceId}] drainWaitingMessages has pulled >${MeshCoreNativeBackend.DRAIN_WARN_THRESHOLD} messages in one pass`,
+            );
+          }
+        } else if (!this.drainPending) {
+          break;
+        }
       }
     } catch (err) {
+      failed = true;
       // meshcore.js's uncorrelated global Ok/Err ack can reject
       // syncNextMessage() with NO argument when a concurrent command's Err
       // frame is misattributed to it (same as `share_contact` elsewhere in
@@ -1534,7 +1939,15 @@ export class MeshCoreNativeBackend extends EventEmitter {
       const detail = err instanceof Error ? err.message : err == null ? 'no ack (uncorrelated Err)' : String(err);
       logger.warn(`[MeshCoreNative:${this.sourceId}] drainWaitingMessages threw: ${detail}`);
     } finally {
-      this.drainInFlight = false;
+      if (this.drainSession === session) {
+        const allowRetry = !failed || !isRetry || hadProgress;
+        const shouldRetry = this.drainPending && this.connection === conn && allowRetry;
+        this.drainInFlight = false;
+        this.drainPending = false;
+        if (shouldRetry) {
+          void this.drainWaitingMessages(failed);
+        }
+      }
     }
   }
 
