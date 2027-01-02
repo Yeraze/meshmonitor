@@ -296,9 +296,24 @@ class SimVariableResolver extends VariableResolver {
     this.writes.push({ name, op: 'set', value });
     return { ok: true };
   }
-  async setFlag(name: string): Promise<SetResult> { this.writes.push({ name, op: 'flag' }); return { ok: true }; }
-  async clearFlag(name: string): Promise<SetResult> { this.writes.push({ name, op: 'clear' }); return { ok: true }; }
-  async increment(name: string, delta: number): Promise<SetResult> { this.writes.push({ name, op: 'increment', value: delta }); return { ok: true }; }
+  async setFlag(name: string, ctx: VarContext = {}): Promise<SetResult> {
+    const check = await this.checkSet(name, true, ctx);
+    if (!check.ok) return check;
+    this.writes.push({ name, op: 'flag' });
+    return { ok: true };
+  }
+  async clearFlag(name: string, ctx: VarContext = {}): Promise<SetResult> {
+    const check = await this.checkClear(name, ctx);
+    if (!check.ok) return check;
+    this.writes.push({ name, op: 'clear' });
+    return { ok: true };
+  }
+  async increment(name: string, delta: number, ctx: VarContext = {}, now: number = Date.now()): Promise<SetResult> {
+    const check = await this.checkIncrement(name, delta, ctx, now);
+    if (!check.ok) return check;
+    this.writes.push({ name, op: 'increment', value: delta });
+    return { ok: true };
+  }
 }
 
 /** Mirror of the engine's flow.setVar handling, routed through the sim resolver. */
@@ -307,15 +322,18 @@ async function simApplySetVar(node: AutomationNode, ctx: EngineEvalContext): Pro
   const name = String(p.variable ?? '');
   if (!name) return;
   const op = String(p.op ?? 'set');
-  if (op === 'clear') { await ctx.vars.clearFlag(name, ctx.varCtx); return; }
-  if (op === 'flag') { await ctx.vars.setFlag(name, ctx.varCtx, ctx.now); return; }
-  if (op === 'increment') {
+  let r: SetResult;
+  if (op === 'clear') {
+    r = await ctx.vars.clearFlag(name, ctx.varCtx);
+  } else if (op === 'flag') {
+    r = await ctx.vars.setFlag(name, ctx.varCtx, ctx.now);
+  } else if (op === 'increment') {
     const delta = Number(await resolveOperand(ctx, p.value ?? 1)) || 1;
-    await ctx.vars.increment(name, delta, ctx.varCtx, ctx.now);
-    return;
+    r = await ctx.vars.increment(name, delta, ctx.varCtx, ctx.now);
+  } else {
+    const value = await resolveOperand(ctx, p.value);
+    r = await ctx.vars.setValue(name, value, ctx.varCtx, ctx.now);
   }
-  const value = await resolveOperand(ctx, p.value);
-  const r = await ctx.vars.setValue(name, value, ctx.varCtx, ctx.now);
   if (!r.ok) throw new Error(r.error);
 }
 

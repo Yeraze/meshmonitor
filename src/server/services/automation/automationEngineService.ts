@@ -32,7 +32,7 @@ import {
   type TriggerType,
   type CooldownScope,
 } from '../../../types/automation.js';
-import { VariableResolver } from './variableResolver.js';
+import { VariableResolver, type SetResult } from './variableResolver.js';
 import {
   buildMessageContext,
   buildMeshCoreMessageContext,
@@ -759,15 +759,18 @@ export class AutomationEngineService {
     const name = String(p.variable ?? '');
     if (!name) return;
     const op = String(p.op ?? 'set');
-    if (op === 'clear') { await this.vars.clearFlag(name, ctx.varCtx); return; }
-    if (op === 'flag') { await this.vars.setFlag(name, ctx.varCtx, ctx.now); return; }
-    if (op === 'increment') {
+    let r: SetResult;
+    if (op === 'clear') {
+      r = await this.vars.clearFlag(name, ctx.varCtx);
+    } else if (op === 'flag') {
+      r = await this.vars.setFlag(name, ctx.varCtx, ctx.now);
+    } else if (op === 'increment') {
       const delta = Number(await resolveOperand(ctx, p.value ?? 1)) || 1;
-      await this.vars.increment(name, delta, ctx.varCtx, ctx.now);
-      return;
+      r = await this.vars.increment(name, delta, ctx.varCtx, ctx.now);
+    } else {
+      const value = await resolveOperand(ctx, p.value);
+      r = await this.vars.setValue(name, value, ctx.varCtx, ctx.now);
     }
-    const value = await resolveOperand(ctx, p.value);
-    const r = await this.vars.setValue(name, value, ctx.varCtx, ctx.now);
     if (!r.ok) throw new Error(r.error);
   }
 
