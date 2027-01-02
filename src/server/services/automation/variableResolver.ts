@@ -74,6 +74,35 @@ export class VariableResolver {
   }
 
   /**
+   * Would {@link clearFlag} accept this clear? Runs every check it runs —
+   * unknown variable, readonly, missing scope context — and writes nothing.
+   */
+  async checkClear(name: string, ctx: VarContext): Promise<SetResult> {
+    const def = await this.repo.getVariableByName(name);
+    if (!def) return { ok: false, error: `unknown variable "${name}"` };
+    if (def.readonly) return { ok: false, error: `variable "${name}" is readonly` };
+    const scopeKey = VarsRepo.buildScopeKey(def.scope, ctx);
+    if (scopeKey === null) return { ok: false, error: `missing scope context for "${name}"` };
+    return { ok: true };
+  }
+
+  /**
+   * Would {@link increment} accept this increment? Runs every check it runs —
+   * unknown variable, numeric type, readonly, missing scope context, and
+   * value representability — and writes nothing.
+   */
+  async checkIncrement(name: string, delta: number, ctx: VarContext, now: number = Date.now()): Promise<SetResult> {
+    const def = await this.repo.getVariableByName(name);
+    if (!def) return { ok: false, error: `unknown variable "${name}"` };
+    if (def.type !== 'integer' && def.type !== 'float') {
+      return { ok: false, error: `cannot increment a ${def.type} variable` };
+    }
+    const current = await this.getValue(name, ctx, now);
+    const base = typeof current === 'number' ? current : 0;
+    return this.checkSet(name, base + delta, ctx);
+  }
+
+  /**
    * Write a variable. Rejects readonly constants and values that can't be
    * represented as the variable's type. For flags, a truthy value arms the flag
    * (with its TTL) and a falsy value clears it.

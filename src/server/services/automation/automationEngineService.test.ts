@@ -1005,6 +1005,62 @@ describe('AutomationEngineService', () => {
     expect(sends.map((s) => s.args.text).sort()).toEqual(['welcome !0000006f', 'welcome !000000de']);
   });
 
+  describe('flow.setVar error reporting', () => {
+    const setVarGraph = (
+      params: Record<string, unknown>,
+      trigger: AutomationGraph['nodes'][number] = { id: 't', type: 'trigger.schedule', params: { cron: '0 * * * *' } },
+    ): AutomationGraph => ({
+      version: 1,
+      nodes: [
+        trigger,
+        { id: 'sv', type: 'flow.setVar', params },
+      ],
+      edges: [{ from: 't', to: 'sv' }],
+    });
+
+    it('records setVar:error for clear, flag, and increment on unknown, readonly, missing-scope, and non-numeric variables', async () => {
+      await varsRepo.createVariable({ name: 'roFlag', type: 'flag', scope: 'global', readonly: true });
+      await varsRepo.createVariable({ name: 'roNum', type: 'integer', scope: 'global', readonly: true });
+      await varsRepo.createVariable({ name: 'nodeFlag', type: 'flag', scope: 'node' });
+      await varsRepo.createVariable({ name: 'nodeNum', type: 'integer', scope: 'node' });
+      await varsRepo.createVariable({ name: 'label', type: 'string', scope: 'global' });
+
+      const cases: Array<{ name: string; params: Record<string, unknown>; match: RegExp }> = [
+        { name: 'clear-unknown', params: { variable: 'missing', op: 'clear' }, match: /unknown variable/ },
+        { name: 'flag-unknown', params: { variable: 'missing', op: 'flag' }, match: /unknown variable/ },
+        { name: 'inc-unknown', params: { variable: 'missing', op: 'increment', value: 1 }, match: /unknown variable/ },
+        { name: 'clear-readonly', params: { variable: 'roFlag', op: 'clear' }, match: /readonly/ },
+        { name: 'flag-readonly', params: { variable: 'roFlag', op: 'flag' }, match: /readonly/ },
+        { name: 'inc-readonly', params: { variable: 'roNum', op: 'increment', value: 1 }, match: /readonly/ },
+        { name: 'clear-scope', params: { variable: 'nodeFlag', op: 'clear' }, match: /missing scope context/ },
+        { name: 'flag-scope', params: { variable: 'nodeFlag', op: 'flag' }, match: /missing scope context/ },
+        { name: 'inc-scope', params: { variable: 'nodeNum', op: 'increment', value: 1 }, match: /missing scope context/ },
+        { name: 'inc-non-numeric', params: { variable: 'label', op: 'increment', value: 1 }, match: /cannot increment a string variable/ },
+      ];
+
+      const { deps } = recorder();
+      const engine = engineWith(deps);
+      for (const c of cases) {
+        const a = await createEnabled(c.name, setVarGraph(c.params));
+        const res = await engine.runNow(a.id);
+        expect(res.ran).toBe(true);
+        const step = res.steps?.find((s) => s.nodeId === 'sv');
+        expect(step?.outcome, c.name).toBe('setVar:error');
+        expect(step?.error, c.name).toMatch(c.match);
+      }
+    });
+
+    it('succeeds when clearing an existing unset flag', async () => {
+      await varsRepo.createVariable({ name: 'unsetFlag', type: 'flag', scope: 'global' });
+      const { deps } = recorder();
+      const engine = engineWith(deps);
+      const a = await createEnabled('clear-unset', setVarGraph({ variable: 'unsetFlag', op: 'clear' }));
+      const res = await engine.runNow(a.id);
+      const step = res.steps?.find((s) => s.nodeId === 'sv');
+      expect(step?.outcome).toBe('setVar:ok');
+    });
+  });
+
   it('skips invalid/unparseable configs on load', async () => {
     await autos.createAutomation({ name: 'bad-json', enabled: true, config: 'not json' });
     await autos.createAutomation({ name: 'no-trigger', enabled: true, config: JSON.stringify({ version: 1, nodes: [{ id: 'a', type: 'action.tapback' }], edges: [] }) });

@@ -106,4 +106,33 @@ describe('VariableResolver', () => {
       expect((await resolver.increment('s', 1, {})).ok).toBe(false);
     });
   });
+
+  describe('checkClear and checkIncrement', () => {
+    it('checkClear mirrors clearFlag validation without writing', async () => {
+      await repo.createVariable({ name: 'f', type: 'flag', scope: 'node' });
+      await repo.createVariable({ name: 'ro', type: 'flag', scope: 'global', readonly: true });
+      await resolver.setFlag('f', { nodeNum: 1 });
+
+      expect((await resolver.checkClear('missing', {})).ok).toBe(false);
+      expect((await resolver.checkClear('ro', {})).ok).toBe(false);
+      expect((await resolver.checkClear('f', {})).ok).toBe(false);
+      expect((await resolver.checkClear('f', { nodeNum: 1 })).ok).toBe(true);
+      // Flag remains armed (nothing was written).
+      expect(await resolver.getValue('f', { nodeNum: 1 })).toBe(true);
+    });
+
+    it('checkIncrement mirrors increment validation without writing', async () => {
+      await repo.createVariable({ name: 'n', type: 'integer', scope: 'node' });
+      await repo.createVariable({ name: 'ro', type: 'integer', scope: 'global', readonly: true });
+      await repo.createVariable({ name: 's', type: 'string', scope: 'global' });
+
+      expect((await resolver.checkIncrement('missing', 1, {})).ok).toBe(false);
+      expect((await resolver.checkIncrement('s', 1, {})).ok).toBe(false);
+      expect((await resolver.checkIncrement('ro', 1, {})).ok).toBe(false);
+      expect((await resolver.checkIncrement('n', 1, {})).ok).toBe(false);
+      expect((await resolver.checkIncrement('n', 1, { nodeNum: 1 })).ok).toBe(true);
+      // Nothing was written.
+      expect(await resolver.getValue('n', { nodeNum: 1 })).toBeNull();
+    });
+  });
 });
