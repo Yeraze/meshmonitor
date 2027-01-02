@@ -555,6 +555,55 @@ describe('createMeshActionDeps manageNode delete — tracked assets (#5354)', ()
     await deps.manageNode({ sourceId: 'mt', nodeNum: 8, op: 'delete' });
     expect(mockDb.deleteNodeAsync).toHaveBeenCalledWith(8, 'mt');
   });
+
+  it('deletes a node on an MQTT source without requiring a Meshtastic send manager', async () => {
+    getManager.mockReturnValue({ sourceType: 'mqtt-bridge' });
+    const deps = createMeshActionDeps();
+
+    await deps.manageNode({ sourceId: 'mqtt-1', nodeNum: 42, op: 'delete' });
+
+    expect(mockDb.deleteNodeAsync).toHaveBeenCalledWith(42, 'mqtt-1');
+  });
+
+  it('deletes a node on a disabled or unregistered source (no manager in registry)', async () => {
+    getManager.mockReturnValue(undefined);
+    const deps = createMeshActionDeps();
+
+    await deps.manageNode({ sourceId: 'disabled-src', nodeNum: 99, op: 'delete' });
+
+    expect(mockDb.deleteNodeAsync).toHaveBeenCalledWith(99, 'disabled-src');
+  });
+
+  it('still skips a tracked asset when the source has no Meshtastic manager', async () => {
+    getManager.mockReturnValue(undefined);
+    mockDb.getAssetNodeAsync.mockResolvedValue({ nodeNum: 7, retentionDays: 90 });
+    const deps = createMeshActionDeps();
+
+    const out = await deps.manageNode({ sourceId: 'mqtt-1', nodeNum: 7, op: 'delete' });
+
+    expect(out).toEqual({ skipped: true, reason: 'node is a tracked asset' });
+    expect(mockDb.deleteNodeAsync).not.toHaveBeenCalled();
+  });
+
+  it('throws when delete has no target source', async () => {
+    getManager.mockReturnValue(undefined);
+    const deps = createMeshActionDeps();
+
+    await expect(deps.manageNode({ sourceId: null, nodeNum: 8, op: 'delete' }))
+      .rejects.toThrow(/requires a target source/);
+    expect(mockDb.deleteNodeAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(['favorite', 'unfavorite', 'ignore', 'unignore'] as const)(
+    'still requires a Meshtastic send manager for %s',
+    async (op) => {
+      getManager.mockReturnValue({ sourceType: 'mqtt-bridge' });
+      const deps = createMeshActionDeps();
+
+      await expect(deps.manageNode({ sourceId: 'mqtt-1', nodeNum: 42, op }))
+        .rejects.toThrow(/cannot send messages/);
+    },
+  );
 });
 
 describe('createMeshActionDeps broadcastWaypoint (#5482)', () => {

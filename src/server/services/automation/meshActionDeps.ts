@@ -320,23 +320,23 @@ export function createMeshActionDeps(): ActionDeps {
     },
 
     async manageNode({ sourceId, nodeNum, op }) {
+      if (op === 'delete') {
+        if (!sourceId) throw new Error('automation delete action requires a target source');
+        // Automated cleanups never delete a tracked asset (#5354); only a
+        // manual Delete Node can remove it and its retained history.
+        if (await databaseService.getAssetNodeAsync(nodeNum)) {
+          logger.info(`[Automation] delete skipped for node ${nodeNum}@${sourceId}: node is a tracked asset`);
+          return { skipped: true, reason: 'node is a tracked asset' };
+        }
+        await databaseService.deleteNodeAsync(nodeNum, sourceId);
+        return;
+      }
       const m = mgr(sourceId);
       switch (op) {
         case 'favorite': return m.sendFavoriteNode(nodeNum);
         case 'unfavorite': return m.sendRemoveFavoriteNode(nodeNum);
         case 'ignore': return m.sendIgnoredNode(nodeNum);
         case 'unignore': return m.sendRemoveIgnoredNode(nodeNum);
-        case 'delete': {
-          if (!sourceId) throw new Error('automation delete action requires a target source');
-          // Automated cleanups never delete a tracked asset (#5354); only a
-          // manual Delete Node can remove it and its retained history.
-          if (await databaseService.getAssetNodeAsync(nodeNum)) {
-            logger.info(`[Automation] delete skipped for node ${nodeNum}@${sourceId}: node is a tracked asset`);
-            return { skipped: true, reason: 'node is a tracked asset' };
-          }
-          await databaseService.deleteNodeAsync(nodeNum, sourceId);
-          return;
-        }
         default:
           throw new Error(`unsupported node op "${op}"`);
       }
